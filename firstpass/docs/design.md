@@ -316,3 +316,144 @@ all green. A sample project "Live check" stays in Mo's list (projects cannot be 
   writes the id. The deploy script has never been run.
 - The first `evaluate` after a cold start took 74 ms on the server (later runs 12 to 19 ms there).
 - Settings are server-wide, and a removed key can keep working for up to 60 s (the user cache). Fine for one user.
+
+## Phase 2: any object, and 3D (2 Dec 2026)
+
+The owner (2 Dec 2026): "build this in a modular way and then i can add more to it ... her claude account subscription
+should be able to build a 3d model and it should appear on her screen and she can either manipulate the 3d model or she
+can prompt input on cluade in order to change it". And (13 Nov): she uses it for work, so "there can't be any sort of
+like important bugs. Like, for example, the file doesn't open in Autodesk Civil 3D"; and he cannot maintain it, so her
+own Claude Code must be able to fix and extend it from this repo alone.
+
+So the drawing becomes general. Beside its roundabout options a project holds any number of **objects**, each of one
+**kind**. A kind is one file. Everything else (Claude's tools, the Properties palette, the plan view, the 3D view, hit
+testing, the downloads) is generic and reads the kinds registry, so a new kind never needs edits elsewhere.
+
+Done, as a one minute test: in Claude she types "make a 200 by 200 ft surface that falls 2% to the east with a 5 ft
+mound in the middle, and a closed shape round it". Within two seconds both appear on her page, the surface with contour
+lines. She presses 3D, orbits it, drags one point up and sees the contours follow, presses undo. She asks Claude to
+"lower the mound by 2 ft" and it changes. She exports: a DXF and a LandXML file download, and both pass our checkers.
+
+### Data model
+
+```js
+project.objects = [object]     // shared by every option; a project without the field reads as []
+object = { id: 'S1', kind: 'surface', name: 'Surface 1', ...the kind's own fields }
+// the first three kinds
+point   = { at: { x, y, z } }                                  // z in ft; null = no level
+line    = { points: [{ x, y, z }], closed: false }             // 2 to 2,000 points; closed = a shape; z may be null
+surface = { points: [{ x, y, z }] }                            // 3 to 5,000 points, every z a number; triangles are
+                                                               // derived (Delaunay), never stored
+```
+
+Coordinates are the project's state plane feet, levels in feet. Ids are a kind's prefix and a number (`P1`, `L2`,
+`S1`), unique in the project, never reused inside one change. Limits: 500 objects; the project JSON limit (`DOC_MAX`)
+rises to 1,500,000 characters, with a plain refusal above it.
+
+Roundabouts stay as options, unchanged. In 3D a roundabout lies on the highest surface under each of its points, and
+at level 0 where there is none (`tin.js sample`). It still exports flat, and the file's note says so.
+
+### Kinds (`public/js/engine/kinds/<kind>.js`, listed in `kinds/index.js`)
+
+A kind default-exports:
+
+```js
+{ kind: 'surface', title: 'Surface', plural: 'surfaces', prefix: 'S', order,
+  fields: [{ path, label, unit, type: 'number'|'text'|'bool'|'point'|'points', min, max, help }],
+  describe,                                   // one or two plain sentences for Claude: what it is and how to give it
+  create(partial, ctx) -> object fields,      // defaults; ctx.near = { x, y } (where she is looking)
+  validate(raw) -> { ok, value, problems },   // never throws; problems are plain sentences with the label and unit
+  shape(obj) -> { paths: [{ pts, closed, tag }], points: [{ x, y, z, label }], mesh: { pts, tris } | null,
+                  contours: [{ z, pts }] },   // the one geometry everything draws, picks and exports from
+  grips(obj) -> [{ path, x, y, z }],          // each grip is a path whose value is a point, such as 'points.3' or 'at'
+  measures(obj) -> [{ id, label, value, unit }] }   // length, area, lowest and highest level, steepest slope ...
+```
+
+`shape` must be pure, deterministic and fast (a 5,000 point surface under 60 ms; a surface caches nothing outside the
+call). `engine/tin.js` holds the triangulation (Delaunay, robust to duplicate and collinear points, deterministic for
+the same points in the same order), `sample(mesh, x, y) -> z | null`, `contours(mesh, interval)` and the measures
+(plan area, surface area, volume above a level). `engine/objects.js` holds what is shared: `kindOf`, `validateObject`,
+`shapeOf`, `measuresOf`, `nextId`, `boundsOf`, path get and set.
+
+Adding a kind later (an arc, a road line, a pad, a truck path) is: one file, one line in `kinds/index.js`, tests. The
+recipe is written out in `CLAUDE.md` for her Claude.
+
+### Changes
+
+Four new ops in `store/ops.js` (and mirrored in the page's `app/ops.js`, as the others are), each resolved with `was`
+so the inverse is exact and undo works the same for her and for Claude:
+
+- `add_object { object: { kind, ...fields }, id?, name?, index? }`
+- `remove_object { object: id }`
+- `set_object { object: id, path, value }`: `name`, a field path, one point (`points.3`, `at`), or one number
+  (`points.3.z`, `at.z`).
+- `put_object { object: id, value: { ...fields } }`: the whole object replaced (many points moved, a point added or
+  taken out). The kind cannot change.
+
+Every value goes through the kind's `validate`. A change that names an unknown kind, path or object is refused in a
+plain sentence that lists what exists.
+
+### Claude's tools
+
+General tools, generated from the registry (the tool descriptions list the kinds with their `describe` text and
+fields, so a new kind is offered to Claude with no edit to the connector):
+
+- `add_objects { objects: [{ kind, name?, ...fields }], reason }` up to 50 at once, one step in her history.
+- `change_objects { changes: [{ object, path, value } | { object, value }], reason }`.
+- `remove_objects { objects: [id], reason }`.
+- `get_objects { objects?: [id], points?: bool }`: each object with its measures; the points only when asked for
+  (a surface's points are long).
+- `move_objects { objects: [id], dx, dy, dz, reason }`.
+- `new_project { name, lat?, lon?, roundabout?: bool }`: a new design from a sentence; the page opens it.
+- `change_legs { option, add?: [{ bearing, name? }], remove?: [leg], reason }`.
+
+The existing tools keep working unchanged. `get_project` also lists the objects (id, kind, name, measures headline).
+`export_link` offers every format. `tools/list` may grow to 20,000 characters. The instructions stay under 2,000.
+
+### The page
+
+- Plan view: objects draw with the roundabout (lines, shapes, points with their levels, surfaces as faint triangle
+  edges with contour lines and labels). Click selects an object; its grips show; dragging a grip moves that point,
+  with the dynamic input box for exact values. Window and crossing selection, Delete, MOVE and undo work on objects.
+- Commands, one file each: `POINT`, `LINE` (click points, `C` closes, Enter ends), `SURFACE` (from the selected points
+  and lines, or a grid: size, spacing, level), `LEVEL` (set the level of a selected point or of every point of an
+  object), `3D` and `PLAN`. Each has a ribbon button on a new Draw panel, with an icon drawn fresh.
+- Prospector lists the objects by kind. Properties shows the selected object's fields and measures from the kind's
+  tables, editable in place.
+- 3D view (`public/js/draw3d/`): the same drawing in three dimensions in the drawing area, switched with `3D` and
+  `PLAN` or one button, the choice remembered. Parts, each its own file: `camera3.js` (pure: orbit camera, matrices,
+  project a point, the ray under the cursor), `scene3.js` (pure: the buffers for a project: surfaces as shaded
+  triangles tinted by level with contour lines, lines, points, the roundabout's curbs draped), `gl.js` (a WebGL2
+  drawer with a depth buffer behind `createView3(canvas) -> { resize, request, draw(scene, camera), stats, destroy }`),
+  `wire.js` (the same face on Canvas 2D, lines only, used when WebGL2 is missing or lost, with one plain line saying
+  so), `pick3.js` (pure: the grip or object under the cursor). No library: nothing is downloaded from another site.
+- 3D mouse and keys: wheel zooms about the cursor, middle drag pans, Shift and middle drag orbits, left drag on empty
+  space orbits, click selects, Esc clears. Dragging a grip moves the point level with the ground; holding Alt while
+  dragging changes its level instead; the dynamic input box takes exact numbers. View buttons: Top, Front, Side,
+  Corner. A vertical scale of 1, 2, 5 or 10 times (stored as a preference; the numbers shown are always true).
+- Budget: orbiting a 5,000 point surface at 16 ms a frame on a laptop; the frame meter covers the 3D view too. Draw
+  only on change. Sync is unchanged: Claude's changes appear in both views within the poll.
+
+### Downloads
+
+- DXF (`export/dxf.js`): the option's roundabout as today, plus every object, generically from its `shape`: a point as
+  POINT, a path with one level (or none) as LWPOLYLINE with that elevation, a path with differing levels as a 3D
+  POLYLINE, a mesh as 3DFACE entities, on layers `FP-POINT`, `FP-LINE`, `FP-SURFACE`. `checkDxf` learns the new
+  entities and still refuses anything it does not know.
+- LandXML 1.2 (`export/landxml.js`): each surface as `<Surface>` with `<Pnts>` (northing easting level, in that
+  order) and `<Faces>`, units US survey foot, the zone named. With `checkLandXml(text)`: well formed, every face's
+  points exist, counts match, no number is NaN.
+- The page's EXPORT asks which format. A file that fails its checker is not downloaded; she sees one plain sentence.
+- Proof before she relies on it (the owner's rule, 13 Nov): `tests/golden/` holds reference files for a fixed sample
+  drawing; a test fails when a writer's output changes by one byte without the reference being renewed on purpose.
+  Each writer is also read back by an independent reader in the tests (ezdxf when `FP_EZDXF_PYTHON` is set, and a
+  small reader of our own written apart from the writer) and the numbers compared with the drawing.
+
+### Parts, in build order
+
+1. Engine and store: kinds, `tin.js`, `objects.js`, the four ops on both sides, the limits, tests.
+2. Claude's tools and the instructions, tests through the connector.
+3. Downloads: DXF for objects, LandXML, checkers, golden files, the independent readers.
+4. Page, plan view: paint, select, grips, commands, Prospector, Properties.
+5. Page, 3D view.
+6. One fresh-eyes review; fixes; `CLAUDE.md` recipe for a new kind; deploy.
