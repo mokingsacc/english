@@ -16,7 +16,7 @@ export function changeAnswer(r, projectId) {
 }
 
 async function post(request, env, ctx, params, url, user) {
-  const body = await readJson(request, 500_000);
+  const body = await readJson(request, 1_600_000);   // a change can carry a project's worth of objects (DOC_MAX)
   const r = await applyChange(env.DB, { id: params.id, user_id: user.id },
     { ops: body.ops, actor: 'user', summary: body.summary, base_seq: body.base_seq, batch_id: body.id ?? body.batch_id });
   return changeAnswer(r, params.id);

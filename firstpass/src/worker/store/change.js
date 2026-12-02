@@ -14,10 +14,16 @@
 import { OpError, CHANGED_AGAIN, resolveAndApply, applyResolved, overlaps, summarize } from './ops.js';
 import { loadRow, parseDoc, DOC_MAX } from './projects.js';
 import { newId, isObj } from '../http.js';
+import { TOO_LARGE } from '../../../public/js/app/object-ops.js';
 
 export const ACTORS = ['user', 'claude'];
 export const POLL_MAX = 50;          // more changes than this since a poll's seq: the whole project instead
 export const HISTORY_MAX = 30;
+// A change row holds its ops and their inverse; D1 keeps a row of at most 2,000,000 bytes. A put_object of a 5,000 point
+// surface is about 1 MB of both together, so moving several large surfaces must go in more than one change.
+export const CHANGE_MAX = 1_800_000;
+export const CHANGE_TOO_LARGE = 'That change is too large to keep in one step. Make it in smaller parts, such as one surface at a time.';
+const enc = new TextEncoder();
 const TRIES = 4;
 const BATCH_ID = /^[A-Za-z0-9_-]{6,64}$/;
 
@@ -50,12 +56,16 @@ async function byBatch(db, projectId, batchId) {
 /** One write: the change row first (its key is the lock), then the project, then the undo marks. */
 async function commit(db, row, { doc, ops, inverse, actor, summary, batchId, undoOf = null, redoOf = null, now = Date.now() }) {
   const text = JSON.stringify(doc);
-  if (text.length > DOC_MAX) return refuse(400, 'The project would be too large to keep. Remove an option first.');
+  if (text.length > DOC_MAX) return refuse(400, TOO_LARGE);
+  const opsText = JSON.stringify(ops), inverseText = JSON.stringify(inverse);
+  if (opsText.length + inverseText.length > CHANGE_MAX / 3 && enc.encode(opsText).length + enc.encode(inverseText).length > CHANGE_MAX) {
+    return refuse(400, CHANGE_TOO_LARGE);
+  }
   const seq = row.seq + 1;
   const batch_id = batchId || newId('c_', 16);
   const stmts = [
     db.prepare(`INSERT INTO changes (project_id, seq, batch_id, at, actor, summary, ops, inverse, undone, undo_of)
-      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, NULL, ?9)`).bind(row.id, seq, batch_id, now, actor, summary, JSON.stringify(ops), JSON.stringify(inverse), undoOf),
+      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, NULL, ?9)`).bind(row.id, seq, batch_id, now, actor, summary, opsText, inverseText, undoOf),
     db.prepare('UPDATE projects SET doc = ?1, seq = ?2, updated_at = ?3 WHERE id = ?4 AND seq = ?5').bind(text, seq, now, row.id, row.seq),
   ];
   if (undoOf != null) stmts.push(db.prepare('UPDATE changes SET undone = ?1 WHERE project_id = ?2 AND seq = ?3 AND undone IS NULL').bind(seq, row.id, undoOf));

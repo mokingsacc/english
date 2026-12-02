@@ -4,10 +4,11 @@ import { HttpError, newId, isObj } from '../http.js';
 import { defaultRoundabout } from '../engine.js';
 import { canonicalDoc, cleanRound, OpError, LIMITS } from './ops.js';
 import { placeSite, OpRefused, CA_ZONES } from '../../../public/js/app/ops.js';
+import { OBJECT_LIMITS } from '../../../public/js/app/object-ops.js';
 
 export const DEFAULT_EPSG = 2226;   // CCS83 zone 2, US survey feet (docs/design.md, Data model)
 export const PROJECTS_MAX = 500;
-export const DOC_MAX = 400_000;     // characters of project JSON
+export const DOC_MAX = OBJECT_LIMITS.docChars;   // 1,500,000 characters of project JSON (2 Dec 2026, for objects)
 
 // The sample site: a rural four-way crossing of two paved two-lane county roads in Yolo County, between Davis and
 // Woodland, open fields on three corners and a house on the fourth. The centre is the middle of the crossing as the USGS

@@ -13,13 +13,22 @@
 //   set_rule      {rule, value}                 value null puts the standard value back
 //   set_site      {lat, lon, epsg?, option?}    places the drawing at a place in California: the site and its zone, and
 //                                              every option's centre moved by one shift so the option named (the first
-//                                              when none is) lands there; resolved as {site, epsg, centers, was}
+//                                              when none is) lands there, every object with it; resolved as
+//                                              {site, epsg, centers, shift?, was} (shift {dx, dy} only when there are objects)
+//   add_object    {object: {kind, ...fields}, id?, name?, index?}   remove_object {object}
+//   set_object    {object, path, value}         put_object {object, value}   (docs/design.md, Phase 2; their resolve,
+//                                              apply, inverse, touch keys and words are public/js/app/object-ops.js, the
+//                                              page's own, as placeSite is)
 import { LEG_PARAMS, ROUND_PARAMS, LEG_COUNT, paramFor, legField, defaultRoundabout, defaultLeg, validate, ruleById } from '../engine.js';
 import { fmt, isObj } from '../http.js';
-// The site placement is the page's own (public/js/app/ops.js), so a site change shown at once on the page is the one kept.
+// The site placement and the object ops are the page's own (public/js/app/ops.js, object-ops.js), so a change shown at
+// once on the page is the one kept.
 import { placeSite, siteWords, OpRefused } from '../../../public/js/app/ops.js';
+import {
+  OBJECT_OPS, resolveObjectOp, applyObjectOp, invertObjectOp, objectTouchKeys, objectOpWords, objectSummary, shiftObjects,
+} from '../../../public/js/app/object-ops.js';
 
-export const OPS = ['set', 'add_option', 'remove_option', 'rename_option', 'add_leg', 'remove_leg', 'set_rule', 'set_site'];
+export const OPS = ['set', 'add_option', 'remove_option', 'rename_option', 'add_leg', 'remove_leg', 'set_rule', 'set_site', ...OBJECT_OPS];
 export const LIMITS = { options: 12, opsPerChange: 60, nameMax: 60, legNameMax: 40 };
 export const CHANGED_AGAIN = 'That was changed again since; undo the later change first.';
 
@@ -65,11 +74,15 @@ export function cleanRound(raw, where = 'The roundabout') {
 /** Rule overrides with their keys sorted, so a rule set and then put back gives the same JSON. */
 export const sortKeys = o => Object.fromEntries(Object.keys(o || {}).sort().map(k => [k, o[k]]));
 
-/** The project document in stored key order (no id, no seq). */
+/**
+ * The project document in stored key order (no id, no seq). objects comes last and only when there are any: a project
+ * without the field reads as having none (public/js/app/object-ops.js).
+ */
 export function canonicalDoc(doc) {
   return {
     name: doc.name, epsg: doc.epsg, site: doc.site ?? null, rules: sortKeys(doc.rules),
     options: doc.options.map(o => ({ id: o.id, name: o.name, kind: o.kind || 'roundabout', round: o.round })),
+    ...(Array.isArray(doc.objects) && doc.objects.length ? { objects: doc.objects } : {}),
   };
 }
 
@@ -280,18 +293,31 @@ function resolveSetSite(doc, raw) {
     throw e;
   }
   const was = placeOf(doc);
-  return same(was, p) ? [] : [{ op: 'set_site', site: p.site, epsg: p.epsg, centers: p.centers, was }];
+  if (same(was, { site: p.site, epsg: p.epsg, centers: p.centers })) return [];
+  const moves = Array.isArray(doc.objects) && doc.objects.length && (p.shift.dx || p.shift.dy);
+  return [{ op: 'set_site', site: p.site, epsg: p.epsg, centers: p.centers, ...(moves ? { shift: p.shift } : {}), was }];
+}
+
+/** An object op resolved through the shared code (public/js/app/object-ops.js); its refusal in the same words. */
+function resolveObject(doc, raw, state) {
+  const r = resolveObjectOp(doc, raw, state);
+  if (!r.ok) throw new OpError(r.error);
+  return r.ops;
 }
 
 const RESOLVE = { set: resolveSet, add_option: resolveAddOption, remove_option: resolveRemoveOption, rename_option: resolveRenameOption,
-  add_leg: resolveAddLeg, remove_leg: resolveRemoveLeg, set_rule: resolveSetRule, set_site: resolveSetSite };
+  add_leg: resolveAddLeg, remove_leg: resolveRemoveLeg, set_rule: resolveSetRule, set_site: resolveSetSite,
+  add_object: resolveObject, remove_object: resolveObject, set_object: resolveObject, put_object: resolveObject };
 
-/** One raw op resolved against doc: a list of resolved ops ([] when it changes nothing). Throws OpError. */
-export function resolveOp(doc, raw) {
+/**
+ * One raw op resolved against doc: a list of resolved ops ([] when it changes nothing). Throws OpError. state is shared by
+ * the ops of one change (the object ids it has used, so none is used twice).
+ */
+export function resolveOp(doc, raw, state = { ids: new Set() }) {
   if (!isObj(raw)) throw new OpError('Each change must be an object with an op, such as {"op": "set", ...}.');
   const fn = RESOLVE[raw.op];
   if (!fn) throw new OpError(`There is no change called "${String(raw.op ?? '').slice(0, 30)}". The changes are ${OPS.join(', ')}.`);
-  return fn(doc, raw);
+  return fn(doc, raw, state);
 }
 
 // ---------------------------------------------------------------- apply (checks was) and invert
@@ -339,6 +365,7 @@ const APPLY = {
     doc.site = op.site == null ? null : { lat: op.site.lat, lon: op.site.lon };
     doc.epsg = op.epsg;
     for (const o of doc.options) o.round.center = { x: op.centers[o.id].x, y: op.centers[o.id].y };
+    shiftObjects(doc, op.shift);
   },
   set_rule(doc, op) {
     if (!same(doc.rules[op.rule], op.was)) throw conflict();
@@ -347,6 +374,7 @@ const APPLY = {
     doc.rules = sortKeys(rules);
   },
 };
+for (const name of OBJECT_OPS) APPLY[name] = (doc, op) => { if (applyObjectOp(doc, op)) throw conflict(); };
 
 /** Applies one resolved op to doc in place. Throws OpError (conflict) when the drawing no longer holds op.was. */
 export function applyOp(doc, op) {
@@ -365,7 +393,9 @@ export function invertOp(op) {
     case 'add_leg': return { op: 'remove_leg', option: op.option, leg: op.leg.id, index: op.index, was: op.leg };
     case 'remove_leg': return { op: 'add_leg', option: op.option, leg: op.was, index: op.index };
     case 'set_rule': return { op: 'set_rule', rule: op.rule, value: op.was, was: op.value };
-    case 'set_site': return { op: 'set_site', site: op.was.site, epsg: op.was.epsg, centers: op.was.centers, was: { site: op.site, epsg: op.epsg, centers: op.centers } };
+    case 'set_site': return { op: 'set_site', site: op.was.site, epsg: op.was.epsg, centers: op.was.centers,
+      ...(op.shift ? { shift: { dx: -op.shift.dx, dy: -op.shift.dy } } : {}), was: { site: op.site, epsg: op.epsg, centers: op.centers } };
+    case 'add_object': case 'remove_object': case 'set_object': case 'put_object': return invertObjectOp(op);
     default: throw new Error(`no inverse for ${op && op.op}`);
   }
 }
@@ -382,8 +412,9 @@ export function resolveAndApply(doc, rawOps) {
   if (rawOps.length > LIMITS.opsPerChange) throw new OpError(`Send at most ${LIMITS.opsPerChange} changes at once.`);
   const work = clone(doc);
   const ops = [];
+  const state = { ids: new Set() };
   for (const raw of rawOps) {
-    for (const op of resolveOp(work, raw)) { applyOp(work, op); ops.push(op); }
+    for (const op of resolveOp(work, raw, state)) { applyOp(work, op); ops.push(op); }
   }
   return { doc: work, ops, inverse: invertOps(ops) };
 }
@@ -397,7 +428,7 @@ export function applyResolved(doc, ops) {
 
 // ---------------------------------------------------------------- what an op touches, and its words
 
-/** The parts of the drawing an op touches, as keys ('A/icd', 'A/legs.N', 'A', 'rules/speed.entry.max'). */
+/** The parts of the drawing an op touches, as keys ('A/icd', 'A/legs.N', 'A', 'rules/speed.entry.max', '#objects/S1'). */
 export function touchKeys(op) {
   switch (op.op) {
     case 'set': return [`${op.option}/${op.path}`];
@@ -407,7 +438,8 @@ export function touchKeys(op) {
     case 'add_leg': return [`${op.option}/legs.${op.leg.id}`];
     case 'remove_leg': return [`${op.option}/legs.${op.leg}`];
     case 'set_rule': return [`rules/${op.rule}`];
-    case 'set_site': return ['site', ...Object.keys(op.centers).map(id => `${id}/center`)];
+    case 'set_site': return ['site', ...Object.keys(op.centers).map(id => `${id}/center`), ...(op.shift ? ['#objects'] : [])];
+    case 'add_object': case 'remove_object': case 'set_object': case 'put_object': return objectTouchKeys(op);
     default: return ['*'];
   }
 }
@@ -441,6 +473,7 @@ function opWords(doc, op) {
     case 'add_leg': return `Added ${legWords(op.leg.name)} to ${optName(op.option)}`;
     case 'remove_leg': return `Removed ${legWords(op.was.name)} from ${optName(op.option)}`;
     case 'set_site': return op.site ? siteWords(op, op.was && op.was.epsg) : 'Took the drawing off its site';
+    case 'add_object': case 'remove_object': case 'set_object': case 'put_object': return objectOpWords(doc, op);
     case 'set_rule': {
       const r = ruleById(op.rule);
       const label = r ? r.label : op.rule;
@@ -453,6 +486,7 @@ function opWords(doc, op) {
 /** A plain summary of resolved ops, read against the drawing before them. At most 300 characters. */
 export function summarize(doc, ops) {
   if (!ops.length) return 'Nothing changed';
+  if (ops.every(o => OBJECT_OPS.includes(o.op))) return objectSummary(doc, ops).slice(0, 300);
   const multi = doc.options.length > 1;
   const sets = ops.every(o => o.op === 'set' && o.option === ops[0].option);
   let text;

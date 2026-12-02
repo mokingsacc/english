@@ -17,3 +17,11 @@ export { solveBoxQP, kktResidual } from './qp.js';
 export {
   flattenChain, primLength, primPoint, primTangent, arcSweep, chainLength, closedChainArea, bearingVec,
 } from './geom.js';
+
+export {
+  KINDS, NAME_MAX, objectsOf, kindOf, kindList, fieldsOf, idNumber, nextId, cleanName, validateObject, shapeOf,
+  measuresOf, gripsOf, boundsOf, pathInfo, getPath, setPath,
+} from './objects.js';
+export {
+  MERGE_FT, MAX_CONTOUR_LEVELS, triangulate, sample, sampler, contours, boundary, surfaceMeasures, volumeAbove,
+} from './tin.js';

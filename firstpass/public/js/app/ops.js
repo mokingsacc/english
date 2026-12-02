@@ -6,6 +6,9 @@
 //   op.set(option, path, value)  op.addOption(from?)  op.removeOption(option)  op.renameOption(option, name)
 //   op.addLeg(option, bearing?)  op.removeLeg(option, leg)  op.setRule(rule, value | null)
 //   op.setSite(lat, lon, epsg?, option?)  places the drawing at a place in California (see placeSite)
+//   op.addObject({kind, ...fields}, {id?, name?, index?, near?})  op.removeObject(id)  op.setObject(id, path, value)
+//   op.putObject(id, {...fields})  the objects (docs/design.md, Phase 2): resolved and applied by object-ops.js, the
+//                                  very code the server runs, so the page and the server keep the same objects
 //   applyOps(project, ops) -> new project (the input is not changed), throws OpRefused with a sentence she reads
 // A new op: a builder here, a case in APPLY, and the same op on the server (store/ops.js). placeSite, inCalifornia and
 // siteWords are shared with the server, which imports them from here, so both place a site to the same hundredth of a foot.
@@ -13,10 +16,15 @@
 import { paramFor, LEG_COUNT, defaultLeg, defaultRoundabout } from '../engine/index.js';
 import { ruleById } from '../engine/rules.js';
 import { fromLatLon, zoneFor } from '../engine/crs.js';
+import { r3 } from '../engine/kinds/fields.js';
+import {
+  OBJECT_OPS, OBJECT_LIMITS, TOO_LARGE, resolveObjectOp, applyObjectOp, objectOpWords, objectSummary, shiftObjects,
+} from './object-ops.js';
 
 export class OpRefused extends Error {}
 
 export const MAX_OPTIONS = 12;
+export const MAX_OBJECTS = OBJECT_LIMITS.objects;
 
 export const op = {
   set: (option, path, value) => ({ op: 'set', option, path, value }),
@@ -27,6 +35,12 @@ export const op = {
   removeLeg: (option, leg) => ({ op: 'remove_leg', option, leg }),
   setRule: (rule, value) => ({ op: 'set_rule', rule, value }),
   setSite: (lat, lon, epsg, option) => ({ op: 'set_site', lat, lon, ...(epsg == null ? {} : { epsg }), ...(option == null ? {} : { option }) }),
+  // Give a new object its id (nextId in engine/objects.js) when later changes may name it before the server answers.
+  addObject: (object, { id, name, index, near } = {}) => ({ op: 'add_object', object, ...(id == null ? {} : { id }), ...(name == null ? {} : { name }),
+    ...(index == null ? {} : { index }), ...(near == null ? {} : { near }) }),
+  removeObject: (id) => ({ op: 'remove_object', object: id }),
+  setObject: (id, path, value) => ({ op: 'set_object', object: id, path, value }),
+  putObject: (id, value) => ({ op: 'put_object', object: id, value }),
 };
 
 // ---------------------------------------------------------------- the site: a place in California
@@ -57,10 +71,11 @@ export const zoneWords = (epsg) => `California zone ${epsg - 2224} (EPSG ${epsg}
 const EXAMPLE = 'such as 34.0522, -118.2437';
 
 /**
- * Where a site puts the drawing: { site: {lat, lon}, epsg, centers: {optionId: {x, y}} }. The zone is the one the place
- * lies in (crs.js zoneFor) unless epsg names another California zone. Every option's centre moves by one shift, so the
- * option named (the one on screen; the first when none is named) lands on the site and the options keep their places
- * to one another; bearings are not changed. Throws OpRefused in plain words.
+ * Where a site puts the drawing: { site: {lat, lon}, epsg, centers: {optionId: {x, y}}, shift: {dx, dy} }. The zone is the
+ * one the place lies in (crs.js zoneFor) unless epsg names another California zone. Every option's centre moves by one
+ * shift, so the option named (the one on screen; the first when none is named) lands on the site and the options keep
+ * their places to one another; bearings are not changed. shift is that option's move to the nearest 0.001 ft, which
+ * every object makes too. Throws OpRefused in plain words.
  */
 export function placeSite(doc, { lat, lon, epsg = null, option = null } = {}) {
   const num = (v) => typeof v === 'number' && Number.isFinite(v);
@@ -79,7 +94,8 @@ export function placeSite(doc, { lat, lon, epsg = null, option = null } = {}) {
   const dx = to.x - focus.round.center.x, dy = to.y - focus.round.center.y;
   const centers = {};
   for (const o of doc.options) centers[o.id] = { x: r2(o.round.center.x + dx), y: r2(o.round.center.y + dy) };
-  return { site: { lat: r6(lat), lon: r6(lon) }, epsg: zone, centers };
+  const shift = { dx: r3(centers[focus.id].x - focus.round.center.x), dy: r3(centers[focus.id].y - focus.round.center.y) };
+  return { site: { lat: r6(lat), lon: r6(lon) }, epsg: zone, centers, shift };
 }
 
 /** The step name of a site change: "Placed the drawing at 34.0522, -118.2437 in California zone 5 (EPSG 2229), was zone 2". */
@@ -209,6 +225,7 @@ const APPLY = {
     doc.site = p.site;
     doc.epsg = p.epsg;
     for (const opt of doc.options) opt.round.center = p.centers[opt.id];
+    shiftObjects(doc, p.shift);
   },
   set_rule(doc, o) {
     const r = ruleById(o.rule);
@@ -219,29 +236,44 @@ const APPLY = {
     doc.rules = Object.fromEntries(Object.keys(rules).sort().map((k) => [k, rules[k]]));
   },
 };
+// The object ops: resolved and applied by the server's own code (object-ops.js). state holds the ids used so far in
+// this change, so none is used twice.
+for (const name of OBJECT_OPS) {
+  APPLY[name] = (doc, o, state) => {
+    const r = resolveObjectOp(doc, o, state);
+    if (!r.ok) throw new OpRefused(r.error);
+    for (const x of r.ops) if (applyObjectOp(doc, x)) throw new OpRefused('That was changed again since.');
+  };
+}
+
+const drawingOf = (p) => ({ name: p.name, epsg: p.epsg ?? null, site: p.site ?? null, rules: p.rules || {}, options: p.options,
+  objects: Array.isArray(p.objects) ? p.objects : [] });
 
 /** The project with the ops applied in order (each sees the ones before). Throws OpRefused. */
 export function applyOps(project, ops) {
   if (!Array.isArray(ops) || !ops.length) throw new OpRefused('There is nothing to change.');
   const doc = clone(project);
+  const state = { ids: new Set() };
   for (const o of ops) {
     const fn = APPLY[o && o.op];
     if (!fn) throw new OpRefused(`There is no change called "${o && o.op}".`);
-    fn(doc, o);
+    fn(doc, o, state);
   }
+  // The server keeps a project of at most 1,500,000 characters; with objects the page says so before sending.
+  if (ops.some((o) => OBJECT_OPS.includes(o.op)) && JSON.stringify(drawingOf(doc)).length > OBJECT_LIMITS.docChars) throw new OpRefused(TOO_LARGE);
   return doc;
 }
 
-/** True when two projects hold the same drawing (names, site and zone, options, rules), whatever their seq. */
+/** True when two projects hold the same drawing (names, site and zone, options, rules, objects), whatever their seq. */
 export function sameDrawing(a, b) {
-  const strip = (p) => JSON.stringify({ name: p.name, epsg: p.epsg ?? null, site: p.site ?? null, rules: p.rules || {}, options: p.options });
-  return strip(a) === strip(b);
+  return JSON.stringify(drawingOf(a)) === JSON.stringify(drawingOf(b));
 }
 
 /** A short step name for a local change, in the words the server uses. */
 export function describe(project, ops) {
   const o = ops[0];
   if (!o) return 'Nothing changed';
+  if (OBJECT_OPS.includes(o.op)) return objectWords(project, ops);
   const opt = (id) => project.options.find((x) => x.id === id);
   const optName = (id) => (opt(id) ? opt(id).name : `Option ${id}`);
   let text;
@@ -269,4 +301,25 @@ export function describe(project, ops) {
   } else text = 'Changed the drawing';
   if (ops.length > 1 && text !== 'Moved the centre') text += ` and ${ops.length - 1} more change${ops.length === 2 ? '' : 's'}`;
   return text;
+}
+
+/** The words for a change that starts with an object op: resolved on a copy, then named as the server names it. */
+function objectWords(project, ops) {
+  try {
+    const doc = clone(project);
+    const state = { ids: new Set() };
+    const resolved = [];
+    for (const x of ops) {
+      if (!OBJECT_OPS.includes(x.op)) { resolved.push(null); continue; }
+      const r = resolveObjectOp(doc, x, state);
+      if (!r.ok) return 'Changed the objects';
+      for (const y of r.ops) { applyObjectOp(doc, y); resolved.push(y); }
+    }
+    const done = resolved.filter(Boolean);
+    if (!done.length) return 'Nothing changed';
+    if (done.length === resolved.length) return objectSummary(project, done);
+    return `${objectOpWords(project, done[0])} and ${resolved.length - 1} more change${resolved.length === 2 ? '' : 's'}`;
+  } catch {
+    return 'Changed the objects';
+  }
 }

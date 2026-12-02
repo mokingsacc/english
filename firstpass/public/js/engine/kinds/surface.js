@@ -1,0 +1,107 @@
+// The surface kind: ground made from 3 to 5,000 points, each with a level; the triangles (Delaunay, engine/tin.js) and the
+// contour lines are worked out from the points every time and never stored (docs/design.md, Phase 2).
+//   surface = { id: 'S1', kind: 'surface', name: 'Surface 1', points: [{ x, y, z }], interval: 1 }
+// interval is the contour interval in ft (added to the design's fields on 2 Dec 2026: contours need one, and she sets
+// it as she would on a surface style). A surface with a lot of relief for its interval draws every 2nd, 5th, 10th ...
+// level so at most MAX_LEVELS are drawn; shape(obj).interval says which.
+import { cleanPoints, cleanNumber, unknownFields, nearOf, objectOf, r3 } from './fields.js';
+import { whole } from '../format.js';
+import { triangulate, contours, boundary, surfaceMeasures, volumeAbove } from '../tin.js';
+
+const MAX = 5000;
+export const MAX_LEVELS = 200;
+const POINTS = {
+  path: 'points', label: 'Points', unit: 'ft', type: 'points', min: 3, max: MAX,
+  help: 'The points the ground is made from, each with easting, northing and level in feet.',
+};
+const INTERVAL = {
+  path: 'interval', label: 'Contour interval', unit: 'ft', type: 'number', min: 0.1, max: 100, default: 1,
+  help: 'The level difference between contour lines. Every fifth line is a major one.',
+};
+
+const r2 = (v) => Math.round(v * 100) / 100;
+const r4 = (v) => Math.round(v * 10000) / 10000;
+
+/** The interval the contours are drawn at: the one asked for, or a multiple of it so at most MAX_LEVELS are drawn. */
+export function contourStep(interval, lowest, highest) {
+  const relief = highest - lowest;
+  if (!(relief > 0) || relief / interval <= MAX_LEVELS) return interval;
+  for (let k = 1; ; k *= 10) {
+    for (const m of [2, 5, 10]) if (relief / (interval * m * k) <= MAX_LEVELS) return r3(interval * m * k);
+  }
+}
+
+const kind = {
+  kind: 'surface',
+  title: 'Surface',
+  plural: 'surfaces',
+  prefix: 'S',
+  order: 30,
+  fields: [POINTS, INTERVAL],
+  describe: `Ground made from 3 to ${whole(MAX)} points, each with x (easting), y (northing) and z (level) in feet; the `
+    + 'triangles and contour lines are worked out from the points. interval is the contour interval in feet (1 when left out).',
+
+  create(partial = {}, ctx = {}) {
+    const p = objectOf(partial);
+    let points = p.points;
+    if (points === undefined) {
+      // A flat 100 ft square of 5 by 5 points at level 0, centred where she is looking.
+      const near = nearOf(ctx);
+      points = [];
+      for (let j = 0; j < 5; j++) for (let i = 0; i < 5; i++) points.push({ x: r3(near.x - 50 + 25 * i), y: r3(near.y - 50 + 25 * j), z: 0 });
+    }
+    return { points, interval: p.interval === undefined || p.interval === null ? INTERVAL.default : p.interval };
+  },
+
+  validate(raw) {
+    try {
+      if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, value: null, problems: ['There is no surface to check.'] };
+      const extra = unknownFields(raw, kind);
+      if (extra) return { ok: false, value: null, problems: [extra] };
+      const pts = cleanPoints(raw.points, { what: 'surface', min: POINTS.min, max: POINTS.max, needZ: true });
+      const interval = cleanNumber(raw.interval, INTERVAL, 'the surface', INTERVAL.default);
+      const problems = [...pts.problems, ...interval.problems];
+      if (!pts.problems.length && !triangulate(pts.value).tris.length) {
+        problems.push('A surface needs at least 3 points that are not all on one line, and not on top of each other.');
+      }
+      return problems.length ? { ok: false, value: null, problems } : { ok: true, value: { points: pts.value, interval: interval.value }, problems: [] };
+    } catch {
+      return { ok: false, value: null, problems: ['That surface cannot be read.'] };
+    }
+  },
+
+  shape(obj) {
+    const mesh = triangulate(obj.points);
+    const s = surfaceMeasures(mesh);
+    const every = contourStep(obj.interval, s.lowest, s.highest);
+    const major = every * 5;
+    const lines = contours(mesh, every).map((c) => ({ ...c, major: Math.abs(c.z / major - Math.round(c.z / major)) < 1e-9 }));
+    const paths = boundary(mesh).map((loop) => ({ pts: loop.map((i) => ({ x: mesh.pts[i].x, y: mesh.pts[i].y, z: mesh.pts[i].z })), closed: true, tag: 'boundary' }));
+    return { paths, points: [], mesh, contours: lines, interval: every };
+  },
+
+  grips(obj) {
+    return obj.points.map((p, i) => ({ path: `points.${i}`, x: p.x, y: p.y, z: p.z }));
+  },
+
+  /** shape: the shape already made for this object, so the triangles are not worked out twice. */
+  measures(obj, shape = null) {
+    const mesh = shape && shape.mesh ? shape.mesh : triangulate(obj.points);
+    const s = surfaceMeasures(mesh);
+    const out = [
+      { id: 'points', label: 'Points', value: obj.points.length, unit: null },
+      { id: 'triangles', label: 'Triangles', value: s.triangles, unit: null },
+      { id: 'planArea', label: 'Plan area', value: r2(s.planArea), unit: 'sq ft' },
+      { id: 'acres', label: 'Plan area in acres', value: r4(s.planArea / 43560), unit: 'acres' },
+      { id: 'surfaceArea', label: 'Surface area', value: r2(s.surfaceArea), unit: 'sq ft' },
+      { id: 'lowest', label: 'Lowest level', value: s.lowest, unit: 'ft' },
+      { id: 'highest', label: 'Highest level', value: s.highest, unit: 'ft' },
+      { id: 'steepest', label: 'Steepest slope', value: s.steepest === null ? null : r2(s.steepest * 100), unit: 'percent' },
+      { id: 'volume', label: 'Volume above its lowest level', value: s.lowest === null ? null : Math.round(volumeAbove(mesh, s.lowest) / 27 * 10) / 10, unit: 'cu yd' },
+    ];
+    if (mesh.unused.length) out.push({ id: 'unused', label: 'Points left out, on top of another point', value: mesh.unused.length, unit: null });
+    return out;
+  },
+};
+
+export default kind;

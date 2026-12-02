@@ -98,6 +98,7 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/app/grips/splitter-tip.js: Grip: the nose (tip) of a leg's splitter island as built, which can be further out than the asked length when the
 - public/js/app/main.js: The page's start: makes the store, the server link, the drawing and every panel, joins them in one `app` object that
 - public/js/app/model-index.js: What the drawing is made of, for picking and zooming: every primitive of an evaluate result with the object that owns
+- public/js/app/object-ops.js: The four object changes (docs/design.md, Phase 2, Changes), shared by the page (app/ops.js) and the server
 - public/js/app/ops.js: The page's side of the change ops (docs/design.md, Server; the server's own copy is src/worker/store/ops.js): builders
 - public/js/app/prefs.js: Remembered settings on this browser only (palette sizes, which palettes are open, display layers, toggles): a small
 - public/js/app/sample.js: The first-run sample project, used when the page has no key or no server: the server's own sample (a rural four-way
@@ -143,6 +144,12 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/draw/paint-overlay.js: Paints what sits over the model and changes with every mouse move: the grid, selection and rollover highlights, grips
 - public/js/draw/prims.js: Tracing the engine's true lines and arcs onto a 2D canvas through the camera: arcs stay arcs (canvas arc() in screen
 - public/js/draw/underlay.js: The aerial photo under the drawing: standard Web Mercator XYZ tiles from /tiles/naip/{z}/{x}/{y} (zoom 10 to 18),
+- public/js/draw3d/camera3.js: The 3D view's camera: an orbit camera about a target point, its matrices, a point to the screen and the ray under the
+- public/js/draw3d/gl.js: The 3D view drawn with WebGL2: createView3(canvas, opts) -> { resize, request, draw(scene, camera), stats, destroy,
+- public/js/draw3d/index.js: The 3D view's one door: createView3(canvas, opts) picks the WebGL2 drawer (gl.js) or, when WebGL2 is missing or
+- public/js/draw3d/pick3.js: The 3D view's picking and grip dragging, pure maths on a scene3 scene and a camera3 camera (tests/page/pick3.test.mjs).
+- public/js/draw3d/scene3.js: The 3D view's scene: from the drawing's objects (each with its kind's shape) and the roundabout's curbs draped on the
+- public/js/draw3d/wire.js: The 3D view drawn as lines on Canvas 2D, for when WebGL2 is missing or the graphics card was lost: the same face as
 - public/js/engine/checks/entry-speed.js: Entry speed: the fastest path speed on entry (V1, from the entry curve R1) and on the right turn (V5, from
 - public/js/engine/checks/exit-speed.js: Exit speed (for information): the fastest speed of cars leaving by each leg (V3), which matters for people
 - public/js/engine/checks/geometry.js: The shape can be built: every curb meets the circle as drawn, and a car can follow every movement with the
@@ -159,6 +166,12 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/engine/format.js: Number formatting for the sentences the engine writes. Plain and the same everywhere (no locale).
 - public/js/engine/geom.js: Plane geometry on true line segments and circular arcs.
 - public/js/engine/index.js: The engine's public API. The page and the server import from here (and from the parameter, model and
+- public/js/engine/kinds/fields.js: Shared checks for the kinds' fields (public/js/engine/kinds/): a point, a list of points, a number, a yes or no and the
+- public/js/engine/kinds/index.js: The kinds registry (docs/design.md, Phase 2, Kinds). Each kind is one file in this folder that default-exports
+- public/js/engine/kinds/line.js: The line kind: a polyline through 2 to 2,000 points, open or closed into a shape, each point with an optional level
+- public/js/engine/kinds/point.js: The point kind: one position with an optional level, such as a spot level or a survey shot (docs/design.md, Phase 2).
+- public/js/engine/kinds/surface.js: The surface kind: ground made from 3 to 5,000 points, each with a level; the triangles (Delaunay, engine/tin.js) and the
+- public/js/engine/objects.js: What every object shares, whatever its kind (docs/design.md, Phase 2: any object, and 3D): the kinds registry, an object
 - public/js/engine/qp.js: Box-constrained quadratic programme with a pentadiagonal symmetric positive definite matrix:
 - public/js/engine/roundabout/corridor.js: The corridor a fastest path must stay inside, for one movement from leg i to leg j.
 - public/js/engine/roundabout/derive.js: Derived geometry of a single-lane roundabout, from the parameters to true lines and arcs.
@@ -168,6 +181,7 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/engine/roundabout/speeds.js: Fastest path speeds (NCHRP Report 672 section 6.7.1, Equations 6-1 to 6-4).
 - public/js/engine/rules.js: Design limits and constants. Every number the engine uses to judge or build a design lives here,
 - public/js/engine/sight.js: Sight distance.
+- public/js/engine/tin.js: The triangulated ground surface (TIN) maths (docs/design.md, Phase 2): a Delaunay triangulation of points in plan, the
 - public/js/shared/report-prompt.js: The line Report a problem's Copy for Claude puts on her clipboard (report-sheet.js), kept pure so it can be tested. It
 - public/js/shared/report-sheet.js: Report a problem: the sheet, loaded only when opened (ported from practice-hub). One text box, Add a screenshot, and
 - public/js/shared/report.js: Report a problem, loaded by the page (ported from practice-hub; report-sheet.js explains). Kept small: breadcrumbs, the

@@ -464,3 +464,53 @@ just cuts off", and "now im lost, like i cant get back to the roundabout".
   under 24 px across; it zooms back to the first view.
 - The Panorama's first height shows every check row when the window is at least 860 px high (five rows from 700 px,
   three below). Values, limits and check names do not wrap.
+
+## Objects, surfaces and their changes (2 Dec 2026)
+
+Phase 2, part 1 (docs/design.md, "Phase 2: any object, and 3D"): the engine and the store. The owner: "build this in a
+modular way and then i can add more to it". The page's drawing, its commands and the connector's tools do not show
+objects yet; later parts do.
+
+- Kinds: `engine/kinds/point.js` (P), `line.js` (L), `surface.js` (S), listed in `kinds/index.js`; `kinds/fields.js`
+  holds the checks they share. Each has the design's whole contract. A surface has one field the design did not list:
+  `interval`, the contour interval in ft (0.1 to 100, 1 when left out); every fifth level is a major contour, and a
+  surface with more than 200 levels at its interval draws every 2nd, 5th, 10th ... level (`shape(obj).interval`).
+- Every coordinate and level is kept to 0.001 ft. Points may be given as `{x, y, z}` or `[x, y, z]`; they are stored
+  as `{x, y, z}`. A line's level may be null; a surface's may not. A closed line given with its first point again at
+  the end keeps one copy.
+- Refusals are plain sentences with the label and unit: "Level of point 4 must be between -1,000 and 20,000 ft; 25000
+  ft is outside that range." In her words points count from 1, so `points.3` is "point 4". At most three bad points
+  are spelled out, then a count. validate, shapeOf, measuresOf, gripsOf, boundsOf and pathInfo never throw.
+- `engine/tin.js`: Delaunay triangulation, exact (coordinates snapped to 0.001 ft from the middle of the points, exact
+  orientation and in-circle tests), so duplicate, near-duplicate (within 0.001 ft: the first is kept, the others are
+  listed as unused), collinear and cocircular points never break it, and the same points in the same order give the
+  same triangles. `sample`, `contours` (joined lines, the higher ground on the left; a level counts as above where the
+  ground is at it or higher, so the lowest level of a surface draws no line), `boundary`, `surfaceMeasures` (plan and
+  surface area, lowest, highest, steepest slope) and `volumeAbove`.
+- Measured (this machine, warm, median): 5,000 random points triangulated in about 8 ms; a 5,000 point surface of
+  smooth ground shaped and measured in 22 ms, rough ground (7,000 contour pieces at 1 ft) in 46 ms. Under the 60 ms
+  budget (`tests/speed/tin.test.mjs`). The first call after loading takes 50 to 110 ms.
+- `engine/objects.js`: kindOf, validateObject, shapeOf, measuresOf, gripsOf, nextId (the prefix and one more than the
+  highest of that kind), boundsOf, pathInfo, getPath, setPath. Paths: `name`, a field (`points`, `closed`,
+  `interval`, `at`), one point (`points.3`, `at`), one number (`points.3.z`, `at.z`, and `.x`, `.y`).
+- The four ops (`add_object`, `remove_object`, `set_object`, `put_object`) are one shared file,
+  `public/js/app/object-ops.js`, run by the server (`store/ops.js`) and the page (`app/ops.js`) alike, as placeSite
+  is. Resolved ops carry `was`; applying one whose `was` no longer holds is a conflict ("That was changed again
+  since; undo the later change first."). `add_object` also takes `near: {x, y}` for its defaults (the first option's
+  centre otherwise). `put_object` takes the fields given over the object's own; a field it does not know is refused.
+- `project.objects` is left out of the document while it is empty: the first object adds it at the end and removing
+  the last takes it away, so a project from before objects keeps its text and every undo gives back the same JSON in
+  any order.
+- Placing the drawing on a site (`set_site`) now moves every object by the same shift as the option on screen, to
+  0.001 ft, so the move back is exact. Its resolved op carries `shift` only when there are objects.
+- Touch keys: `#objects/S1` and `#objects/S1/points.3.z`, so a change from an old copy is refused only when it touches
+  the same object or point; a site move touches every object.
+- Step names: "Added Surface 1", "Added Surface 1, Edge and Point 1", "Level of point 4 of Surface 1 set to 102.5 ft
+  (was 100 ft)", "Moved 12 points of Surface 1", "Moved Surface 1 by 10 ft east and 5 ft south", "Lowered Surface 1 by
+  2 ft", "Closed Line 1", "Renamed Surface 1 to "Existing ground"". The page names a change as the server does.
+- Limits: 500 objects; 2,000 points in a line, 5,000 in a surface; `DOC_MAX` is 1,500,000 characters ("The project
+  would be too large to keep: at most 1,500,000 characters. Remove an object or an option first."), checked on the page
+  before sending and by the store. A change's ops and inverse together must fit one D1 row (1,800,000 bytes): "That
+  change is too large to keep in one step. Make it in smaller parts, such as one surface at a time." Six full surfaces
+  added in one change are refused; one at a time they go. A change still holds at most 60 ops. The changes route
+  takes a body of up to 1,600,000 bytes.
