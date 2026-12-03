@@ -56,6 +56,10 @@ function fakeFetchServer() {
       doc = { ...doc, seq: doc.seq + 1 };
       void before;
       const change = { batch_id: body.id, summary: `Undo: ${last.summary}` };
+      if (srv.hold) {   // done on the server, the answer held back (a slow network): a poll meanwhile sees the change
+        changes.push({ seq: doc.seq, ops: [], summary: change.summary, actor: 'user', batch_id: body.id });
+        await srv.hold;
+      }
       return json({ ok: true, seq: doc.seq, change, project: doc, ...(srv.undone ? { undone: srv.undone } : {}) });
     }
     if (method === 'GET' && /^\/api\/projects\/[^/]+$/.test(u.pathname)) return json({ project: doc });
@@ -258,6 +262,38 @@ test('undo says whose change went, and copes with an answer that does not say', 
   local.change([op.set('A', 'icd', paramFor('icd').min + 2)]);
   assert.match((await local.undo()).summary, /^Undid your change: /);
   local.stop();
+});
+
+test('her own undo is never named as another window\'s change while its answer is on the way (F8, 3 Dec 2026)', async () => {
+  // The skeptic's flaky step: U done on the server, its answer slow, the poll in between saw the undo and said "Changed in
+  // another window: Undo: ..." and showed it before U had finished.
+  const srv = fakeFetchServer();
+  const clock = fakeClock();
+  const said = [];
+  await withFetch(srv.fetch, async () => {
+    const store = createStore(initialState());
+    const sync = createSync({ api: apiOn(srv), store, doc: null, clock, echo: (t) => said.push(t) });
+    try {
+      await sync.start({ projectId: 'p_1' });
+      sync.change([op.set('A', 'icd', paramFor('icd').min + 8)], 'Inscribed circle diameter set to something');
+      await clock.advance(POLL_MS * 2);
+      const seq = srv.doc.seq;
+      let answer;
+      srv.hold = new Promise((ok) => { answer = ok; });
+      const undone = sync.undo();
+      await clock.advance(POLL_MS * 4);
+      assert.equal(srv.doc.seq, seq + 1, 'done on the server');
+      assert.ok(!said.some((l) => /another window/.test(l)), said.join(' / '));
+      assert.equal(store.get().project.seq, seq, 'the page shows the undo when U has its answer, not before');
+      answer();
+      const r = await undone;
+      assert.ok(r.ok);
+      assert.equal(store.get().project.seq, seq + 1);
+      srv.hold = null;
+      await clock.advance(POLL_MS * 4);
+      assert.ok(!said.some((l) => /another window/.test(l)), said.join(' / '));
+    } finally { sync.stop(); }
+  });
 });
 
 test('more ops than one change holds are refused before anything shows, so the page never shows a change it then drops', async () => {

@@ -164,13 +164,32 @@ test('the one minute test: Claude adds objects, they show in plan and in 3D, she
     assert.match((await history(page, 1))[0], new RegExp(`^\\*\\* STRETCH \\*\\* Level of point 92 of Ground set to ${p1.z} ft \\(was ${target.z} ft\\)$`));
     assert.equal(await page.evaluate(() => window.fpPage.view3.feeder.stats.builds > 0), true);
 
-    // U takes it back.
+    // U takes it back. Its answer is held until she has typed EXPORT DXF and Enter, so the words always come while U still
+    // waits for the server (F8, 3 Dec 2026: this step failed now and then, when the answer came after the Space; "DXF"
+    // then ran as a command of its own). They are kept for EXPORT, as the CAD original keeps type-ahead. A poll while U
+    // waits used to show the undo early and name it "Changed in another window".
+    let answer = null;
+    const held = new Promise((ok) => { answer = ok; });
+    await page.route('**/undo', async (route) => { const r = await route.fetch(); await held; await route.fulfill({ response: r }); });
+    const lines = await page.evaluate(() => document.querySelectorAll('.cl-line').length);
     await page.keyboard.press('Control+z');
     await until(page, async () => (await serverProject(project.id)).objects.find((o) => o.id === 'S1').points[8 * 11 + 3].z === target.z, 'undone on the server');
-    assert.deepEqual((await state(page)).selection, ['obj:S1'], 'the selection stays');
+    await page.waitForTimeout(1600);   // a poll comes in the meantime, and must not show the undo early
+    assert.equal(await page.evaluate(() => window.fpPage.state().project.objects.find((o) => o.id === 'S1').points[8 * 11 + 3].z), p1.z, 'the page shows the undo only with its answer');
 
     // Both downloads, from the 3D view, each passing its own check.
-    const dxf = await downloadOf(page, () => type(page, 'EXPORT DXF'));
+    const dxf = await downloadOf(page, async () => {
+      await page.keyboard.type('EXPORT DXF');
+      await page.keyboard.press('Enter');
+      await settle(page);
+      answer();
+    });
+    const said = await page.evaluate((k) => [...document.querySelectorAll('.cl-line')].slice(k).map((l) => l.textContent), lines);
+    assert.deepEqual(said.slice(0, 3), ['Command: U', `Undid your change: Level of point 92 of Ground set to ${p1.z} ft (was ${target.z} ft)`, 'Command: EXPORT'], said.join(' / '));
+    assert.ok(!said.some((l) => /Unknown command|another window/.test(l)), said.join(' / '));
+    await page.unroute('**/undo');
+    assert.equal(await page.evaluate(() => window.fpPage.state().project.objects.find((o) => o.id === 'S1').points[8 * 11 + 3].z), target.z, 'undone on the page');
+    assert.deepEqual((await state(page)).selection, ['obj:S1'], 'the selection stays');
     const cd = checkDxf(dxf.text);
     assert.deepEqual(cd.problems, []);
     assert.equal(cd.counts['3DFACE'], 200, 'the surface, one face per triangle');
@@ -294,6 +313,45 @@ test('switching keeps the selection and a running command; the view and the came
     assert.deepEqual(await camera(page), cam, 'the camera did not move');
     assert.deepEqual(errors, []);
   } finally { await close(); await context.close(); }
+});
+
+test('the vertical scale is one for the browser: another tab\'s choice is kept, and shown when she opens another project', { skip }, async () => {
+  // The skeptic's case (3 Dec 2026): two tabs; the second chose 10 times; the first, still at 5 times, saved its camera
+  // (which wrote its old copy of every preference back, 5 times with it) and opened another project at 5 times.
+  const a = await server.newProject(), b = await server.newProject();
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const one = await openPage(server, a, { browser, context });
+  let two = null;
+  const scaleOf = (page) => page.evaluate(() => ({ list: document.querySelector('.vw-scale').value, drawn: window.fpPage.view3.camera.vscale,
+    saved: JSON.parse(localStorage.getItem('fp.ui') || '{}')['view3.vscale'] }));
+  try {
+    await one.page.locator('.vw-btn[data-view-mode="3d"]').click();
+    await until(one.page, (p) => p.evaluate(() => !!window.fpPage.view3.scene()), 'the first tab in 3D');
+    await one.page.locator('.vw-scale').selectOption('5');
+    await settle(one.page);
+
+    two = await openPage(server, b, { browser, context });
+    await until(two.page, (p) => p.evaluate(() => !!window.fpPage.view3.scene()), 'the second tab opens in 3D');
+    assert.deepEqual(await scaleOf(two.page), { list: '5', drawn: 5, saved: 5 });
+    await two.page.locator('.vw-scale').selectOption('10');
+    await settle(two.page);
+    assert.deepEqual(await scaleOf(two.page), { list: '10', drawn: 10, saved: 10 });
+
+    // The first tab turns its view (its camera is saved): the choice made in the second tab stays.
+    await one.page.bringToFront();
+    await orbit(one.page);
+    await one.page.waitForTimeout(500);   // the camera is saved after a short pause
+    assert.equal((await scaleOf(one.page)).saved, 10, 'the first tab did not write its old choice back');
+
+    // The first tab opens the other project: the list and the picture take the browser's choice.
+    await type(one.page, 'OPEN');
+    await one.page.locator('.proj', { hasText: b.name }).first().click();
+    await until(one.page, (p) => p.evaluate((n) => window.fpPage.state().project.name === n, b.name), 'the other project opens');
+    await settle(one.page);
+    assert.deepEqual(await scaleOf(one.page), { list: '10', drawn: 10, saved: 10 });
+    assert.deepEqual(one.errors, []);
+    assert.deepEqual(two.errors, []);
+  } finally { await one.close(); if (two) await two.close(); await context.close(); }
 });
 
 test('a grip of a 5,000 point surface dragged in 3D: the surface is built once, each frame only the moving piece', { skip }, async () => {

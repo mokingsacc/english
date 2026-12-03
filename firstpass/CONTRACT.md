@@ -1006,3 +1006,42 @@ their demo.
   camera, and the 5,000 point drag and orbit timed.
 - Not here: the roundabout's own grips (circle size, entry radius) are dragged in plan only; LINE shows no rubber band
   line to the cursor in 3D.
+
+## The 3D view after its check (3 Dec 2026)
+
+A skeptic checked the 3D view on the page and found nine problems. Each was reproduced, then fixed with a test that failed
+first. The check's own numbers were kept only for the last two; the seven fixed first (F1 to F6 and F9, all in the
+commit of 2 Dec) are:
+
+- A grip at 2, 5 or 10 times vertical scale stays under the cursor (`draw3d/pick3.js` `levelPoint`: the flatness test
+  now uses the ray as drawn; at 10 times every ray counted as flat and the point slid 20 to 40 px from the cursor).
+- A click at a point prompt takes a level only from a surface or a point that has one (`pick3.js` `promptPoint`, the
+  plan view's rule). A grip's drawn level or a curb's draped level was taken: a line from the surface to a curb dropped
+  103 ft, and POINT on a grip with no level saved 0. POINT now asks for the level there.
+- Ground at a real site level: the roundabout off every surface lies at the level of the nearest surface edge, never
+  at 0 (`app/view3-scene.js`; with no surface, at the drawing's lowest level), and the first view frames it (it was 97
+  by 32 px).
+- ZOOM Object, Window and Prospector's Zoom to frame by the levels inside the box (`draw3d/scene3.js` `levelsIn`). A
+  surface at 1,480 ft beside ground at 100 ft was drawn 70 by 22 px, half under the view bar.
+- A grip taken by a click waits through a middle drag pan or turn, then follows again; a double middle click fits the
+  view and no longer places the grip (it put it 661 ft away). Esc and PLAN put it back.
+- "3D Front" typed while LINE waits turns the view and LINE asks again; the word answers nothing.
+- A problem report never says a list was cut when none was long enough to cut (`fitReport`, 190 lines of 150 points).
+
+The last two:
+
+- F7, the vertical scale list after opening another project (`ui/view3.js`, `app/prefs.js`). The scale is one for the
+  browser, but each tab kept its own old copy of every preference and wrote all of it back on any change. So a tab still
+  at 5 times wrote 5 back over the 10 times chosen in another tab, and opening another project kept the old 5 in the
+  list and the picture. Now a tab reads the preferences again when another tab changes them, a change writes only its
+  own setting into what is stored, and opening another project takes the browser's vertical scale.
+- F8, the one minute browser test failing now and then after U (Ctrl+Z, then EXPORT DXF typed at once). The cause was
+  in the page, not the test. Words typed while U waited for the server ran as a command of their own ("Unknown command
+  "DXF"", and EXPORT then waited at its question); they now go to the next command (`commands/runner.js`, in the
+  commit of 2 Dec). And a poll while U waited showed the undo before U had its answer, named "Changed in another window:
+  Undo: ..."; now the poll waits for an undo or redo answer, and its id counts as hers before it is sent (`app/sync.js`
+  `sendUndo`). The test now holds U's answer until EXPORT DXF and Enter are typed, so it takes this path every run, and
+  checks the lines said, that nothing shows early, and both downloads.
+- Tests: `tests/web/page3d.test.mjs` (two tabs and OPEN for the scale; the one minute test with U's answer held),
+  `tests/page/sync.test.mjs` (an undo answered late, with polls in between), `tests/page/commands.test.mjs` (words
+  typed while a command winds down).

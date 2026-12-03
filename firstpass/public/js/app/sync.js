@@ -6,7 +6,9 @@
 // the drawing updates without a reload. The poll runs every 1.5 s for two minutes after her last input or the last
 // change, then every 5 s, then every 15 s after ten quiet minutes; any input, the window's focus, the tab showing again,
 // or a poll that brings a change puts it back to 1.5 s at once. A hidden tab does not poll. An answer that is not
-// First Pass's (api.js counts it as no server) never stops saving or polling: both always carry on.
+// First Pass's (api.js counts it as no server) never stops saving or polling: both always carry on. While an undo or
+// redo waits for its answer the poll waits too, and its id is counted as hers before it is sent, so her own undo never
+// shows early or comes back named as another window's change.
 //
 // With no key, or no server when the page opened, everything stays on the page: change and undo work on a local
 // history, and the status bar says the changes are not being saved.
@@ -42,6 +44,7 @@ export function createSync({ api, store, echo = () => {}, onProject = () => {}, 
   let localUndo = [], localRedo = [];
   let redoSeqs = [];
   let flushing = null, timer = 0, dueAt = 0, stopped = false, polling = false;
+  let undoing = 0;                 // undos and redos waiting for their answer
   let lastActive = clock.now();    // her last input, or the last change made by anyone
 
   const net = (state, text) => {
@@ -238,7 +241,7 @@ export function createSync({ api, store, echo = () => {}, onProject = () => {}, 
 
   /** Asks for changes since the newest one seen; takes the server's project when something is new. */
   async function poll() {
-    if (mode !== 'server' || polling || flushing || outbox.length) return;
+    if (mode !== 'server' || polling || flushing || undoing || outbox.length) return;
     polling = true;
     try {
       const r = await api.poll(pid(), seen);
@@ -290,8 +293,7 @@ export function createSync({ api, store, echo = () => {}, onProject = () => {}, 
       return { ok: true, summary: `${undidWords('user', e.words)} (it had not been saved yet)` };
     }
     if (flushing) await flushing;
-    const r = await api.undo(pid(), { id: newChangeId() });
-    return afterUndo(r, true);
+    return afterUndo(await sendUndo({}), true);
   }
 
   async function redo() {
@@ -307,8 +309,15 @@ export function createSync({ api, store, echo = () => {}, onProject = () => {}, 
     const seq = redoSeqs.pop();
     if (seq == null) return { ok: false, error: 'There is nothing to redo.' };
     if (flushing) await flushing;
-    const r = await api.undo(pid(), { seq, id: newChangeId() });
-    return afterUndo(r, false);
+    return afterUndo(await sendUndo({ seq }), false);
+  }
+
+  /** Sends an undo or redo, counted as hers before it goes; the poll waits until its answer is in. */
+  async function sendUndo(body) {
+    const id = newChangeId();
+    mine.add(id);
+    undoing++;
+    try { return await api.undo(pid(), { ...body, id }); } finally { undoing--; }
   }
 
   function afterUndo(r, isUndo) {

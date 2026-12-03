@@ -53,7 +53,9 @@ export function createView3Panel(app, host) {
   const bar = h('div', { class: 'vw-bar', role: 'toolbar', 'aria-label': 'View' }, ...viewBtns, fitBtn, scaleBox, h('span', { class: 'vw-switch', role: 'group' }, planBtn, btn3));
   host.append(canvas, labels, note, bar);
 
-  const camera = createCamera3({ vscale: VSCALES.includes(prefs.get('view3.vscale', 1)) ? prefs.get('view3.vscale', 1) : 1 });
+  /** The vertical scale chosen on this browser: one for every project, and another tab may have chosen it since. */
+  const savedScale = () => { const s = prefs.get('view3.vscale', 1); return VSCALES.includes(s) ? s : 1; };
+  const camera = createCamera3({ vscale: savedScale() });
   scaleSel.value = String(camera.vscale);
   const feeder = createScene3Feeder(app.shapes);
   let view = null, on = false, scene = null, fittedFor = null, saveTimer = 0, lastMiddle = 0;
@@ -540,7 +542,11 @@ export function createView3Panel(app, host) {
       return { kind: view ? view.kind : null, note: view ? view.note : '', draw_ms: percentiles(stats.draws.slice(-120)), scene_build_ms: feeder.stats.lastBuildMs,
         scene_builds: feeder.stats.builds, drag_piece_ms: feeder.stats.lastExtraMs, vertical_scale: camera.vscale };
     },
-    /** Another project was opened: its own camera is placed at its first frame. */
-    forget() { fittedFor = null; feeder.forget(); views.length = 0; },
+    /** Another project was opened: its own camera is placed at its first frame, at the browser's vertical scale. */
+    forget() {
+      fittedFor = null; feeder.forget(); views.length = 0;
+      camera.setVScale(savedScale());
+      scaleSel.value = String(camera.vscale);
+    },
   };
 }
