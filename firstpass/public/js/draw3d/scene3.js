@@ -5,11 +5,14 @@
 // state plane feet near 6.6 million keep their inches in 32-bit floats. Build it again only when the drawing or the
 // selection changes; a camera move reuses it. Hover and hot grips are scene.marks, set by the page without a rebuild.
 //
-//   const scene = buildScene3([{ id, kind, shape, selected, grips? }], { drapes: [{ pts, tag, id? }], ground? })
+//   const scene = buildScene3([{ id, kind, shape, selected, grips?, outline? }], { drapes: [{ pts, tag, id? }], ground?, span?, grid? })
 //   scene.surf {pos, nrm, col, idx}  scene.lines.<group> {seg, col, wid, n}  scene.points  scene.grips  scene.labels
-//   scene.pick (what pick3.js reads)  scene.bounds (true feet, for camera fit)  scene.origin
-// A level that is null (on a path, a point or a grip) is the ground under it: the highest surface there, else 0.
+//   scene.pick (what pick3.js reads)  scene.bounds (true feet, for camera fit)  scene.origin  scene.span (tint levels)
+// A level that is null (on a path, a point or a grip) is the ground under it: opts.ground there, else the highest surface
+// there, else opts.base (0 when not given). scene.levelAt(x, y) answers that level, the one such a thing is drawn at.
 // A new line group is one name in LINE_GROUPS (drawn in that order) and its colours below.
+// A mesh's triangles may be a flat list of point indices, three per triangle (as engine/tin.js gives them), or a list of
+// [i, j, k] triples.
 
 import { LAYERS, GRIP, MODEL_BG } from '../draw/colors.js';
 
@@ -107,21 +110,33 @@ function markList() {
 
 const fin = Number.isFinite;
 
+/** A mesh's triangles as one flat list of point indices (three per triangle), or null when it has none to read. */
+export function flatTris(tris) {
+  if (ArrayBuffer.isView(tris)) return tris;
+  if (!Array.isArray(tris)) return null;
+  if (!tris.length || typeof tris[0] === 'number') return tris;
+  const out = new Int32Array(tris.length * 3).fill(-1);
+  tris.forEach((t, i) => { if (t) { out[i * 3] = t[0]; out[i * 3 + 1] = t[1]; out[i * 3 + 2] = t[2]; } });
+  return out;
+}
+
 /**
- * The ground under (x, y) from a list of meshes ({pts: [{x, y, z}], tris: [[i, j, k]]}): the highest surface there, or
- * null where there is none. Built once per scene; a uniform grid of buckets keeps each look-up to a few triangles.
+ * The ground under (x, y) from a list of meshes ({pts: [{x, y, z}], tris}): the highest surface there, or null where
+ * there is none. Built once per scene; a uniform grid of buckets keeps each look-up to a few triangles.
  */
 export function groundSampler(meshes) {
   let total = 0;
-  for (const m of meshes || []) if (m && Array.isArray(m.pts) && Array.isArray(m.tris)) total += m.tris.length;
+  const usable = [];
+  for (const m of meshes || []) {
+    const f = m && Array.isArray(m.pts) ? flatTris(m.tris) : null;
+    if (f) { usable.push({ pts: m.pts, f }); total += Math.floor(f.length / 3); }
+  }
   // Each usable triangle as 9 numbers (x, y, z of its corners) and its box.
   const T = new Float64Array(total * 9), box = new Float64Array(total * 4);
   let nt = 0, x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (const m of meshes || []) {
-    if (!m || !Array.isArray(m.pts) || !Array.isArray(m.tris)) continue;
-    for (const t of m.tris) {
-      if (!t) continue;
-      const a = m.pts[t[0]], b = m.pts[t[1]], c = m.pts[t[2]];
+  for (const m of usable) {
+    for (let q = 0; q + 2 < m.f.length; q += 3) {
+      const a = m.pts[m.f[q]], b = m.pts[m.f[q + 1]], c = m.pts[m.f[q + 2]];
       if (!a || !b || !c || !fin(a.z) || !fin(b.z) || !fin(c.z) || !fin(a.x) || !fin(b.x) || !fin(c.x) || !fin(a.y) || !fin(b.y) || !fin(c.y)) continue;
       const k = nt * 9;
       T[k] = a.x; T[k + 1] = a.y; T[k + 2] = a.z; T[k + 3] = b.x; T[k + 4] = b.y; T[k + 5] = b.z; T[k + 6] = c.x; T[k + 7] = c.y; T[k + 8] = c.z;
@@ -199,10 +214,14 @@ export function gripSetsShown(scene, camera) {
 }
 
 /**
- * Builds the scene. items: [{ id, kind, shape, selected, grips? }] where shape is the kind's shape(obj) and grips the
- * kind's grips(obj) ([{ path, x, y, z }]; without it a selected object gets a grip on every point of its shape).
- * opts.drapes: [{ pts: [{x, y}], tag, id? }] lines laid on the ground (the roundabout's curbs); opts.ground(x, y):
- * the level there or null (by default the highest surface among the items); opts.drapeStep: ft between draped points.
+ * Builds the scene. items: [{ id, kind, shape, selected, grips?, outline? }] where shape is the kind's shape(obj) and
+ * grips the kind's grips(obj) ([{ path, x, y, z }]; without it a selected object gets a grip on every point of its
+ * shape); outline: false leaves out a selected mesh's outer edge (a piece of a surface, drawn beside the rest of it).
+ * opts.drapes: [{ pts: [{x, y}], tag, id?, closed?, selected? }] lines laid on the ground (the roundabout's curbs);
+ * opts.ground(x, y): the level there or null (by default the highest surface among the items); opts.drapeStep: ft
+ * between draped points; opts.span: { lo, hi } the levels the tint runs between (by default the items' own lowest and
+ * highest), so a piece built apart is tinted as the whole; opts.grid: false leaves out the ground grid; opts.base: the
+ * level where opts.ground (or the items' surfaces) gives none (0 when left out).
  */
 export function buildScene3(items, opts = {}) {
   const list = (Array.isArray(items) ? items : []).filter((it) => it && it.shape);
@@ -210,12 +229,14 @@ export function buildScene3(items, opts = {}) {
   const meshes = [];
   for (const it of list) {
     const m = it.shape.mesh;
-    if (m && Array.isArray(m.pts) && Array.isArray(m.tris) && m.pts.length >= 3) meshes.push({ it, m });
+    const f = m && Array.isArray(m.pts) && m.pts.length >= 3 ? flatTris(m.tris) : null;
+    if (f) meshes.push({ it, m: { pts: m.pts, f } });
   }
   // The ground sampler is made the first time a level is missing (most drawings without drapes never need it).
   let sampler = typeof opts.ground === 'function' ? opts.ground : null;
-  const sample = (x, y) => (sampler ||= groundSampler(meshes.map((q) => q.m)))(x, y);
-  const groundAt = (x, y) => { const z = sample(x, y); return fin(z) ? z : 0; };
+  const sample = (x, y) => (sampler ||= groundSampler(meshes.map((q) => ({ pts: q.m.pts, tris: q.m.f }))))(x, y);
+  const base = fin(opts.base) ? opts.base : 0;
+  const groundAt = (x, y) => { const z = sample(x, y); return fin(z) ? z : base; };
   const zAt = (p) => (fin(p.z) ? p.z : groundAt(p.x, p.y));
 
   // Bounds of everything, true feet.
@@ -233,14 +254,15 @@ export function buildScene3(items, opts = {}) {
   }
   for (const d of drapes) for (const p of (d && d.pts) || []) if (p) grow(p.x, p.y, groundAt(p.x, p.y));
   if (B.x0 === Infinity) Object.assign(B, { x0: -50, y0: -50, x1: 50, y1: 50 });
-  if (B.z0 === Infinity) { B.z0 = 0; B.z1 = 0; }
+  if (B.z0 === Infinity) { B.z0 = base; B.z1 = base; }
   const origin = { x: (B.x0 + B.x1) / 2, y: (B.y0 + B.y1) / 2, z: B.z0 };
   const L = (x, y, z) => [x - origin.x, y - origin.y, z - origin.z];
 
   // Surfaces: one shared index list; normals face up; one level ramp for the whole drawing so levels compare.
   let nv = 0, ni = 0;
-  for (const { m } of meshes) { nv += m.pts.length; ni += m.tris.length * 3; }
+  for (const { m } of meshes) { nv += m.pts.length; ni += m.f.length - (m.f.length % 3); }
   const pos = new Float32Array(nv * 3), nrm = new Float32Array(nv * 3), col = new Uint8Array(nv * 4), idx = new Uint32Array(ni);
+  if (opts.span && fin(opts.span.lo) && fin(opts.span.hi) && opts.span.hi >= opts.span.lo) { zmin = opts.span.lo; zmax = opts.span.hi; }
   const span = zmax - zmin > 1e-6 ? zmax - zmin : 0;
   const lines = Object.fromEntries(LINE_GROUPS.map((g) => [g, segList()]));
   const ranges = [], pickMeshes = [];
@@ -249,7 +271,7 @@ export function buildScene3(items, opts = {}) {
   const tint = [0, 0, 0];
   const eC = rgba(COLORS3.edge);
   for (const { it, m } of meshes) {
-    const n = m.pts.length, first = vo, firstIdx = io, s = it.selected ? SEL_TINT : 0;
+    const n = m.pts.length, first = vo, firstIdx = io, s = it.selected ? SEL_TINT : 0, outline = s && it.outline !== false;
     for (let i = 0; i < n; i++) {
       const p = m.pts[i] || {}, z = fin(p.z) ? p.z : zmin;
       const k = (vo + i) * 3;
@@ -258,12 +280,12 @@ export function buildScene3(items, opts = {}) {
       const q = (vo + i) * 4;
       col[q] = tint[0] + (selC[0] - tint[0]) * s; col[q + 1] = tint[1] + (selC[1] - tint[1]) * s; col[q + 2] = tint[2] + (selC[2] - tint[2]) * s; col[q + 3] = 255;
     }
-    const local = new Uint32Array(m.tris.length * 3);
-    const keys = new Float64Array(m.tris.length * 3);
+    const ntMax = Math.floor(m.f.length / 3);
+    const local = new Uint32Array(ntMax * 3);
+    const keys = new Float64Array(ntMax * 3);
     let nt = 0;
-    for (const t of m.tris) {
-      if (!t) continue;
-      const a = t[0], b = t[1], c = t[2];
+    for (let q = 0; q < ntMax * 3; q += 3) {
+      const a = m.f[q], b = m.f[q + 1], c = m.f[q + 2];
       if (!(a >= 0 && b >= 0 && c >= 0 && a < n && b < n && c < n) || a === b || b === c || a === c) continue;
       local[nt * 3] = a; local[nt * 3 + 1] = b; local[nt * 3 + 2] = c;
       idx[io++] = vo + a; idx[io++] = vo + b; idx[io++] = vo + c;
@@ -302,7 +324,7 @@ export function buildScene3(items, opts = {}) {
         q += count;
         const a = (vo + i) * 3, b = (vo + j) * 3;
         lines.edges.push(pos[a], pos[a + 1], pos[a + 2], pos[b], pos[b + 1], pos[b + 2], eC, WIDTHS.edge);
-        if (s && count === 1) lines.sel.push(pos[a], pos[a + 1], pos[a + 2], pos[b], pos[b + 1], pos[b + 2], selC, WIDTHS.sel);
+        if (outline && count === 1) lines.sel.push(pos[a], pos[a + 1], pos[a + 2], pos[b], pos[b + 1], pos[b + 2], selC, WIDTHS.sel);
       }
     }
     const mpos = pos.subarray(first * 3, (first + n) * 3);
@@ -319,7 +341,7 @@ export function buildScene3(items, opts = {}) {
     const minorC = rgba(COLORS3.contour), majorC = rgba(COLORS3.major);
     for (const c of cs) {
       if (!c || !fin(c.z) || !Array.isArray(c.pts)) continue;
-      const major = step > 0 && Math.abs(c.z / (5 * step) - Math.round(c.z / (5 * step))) < 1e-6;
+      const major = typeof c.major === 'boolean' ? c.major : step > 0 && Math.abs(c.z / (5 * step) - Math.round(c.z / (5 * step))) < 1e-6;
       const g = major ? lines.majors : lines.contours;
       const cc = major ? majorC : minorC, w = major ? WIDTHS.major : WIDTHS.contour;
       for (let i = 1; i < c.pts.length; i++) {
@@ -332,6 +354,7 @@ export function buildScene3(items, opts = {}) {
 
   // Paths: each object's lines and shapes, and the draped curbs. A step with a missing level follows the ground.
   const step = opts.drapeStep > 0 ? opts.drapeStep : drapeStepFor(meshes, B);
+  const hasGround = meshes.length > 0 || typeof opts.ground === 'function';
   const pickLines = [];
   const addPath = (id, pts, closed, tag, selected, drape) => {
     const layer = LAYERS[tag];
@@ -344,7 +367,7 @@ export function buildScene3(items, opts = {}) {
       if (!a || !b || !fin(a.x) || !fin(a.y) || !fin(b.x) || !fin(b.y)) continue;
       const follow = drape || (!fin(a.z) && !fin(b.z));
       const len = Math.hypot(b.x - a.x, b.y - a.y);
-      const k = follow && meshes.length ? Math.max(1, Math.min(budget, Math.ceil(len / step))) : 1;
+      const k = follow && hasGround ? Math.max(1, Math.min(budget, Math.ceil(len / step))) : 1;
       budget = Math.max(1, budget - k);
       let pa = L(a.x, a.y, drape ? groundAt(a.x, a.y) : zAt(a));
       for (let j = 1; j <= k; j++) {
@@ -404,7 +427,7 @@ export function buildScene3(items, opts = {}) {
   const gs = niceStep(size / 10);
   const half = Math.ceil((size * 0.65) / gs) * gs;
   const gx0 = Math.round(origin.x / gs) * gs - half, gy0 = Math.round(origin.y / gs) * gs - half;
-  const lines_ = Math.round((2 * half) / gs);
+  const lines_ = opts.grid === false ? -1 : Math.round((2 * half) / gs);
   const gMin = rgba(COLORS3.grid), gMaj = rgba(COLORS3.gridMajor), gz = B.z0 - origin.z;
   for (let i = 0; i <= lines_; i++) {
     const x = gx0 + i * gs, y = gy0 + i * gs;
@@ -422,6 +445,7 @@ export function buildScene3(items, opts = {}) {
     bounds: { ...B },
     radius,
     grid: { step: gs, level: B.z0 },
+    drapeStep: step,
     surf: { pos, nrm, col, idx, vertexCount: nv, indexCount: io, ranges },
     lines: out,
     points: ptsDone,
@@ -430,11 +454,58 @@ export function buildScene3(items, opts = {}) {
     marks: { hover: -1, hot: -1 },
     pick: { meshes: pickMeshes, lines: pickLines, points: pickPoints },
     ground: sample,
+    // The level a thing with no level is drawn at (x, y in true feet), and the level used where there is no ground.
+    levelAt: groundAt,
+    base,
+    // The levels the surface tint runs between (opts.span for a piece built apart, so it is tinted the same).
+    span: { lo: fin(zmin) ? zmin : 0, hi: fin(zmax) ? zmax : 0 },
     counts: {
       verts: nv, tris: io / 3, points: ptsDone.n, grips: gripsDone.n, labels: labels.length,
       ...Object.fromEntries(LINE_GROUPS.map((g) => [g, out[g].n])),
     },
   };
+}
+
+/**
+ * The lowest and highest level drawn inside a plan box ({x0, y0, x1, y1}, true feet): surface corners, line points and
+ * the parts of lines crossing it, points, and the ground (scene.levelAt) at the box's middle and corners, so a window over
+ * a few big triangles or over open ground still has its levels. { z0, z1 } in true feet, or null. ZOOM Window and
+ * Object frame a box with these, not every level of the drawing.
+ */
+export function levelsIn(scene, box) {
+  if (!scene || !scene.pick || !box || ![box.x0, box.y0, box.x1, box.y1].every(fin)) return null;
+  const o = scene.origin;
+  const X0 = Math.min(box.x0, box.x1) - o.x, X1 = Math.max(box.x0, box.x1) - o.x;
+  const Y0 = Math.min(box.y0, box.y1) - o.y, Y1 = Math.max(box.y0, box.y1) - o.y;
+  let lo = Infinity, hi = -Infinity;
+  const take = (z) => { if (fin(z)) { if (z < lo) lo = z; if (z > hi) hi = z; } };
+  const inside = (x, y) => x >= X0 && x <= X1 && y >= Y0 && y <= Y1;
+  for (const m of scene.pick.meshes || []) {
+    const b = m.box;
+    if (b && (b.x1 < X0 || b.x0 > X1 || b.y1 < Y0 || b.y0 > Y1)) continue;
+    for (let i = 0; i + 2 < m.pos.length; i += 3) if (inside(m.pos[i], m.pos[i + 1])) take(m.pos[i + 2]);
+  }
+  for (const l of scene.pick.lines || []) {
+    const g = l.seg;
+    for (let i = 0; i + 5 < g.length; i += 6) {
+      // The part of the segment inside the box (Liang and Barsky's clip, in plan), its levels at both ends of that part.
+      const ax = g[i], ay = g[i + 1], dx = g[i + 3] - ax, dy = g[i + 4] - ay;
+      let t0 = 0, t1 = 1, ok = true;
+      for (const [p, q] of [[-dx, ax - X0], [dx, X1 - ax], [-dy, ay - Y0], [dy, Y1 - ay]]) {
+        if (Math.abs(p) < 1e-12) { if (q < 0) { ok = false; break; } continue; }
+        const t = q / p;
+        if (p < 0) { if (t > t1) { ok = false; break; } if (t > t0) t0 = t; } else { if (t < t0) { ok = false; break; } if (t < t1) t1 = t; }
+      }
+      if (!ok) continue;
+      const dz = g[i + 5] - g[i + 2];
+      take(g[i + 2] + dz * t0); take(g[i + 2] + dz * t1);
+    }
+  }
+  for (const pt of scene.pick.points || []) for (let i = 0; i + 2 < pt.pos.length; i += 3) if (inside(pt.pos[i], pt.pos[i + 1])) take(pt.pos[i + 2]);
+  const levelAt = typeof scene.levelAt === 'function' ? scene.levelAt : null;
+  if (levelAt) for (const [x, y] of [[(X0 + X1) / 2, (Y0 + Y1) / 2], [X0, Y0], [X1, Y0], [X0, Y1], [X1, Y1]]) take(levelAt(o.x + x, o.y + y) - o.z);
+  if (lo === Infinity) return null;
+  return { z0: o.z + lo, z1: o.z + hi };
 }
 
 /** Grips when the kind gives none: every point of the shape (its points, its paths' points, its mesh's points). */
@@ -457,7 +528,7 @@ function contourInterval(cs) {
 /** Feet between draped points: about half a triangle's size, so a curb follows the ground between them. */
 function drapeStepFor(meshes, B) {
   let tris = 0, area = 0;
-  for (const { m } of meshes) tris += m.tris.length;
+  for (const { m } of meshes) tris += Math.floor(m.f.length / 3);
   if (!tris) return 10;
   area = Math.max(1, (B.x1 - B.x0) * (B.y1 - B.y0));
   return Math.max(0.5, Math.min(20, 0.5 * Math.sqrt((2 * area) / tris)));

@@ -10,6 +10,8 @@
 //   op.putObject(id, {...fields})  the objects (docs/design.md, Phase 2): resolved and applied by object-ops.js, the
 //                                  very code the server runs, so the page and the server keep the same objects
 //   applyOps(project, ops) -> new project (the input is not changed), throws OpRefused with a sentence she reads
+//   changeParts(project, items) -> [[op, ...], ...] many ops cut into changes the server takes (at most 60 ops each,
+//                                  and small enough for one stored row); an item that is a list of ops stays in one change
 // A new op: a builder here, a case in APPLY, and the same op on the server (store/ops.js). placeSite, inCalifornia and
 // siteWords are shared with the server, which imports them from here, so both place a site to the same hundredth of a foot.
 
@@ -17,6 +19,7 @@ import { paramFor, LEG_COUNT, defaultLeg, defaultRoundabout } from '../engine/in
 import { ruleById } from '../engine/rules.js';
 import { fromLatLon, zoneFor } from '../engine/crs.js';
 import { r3 } from '../engine/kinds/fields.js';
+import { objectsOf, getPath } from '../engine/objects.js';
 import {
   OBJECT_OPS, OBJECT_LIMITS, TOO_LARGE, resolveObjectOp, applyObjectOp, objectOpWords, objectSummary, shiftObjects,
 } from './object-ops.js';
@@ -262,6 +265,49 @@ export function applyOps(project, ops) {
   // The server keeps a project of at most 1,500,000 characters; with objects the page says so before sending.
   if (ops.some((o) => OBJECT_OPS.includes(o.op)) && JSON.stringify(drawingOf(doc)).length > OBJECT_LIMITS.docChars) throw new OpRefused(TOO_LARGE);
   return doc;
+}
+
+// ---------------------------------------------------------------- many ops as changes the server takes
+
+// The server takes at most 60 ops in one change (src/worker/store/ops.js LIMITS.opsPerChange), and keeps a change's ops
+// with their undo data in one row of at most 1,800,000 bytes (store/change.js CHANGE_MAX). The page cuts its changes
+// below both, with room to spare for the estimate (opBytes counts characters, and most are plain ASCII digits).
+export const OPS_PER_CHANGE = 60;
+export const CHANGE_BYTES = 1_400_000;
+
+const size = (v) => (v === undefined ? 0 : JSON.stringify(v).length);
+
+/**
+ * About how many bytes one op takes in the stored change: the op as sent and what it replaces (a removed or replaced
+ * object, the old value at a path), each kept twice, once to make the change and once to undo it.
+ */
+export function opBytes(project, o) {
+  if (!o || typeof o !== 'object') return 0;
+  const obj = typeof o.object === 'string' && project ? objectsOf(project).find((x) => x.id === o.object) : null;
+  let was = 0;
+  if (obj && (o.op === 'remove_object' || o.op === 'put_object')) was = size(obj);
+  else if (obj && o.op === 'set_object' && typeof o.path === 'string') was = size(getPath(obj, o.path));
+  return 2 * (size(o) + was) + 200;
+}
+
+/**
+ * Many ops cut into as few changes as the server takes, in order: at most maxOps ops and about maxBytes bytes each
+ * (opBytes). items: ops, or lists of ops that must go in one change (a centre's easting and northing), never split.
+ * A single item larger than a change goes alone, and the server's own check answers for it.
+ */
+export function changeParts(project, items, { maxOps = OPS_PER_CHANGE, maxBytes = CHANGE_BYTES } = {}) {
+  const parts = [];
+  let cur = [], bytes = 0;
+  for (const item of items || []) {
+    const group = Array.isArray(item) ? item.filter(Boolean) : item ? [item] : [];
+    if (!group.length) continue;
+    const b = group.reduce((t, o) => t + opBytes(project, o), 0);
+    if (cur.length && (cur.length + group.length > maxOps || bytes + b > maxBytes)) { parts.push(cur); cur = []; bytes = 0; }
+    cur.push(...group);
+    bytes += b;
+  }
+  if (cur.length) parts.push(cur);
+  return parts;
 }
 
 /** True when two projects hold the same drawing (names, site and zone, options, rules, objects), whatever their seq. */

@@ -1,10 +1,11 @@
 // The command line: a history scrollback above one input line with the >_ marker and "Type a command"; the running
 // command's prompt sits before the input ("ICD Specify inscribed circle diameter <130.00>:") with its options in square
 // brackets, each one clickable. As she types a command an autocomplete list opens above the line. Up and Down recall
-// earlier input; F2 shows the history larger; Space ends a word as Enter does (except when typing a name).
+// earlier input; F2 shows the history larger; Space ends a word as Enter does (except when typing a name: at a text
+// prompt, and at an object or leg prompt while what she typed is the start of a longer name, such as "Point" of "Point 1").
 //   const cl = createCmdline(app, root);  cl.echo('text', kind);  cl.prompt(spec | null);  cl.typeKey('I')
 import { h, ico, setText } from './dom.js';
-import { suggest } from '../commands/parser.js';
+import { suggest, nameGoesOn } from '../commands/parser.js';
 import { openMenu } from './menu.js';
 
 const MAX_LINES = 400;
@@ -85,6 +86,14 @@ export function createCmdline(app, root) {
   function hideList() { list.hidden = true; items = []; pick = -1; }
   function mark() { [...list.children].forEach((c, i) => c.classList.toggle('on', i === pick)); }
 
+  /** At an object or leg prompt, whether what she typed so far is the start of a longer name: a space goes on with it. */
+  function inName() {
+    if (!spec || (spec.type !== 'object' && spec.type !== 'leg')) return false;
+    const round = spec.type === 'leg' || spec.legs ? app.round() : null;
+    const names = [...(spec.type === 'object' ? app.objects().map((o) => o.name) : []), ...(round ? round.legs.map((l) => l.name) : [])];
+    return nameGoesOn(names, input.value);
+  }
+
   input.addEventListener('input', () => { recall = -1; showList(); });
   input.addEventListener('blur', () => setTimeout(hideList, 120));
   input.addEventListener('keydown', (e) => {
@@ -94,7 +103,7 @@ export function createCmdline(app, root) {
       if (pick >= 0 && items[pick]) submit(items[pick].name); else submit();
       return;
     }
-    if (k === ' ' && !(spec && spec.type === 'text')) {
+    if (k === ' ' && !(spec && spec.type === 'text') && !inName()) {
       e.preventDefault(); e.stopPropagation();
       if (pick >= 0 && items[pick]) submit(items[pick].name); else submit();
       return;

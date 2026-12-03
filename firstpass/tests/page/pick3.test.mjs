@@ -5,7 +5,7 @@
 // or straight down.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pick3, hitSurface, pointUnder, levelPoint, levelChange, levelOnUpright } from '../../public/js/draw3d/pick3.js';
+import { pick3, hitSurface, pointUnder, levelPoint, levelChange, levelOnUpright, promptPoint } from '../../public/js/draw3d/pick3.js';
 import { buildScene3 } from '../../public/js/draw3d/scene3.js';
 import { createCamera3 } from '../../public/js/draw3d/camera3.js';
 
@@ -183,6 +183,32 @@ test('levelPoint: the cursor meets the grip\'s own level, so the point moves lev
   assert.ok([nothing.x, nothing.y, nothing.z].every(Number.isFinite));
 });
 
+test('levelPoint at 2, 5 and 10 times vertical scale: the grip stays under the cursor, as at true scale', () => {
+  // The review's case: a corner view of a 300 ft drawing 0 to 110 ft high, a grip at 100 ft, the cursor moved 20 and
+  // 40 px up and down. The flatness test was made on the true ray, whose climb is divided by the scale, so at 10 times
+  // every ray counted as flat and the point moved only sideways, 20 to 40 px from the cursor.
+  const box = { x0: 6638800, y0: 1987200, z0: 0, x1: 6639100, y1: 1987500, z1: 110 };
+  const g = { x: 6638950, y: 1987350, z: 100 };
+  for (const vs of [1, 2, 5, 10]) {
+    const cam = createCamera3({ w: 864, h: 375, vscale: vs });
+    cam.view('corner', box);
+    const s = cam.project(g);
+    for (const dy of [-40, -20, 20, 40]) {
+      const p = levelPoint(cam, s.x, s.y + dy, g.z, g);
+      assert.equal(p.z, 100, 'the level stays');
+      const back = cam.project(p);
+      near(Math.hypot(back.x - s.x, back.y - (s.y + dy)), 0, 1e-3, `at ${vs} times, ${dy} px: the point lands under the cursor`);
+      assert.ok(Math.hypot(p.x - g.x, p.y - g.y) > 5, `at ${vs} times, ${dy} px: the point moved`);
+    }
+  }
+  // Seen nearly edge on in view space (Front at 10 times), the upright plane still takes over: no wild answer.
+  const cam = createCamera3({ w: 864, h: 375, vscale: 10, target: g, yaw: 0, pitch: 0, dist: 300 });
+  const a = cam.project(g);
+  const side = levelPoint(cam, a.x + 50, a.y + 3, g.z, g);
+  assert.ok(side.x > g.x + 1, 'east with the cursor');
+  near(side.y, g.y, 1e-6, 'no lurch toward or away from her');
+});
+
 test('levelChange: a drag up raises the point, by the feet the cursor moved up the upright line through it', () => {
   const s = buildScene3([surface('S1', grid(11, 11, 20, () => 100))]);
   const cam = camFor(s);
@@ -210,6 +236,52 @@ test('levelChange: a drag up raises the point, by the feet the cursor moved up t
   assert.equal(levelChange(cam, anchor, { x: NaN, y: 0 }, d0), 0);
   const huge = levelChange(cam, anchor, d0, { x: d0.x, y: d0.y - 1e9 });
   assert.ok(Number.isFinite(huge) && Math.abs(huge) <= Math.max(1000, 10 * cam.radius));
+});
+
+test('a click at a point prompt takes a level only from a surface or a point that has one (the plan view\'s rule)', () => {
+  // The review: a grip's drawn level, a curb's or a line's draped level was taken as the point's level, so a line drawn
+  // from the surface to a curb off it dropped 103 ft, and POINT on a no-level grip saved level 0.
+  const ground = grid(11, 11, 20, () => 103);
+  const edge = [{ x: SP.x + 40, y: SP.y + 60, z: null }, { x: SP.x + 160, y: SP.y + 60, z: null }];
+  const kerb = [{ x: SP.x + 400, y: SP.y, z: null }, { x: SP.x + 400, y: SP.y + 200, z: null }];
+  const spot = { x: SP.x + 300, y: SP.y + 300, z: 104.25 };
+  const s = buildScene3([
+    surface('S1', ground),
+    lineObj('L1', edge, { selected: true, grips: edge.map((p, i) => ({ path: `points.${i}`, ...p })) }),
+    lineObj('L2', kerb),
+    pointObj('P1', spot),
+  ], { drapes: [{ pts: [{ x: SP.x + 500, y: SP.y }, { x: SP.x + 500, y: SP.y + 200 }], tag: 'curb', id: 'leg:S' }] });
+  const cam = createCamera3({ w: 1200, h: 800 });
+  cam.view('top', s.bounds);
+  const nodes = { L1: edge, L2: kerb, P1: [spot], S1: ground.pts };
+  const opts = { snap: true, nodesOf: (id) => nodes[id] || null };
+  const at = (w) => { const q = cam.project({ ...w, z: Number.isFinite(w.z) ? w.z : s.levelAt(w.x, w.y) }); return [q.x, q.y]; };
+  // A grip of a line with no level: its exact place and no level (it is drawn on the ground at 103 ft).
+  let r = promptPoint(s, cam, ...at(edge[0]), opts);
+  assert.equal(r.kind, 'grip');
+  assert.deepEqual(r.point, { x: edge[0].x, y: edge[0].y });
+  // A point on the surface: its level there.
+  r = promptPoint(s, cam, ...at({ x: SP.x + 33.3, y: SP.y + 147.7, z: 103 }), { snap: false });
+  assert.equal(r.kind, 'surface');
+  near(r.point.z, 103, 1e-3);
+  // A line off the surface with no level, and a draped curb: the plan place only, never the level they are drawn at.
+  r = promptPoint(s, cam, ...at({ x: SP.x + 400, y: SP.y + 77, z: null }), opts);
+  assert.deepEqual([r.kind, r.id, 'z' in r.point], ['line', 'L2', false]);
+  near(r.point.y, SP.y + 77, 0.5);
+  r = promptPoint(s, cam, ...at({ x: SP.x + 500, y: SP.y + 120, z: null }), opts);
+  assert.deepEqual([r.kind, r.id, 'z' in r.point], ['line', 'leg:S', false]);
+  // Object snap: the end of the kerb (no level) and the spot level (104.25 ft) are taken exactly, as in the plan view.
+  const end = at(kerb[1]);
+  r = promptPoint(s, cam, end[0] + 4, end[1] + 3, opts);
+  assert.deepEqual([r.kind, r.id, r.point], ['node', 'L2', { x: kerb[1].x, y: kerb[1].y }]);
+  const sp = at(spot);
+  r = promptPoint(s, cam, sp[0] + 2, sp[1] - 2, opts);
+  assert.deepEqual([r.kind, r.id, r.point], ['node', 'P1', spot]);
+  // Snap off: the spot gives its plan place only.
+  r = promptPoint(s, cam, sp[0] + 2, sp[1] - 2, { snap: false });
+  assert.equal('z' in r.point, false);
+  // Empty space: nothing (the page then takes the plan place under the cursor, with no level).
+  assert.equal(promptPoint(s, cam, 2, 2, opts), null);
 });
 
 test('picking answers null on empty scenes and junk, and never throws', () => {

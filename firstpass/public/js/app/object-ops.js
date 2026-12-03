@@ -7,12 +7,15 @@
 //                                             at) or one number of it (points.3.z, at.z, and .x or .y); points count from 0
 //   put_object    {object: id, value: {...fields, name?}}   the whole object replaced; a field left out keeps its value;
 //                                                          the kind and the id cannot change
+//   move_object   {object: id, dx?, dy?, dz?}   every point of the object moved by one shift in ft (added 2 Dec 2026 for
+//                                             Claude's move_objects): stored small, see "move_object" below
 // Every value goes through the kind's validate (add and put through its create first, for the defaults). A change that
 // names an unknown kind, object or path is refused in a plain sentence that lists what there is.
 //
 //   resolveObjectOp(doc, raw, state) -> {ok: true, ops} | {ok: false, error}. The resolved ops are explicit and carry was:
 //     {op: 'add_object', object, index}            {op: 'remove_object', object: id, index, was}
 //     {op: 'set_object', object: id, path, value, was}   {op: 'put_object', object: id, value, was}
+//     {op: 'move_object', object: id, dx, dy, dz, was, now}   was and now: fingerprints of the object before and after
 //     state.ids: the ids added or removed earlier in the same change, so no id is used twice inside one change.
 //   applyObjectOp(doc, op) -> null, or {conflict: true} when the drawing no longer holds op.was (doc is changed in place)
 //   invertObjectOp(op)  objectTouchKeys(op)  objectOpWords(doc, op)  objectSummary(doc, ops)
@@ -25,7 +28,7 @@
 import { KINDS, kindOf, kindList, objectsOf, fieldsOf, nextId, idNumber, cleanName, pathInfo, getPath, setPath, NAME_MAX } from '../engine/objects.js';
 import { r3, ft, pointWords, unknownFields } from '../engine/kinds/fields.js';
 
-export const OBJECT_OPS = ['add_object', 'remove_object', 'set_object', 'put_object'];
+export const OBJECT_OPS = ['add_object', 'remove_object', 'set_object', 'put_object', 'move_object'];
 export const OBJECT_LIMITS = { objects: 500, docChars: 1_500_000, nameMax: NAME_MAX };
 export const TOO_LARGE = 'The project would be too large to keep: at most 1,500,000 characters. Remove an object or an option first.';
 
@@ -171,7 +174,83 @@ function resolvePut(doc, raw) {
   return { ok: true, ops: [{ op: 'put_object', object: obj.id, value, was: clone(obj) }] };
 }
 
-const RESOLVE = { add_object: resolveAdd, remove_object: resolveRemove, set_object: resolveSet, put_object: resolvePut };
+// ---------------------------------------------------------------- move_object: a move kept small
+// move_object {object: id, dx?, dy?, dz?} moves every point of one object by one shift (dz moves only the levels it has;
+// an empty level stays empty). put_object would keep the whole object twice in the change and twice in its undo (about
+// 900,000 bytes for a 5,000 point surface, so two such surfaces could not move in one step). This op is resolved as
+//   {op: 'move_object', object: id, dx, dy, dz, was, now}
+// where dx, dy and dz are whole thousandths of a foot and was and now are fingerprints of the object's JSON before and
+// after (its length and a 53 bit hash), about 100 bytes whatever its size. Its inverse is the opposite shift with was and
+// now swapped. Since every coordinate is kept to 0.001 ft, the opposite shift gives back the very same numbers, and
+// applying either first checks the fingerprint (a conflict when the object was changed since) and then that the result
+// matches (so a move that would not give back the same JSON is refused, never stored).
+
+/** A short fingerprint of a value's JSON: "<length>:<53 bit hash in base 36>". Same text, same fingerprint. */
+export function fingerprint(value) {
+  const s = JSON.stringify(value ?? null);
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 2654435761);
+    h2 = Math.imul(h2 ^ c, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return `${s.length}:${(4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36)}`;
+}
+
+/** Whether any point of the object has a level. Kind-blind: it reads the fields table. */
+function hasLevel(obj, kind) {
+  for (const f of kind.fields) {
+    const v = obj[f.path];
+    if (f.type === 'point' && isObj(v) && Number.isFinite(v.z)) return true;
+    if (f.type === 'points' && Array.isArray(v) && v.some((p) => isObj(p) && Number.isFinite(p.z))) return true;
+  }
+  return false;
+}
+
+/** A copy of obj with every point moved by {dx, dy, dz} to the nearest 0.001 ft (levels only where there is one). */
+export function movedObject(obj, s) {
+  const kind = kindOf(obj);
+  if (!kind) return null;
+  const out = clone(obj);
+  const move = (p) => {
+    if (!isObj(p)) return;
+    p.x = r3(p.x + s.dx);
+    p.y = r3(p.y + s.dy);
+    if (Number.isFinite(p.z)) p.z = r3(p.z + s.dz);
+  };
+  for (const f of kind.fields) {
+    if (f.type === 'point') move(out[f.path]);
+    else if (f.type === 'points' && Array.isArray(out[f.path])) out[f.path].forEach(move);
+  }
+  return out;
+}
+
+const MOVE_WORDS = { dx: 'east', dy: 'north', dz: 'up' };
+
+function resolveMove(doc, raw) {
+  const r = needObject(doc, raw.object);
+  if (r.error) return refuse(r.error);
+  const obj = r.obj;
+  const kind = kindOf(obj);
+  const s = {};
+  for (const k of ['dx', 'dy', 'dz']) {
+    const v = raw[k] ?? 0;
+    if (typeof v !== 'number' || !Number.isFinite(v)) return refuse(`The move ${MOVE_WORDS[k]} (${k}) must be a number in ft.`);
+    s[k] = r3(v);
+  }
+  if (!hasLevel(obj, kind)) s.dz = 0;
+  if (!s.dx && !s.dy && !s.dz) return { ok: true, ops: [] };
+  const moved = movedObject(obj, s);
+  const v = kind.validate(fieldsOf(moved));
+  if (!v.ok) return refuse(`${obj.name} cannot be moved there. ${problemsText(v.problems)}`);
+  const was = fingerprint(obj), now = fingerprint(moved);
+  if (was === now) return { ok: true, ops: [] };
+  return { ok: true, ops: [{ op: 'move_object', object: obj.id, dx: s.dx, dy: s.dy, dz: s.dz, was, now }] };
+}
+
+const RESOLVE = { add_object: resolveAdd, remove_object: resolveRemove, set_object: resolveSet, put_object: resolvePut, move_object: resolveMove };
 
 /** One raw object op resolved against doc. See the head of this file. Never throws. */
 export function resolveObjectOp(doc, raw, state = { ids: new Set() }) {
@@ -212,6 +291,14 @@ export function applyObjectOp(doc, op) {
       doc.objects[i] = clone(op.value);
       return null;
     }
+    case 'move_object': {
+      const i = at(op.object);
+      if (i < 0 || fingerprint(objects[i]) !== op.was) return CONFLICT;
+      const moved = movedObject(objects[i], { dx: op.dx || 0, dy: op.dy || 0, dz: op.dz || 0 });
+      if (!moved || fingerprint(moved) !== op.now) return CONFLICT;
+      doc.objects[i] = moved;
+      return null;
+    }
     default: return CONFLICT;
   }
 }
@@ -223,6 +310,7 @@ export function invertObjectOp(op) {
     case 'remove_object': return { op: 'add_object', object: op.was, index: op.index };
     case 'set_object': return { op: 'set_object', object: op.object, path: op.path, value: op.was, was: op.value };
     case 'put_object': return { op: 'put_object', object: op.object, value: op.was, was: op.value };
+    case 'move_object': return { op: 'move_object', object: op.object, dx: r3(-op.dx), dy: r3(-op.dy), dz: r3(-op.dz), was: op.now, now: op.was };
     default: throw new Error(`no inverse for ${op && op.op}`);
   }
 }
@@ -356,6 +444,10 @@ export function objectOpWords(doc, op) {
     case 'add_object': return `Added ${op.object.name}`;
     case 'remove_object': return `Removed ${op.was.name}`;
     case 'put_object': return putWords(op.was, op.value);
+    case 'move_object': {
+      const obj = objectsOf(doc).find((o) => o.id === op.object);
+      return shiftWords(obj ? obj.name : op.object, op);
+    }
     case 'set_object': {
       const obj = objectsOf(doc).find((o) => o.id === op.object);
       const name = obj ? obj.name : op.object;
@@ -383,6 +475,13 @@ export function objectSummary(doc, ops) {
   if (ops.every((o) => o.op === 'put_object' && o.was.name === o.value.name)) {
     const shifts = ops.map((o) => shiftOf(o.was, o.value));
     if (shifts.every((s) => s && same(s, shifts[0]))) return shiftWords(namesList(ops.map((o) => o.was.name)), shifts[0]);
+  }
+  // One move for several objects: the same shift, except that an object with no levels was not moved up or down.
+  const dz = (ops.find((o) => o.op === 'move_object' && o.dz) || { dz: 0 }).dz;
+  if (ops.every((o) => o.op === 'move_object' && o.dx === ops[0].dx && o.dy === ops[0].dy && (o.dz === dz || o.dz === 0))) {
+    const objects = objectsOf(doc);
+    const nameOf = (id) => { const o = objects.find((x) => x.id === id); return o ? o.name : id; };
+    return shiftWords(namesList(ops.map((o) => nameOf(o.object))), { dx: ops[0].dx, dy: ops[0].dy, dz });
   }
   return `${objectOpWords(doc, ops[0])} and ${plural(ops.length - 1, 'more change')}`;
 }

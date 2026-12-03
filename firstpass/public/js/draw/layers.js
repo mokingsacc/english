@@ -4,7 +4,7 @@
 // are one frame); in it onFrame(now) runs, which works out the scene and calls draw(). There is no idle loop: nothing
 // is drawn until something asks. The aerial photo is kept in a bitmap of its own, painted again only when the view, the
 // size, or the photo itself changes (scene.underlay.key(): on or off, the zone, a tile arrived); the model (the photo's
-// bitmap, grid, roundabout, paths, labels) is kept in a second bitmap and only painted again when the scene's
+// bitmap, grid, objects, roundabout, paths, labels) is kept in a second bitmap and only painted again when the scene's
 // modelVersion, the camera or the photo changes, so a grip drag paints the drawing over the kept photo without drawing
 // the tiles again; the cursor, grips and windows go on top each frame. A new pass: paint it in paintModel (changes with
 // the drawing) or paintOverlay (changes with the mouse).
@@ -12,6 +12,7 @@
 import { MODEL_BG } from './colors.js';
 import { paintModel, paintLegend } from './paint-model.js';
 import { paintOverlay, paintGrid } from './paint-overlay.js';
+import { paintObjectsUnder, paintObjectsOver } from './paint-objects.js';
 
 export function createLayers(canvas, { onFrame = null, maxDpr = 3 } = {}) {
   const ctx = canvas.getContext('2d', { alpha: false });
@@ -88,7 +89,9 @@ export function createLayers(canvas, { onFrame = null, maxDpr = 3 } = {}) {
           mctx.fillRect(0, 0, w, h);
         }
         paintGrid(mctx, camera, scene);
+        paintObjectsUnder(mctx, camera, scene);   // surfaces under the roundabout
         paintModel(mctx, camera, scene);
+        paintObjectsOver(mctx, camera, scene);    // lines, points and the level labels over it
         paintLegend(mctx, camera, scene);
         modelKey = key;
         stats.modelPaints++;

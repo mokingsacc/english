@@ -259,3 +259,17 @@ test('undo says whose change went, and copes with an answer that does not say', 
   assert.match((await local.undo()).summary, /^Undid your change: /);
   local.stop();
 });
+
+test('more ops than one change holds are refused before anything shows, so the page never shows a change it then drops', async () => {
+  // The skeptic's case (2 Dec 2026): 61 objects edited at once in Properties showed the change, then "Not saved".
+  const store = createStore(initialState());
+  const sync = createSync({ api: { hasKey: () => false }, store, doc: null });
+  await sync.start();
+  const before = store.get().project;
+  const o = before.options[0];
+  const ops = Array.from({ length: 61 }, (_, i) => op.set(o.id, 'icd', 120 + (i % 2)));
+  const r = sync.change(ops);
+  assert.deepEqual(r, { ok: false, error: 'Nothing was changed: that is 61 changes in one step, and one step holds at most 60.' });
+  assert.equal(store.get().project, before, 'nothing shows');
+  assert.ok(sync.change(ops.slice(0, 60)).ok, '60 go');
+});

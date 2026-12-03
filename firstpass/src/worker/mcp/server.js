@@ -6,7 +6,7 @@ import { HttpError } from '../http.js';
 import { userByToken } from '../store/users.js';
 import { noteTrace } from '../debug/trace.js';
 import { INSTRUCTIONS } from './instructions.js';
-import { LIST, toolByName } from './registry.js';
+import { listTools, toolByName } from './registry.js';
 import { checkArgs, dropNulls } from './args.js';
 import { Refusal } from './common.js';
 
@@ -59,7 +59,7 @@ async function dispatch(ctx, msg) {
     return result(id, { protocolVersion: v, capabilities: { tools: { listChanged: false } }, serverInfo: SERVER_INFO, instructions: INSTRUCTIONS });
   }
   if (method === 'ping') return result(id, {});
-  if (method === 'tools/list') return result(id, { tools: LIST });
+  if (method === 'tools/list') return result(id, { tools: listTools() });
   if (method === 'tools/call') {
     const args = params.arguments == null ? {} : params.arguments;
     if (!isObj(args)) return error(id, -32602, 'arguments must be an object');

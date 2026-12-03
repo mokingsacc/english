@@ -1,6 +1,7 @@
 // Dynamic input: the small box by the cursor while a grip is dragged, showing the value being changed (its label from
 // the parameters table) in a field she can type into. Enter takes the typed value, Tab moves to the next field (the
-// centre grip has easting and northing), Esc puts the value back. A radius shows as it is built; when the radius asked
+// centre grip has easting and northing; an object's point has easting, northing and level, the level left empty for
+// none), Esc puts the value back. A radius shows as it is built; when the radius asked
 // for and the one built differ, a line under the field says both ("asked 250.00 ft, built 132.00 ft"). The box stays
 // inside the drawing: near an edge it goes to the other side of the cursor (its size is measured when it opens and when
 // the note shows or goes, never on every move).
@@ -41,8 +42,12 @@ export function createDynInput(app, host) {
   }
 
   function commit() {
-    const vals = fields.map(({ input }) => Number(String(input.value).replace(/\s*(ft|mph|degrees?|deg)\s*$/i, '')));
-    if (vals.some((v) => !Number.isFinite(v))) { app.echo('Type a number in each field.', 'error'); return; }
+    // A field marked optional (an object point's Level) may be left empty: its value is then null.
+    const vals = fields.map(({ input, f }) => {
+      const t = String(input.value).replace(/\s*(ft|mph|degrees?|deg)\s*$/i, '').trim();
+      return f.optional && t === '' ? null : Number(t);
+    });
+    if (vals.some((v) => v !== null && !Number.isFinite(v))) { app.echo('Type a number in each field.', 'error'); return; }
     spec.onEnter(vals);
   }
 
@@ -79,5 +84,14 @@ export function createDynInput(app, host) {
       box.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
     },
     typing: () => typed,
+    /** The next field (Tab from the drawing): focused with its value selected, so typing replaces it. */
+    nextField() {
+      if (!fields.length) return false;
+      active = (active + 1) % fields.length;
+      fields[active].input.focus();
+      fields[active].input.select();
+      typed = true;
+      return true;
+    },
   };
 }

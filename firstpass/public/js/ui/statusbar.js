@@ -1,4 +1,5 @@
-// The status bar along the very bottom: the cursor's northing and easting in feet (two decimals, live), the drawing
+// The status bar along the very bottom: the cursor's northing and easting in feet (two decimals, live; in the 3D view its
+// level too when it is over a surface), the drawing
 // aids (grid F7, polar tracking to 15 degree bearings F10, object snap F3, dynamic input F12) and the layer display
 // list, the coordinate zone and units, one quiet line about the aerial photo, the sync state in plain words, and Check
 // myself. A new toggle: one row in TOGGLES and its flag in store.js toggles.
@@ -37,14 +38,15 @@ export function createStatusbar(app, root) {
   const zone = h('div', { class: 'sb-zone', 'data-tip': 'Coordinate system', 'data-tip-text': 'California state plane coordinates of this project. Angles are bearings clockwise from north.' });
   const photo = h('div', { class: 'sb-photo' });
   const net = h('div', { class: 'sb-net', role: 'status' }, h('span', { class: 'dot' }), h('span', { class: 'sb-net-text' }));
-  const self = h('button', { type: 'button', class: 'sb-self', 'data-tip': 'Check myself', 'data-tip-text': 'Checks the server, the connector, the maths, the export, the photos and the speed of this machine.' }, ico('selfcheck', 16), h('span', { text: 'Check myself' }));
+  const self = h('button', { type: 'button', class: 'sb-self', 'data-tip': 'Check myself', 'data-tip-text': 'Checks the server, the connector, the maths, the export, the photos, the 3D view and the speed of this machine.' }, ico('selfcheck', 16), h('span', { text: 'Check myself' }));
   self.addEventListener('click', () => app.runCommand('CHECKMYSELF'));
   root.append(coords, model, toggles, h('div', { class: 'sb-sep' }), zone, photo, h('div', { class: 'sb-fill' }), net, self);
   const netText = net.querySelector('.sb-net-text');
 
   return {
     update(st, cursor) {
-      setText(coords, cursor ? `N ${fmt(cursor.y)} ft   E ${fmt(cursor.x)} ft` : 'N -   E -');
+      // In the 3D view the cursor on a surface has a level too.
+      setText(coords, cursor ? `N ${fmt(cursor.y)} ft   E ${fmt(cursor.x)} ft${Number.isFinite(cursor.z) ? `   Level ${fmt(cursor.z)} ft` : ''}` : 'N -   E -');
       for (const t of TOGGLES) {
         setClass(btns[t.key], 'on', !!st.toggles[t.key]);
         btns[t.key].setAttribute('aria-pressed', st.toggles[t.key] ? 'true' : 'false');

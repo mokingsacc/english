@@ -52,3 +52,10 @@ export function checkArgs(schema, args) {
 export function dropNulls(args) {
   return Object.fromEntries(Object.entries(args || {}).filter(([, v]) => v !== null && v !== undefined));
 }
+
+/**
+ * One object's fields without those sent as null, one level down (a new object in add_objects, the fields of a
+ * change_objects value). An item's schema lists every kind's fields, so Claude may send another kind's field as null
+ * ("points": null on a point); that counts as left out. A null deeper in, such as a point's level, is kept.
+ */
+export const dropNullFields = v => (isObj(v) ? dropNulls(v) : v);

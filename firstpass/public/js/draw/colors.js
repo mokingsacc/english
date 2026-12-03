@@ -27,10 +27,22 @@ export const LAYERS = {
   selection:  { label: 'Selected', color: '#4fa8ff', width: 2.6, dash: [6, 4] },
   hover:      { label: 'Under the cursor', color: '#9fd0ff', width: 2.6 },
   grid:       { label: 'Grid', color: 'rgba(120,136,154,0.16)', major: 'rgba(120,136,154,0.30)' },
+  // Objects (docs/design.md Phase 2): lines, closed shapes, points with their levels, surfaces.
+  objLine:    { label: 'Lines', color: '#ffc845', width: 1.5 },
+  objShape:   { label: 'Closed shapes', color: '#ff9ad5', width: 1.5, fill: 'rgba(255,154,213,0.06)' },
+  objPoint:   { label: 'Points', color: '#ffd54a', width: 1.4 },
+  levelLabel: { label: 'Point levels', color: '#e8edf2', halo: 'rgba(16,20,26,0.85)' },
+  surfEdge:   { label: 'Surface triangles', color: 'rgba(150,172,194,0.24)', width: 1 },
+  surfBorder: { label: 'Surface border', color: '#86b4d8', width: 1.3 },
+  contour:    { label: 'Minor contours', color: 'rgba(196,146,98,0.62)', width: 1 },
+  contourMajor: { label: 'Major contours', color: '#e9a95f', width: 1.9 },
+  contourLabel: { label: 'Contour levels', color: '#f3c891', halo: 'rgba(16,20,26,0.88)' },
+  sketch:     { label: 'Line being drawn', color: '#ffc845', width: 1.5 },
 };
 
 // Grips as the CAD habit colours them: cool (blue), hover (warmer), hot (red).
-export const GRIP = { cool: '#1e7bff', hover: '#ff8a3d', hot: '#ff1a1a', edge: '#0b0f14', size: 8 };
+// room: the screen px an object's grip needs round it to show; closer grips wait until she zooms in (object-paint.js).
+export const GRIP = { cool: '#1e7bff', hover: '#ff8a3d', hot: '#ff1a1a', edge: '#0b0f14', size: 8, room: 20 };
 
 export const CURSOR = { color: '#e6ebf0', pick: 9, arm: 46 };
 export const WINDOW = { stroke: '#4fa8ff', fill: 'rgba(60,140,255,0.16)' };
@@ -46,10 +58,12 @@ export const DISPLAY = [
   { key: 'sight', label: 'Sight triangles', kw: 'Triangles' },
   { key: 'landtake', label: 'Land take', kw: 'Landtake' },
   { key: 'photo', label: 'Aerial photo', kw: 'pHoto' },
+  { key: 'contours', label: 'Contours', kw: 'cOntours' },
+  { key: 'mesh', label: 'Surface triangles', kw: 'Mesh' },
 ];
 
 export function defaultDisplay() {
-  return { curbs: true, edges: true, islands: true, paths: true, speeds: true, sight: false, landtake: false, photo: true };
+  return { curbs: true, edges: true, islands: true, paths: true, speeds: true, sight: false, landtake: false, photo: true, contours: true, mesh: true };
 }
 
 // Speed along the fastest paths: blue slow, green about right, yellow near the limit, red fast (mph).

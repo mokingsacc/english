@@ -514,3 +514,495 @@ objects yet; later parts do.
   change is too large to keep in one step. Make it in smaller parts, such as one surface at a time." Six full surfaces
   added in one change are refused; one at a time they go. A change still holds at most 60 ops. The changes route
   takes a body of up to 1,600,000 bytes.
+
+## Claude's tools for objects (2 Dec 2026)
+
+Phase 2, part 2 (docs/design.md, "Phase 2: any object, and 3D", Claude's tools). The owner (2 Dec 2026): "her claude
+account subscription should be able to build a 3d model and it should appear on her screen and she can either
+manipulate the 3d model or she can prompt input on cluade in order to change it".
+
+- Tools, one file each in `src/worker/mcp/tools/`, in `mcp/registry.js` in this order: `get_project`, `get_option`,
+  `get_objects`, `change_option`, `change_legs`, `add_option`, `add_objects`, `change_objects`, `move_objects`,
+  `remove_objects`, `compare_options`, `sweep`, `undo`, `set_site`, `new_project`, `export_link`, `bugs`. Every write
+  goes through `applyChange` with actor `claude` and her reason as the step name. Each answer is a plain summary (what
+  changed in the words of her history, then one line per object with its measures, then "Say "undo" to put it back.")
+  and compact JSON: `{project: {id, seq}, change: {seq, summary, what}, objects: [...], measures_key}`.
+- Built from the registries when read (getters; `listTools()` builds tools/list on each request): add_objects lists
+  every kind as "<kind> (ids P1, P2 ...): <describe> Fields: <path> (<label>, <range and unit>) ..." and its schema
+  takes the kind names as an enum and every kind's fields (`mcp/kinds.js`); change_objects lists the paths ("name; a
+  whole field (at, points, closed or interval); one point (at or points.N) ...; N counts from 0, so her "point 4" is
+  points.3"); export_link offers every format in `EXPORTS`. A kind or a format added to its registry reaches Claude
+  with no edit to the connector (tests push a made-up kind and a made-up format and use them through every tool).
+- `add_objects {objects: [{kind, name?, ...fields}], reason, project?}`, at most 50: the kind's own words refuse a bad
+  one ("Surface 1 cannot be added. Level of point 2 must be a number in ft. Every point of a surface needs a level.");
+  the schema refuses an unknown kind ("objects[0].kind must be one of "point", "line", "surface" (got "blob")."). Six
+  5,000 point surfaces at once are refused as too large for one change; three at a time go.
+- `change_objects {changes: [{object, path, value} | {object, value: {fields}}], reason}`, at most 60: `set_object`
+  with a path, `put_object` without. A level is taken away with value null. "Nothing changed: the objects already have
+  those values." when nothing would.
+- `remove_objects {objects: [id], reason}`, at most 60: "Removed Edge and Spot. The objects left are S1 (Ground)."
+- `get_objects {objects?, points?}`: every object (or those named, in the order named) as `{id, kind, name, ...fields,
+  counts: {points}, box: {minX, minY, maxX, maxY, minZ, maxZ}, measures: {id: value}, contours?: {lines, every_ft}}`,
+  with `measures_key: {id: "Label, unit"}` (the unit left out when the label says it). A list of points only with
+  `points: true`, each as [x, y, z], at most 5,000 points in one answer: "Those objects hold 5,045 points, more than
+  5,000 in one answer. Ask for the points of fewer objects at once."
+- `move_objects {objects: [id], dx?, dy?, dz?, reason}`, at most 60 objects, each shift within 1,000,000 ft: one
+  `move_object` op per object (below), so three 5,000 point surfaces and more move in one step of under 3,000 bytes.
+  "Say how far to move them: dx east, dy north or dz up, in feet, not all 0." Step names: "Lowered Surface 1 by 2 ft",
+  "Moved 6 objects: Surface 1, Surface 2, Surface 3 and 3 more by 25.5 ft east and 10 ft south".
+- The op `move_object {object, dx?, dy?, dz?}` (`public/js/app/object-ops.js`, so the page runs it too; `store/ops.js`
+  now routes every object op in `OBJECT_OPS` to the shared code): every point moved by the shift to 0.001 ft; dz only
+  where a point has a level (a line with no levels moved only up or down changes nothing). Resolved as `{op:
+  'move_object', object, dx, dy, dz, was, now}`, where was and now are fingerprints of the object's JSON (its length
+  and a 53 bit hash), about 100 bytes however large the object. The inverse is the opposite shift with was and now
+  swapped. Applying either checks was first and then that the result's fingerprint is now, so a move that would not
+  give back the same JSON is a conflict, never stored. Moved and moved back is the same text byte for byte (200 random
+  rounds). Touch key `#objects/<id>`. Out of range: "Ground cannot be moved there. Level of point 1 must be between
+  -1,000 and 20,000 ft; 20100 ft is outside that range."
+- `new_project {name, lat?, lon?, roundabout?}`: made as `POST /api/projects` makes one (not a change, so undo does not
+  take it away), with the standard roundabout as Option A at the place given, else at the site and zone of her latest
+  project, else at the sample's site. Both or neither of lat and lon. `roundabout: false` still has Option A ("since
+  every project has one for now; she can leave it aside"): the page and the store need one option. The answer gives
+  the link `#p=<id>&o=A`, which opens it on her page, and asks Claude to name the project in its next calls.
+- `change_legs {option, add?: [{bearing, name?}], remove?: [leg id], reason}`: `add_leg` and `remove_leg` in one change,
+  the additions first unless that would pass 6 legs; answers with the legs and the checks before and after.
+- `get_project` also gives each option's centre (where new objects go) and the objects (the first 50: id, kind, name,
+  measures; `objects_total` beyond), and a line "3 objects: Ground (S1, surface), ...".
+- `export_link {option, format?}`: one link per format, `#p=<id>&o=<option>&do=export-<format id>`, with the file name
+  the page gives (the registry's `fileNameFor`); `link` is the first (DXF). "Open this in the browser where First Pass is
+  open: <link> . It opens Option A and downloads the DXF drawing, Sample-roundabout-A.dxf. For the LandXML surfaces
+  instead (Sample-roundabout-surfaces.xml): <link> ."
+- A conflict now says "Call get_option or get_objects again to see the drawing as it is now."
+- Sizes: tools/list may grow to 20,000 characters (`LIST_MAX`; 17,548 with three kinds and two formats); the
+  instructions are 1,691 of 2,000 and name the object tools, the centre as the place for new objects, and "her point 4
+  is points.3". Measured on the D1 fake: three 5,000 point surfaces added in 325 ms, moved in 175 to 215 ms.
+- Not done here (the page's part): her open page polls only its own project, so it does not switch to a project Claude
+  made; she opens it from the link. And the page runs a `do=export-` link only for DXF so far.
+- Tests: `tests/worker/mcp-objects.test.mjs` (every tool, good and bad input, limits, undo after each write giving back
+  the same text, the made-up kind and format), `mcp-one-minute.test.mjs` (the design's one minute test through the
+  connector: the ground and the shape in one step seen by the poll with contour lines, her drag and undo on the page,
+  "lower the mound by 2 ft" as 45 level changes, undo), `move-object.test.mjs`, `mcp.test.mjs` (the list).
+
+## Downloads: every object in the DXF, LandXML, the checks and the golden files (2 Dec 2026)
+
+Phase 2, part 3 (docs/design.md, "Phase 2: any object, and 3D", Downloads). The owner (13 Nov 2026): she uses it for
+work, so "there can't be any sort of like important bugs. Like, for example, the file doesn't open in Autodesk Civil 3D".
+Nobody could open the files in Civil 3D 2024 here: they are checked against the file formats, by our own checkers, by
+readers written apart from the writers, by ezdxf and by the LandXML 1.2 schema.
+
+- DXF (`engine/export/dxf.js`, R2000 AC1015 as before): the option's roundabout exactly as before, then every object of
+  the project in its order, from its kind's `shape` (so a new kind needs no change), then the note. A shape point is a
+  POINT at its level (0 when it has none). A path whose points all have one level is an LWPOLYLINE with that level as
+  its elevation (group 38, written even for level 0); with no levels, no group 38. A path whose levels differ is a 3D
+  POLYLINE: flag 8 (9 closed), group 66 1, dummy point 0,0,0, one VERTEX per point (AcDbVertex, AcDb3dPolylineVertex,
+  flag 32, owned by the polyline) and a SEQEND owned by the polyline, with handles straight after the polyline's. A mesh
+  is one 3DFACE (AcDbFace) per triangle, counterclockwise from above, the third corner written again as the fourth.
+  Layers `FP-POINT` (colour 40), `FP-LINE` (140), `FP-SURFACE` (82), added to the layer table after the roundabout's
+  only when there are objects; an object with a mesh puts all of it on FP-SURFACE, its outer edge (a closed 3D
+  polyline) too. Contour lines are not written: Civil 3D makes its own from the triangles.
+- With objects, `$EXTMIN` and `$EXTMAX` (and the model layout's extents) carry the lowest and highest level, the
+  roundabout and the text lying at 0, and the note gains a fourth line: "The roundabout is drawn flat at level 0. Points,
+  lines and surfaces are drawn at their own levels in feet, on the layers FP-POINT, FP-LINE and FP-SURFACE." A project
+  without objects gives the same bytes as before (`tests/golden/roundabout.dxf` was written by the writer as it was
+  before this part, and still matches).
+- Not in the design, decided here: a line with a level on some points and not others cannot be written truthfully
+  (a drawing has no "no level" for one vertex, and 0 would make a false spike in her surface), so it is refused: "Ditch
+  flow line has a level on 3 of its 4 points. A drawing needs a level on every point of a line or on none, so give the
+  other points a level or clear the levels, then export again." An object of a kind First Pass does not know, or one
+  that draws nothing, is refused too, never left out quietly.
+- `checkDxf` now refuses any entity type it does not write (LINE, ARC, LWPOLYLINE, TEXT, POINT, POLYLINE, VERTEX, SEQEND,
+  3DFACE are known), and checks each entity's handle, owner (the model space record; a VERTEX or SEQEND its polyline),
+  layer, subclass markers in order and required group codes; 3D polyline flags (8 or 9), vertex flags (32), at least 2
+  vertices and the SEQEND; a light polyline's vertex count and flags; every point, vertex and corner inside the extents,
+  levels too; as before the pairs, sections, EOF, unique handles below `$HANDSEED`, layers in the table, finite numbers.
+  Counts: `{LINE, ARC, LWPOLYLINE, TEXT, POINT, POLYLINE, VERTEX, 3DFACE}`.
+- LandXML 1.2 (`engine/export/landxml.js`, `toLandXml(result, {name, epsg, date?, time?, units?, objects})`, the
+  roundabout not used): `<?xml version="1.0" encoding="UTF-8"?>`, root `LandXML` in
+  `http://www.landxml.org/schema/LandXML-1.2` with `xsi:schemaLocation`, `date`, `time` and `version="1.2"`; `<Units>
+  <Imperial areaUnit="squareFoot" linearUnit="USSurveyFoot" volumeUnit="cubicYard" temperatureUnit="fahrenheit"
+  pressureUnit="inHG" angularUnit="decimal degrees" directionUnit="decimal degrees"/>` (`linearUnit="foot"` when her DXF
+  units setting is international feet, the numbers the same); `<CoordinateSystem name="NAD83 / California zone 2
+  (ftUS)" epsgCode="2226" horizontalDatum="NAD83" horizontalCoordinateSystemName="CA83-IIF" desc=...>` (CA83-IF to
+  CA83-VIF for zones 1 to 6; another code gives only `name="EPSG <code>"` and `epsgCode`); `<Project name>`;
+  `<Application name="First Pass">`; `<Surfaces>` with every object whose shape has triangles as `<Surface name desc>
+  <Definition surfType="TIN" area2DSurf area3DSurf elevMax elevMin>`, `<Pnts>` of `<P id>northing easting level</P>`
+  (ids from 1, the surface's own order, only the points the triangles use: one on top of another is left out) and
+  `<Faces>` of `<F>a b c</F>`, counterclockwise. Surface names lose the characters a Civil 3D name cannot hold (`< > / \
+  " : ; ? * | , =` and the backquote), are unique in the file (the schema asks: "ground (S2)"), the full name kept in
+  `desc` ("S2: ground: north"); all text is XML escaped and anything outside ASCII written as a character reference,
+  so the file is plain ASCII. The page gives her local date and time; the server the time it made the file, in UTC.
+- No surface: "This project has no surface, so there is nothing to put in a LandXML file. Make a surface first, or save
+  a DXF drawing instead." A surface with no triangles (only possible in a damaged project): refused by name.
+- `checkLandXml(text)`: well formed (its own reader: one root, tags closed in order, quoted attributes not repeated, known
+  entities, no characters XML forbids), the 1.2 namespace and version, a date and time, units, at least one surface,
+  each a TIN with a unique name, 3 points or more and a face; each point a whole id from 1, unique, with three finite
+  numbers; each face three different ids that exist, counterclockwise and not flat in plan (northing and easting
+  swapped would turn every face clockwise, so that is caught), no edge run the same way twice (overlap), every point
+  used by a face. `{ok, problems, counts: {surfaces, points, faces}, surfaces: [{name, points, faces}]}`.
+- The registry (`export/index.js`): `EXPORTS = [dxf, landxml]`; a part may say `scope: 'project'` with a `fileTag` (the
+  file is the same for every option: `<project>-surfaces.xml`) and `how` (the sentence after "Saved ..."); `fileNameFor
+  (format, project, option)` names every file for the page, the server and the connector.
+- The page's EXPORT asks "Enter a file type, DXF for the DXF drawing or XML for the LandXML surfaces [DXF/XML] <DXF>:";
+  Enter takes DXF; "EXPORT XML" answers at once. The Output tab has DXF and LandXML buttons that answer for her. The link
+  `do=export-<format>` takes the format's id or ending (`export-dxf`, `export-landxml`, `export-xml`) and saves at once
+  (`exportLinkAnswers` in commands/export.js, used by app/main.js). Every file goes through its own check before the
+  browser gets it; one that fails is not saved: "Not exported: The DXF drawing failed its own check, so it was not
+  saved. <the problem> Use Report a problem so it can be fixed." Saved: "Saved Sample-roundabout-surfaces.xml in US
+  survey feet, California zone 2 (EPSG 2226). Import it as a LandXML file." The LandXML does not need the roundabout:
+  an option that cannot be built still gives its surfaces.
+- The server: `GET /api/projects/:id/export/<option>.xml` (the option must exist; same file for every option); `?units`
+  as before; 422 with the refusal's words; 500 "The file failed its own check, so it was not sent. <the problem> Use
+  Report a problem so it can be fixed." when the check fails, and no part of the file goes out. An ending it does not
+  make: "Ask for a file as <option id>.dxf for the DXF drawing or <option id>.xml for the LandXML surfaces, such as
+  A.dxf."
+- Check myself's line is now "DXF and LandXML export": a test drawing (the default roundabout, a point, a 3D line, a
+  flat shape and a 9 point surface) written as both and read back by both checks, then whether the option on screen can
+  be saved as a drawing and, when the project has surfaces, as LandXML.
+- Proof: `tests/golden/` holds `roundabout.dxf`, `sample.dxf` and `sample.xml` for one fixed drawing
+  (`tests/golden/sample-drawing.mjs`: the sample roundabout, a point, an open 3D line, a closed flat shape and a 10
+  point surface); `tests/engine/golden.test.mjs` fails on any byte of difference and names the first line that differs.
+  Renew on purpose with `FP_GOLDEN_RENEW=1 node --test tests/engine/golden.test.mjs`, then read `git diff tests/golden/`
+  (`tests/golden/.gitattributes` keeps git off their line endings). `tests/engine/readers/` holds a DXF reader (group
+  codes, tables, POLYLINE with its VERTEX and SEQEND) and a LandXML reader (its own tokenizer and entity decoding),
+  sharing no code with the writers; `export-readback.test.mjs` reads the golden files back and compares every point,
+  vertex, level, corner, count, flag, layer, handle, owner and extent with the drawing, judges the triangles as any
+  correct triangulation must be (2n - 2 - h of them, all points used, counterclockwise, covering the hull exactly, no
+  point inside another's circle), finds the same triangles in the DXF and the LandXML, and the roundabout in
+  `sample.dxf` entity for entity as in `roundabout.dxf` and as the engine's chains and paths. Other cases:
+  `dxf-objects.test.mjs`, `landxml.test.mjs`, `tests/worker/export.test.mjs`, `tests/page/export-command.test.mjs`,
+  `selfcheck.test.mjs`.
+- Outside checks, run on 2 Dec 2026 with ezdxf 1.4.5 and lxml 6.2.1 in a virtual environment outside the repo, and the
+  schema file from landxml.org kept outside the repo: ezdxf audits and recovers the drawing with objects with no errors
+  and no fixes, and its own reading of every POINT, 3D polyline vertex, light polyline elevation and 3DFACE corner equals
+  the drawing (`FP_EZDXF_PYTHON=... node --test tests/engine/dxf.test.mjs`); Python's XML parser reads the LandXML files
+  and lxml finds them valid against LandXML-1.2.xsd (`FP_EZDXF_PYTHON=... FP_LANDXML_XSD=... node --test
+  tests/engine/landxml.test.mjs`). In Chromium, `do=export-landxml`, `do=export-dxf` and a typed "EXPORT XML" each
+  downloaded a file that passed its check.
+- Measured here: a 5,000 point surface is a 2.75 MB DXF written in about 100 ms and checked in about 200 ms, and a
+  0.58 MB LandXML file written in about 30 ms and checked in about 60 ms.
+- Open items: the first real import into Civil 3D 2024 is still to be done (open the DXF; Insert, LandXML for the XML;
+  check a surface's points and the units). The LandXML leaves out `elevationUnit`, as Civil 3D's own files do, though
+  the schema's default for it is metres. `horizontalCoordinateSystemName` uses the Civil 3D code names (CA83-IIF and so
+  on), not checked against her install. A very large project (tens of thousands of surface points) makes a DXF of tens
+  of megabytes: fine in her browser, but the server route may run past the Worker's time limit, so the page's own
+  export is the one to use. `docs/agent-map.md` and the page's preload list (`js/engine/export/landxml.js`) need
+  `npm run map` and `node scripts/module-graph.mjs` once the parts working now are merged.
+
+## Objects in the plan view (2 Dec 2026)
+
+Phase 2, part 4 (docs/design.md, "Phase 2: any object, and 3D"): the page draws, picks, drags and edits objects. Bugs
+cost her more than missing features, so the drag draws a cheap preview and commits one change on release.
+
+- Drawing (`draw/paint-objects.js`, `draw/object-paint.js`): lines and closed shapes as drawn; a point as a small mark
+  with its level ("104.25", nothing when it has no level); a surface as faint triangle edges, each edge once, its border,
+  minor contours, and major contours (every fifth level) stronger and labelled with their level along the line, never
+  upside down, never over another label, never off the screen. Layer display has Contours and Surface triangles.
+- `app/shapes.js` keeps one entry per object (its shape, box, Path2D lists in local feet, pick data), built again only
+  when that object changes; `shapes.version` moves only then. The model bitmap is repainted only when the drawing, the
+  view, the display or the dragged object changes.
+- Picking (`draw/object-hit.js`): a point beats a line just as near; a surface is picked near its border or contours,
+  or by a click inside its border (a press that moves starts a window instead). A window takes objects wholly inside
+  it; a crossing window takes what it touches, and a surface the window lies inside. Shift adds, as for legs. Delete
+  and ERASE remove them, MOVE moves them (the roundabout too only when it is selected), U and REDO work on them. ERASE
+  past 60 objects sends several changes of at most 60 ops.
+- Grips (`app/object-scene.js`): every point of each selected object, shown only where there is 20 px of room
+  (`GRIP.room`); the rest are counted in one quiet line ("1,234 more grips are hidden here. Zoom in to see them.").
+  The dragged grip always shows. Object points are snap points (a circle with a cross); a point taken from one keeps
+  its level.
+- Dragging a grip (`app/object-drag.js`): the point moves live, the dynamic input box shows Easting, Northing and Level
+  (Tab moves between them, a typed value is exact), and release sends one `set_object` (one change, one U). Esc puts
+  it back and sends nothing. A change from Claude arriving mid drag shows on everything else, but the point under her
+  hand stays where her hand has it; her change is sent on release.
+- Frame budget, measured in headless Chromium on this machine with a 5,000 point surface on screen
+  (`tests/web/objects.test.mjs`): drag frame work p50 1.0, p90 1.3, p99 7.5 ms over 55 frames. A whole
+  re-triangulation with contours takes 27 to 33 ms, over the 16 ms budget, so the drag never does it: it draws the old
+  triangles round the point (its star) worked out again with their contours, clipped over the cached surface; the
+  whole surface is built once, on release.
+- Commands, one file each, on a new Draw panel on the Home tab with new icons: POINT (PO; a point, then its level,
+  last level offered; "x,y,z" gives both; Enter ends; each point one change), LINE (L; click points, C closes, U takes
+  back the last point, Enter ends; the line so far is drawn while it asks; one change for the line; "A line needs at
+  least 2 points, so none was drawn."), SURFACE (SURF; from the points with a level of the selected objects, or a
+  Grid: centre, size, spacing, level, contour interval; "That makes 10,201 points; a surface takes at most 5,000. Make
+  the spacing at least 1.45 ft."), LEVEL (LEV, ELEV; one point's level, None or Raise; for a line or surface Every
+  point, one Point by its number, or Raise by an amount; an object with no levels is said and left). ZOOM Object and
+  RENAME take objects too. Selecting objects opens a contextual tab ("Surface: Ground") with Move, Erase, Level, Rename
+  and Zoom to.
+- Prospector: an Objects folder with a folder per kind and their counts; a click selects; right click gives Rename,
+  Set level and Delete. Properties (`ui/object-rows.js`): General (Name, Kind, Id), the kind's fields (a number, Yes or
+  No, a point's Easting, Northing and Level, a list's count and, up to 30 points, each point's three values), and
+  Measures (read only). Every edit is one `set_object` per selected object; values that differ show *VARIES*.
+- The first view and zoom extents take in every object. Claude's object changes show within the poll (1.5 s), and the
+  selection keeps the objects that are still there.
+- A project Claude makes (`new_project`): the page asks for her project list when she comes back to it (focus, the tab
+  showing again) and every minute while it shows (`app/newer.js`); a project that was not there when the page opened
+  is offered once at the top of the drawing ('A new project is ready: "Name". Open it?' with Open and Not now).
+- A narrow window: the ribbon folds panels from the right end into one button each, named for the panel, that lists
+  its buttons, until the tab fits; the page never scrolls sideways (the Draw panel had made the Home tab 972 px wide).
+- Room for 3D: the selection (`app/selection.js`), the shape cache, the scene (`app/object-scene.js`) and the grip drag
+  hold no DOM and take a camera, so a second view can share them. `draw3d/` is not wired here, and there are no 3D or
+  PLAN commands yet.
+- Open items: the new project watch reads `GET /api/projects`, which parses every project's document to list them; a
+  cheaper list (or a newest id) on the server would suit a minute's poll better. A line or surface with more than 30
+  points shows only its count in Properties; its grips and LEVEL change the rest.
+
+## The connector after the review of its object tools (2 Dec 2026)
+
+From an independent review of Phase 2, part 2 (the owner, 13 Nov 2026: she uses it for work, so "there can't be any sort
+of like important bugs"). All in `src/worker/mcp/`; tests in `tests/worker/mcp-review.test.mjs`, and
+`mcp-objects.test.mjs` brought in line.
+
+- Her edits are never undone by a list Claude read earlier. `change_objects` takes `seq`, the project's seq in the answer
+  Claude read the objects from (`get_objects`, `get_project` or its last change), and hands it to the store as `base_seq`,
+  so a later change of hers to the same parts is refused as a conflict ("That part was changed meanwhile ("<her step>").
+  Bring the drawing up to date and make the change again. Call get_option or get_objects again ..."). A change that gives
+  a whole list of points (`{object, value: {points}}`, or the path `points`) is refused without it: "Give seq: the
+  project's seq in the get_objects answer you read the points of Ground from. A whole list of points replaces every
+  point, so without it a change she made since would be undone. Or change the points one by one (points.N), which keeps
+  the rest as they are now." A seq ahead of the project is refused. A set_site since the read touches every object, so an
+  old list sent back after it is a conflict too.
+- Many points without a whole list: `change_objects` takes up to 1,000 changes. Up to 60 go to the store as before, one
+  op each. More than 60 are made from each object as it is now: every change to one object applied in order to a copy of
+  it, then one `put_object` per object (so the step name is the store's, such as "Changed the level of 81 points of
+  Ground", and one undo takes it back), sent with the seq read here (or Claude's), so a change of hers landing meanwhile
+  is a conflict. A bad path or value is refused in the store's words; more than 60 objects in one call: "Those changes
+  touch 61 objects; one step changes at most 60. Make it in two steps."
+- `export_link` makes each file first, as the page and the download route do (the export's `build`, then its `check`
+  when the file is at most 3,000,000 characters, `CHECK_MAX`: one full surface as a DXF; a larger file is built, which is
+  where every refusal comes from, and the page still checks it before saving). A file that cannot be made gets no link,
+  and the reason is in her words: one asked for, "There is no link for the DXF drawing: it cannot be made. Ditch has a
+  level on 3 of its 4 points. ..."; with format left out, the others are offered and the answer adds "The LandXML
+  surfaces cannot be made: This project has no surface, ..." (`not_ready: [{format, label, reason}]` in the data); none:
+  "No file can be made from Option A yet. The DXF drawing: ... The LandXML surfaces: ...". Measured here: three 5,000
+  point surfaces take about 0.5 s for both files.
+- A field sent as null in a new object (`add_objects`) or in a `{fields}` value (`change_objects`) counts as left out,
+  one level down (`args.js dropNullFields`): another kind's field (`"points": null` on a point) is no longer refused, and
+  a field of its own sent as null keeps its value. A level taken away with a path (`points.0.z`, null) is as before.
+- `set_site` says the objects moved: "... its coordinates were in zone 2. Ground moved with it, by 151,047.89 ft west and
+  145,842.33 ft south, so points read before this are out of date: read them again with get_objects before changing
+  them." ("All 3 objects moved with it" for several), with `shift: {dx, dy}` and `objects_moved` in the data. No line
+  when there are no objects.
+- `change_legs` checks the leg count the change ends with first: "Option A would have 7 legs after this change (it has 3,
+  adding 4); a roundabout here has at most 6." and "... (it has 3, taking away 2); a roundabout needs at least 3.". The
+  additions and removals are interleaved (an addition while there is room, else a removal), so a legal end, such as 3
+  legs with 4 added and 1 taken away, goes through. A leg named twice is taken away once; an unknown one: "Option A has
+  no leg "Q". Its legs are N, E and S."
+- `get_objects` answers stay small for Claude's context: at most 50 objects (`OBJECTS_MAX`; with none named, the first
+  50 and the other ids in `more_ids` with `objects_total`, and a line naming them), and at most 1,000 points
+  (`POINTS_MAX`, about 34,000 characters). One object's longer list comes in parts: `from` (counting from 0) is the
+  first point given; the object carries `points_from` and `points_next` (left out after the last part), and its line
+  says "Points 1 to 1,000 of 5,000 of Surface 1 are listed (points.0 to points.999). Ask again with from: 1000 for the
+  next." Several objects over 1,000 points: "Ask for the points of one object at a time; a long list comes in parts
+  (from)."
+- An object far from the drawing is named. After `add_objects`, `change_objects` or `move_objects`, each object of the
+  change that now lies more than 3 miles (`FAR_FT`, 15,840 ft) from every option's centre, measured to its box, and did
+  not before (or is new), gets a line: "Pad (S1) is about 1,312 miles from the nearest option's centre (Option A, at x
+  6638894.89, y 1987310.58), far outside the drawing she sees. Coordinates are the project's state plane feet. If it
+  belongs near the roundabout, undo this and give it again in those coordinates." (`far: [{id, name, miles, option}]`).
+  At most three lines, then a count. A long road line passing the roundabout is near.
+- `new_project` cannot be undone and projects cannot be deleted yet, so the same name (spaces and capitals aside) again
+  within 10 minutes (`AGAIN_MS`), at the same site when one is given, gives back the project already made: "A project
+  called "Elm and 5th" (p_...) was made less than a minute ago, so no second copy was made. ... To start another
+  project, give it a different name." (`again: true`). Its annotations are `ADDING_WRITE` (not destructive, idempotent),
+  no longer those of a write that can be undone, and its description says it cannot be undone.
+- The instructions add "Changing points you read: pass that answer's seq." (1,741 of 2,000 characters); tools/list is
+  about 18,300 of 20,000 characters.
+- Not done here: a route to delete a project (the API's part); the page offers a project Claude made (see "Objects in
+  the plan view"), but until she opens it Claude's calls without `project` go to the new one.
+
+## Downloads after their review (2 Dec 2026)
+
+A review of the downloads part found eight problems; the owner's rule for her (13 Nov 2026): "there can't be any sort of
+like important bugs. Like, for example, the file doesn't open in Autodesk Civil 3D". What changed:
+
+- `checkLandXml` judges each face's turn exactly (`export/mesh.js turn`): a quick floating point test with a bound on its
+  error settles nearly every face, and a face too thin for that is worked out exactly from the decimal text as written,
+  in whole numbers (BigInt). Before, a correct long thin face on a corridor-wide surface (a point a hair off a hull edge
+  thousands of feet long) read as "flat or turns clockwise" and the page refused to save the file: 58 of 300 such
+  surfaces in the new test, and the review's own case (`Corridor ground`, faces 1 2 4, 4 2 3, 2 1 3). A face really turned
+  or flat is still refused. A point's numbers must be decimal, as the schema's xs:double writes them (no hex, no INF).
+- No more refusal for a line with a level on some points and not others (the review: one such line, which the design
+  allows, stopped every DXF of the project, the roundabout's too, and nothing warned when it was made). It is drawn flat
+  (a light polyline with no elevation) on a new layer, `FP-LINE-NO-LEVEL`, without its levels, and named in the drawing's
+  note and on the page: "Ditch has a level on 1 of its 3 points, so it is drawn flat at level 0 on the layer
+  FP-LINE-NO-LEVEL, without its levels. Give the other points a level to draw it in 3D." Three are named, then "2 more
+  lines have a level on only some of their points, and are drawn the same way."
+- Things with no level are kept apart from things at level 0, so a surface she builds from FP-POINT or FP-LINE never takes
+  one for ground at 0: a point with no level is a POINT at 0 on `FP-POINT-NO-LEVEL`, a line with no level at all a light
+  polyline with no elevation on `FP-LINE-NO-LEVEL` (both colour 8, in the layer table only when used), and the note says
+  "Points and lines with no level are drawn at level 0 on the layers FP-POINT-NO-LEVEL and FP-LINE-NO-LEVEL. Leave those
+  layers out when you build a surface from this drawing." (or the one layer used). Points and lines with levels, and
+  surfaces, are as before; the golden files did not change.
+- A surface's points are written as she stored them (`export/mesh.js exportMesh`), in both files: the triangulation snaps
+  to 0.01 ft when the points span more than about 6.35 miles, and the files had carried that copy (0.003 ft off in the
+  review's case, up to 0.005 ft). Only when her own points would turn a thin face the wrong way (each face is checked
+  exactly) are the grid's points kept, and the surface's LandXML `desc`, the DXF note and the page say so: "Long is
+  written with its points to the nearest 0.01 ft, the grid its triangles were worked out on, so every triangle stays
+  valid. The largest move is 0.005 ft." A mesh that is not made from the object's points (a future kind's own) is
+  written as it is. The outer edge in the DXF uses the same points as the faces.
+- LandXML text: U+FFFE and U+FFFF (which XML forbids even as a reference) become a question mark in `desc` and the project
+  name and are left out of a surface's name (a question mark cannot be in a Civil 3D name). `checkLandXml` refuses a
+  reference to any character XML forbids ("The file refers to a character XML does not allow."), in text and in
+  attributes, and never throws on one (a reference past U+10FFFF used to throw).
+- EXPORT's file type question takes LANDXML too, in any case (the ribbon's button is called LandXML, so typing it is
+  natural). Its options are now `[DXF/landXML]`: in the CAD way the capitals are what she types (XML, as before) and the
+  whole word works too. An export part may name its `keyword` (`landXML`); otherwise its ending in capitals. It stays a
+  keyword prompt, so Space still answers it as Enter does, and a word that names neither file is refused by the command
+  line as any option is ("Choose one of the options in square brackets."). Single letters (x, d) are not taken: the
+  capitals are the shortcut, as in her CAD program.
+- The export parts take `notes` (a list) in their options and add a plain sentence for anything in the file she should
+  know; `buildExport` returns them and EXPORT echoes each on its own line after "Saved ...". The server's route needs no
+  change: the file's own note says it.
+- Tests: `tests/engine/landxml.test.mjs` (the corridor case, 300 random thin faces 3,000 to 30,000 ft long against a
+  BigInt reference written apart, `turn` on 2,000 near-collinear cases, U+FFFE and U+FFFF, every forbidden reference,
+  decimal numbers, the wide surface and the grid's fallback), `dxf-objects.test.mjs` (the no-level layers and note, the
+  half levelled line and five of them, the wide surface's faces and edge, the fallback), `dxf.test.mjs` (ezdxf reads the
+  no-level layers, the flat line and a 7 mile surface at her points, audit clean), `tests/page/export-command.test.mjs`
+  (the words she may type, matched by the command line's own matchKeyword; the note after the saved line), `tests/worker/export.test.mjs` (the route saves the half
+  levelled drawing), and a new browser test, `tests/web/export.test.mjs`: a typed EXPORT DXF, the Output tab's LandXML
+  button, a typed EXPORT LANDXML, and pages opened from `do=export-dxf` and `do=export-landxml` links each make Chromium
+  save a file, which then passes its own check. Run on 2 Dec 2026 with ezdxf 1.4.5 and lxml 6.2.1: the files with the
+  awkward names and the corridor surface are valid against LandXML-1.2.xsd.
+- Touched outside the downloads' own files, each the smallest edit: `tests/page/selfcheck.test.mjs` (a half levelled line
+  now leaves Option A savable) and `tests/worker/mcp-review.test.mjs` (export_link's "cannot be made" case now uses a
+  shape that cannot be built, since a half levelled line no longer stops the drawing). Measured: a 5,000 point surface's
+  LandXML is written in about 30 ms and checked in about 55 ms, its DXF written in about 100 ms and checked in about
+  190 ms, as before.
+- Not fixed here, for the page's builder: a `do=export-` link pasted into the tab where First Pass is already open on that
+  project does nothing (`app/main.js`'s hashchange handler returns early for the same project and never reads `do`), so
+  the links save at once only when they open the page. And nothing warns when a line is given a level on only some
+  points (the store, the connector and the page): the file now copes, but a warning at edit time would help her. The new
+  module `export/mesh.js` needs `npm run map` and `node scripts/module-graph.mjs` once the parts working now are merged.
+
+## The plan view after the review of its object parts (2 Dec 2026)
+
+From an independent review of Phase 2, part 4 (the owner, 13 Nov 2026: she uses it for work, so "there can't be any sort
+of like important bugs"). Each finding was reproduced in Chromium against the real routes, then fixed with a test that
+failed first.
+
+- Claude changing the object she is dragging (`app/object-drag.js` `holdOver`, `drag.follow(project)` from `app/main.js`
+  on every new copy of the project, and again in `commit()`). Before, her release sent the point as it was when she took
+  it, so it put back a level Claude had set, left a 2 ft dip after he raised the ground, or moved another point after he
+  took one out. Now the drag is held against the object as it is now: when his change left her point alone, the drag
+  goes on drawn over his object and her release keeps his other changes; when he changed only that point's level and
+  she had not, she keeps his level ("Point 13 of Ground was given a level of 106 ft by another change while you held it.
+  Your move keeps that level."); when he moved her point ("Point 13 of Ground was moved by another change while you held
+  it, so your move was not made. Take its grip again to move it from where it is now."), changed a level she was
+  changing, added or took out points ("While you held point 13 of Ground, points were added to it or taken out, so its
+  points are numbered differently and your move was not made. ...") or removed the object, the drag stops and nothing of
+  hers is sent. A change of his that reaches the server after the poll and before her release is still refused there, as
+  before (her change goes with the seq the page had, and the store's touch keys overlap).
+- Names with a space at an object or leg prompt (`commands/parser.js` `nameMatch`, `nameGoesOn`, `nameWords`;
+  `commands/runner.js`; `ui/cmdline.js`). Before, "Point 1" typed at LEVEL's prompt picked Point 1 by its first word and
+  the "1" set its level to 1 ft. Now Space at an object or leg prompt goes on with the name while what she typed is the
+  start of a longer name ("Point" of "Point 1"), and still answers at once after an id or a whole name; a typed line gives
+  an object or leg prompt the longest run of its words that names one ("LEVEL Point 1 120"); a line that names nothing is
+  quoted whole ("There is no object called "Point 3". ...") and none of its words answers a later prompt (a bad answer
+  drops the words typed after it). A name is found by id or whole name in any case, else by the one name that starts so,
+  and a start never ends inside a number ("Point 1" is not "Point 10"). ERASE and ZOOM Object take names the same way.
+- Many ops as changes the server takes (`app/ops.js` `changeParts`, `opBytes`, `OPS_PER_CHANGE` 60, `CHANGE_BYTES`
+  1,400,000; `app.changeAll` in `app/main.js`, which `ctx.changeAll` and the Properties palette use). A change is cut at
+  60 ops and at about 1,400,000 bytes of ops and undo data (each op as sent plus what it replaces, twice: under the
+  store's 1,800,000 byte row), and a list of ops given as one item is never cut. So MOVE sends the centre's easting and
+  northing together, after the objects (59 objects and the roundabout: 59, then the centre; one U never leaves the
+  roundabout half moved); LEVEL Every on four 5,000 point surfaces is four changes, one per surface, all kept (it was
+  refused as too large after the page said it was done); ERASE counts the surfaces it removes. A Properties edit of more
+  than 60 selected objects goes in several changes (it was refused with the store's words for the connector). More than
+  one change says "That took 4 changes, since one change can hold only so much. U takes them back one at a time." With
+  60 objects or more one U still takes back one part of a MOVE; the store's 60 op limit is the reason. `sync.change`
+  refuses more than 60 ops before anything shows ("Nothing was changed: that is 61 changes in one step, and one step holds
+  at most 60."), so the page never shows a change it then drops.
+- LINE keeps what she clicked on Esc (`commands/line.js`), as the CAD original keeps the segments drawn before Esc: two
+  points or more make the line (one change), then "*Cancel*", its step name, and "Esc kept the line through the 4 points
+  you clicked. U takes it back."; starting another command mid line does the same. One point is not a line: Esc keeps
+  nothing.
+- Contour labels stay wholly on the screen (`draw/object-paint.js` `contourLabels`, `LABEL_HALF_H` 8 px): the box of the
+  label turned along its line (half its width along the line, half its height across) must fit, not only its middle, so
+  a label up a north-south line keeps half its width from the top and bottom. Labels keep clear of each other by that
+  same turned box.
+- Tests: `tests/page/objects-view.test.mjs` (the four drag cases, the turned labels at every angle near every edge),
+  `draw-commands.test.mjs` (names, MOVE with 58 to 130 objects, LEVEL Every and ERASE on four full surfaces measured with
+  the store's own resolve and inverse, LINE and Esc), `commands.test.mjs` (the name matching), `sync.test.mjs` (the 60 op
+  refusal), and in Chromium `tests/web/objects.test.mjs` (the drag cases against the real routes, "Point 1" typed with its
+  space, 61 objects in Properties, MOVE of 59 and one U, LINE and Esc).
+- Not changed here: the `do=export-` link pasted into a tab already open on that project (named by the downloads review)
+  is still not read; `docs/agent-map.md` and the page's preload list are left for `npm run map` and
+  `node scripts/module-graph.mjs` once the parts working now are merged (no new file was added here).
+
+## The 3D view on the page (2 Dec 2026)
+
+Phase 2, part 5 (docs/design.md, "3D view" and "3D mouse and keys"; the owner: a bug costs her more than a missing
+feature). The finished 3D modules (`public/js/draw3d/`) are joined to the real page; `public/dev/view3.html` stays as
+their demo.
+
+- Switching (`commands/view3d.js` 3D, also 3DO and 3DORBIT; `commands/plan.js` PLAN; `ui/view3.js` the view bar).
+  The Plan and 3D buttons at the top right of the drawing, the two commands, and their buttons on the Home tab's Draw
+  panel all switch the one drawing area. The choice is remembered on this browser (`prefs` `view`) and the page opens
+  in it. The first time on a page: "3D view. Drag on empty space to turn it, the wheel zooms, a click selects. PLAN goes
+  back." A word after 3D picks a view: 3D Top, Front, Side, Corner or Fit (any other word: ""Up" is not a view. Type 3D
+  with Top, Front, Side, Corner or Fit.", and the view still switches).
+- 3D and PLAN are transparent (`commands/runner.js`: a command's `transparent: true`, its words in `ctx.args`). Typed
+  at a prompt, or clicked while a command waits, they run beside it and it asks again: "3D, while LINE waits", then
+  "Resuming LINE command." At a text prompt the word is the answer; 'PLAN with an apostrophe is the command. They ask
+  nothing, never become the command Enter repeats, and win over an object's name at an object prompt (an object called
+  Plan is then typed by its id or clicked). So switching never loses the selection, a running command or the points it
+  has taken. A grip drag under way is put back first, with "The point went back where it was: changing the view ends a
+  grip drag."
+- The same page underneath: one selection (a click in 3D picks an object, or a draped roundabout line as `round` or
+  `leg:<id>`; Shift takes away), one object drag (`app/object-drag.js`: one change on release, "** STRETCH ** Level of
+  point 92 of Ground set to 103.62 ft (was 99.8 ft)", Claude's change to the held object handled as in plan), undo,
+  Properties, Prospector, the right-click menu, the dynamic input box (Easting, Northing, Level), Esc, Delete. A running
+  command's point prompt takes a click in 3D: a grip gives its exact point, a surface the point on it with its level, and
+  anywhere else the ground grid's level is taken as plan only. Object and leg prompts take a click on the object or line.
+  `app.dragging()`, `app.cancelDrag(quiet)`, `app.view()` and `app.setView()` cover both views (`app/main.js`).
+- Mouse and keys (`ui/view3.js`), as the design says: the wheel zooms about the cursor (about the surface point under
+  it), a trackpad's two fingers pan, a middle drag pans, Shift and a middle drag orbits, a double middle click fits, a
+  left drag on empty space orbits (with Space held, or in PAN, it pans), a click selects, a double click opens
+  Properties, Esc clears. A selected object's grip dragged moves its point level with the ground; with Alt held it
+  changes the level instead (the browser's own use of Alt is kept off during a drag); a grip clicked without moving
+  follows the cursor until the next click, as in plan. Touch: one finger as the left button, two to zoom and pan.
+- View bar (3D only): Top, Front, Side, Corner, Fit, and Vertical scale True, 2 times, 5 times, 10 times (`prefs`
+  `view3.vscale`). Levels are drawn taller; every number shown stays true: the status bar's "N ... ft   E ... ft   Level
+  ... ft" (the level only over a surface), the box by the cursor, the labels, Properties.
+- The camera (`ui/view3.js`): the first time a project is shown in 3D it looks from the south west corner, framed as the
+  plan view's first view is (the roundabout and the objects, every level in); after that it is kept for that project on
+  this browser (`prefs` `view3.cam.<project>`, saved 0.4 s after a move) and is never moved by a change: Claude's changes
+  arriving by the poll redraw the 3D view in place, and a new object out of sight is named as in plan ("Mound is off the
+  screen. ZOOM Extents shows it."). Fit and ZOOM Extents show everything; ZOOM Window, Object (and Prospector's Zoom to),
+  Scale and Previous work in 3D; a new object with no place given goes where she is looking.
+- The scene (`app/view3-scene.js`, pure): each object from the shape cache both views share (`app/shapes.js`), the
+  roundabout on screen as lines draped on the highest surface under each point and at level 0 where there is none
+  (`roundDrapes`, `groundOf`), point labels on the overlay canvas, the line LINE is drawing. Built again only when the
+  drawing, the selection or the display layers change. A grip drag builds the surface once without the triangles round
+  the moving point and, each frame, only that piece with its contour lines and edges (`splitSurface`, drawn as
+  `scene.extra` by `draw3d/gl.js` and `wire.js` with one depth buffer). Measured in Chromium on a 5,000 point surface:
+  the whole scene built once in about 27 ms; the moving piece in 0.1 to 0.5 ms; a drag frame's work 0.8 ms at p90 and an
+  orbit frame's 0.3 ms, the frames 16.7 ms apart. `draw3d/scene3.js` learned flat triangle lists (`flatTris`, as
+  `engine/tin.js` gives them), `span`, `grid: false`, `outline: false`, and a ground from `opts.ground` alone.
+- Lines only (WebGL2 missing, turned off or the card lost): the drawer writes its one plain line on the drawing itself,
+  the command line says it ("Lines only. This browser cannot draw shaded 3D here."), the frame meter's summary names the
+  view and the line (`createFrameMeter({ about })`: `{ view: '3d', line }`, in every problem report), and Check myself has
+  a new line, 3D view: green "The 3D view draws shaded surfaces here with the graphics card.", or red "The 3D view shows
+  lines only, because this browser cannot draw shaded 3D here. Everything else works. Turn on hardware acceleration in
+  the browser settings, or use another browser." (or, after a lost card, that it comes back by itself or on a reload).
+  In 3D the speed line times the 3D picture ("Drawing a frame of the 3D view takes about ...").
+- Problem reports keep big projects (`src/worker/debug/bugs.js`). `BUG.projectMax` rises from 400,000 to 1,500,000
+  characters (`DOC_MAX`), and the page's project is no longer cut by the bundle scrubber, which kept 60 items of any list:
+  a 5,000 point surface came as 60 points, never matched the server's copy, and both were stored (`scrubProject` drops
+  secret-named fields and keys in text but keeps every list). A report is one D1 row, so `fitReport` keeps it under
+  `BUG.rowMax` (1,900,000 bytes with the screenshot): the page's copy is trimmed first, then the server's, each long list
+  of points cut to its first 200 (`trimProject`, with `trimmed.cut` naming each and "This project was too large to keep
+  whole with the report, so each long list of points is cut to its first 200. The whole project is on the server."), and
+  only then left out with a note. Without a screenshot a 1.4 million character project is kept whole.
+- `CLAUDE.md` has the recipe for a new kind of object and the new places (objects, kinds, tin, draw3d, the connector's
+  object tools, the report's row).
+- Tests: `tests/page/view3-scene.test.mjs` (drapes on the highest surface and at 0, keys, labels, rebuilt only on change,
+  the split surface's triangles, contours and border add up, a drag builds once, the 5,000 point piece under 4 ms),
+  `commands.test.mjs` (transparent commands), `draw-commands.test.mjs` (the Draw panel), `selfcheck.test.mjs` (the 3D
+  line), `tests/worker/bugs.test.mjs` (a big project whole, trimmed beside a screenshot, `fitReport` in order), and in
+  Chromium `tests/web/page3d.test.mjs`: the one minute test (Claude's surface, pad and spot through the connector, shown
+  in plan, the 3D button, an orbit that changes the picture, a click that selects, a grip raised with Alt in one change,
+  U, both downloads passing their checks), the lines-only view with Check myself and the meter, switching with LINE
+  running, the view and camera remembered across a reload, the vertical scale's true numbers, Claude's change keeping the
+  camera, and the 5,000 point drag and orbit timed.
+- Not here: the roundabout's own grips (circle size, entry radius) are dragged in plan only; LINE shows no rubber band
+  line to the cursor in 3D.

@@ -4,13 +4,17 @@
 // change the drawing through the change ops. Read-only rows: Results (R1 to R5, V1 to V5), and under each asked value
 // an "As built" row with the value the engine built, shown only when the two differ. Rows rebuild only when the selection changes; otherwise only
 // the values that changed are written. A new parameter appears here by itself; a new group maps in CATEGORY.
+// Selected objects (a point, a line, a surface) show their own rows, from their kind's tables (ui/object-rows.js).
 import { PARAMS, LEG_PARAMS, ROUND_PARAMS, legField } from '../engine/index.js';
 import { h, ico, setText, setAttr, setClass, showValue, whole } from './dom.js';
 import { zoneText } from '../app/sample.js';
 import { prefs } from '../app/prefs.js';
+import { selectedObjects } from '../app/selection.js';
+import { kindOf } from '../engine/objects.js';
+import { objectRows } from './object-rows.js';
 
 export const CATEGORY = { Location: 'Geometry', Circle: 'Geometry', 'Leg position': 'Geometry', 'Leg approach': 'Approach', 'Leg entry': 'Entry', 'Leg exit': 'Exit', 'Leg splitter island': 'Splitter island' };
-const ORDER = ['General', 'Geometry', 'Approach', 'Entry', 'Exit', 'Splitter island', 'Results'];
+const ORDER = ['General', 'Geometry', 'Approach', 'Entry', 'Exit', 'Splitter island', 'Results', 'Point', 'Line', 'Surface', 'Points', 'Measures'];
 const categoryOf = (p) => CATEGORY[p.group] || p.group.replace(/^Leg /, '').replace(/^./, (c) => c.toUpperCase());
 const VARIES = '*VARIES*';
 const placesOf = (p) => (p.step && p.step < 1 ? 2 : 2);
@@ -31,7 +35,18 @@ export function createProperties(app, body) {
   function rowsFor(st, option, legs) {
     const out = [];
     const hasRound = st.selection.includes('round');
-    const kind = filter === 'round' || (filter === 'all' && hasRound && !legs.length) ? 'round' : (filter === 'leg' || legs.length) ? 'leg' : 'none';
+    const objects = selectedObjects(st);
+    const kind = filter === 'obj' ? 'obj' : filter === 'round' || (filter === 'all' && hasRound && !legs.length) ? 'round' : (filter === 'leg' || legs.length) ? 'leg' : objects.length ? 'obj' : 'none';
+    if (kind === 'obj') {
+      const spec = objectRows(objects, {
+        op: app.op,
+        // One set_object per selected object, in as few changes as the server takes (more than 60 objects take several).
+        change: (ops) => app.changeAll(ops),
+        current: () => app.objects(),
+        measures: (o) => app.shapes.measures(app.shapes.entry(o)),
+      });
+      return { kind, rows: spec.rows, key: spec.key };
+    }
     if (kind === 'none') {
       out.push({ cat: 'General', key: 'p-name', label: 'Project', get: (s) => s.project.name });
       out.push({ cat: 'General', key: 'p-opt', label: 'Option on screen', get: () => option.name });
@@ -125,7 +140,9 @@ export function createProperties(app, body) {
   function edit(r, val) {
     if (val.querySelector('input')) return;
     const cur = r.raw ? r.raw() : r.get(app.store.get());
-    const input = h('input', { class: 'pr-input', type: 'text', value: cur === VARIES || cur == null ? '' : r.text ? String(cur) : String(Math.round(cur * 100) / 100), 'aria-label': r.label });
+    // An object's coordinates and levels are shown in full (to the thousandth of a foot), so Enter on them changes nothing.
+    const first = cur === VARIES || cur == null ? '' : r.text || r.exact ? String(cur) : String(Math.round(cur * 100) / 100);
+    const input = h('input', { class: 'pr-input', type: 'text', value: first, 'aria-label': r.label });
     val.textContent = '';
     val.__t = undefined;
     val.append(input);
@@ -138,9 +155,13 @@ export function createProperties(app, body) {
       const text = input.value.trim();
       input.remove();
       val.__t = undefined;
-      if (save && text !== '') {
+      if (save && text !== '' && text !== first) {
         let v = text;
-        if (!r.text) {
+        if (r.parse) {
+          const got = r.parse(text);
+          if (!got.ok) { app.echo(got.error, 'error'); app.request(); return; }
+          v = got.value;
+        } else if (!r.text) {
           v = Number(text.replace(/\s*(ft|mph|degrees?|deg|')\s*$/i, ''));
           if (!Number.isFinite(v)) { app.echo(`${r.label} must be a number${r.param ? ` in ${r.param.unit}` : ''}.`, 'error'); app.request(); return; }
         }
@@ -162,10 +183,17 @@ export function createProperties(app, body) {
     update(st, option, legs, result) {
       if (!option) return;
       const hasRound = st.selection.includes('round');
+      const objects = selectedObjects(st);
       const types = [];
       if (hasRound) types.push(['round', 'Roundabout (1)']);
       if (legs.length) types.push(['leg', `Leg (${legs.length})`]);
-      const opts = !types.length ? [['none', 'No selection']] : types.length > 1 ? [['all', `All (${legs.length + 1})`], ...types] : [['all', types[0][1]]];
+      if (objects.length) {
+        const kinds = [...new Set(objects.map((o) => o.kind))];
+        const title = kinds.length === 1 && kindOf(kinds[0]) ? kindOf(kinds[0]).title : 'Object';
+        types.push(['obj', `${title} (${objects.length})`]);
+      }
+      const total = (hasRound ? 1 : 0) + legs.length + objects.length;
+      const opts = !types.length ? [['none', 'No selection']] : types.length > 1 ? [['all', `All (${total})`], ...types] : [['all', types[0][1]]];
       const optKey = opts.map((o) => o.join(':')).join('|');
       if (pick.__k !== optKey) {
         pick.__k = optKey;
@@ -176,7 +204,7 @@ export function createProperties(app, body) {
         if (!types.length) pick.value = 'none';
       }
       const spec = rowsFor(st, option, legs);
-      const key = `${spec.kind}|${st.selection.join(',')}|${option.id}|${filter}|${[...collapsed].join(',')}`;
+      const key = `${spec.kind}|${st.selection.join(',')}|${option.id}|${filter}|${[...collapsed].join(',')}|${spec.key || ''}`;
       if (key !== structureKey) { structureKey = key; build(spec, st); }
       for (const { r, val, el } of rows) {
         if (val.querySelector('input')) continue;

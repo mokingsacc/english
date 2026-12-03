@@ -11,7 +11,11 @@
 //
 // What the server adds: the build and commit, and for the open project (state.project_id) the project as the server
 // holds it and its last 10 changes, so a geometry problem replays as a test fixture. The page's own copy of the project
-// (state.project, from window.fpState()) is kept whole in bundle.project. Each named call's trace is pinned to the report.
+// (state.project, from window.fpState()) is kept whole in bundle.project (one copy when it is the server's), up to the
+// largest project the server keeps (projectMax, DOC_MAX). The whole report is one D1 row (rowMax, under D1's 2,000,000
+// bytes, the screenshot included): when the projects would not fit, they are kept trimmed instead, each long point
+// list cut to its first keepPoints with a plain note saying so (fitReport); the server still holds the whole project.
+// Each named call's trace is pinned to the report.
 // Scrubbed before it is stored: no header, key, token, cookie or password field; addresses lose their query string, the
 // link's #k= key and the connector's token.
 //
@@ -23,8 +27,13 @@ import { BUILD } from '../version.js';
 import { fromRing, persistTrace, rawDb, TRACE_ID_RE } from './trace.js';
 import { history } from '../store/change.js';
 
-export const BUG = { noteMax: 2000, pageMax: 200, callsMax: 30, crumbsMax: 30, errorsMax: 10, bundleMax: 64_000, projectMax: 400_000,
-  shotMax: 1_000_000, listMax: 30, strMax: 2000, tracesMax: 12 };
+// projectMax: the page's project as large as the server keeps one (DOC_MAX, 1,500,000 characters; it was 400,000 before
+// objects, 2 Dec 2026). rowMax: the stored report with its screenshot, in bytes, under D1's 2,000,000 byte row.
+export const BUG = { noteMax: 2000, pageMax: 200, callsMax: 30, crumbsMax: 30, errorsMax: 10, bundleMax: 64_000, projectMax: 1_500_000,
+  shotMax: 1_000_000, listMax: 30, strMax: 2000, tracesMax: 12, rowMax: 1_900_000, keepPoints: 200 };
+export const TRIMMED_NOTE = 'This project was too large to keep whole with the report, so each long list of points is cut to its first 200. The whole project is on the server.';
+export const LEFT_OUT_NOTE = 'This project was too large to keep with the report. The whole project is on the server, at the seq given here.';
+export const PAGE_LEFT_OUT_NOTE = 'The page\'s copy of this project was too large to keep with the report. The project as last saved is on the server.';
 export const SOURCES = ['page', 'claude'];
 export const SHOT_MIMES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
 const ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
@@ -65,6 +74,68 @@ export function traceIdsOf(bundle) {
   return [...ids].slice(-BUG.tracesMax);
 }
 
+/** A project scrubbed as a bundle is (secret-named fields dropped, keys and tokens cut out of its text) but kept whole:
+ * no list, name or text is cut, so it replays exactly. */
+export function scrubProject(v, depth = 0) {
+  if (depth > 40) return null;
+  if (typeof v === 'string') return v.replace(/([#&])k=[A-Za-z0-9_-]{16,}/g, '$1k=<key>').replace(/\/mcp\/[A-Za-z0-9_-]{16,}/g, '/mcp/<token>');
+  if (v == null || typeof v === 'number' || typeof v === 'boolean') return v ?? null;
+  if (Array.isArray(v)) return v.map(x => scrubProject(x, depth + 1));
+  if (typeof v === 'object') {
+    const out = {};
+    for (const [k, x] of Object.entries(v)) if (!SECRET_KEY.test(k)) out[k] = scrubProject(x, depth + 1);
+    return out;
+  }
+  return null;
+}
+
+/**
+ * A copy of a project with every list longer than `keep` in its objects (a surface's or a line's points) cut to its
+ * first `keep`, and a note saying so: { ...project, trimmed: { note, cut: [{ id, field, kept, of }] } }. A project with no
+ * list that long comes back as it is (the same object), with no note, since nothing in it was cut.
+ */
+export function trimProject(p, keep = BUG.keepPoints) {
+  const cut = [];
+  const objects = (Array.isArray(p.objects) ? p.objects : []).map((o) => {
+    if (!o || typeof o !== 'object') return o;
+    const out = { ...o };
+    for (const [k, v] of Object.entries(o)) {
+      if (Array.isArray(v) && v.length > keep) { out[k] = v.slice(0, keep); cut.push({ id: o.id ?? null, field: k, kept: keep, of: v.length }); }
+    }
+    return out;
+  });
+  if (!cut.length) return p;
+  return { ...p, ...(Array.isArray(p.objects) ? { objects } : {}), trimmed: { note: TRIMMED_NOTE, cut } };
+}
+
+const bytes = (v) => new TextEncoder().encode(typeof v === 'string' ? v : JSON.stringify(v)).length;
+const isProject = (p) => !!(p && typeof p === 'object' && Array.isArray(p.options));
+
+/**
+ * Keeps a report within one D1 row (BUG.rowMax bytes with its screenshot of shotChars base64 characters): the page's copy
+ * of the project is trimmed first, then the server's (trimProject; a copy with no list long enough to cut is left as it
+ * is, with no note); if that is still too large, the server's copy is left out (the server holds it, at the seq the
+ * report gives), and only then the page's, which may hold a change not saved yet. Each left out copy has a plain note.
+ * Changes the bundle in place and answers what it did, in order.
+ */
+export function fitReport(bundle, shotChars = 0) {
+  const did = [];
+  const fits = () => bytes(bundle) + shotChars <= BUG.rowMax;
+  const sp = bundle.server_project;
+  const trim = (p, put) => { if (!isProject(p) || p.trimmed) return false; const t = trimProject(p); if (t === p) return false; put(t); return true; };
+  const steps = [
+    ['page project trimmed', () => trim(bundle.project, (t) => { bundle.project = t; })],
+    ['server project trimmed', () => !!sp && trim(sp.doc, (t) => { sp.doc = t; })],
+    ['server project left out', () => { if (!sp || !isProject(sp.doc)) return false; sp.doc = { left_out: LEFT_OUT_NOTE }; return true; }],
+    ['page project left out', () => { if (!isProject(bundle.project)) return false; bundle.project = { left_out: PAGE_LEFT_OUT_NOTE }; return true; }],
+  ];
+  for (const [what, run] of steps) {
+    if (fits()) break;
+    if (run()) did.push(what);
+  }
+  return did;
+}
+
 const list = (v, max) => (Array.isArray(v) ? v.slice(-max) : []);
 
 /** The versions a report carries: the build and the commit when the deploy set one. */
@@ -95,8 +166,8 @@ export function reportOf(body, env = {}, now = Date.now()) {
   if (JSON.stringify(bundle).length > BUG.bundleMax) bundle.calls = bundle.calls.map(c => ({ ...c, sum: undefined }));
   if (JSON.stringify(bundle).length > BUG.bundleMax) { bundle.state = { project_id: state.project_id ?? null }; bundle.extra = null; }
   if (pageProject) {
-    const p = scrubBundle(pageProject);
-    bundle.project = JSON.stringify(p).length <= BUG.projectMax ? p : { left_out: 'The page sent a project too large to keep.' };
+    const p = scrubProject(pageProject);
+    bundle.project = JSON.stringify(p).length <= BUG.projectMax ? p : trimProject(p);
   }
   return { row: { id, at: now, source, page: bundle.page || null, note }, bundle, shot };
 }
@@ -158,6 +229,8 @@ export async function saveReport(env, user, body, { now = Date.now() } = {}) {
       bundle.project = { same_as_server_project: true };
     }
   }
+  // One D1 row: with a large project and a screenshot, the projects are kept trimmed, with a note saying so.
+  fitReport(bundle, s.data ? s.data.length : 0);
   const ids = traceIdsOf(bundle);
   const res = await db.prepare(`INSERT INTO bug_reports (user_id, id, at, source, page, note, state, bundle_json, trace_ids, shot_mime, shot_data)
     VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'open', ?7, ?8, ?9, ?10) ON CONFLICT (user_id, id) DO NOTHING`)

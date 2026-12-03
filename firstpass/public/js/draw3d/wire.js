@@ -3,6 +3,7 @@
 // the grid, triangle edges, contours, paths, points, grips and labels (no shaded faces, no hidden lines), and one plain
 // line in the corner saying why (opts.note). Each frame projects the scene's local points with the camera's projector
 // in doubles; a segment that crosses the plane at the eye is cut there. paintLabels is shared with gl.js's overlay.
+// scene.extra, when there is one, is drawn over the scene in the same frame (gl.js says why).
 //   opts: { onFrame(now), maxDpr, note, edges (default true) }
 
 import { COLORS3, WIRE_COLORS, LINE_GROUPS, gripSetsShown } from './scene3.js';
@@ -50,7 +51,9 @@ export function createView3(canvas, { onFrame = null, maxDpr = 3, note = '', edg
       ctx.fillStyle = COLORS3.bg;
       ctx.fillRect(0, 0, w, h);
       paintWire(ctx, scene, camera, { edges });
+      if (scene.extra && scene.extra.lines) paintWire(ctx, scene.extra, camera, { edges });
       paintLabels(ctx, scene, camera);
+      if (scene.extra && scene.extra.labels) paintLabels(ctx, scene.extra, camera);
       if (api.note) paintNote(ctx, api.note, h);
       stats.lastDrawMs = performance.now() - t0;
       stats.draws.push(stats.lastDrawMs);

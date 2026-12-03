@@ -12,10 +12,11 @@
 // history, and the status bar says the changes are not being saved.
 //   const sync = createSync({ api, store, echo });  await sync.start();  sync.change(ops, summary);  sync.undo()
 //   sync.active() on her input; sync.wake() when the window gets focus or shows again
-import { applyOps, sameDrawing, describe, OpRefused } from './ops.js';
+import { applyOps, sameDrawing, describe, OpRefused, OPS_PER_CHANGE } from './ops.js';
 import { newChangeId, NOT_FIRST_PASS } from './api.js';
 import { sampleProject } from './sample.js';
 import { currentOption } from './store.js';
+import { keepSelection } from './selection.js';
 
 export const POLL_MS = 1500, POLL_QUIET_MS = 5000, POLL_AWAY_MS = 15000;
 export const QUIET_AFTER_MS = 2 * 60 * 1000, AWAY_AFTER_MS = 10 * 60 * 1000;
@@ -54,9 +55,7 @@ export function createSync({ api, store, echo = () => {}, onProject = () => {}, 
     const st = store.get();
     const ids = new Set(project.options.map((o) => o.id));
     const optionId = ids.has(st.optionId) ? st.optionId : project.options[0].id;
-    const opt = project.options.find((o) => o.id === optionId);
-    const legIds = new Set(opt.round.legs.map((l) => l.id));
-    const selection = st.selection.filter((k) => k === 'round' || legIds.has(k.slice(4)));
+    const selection = keepSelection(st.selection, project, optionId);
     store.set({ project, optionId, selection }, why);
     onProject(project, why);
   }
@@ -107,8 +106,13 @@ export function createSync({ api, store, echo = () => {}, onProject = () => {}, 
     return p && typeof p === 'object' && Array.isArray(p.options) && p.options.length ? p : null;
   }
 
-  /** Applies ops on the page now and sends them. Answers { ok, nothing?, error? } at once; saving goes on behind. */
+  /**
+   * Applies ops on the page now and sends them. Answers { ok, nothing?, error? } at once; saving goes on behind. More
+   * ops than the server takes in one change are refused here, before anything shows (callers with many use
+   * app.changeAll, which cuts them into changes the server takes).
+   */
   function change(ops, summary) {
+    if (Array.isArray(ops) && ops.length > OPS_PER_CHANGE) return { ok: false, error: `Nothing was changed: that is ${ops.length} changes in one step, and one step holds at most ${OPS_PER_CHANGE}.` };
     const before = store.get().project;
     let after;
     try { after = applyOps(before, ops); } catch (e) {

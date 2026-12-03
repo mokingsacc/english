@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setup } from './helpers.mjs';
 import { INSTRUCTIONS, INSTRUCTIONS_MAX } from '../../src/worker/mcp/instructions.js';
-import { TOOLS, LIST, LIST_MAX } from '../../src/worker/mcp/registry.js';
+import { TOOLS, listTools, LIST_MAX } from '../../src/worker/mcp/registry.js';
 import { PARAMS } from '../../src/worker/engine.js';
 import { PATH_PATTERN } from '../../src/worker/mcp/schema.js';
 
@@ -37,12 +37,17 @@ test('tools/list: one file per tool, listed by the registry, small, and change_o
   const t = await setup();
   const r = await t.mcp('tools/list');
   const tools = r.json.result.tools;
-  assert.deepEqual(tools.map(x => x.name), ['get_project', 'get_option', 'change_option', 'add_option', 'compare_options', 'sweep', 'undo', 'set_site', 'export_link', 'bugs']);
-  assert.deepEqual(tools, LIST);
+  assert.deepEqual(tools.map(x => x.name), ['get_project', 'get_option', 'get_objects', 'change_option', 'change_legs', 'add_option', 'add_objects',
+    'change_objects', 'move_objects', 'remove_objects', 'compare_options', 'sweep', 'undo', 'set_site', 'new_project', 'export_link', 'bugs']);
+  assert.deepEqual(tools, listTools());
+  // The list may grow to 20,000 characters (docs/design.md, Phase 2, Claude's tools).
+  assert.equal(LIST_MAX, 20_000);
   assert.ok(JSON.stringify(tools).length < LIST_MAX, `${JSON.stringify(tools).length} characters`);
   assert.deepEqual(fs.readdirSync(TOOLS_DIR).sort(), TOOLS.map(x => `${x.name}.js`).sort());
   for (const x of tools) {
-    assert.ok(x.description.length <= 400, x.name);
+    // A description is short, apart from what the registries add to it (add_objects lists every kind; change_objects
+    // every path into an object).
+    assert.ok(x.description.length <= (x.name === 'add_objects' ? 2000 : x.name === 'change_objects' ? 700 : 400), `${x.name}: ${x.description.length}`);
     assert.equal(x.inputSchema.type, 'object');
     assert.equal(typeof x.annotations.readOnlyHint, 'boolean');
   }
@@ -143,7 +148,7 @@ test('add_option, compare_options, sweep, undo, export_link', async () => {
   const link = await t.tool('export_link', { option: 'B' });
   assert.equal(link.data.link, `https://fp.test/#p=${p.id}&o=B&do=export-dxf`);
   assert.equal(link.data.export_ready, true);
-  assert.match(link.summary, /opens Wider circle and downloads it as a DXF/);
+  assert.match(link.summary, /opens Wider circle and downloads the DXF drawing, Sample-roundabout-B\.dxf\./);
   assert.doesNotMatch(link.summary, /not built/);
   assert.ok(!link.data.link.includes(t.alice.key));
 });

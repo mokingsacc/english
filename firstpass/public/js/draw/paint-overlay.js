@@ -1,11 +1,13 @@
 // Paints what sits over the model and changes with every mouse move: the grid, selection and rollover highlights, grips
-// (cool, hover, hot), the selection window (blue, solid, left to right) or crossing window (green, dashed, right to
-// left), the rubber band line of a point prompt, the object snap marker, the crosshair with its pick box, the UCS icon,
-// the north arrow, and a problem sentence by the cursor while the shape cannot be built. A new mark: one function here,
-// called from paintOverlay.
+// (cool, hover, hot; a line at the foot when some had no room), the selection window (blue, solid, left to right) or
+// crossing window (green, dashed, right to left), the rubber band line of a point prompt, the object being dragged and
+// the line a command is drawing (paint-objects.js), the object snap marker, the crosshair with its pick box, the UCS
+// icon, the north arrow, and a problem sentence by the cursor while the shape cannot be built. A new mark: one function
+// here, called from paintOverlay.
 
 import { LAYERS, GRIP, CURSOR, WINDOW, CROSSING } from './colors.js';
 import { tracePrim } from './prims.js';
+import { paintObjectMarks, paintObjectDrag, paintSketch } from './paint-objects.js';
 
 const FONT = '11px "Segoe UI", system-ui, sans-serif';
 
@@ -29,8 +31,12 @@ export function paintGrid(ctx, cam, scene) {
 }
 
 export function paintOverlay(ctx, cam, scene) {
+  paintObjectDrag(ctx, cam, scene);
   paintPicked(ctx, cam, scene);
+  paintObjectMarks(ctx, cam, scene);
+  paintSketch(ctx, cam, scene);
   paintGrips(ctx, cam, scene);
+  paintGripsHidden(ctx, cam, scene);
   paintBand(ctx, cam, scene);
   paintUcs(ctx, cam);
   paintNorth(ctx, cam);
@@ -64,14 +70,41 @@ function paintGrips(ctx, cam, scene) {
   ctx.save();
   ctx.setLineDash([]);
   ctx.lineWidth = 1;
+  // The cool grips in one fill and one outline (a selected surface can show a few thousand); hover and hot on top.
+  const cool = new Path2D(), edge = new Path2D(), warm = [];
   for (const g of scene.grips) {
     const x = Math.round(cam.sx(g.x)), y = Math.round(cam.sy(g.y));
-    const fill = g.key === scene.hotGrip ? GRIP.hot : g.key === scene.hoverGrip ? GRIP.hover : GRIP.cool;
+    if (x < -h || y < -h || x > cam.w + h || y > cam.h + h) continue;
+    if (g.key === scene.hotGrip || g.key === scene.hoverGrip) { warm.push([x, y, g.key === scene.hotGrip ? GRIP.hot : GRIP.hover]); continue; }
+    cool.rect(x - h, y - h, GRIP.size, GRIP.size);
+    edge.rect(x - h - 0.5, y - h - 0.5, GRIP.size + 1, GRIP.size + 1);
+  }
+  ctx.fillStyle = GRIP.cool;
+  ctx.fill(cool);
+  ctx.strokeStyle = GRIP.edge;
+  ctx.stroke(edge);
+  for (const [x, y, fill] of warm) {
     ctx.fillStyle = fill;
     ctx.fillRect(x - h, y - h, GRIP.size, GRIP.size);
-    ctx.strokeStyle = GRIP.edge;
     ctx.strokeRect(x - h - 0.5, y - h - 0.5, GRIP.size + 1, GRIP.size + 1);
   }
+  ctx.restore();
+}
+
+/** When grips of the selection were left out for want of room: one line at the foot of the drawing saying so. */
+function paintGripsHidden(ctx, cam, scene) {
+  const n = scene.gripsHidden || 0;
+  if (!n) return;
+  const text = `${n.toLocaleString('en-US')} more ${n === 1 ? 'grip is' : 'grips are'} hidden here. Zoom in to see ${n === 1 ? 'it' : 'them'}.`;
+  ctx.save();
+  ctx.font = FONT;
+  const w = ctx.measureText(text).width + 14;
+  const x = Math.round((cam.w - w) / 2), y = cam.h - 30;
+  ctx.fillStyle = 'rgba(22,27,34,0.85)';
+  ctx.fillRect(x, y, w, 20);
+  ctx.fillStyle = '#c9d3dd';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, x + 7, y + 10);
   ctx.restore();
 }
 
@@ -118,6 +151,7 @@ function paintCursor(ctx, cam, scene) {
     if (c.snap.kind === 'center') ctx.arc(x, y, 6, 0, 2 * Math.PI);
     else if (c.snap.kind === 'mid') { ctx.moveTo(x - 7, y + 5); ctx.lineTo(x, y - 7); ctx.lineTo(x + 7, y + 5); ctx.closePath(); }
     else if (c.snap.kind === 'quadrant') { ctx.moveTo(x, y - 7); ctx.lineTo(x + 7, y); ctx.lineTo(x, y + 7); ctx.lineTo(x - 7, y); ctx.closePath(); }
+    else if (c.snap.kind === 'node') { ctx.arc(x, y, 6, 0, 2 * Math.PI); ctx.moveTo(x - 4, y - 4); ctx.lineTo(x + 4, y + 4); ctx.moveTo(x + 4, y - 4); ctx.lineTo(x - 4, y + 4); }
     else ctx.rect(x - 6, y - 6, 12, 12);
     ctx.stroke();
   }

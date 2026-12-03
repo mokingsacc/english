@@ -1,18 +1,22 @@
 // Prospector, the Toolspace's tree: the project, its Options, each option with its Roundabout, Legs, Fastest paths and
-// Checks, with counts and status icons; branches expand and collapse; right click gives Properties, Zoom to, Delete and
+// Checks, then the project's Objects in a folder for each kind (Points, Lines, Surfaces), with counts and status icons; branches expand and collapse; right click gives Properties, Zoom to, Delete and
 // the like. Drawn as a flat list of visible rows kept in step by key (ui/dom.js keyed), so a change writes only the rows
 // it touches. A new branch: add its rows in rowsOf().
 import { h, ico, setText, setAttr, keyed } from './dom.js';
 import { openMenu } from './menu.js';
 import { prefs } from '../app/prefs.js';
 import { checkNotes } from './checks-view.js';
+import { KINDS, objectsOf } from '../engine/objects.js';
+import { objKey } from '../app/selection.js';
 
 const KIND_WORD = { through: 'through', left: 'left turn', right: 'right turn' };
 
 export function createProspector(app, body) {
   const tree = h('div', { class: 'tree', role: 'tree', 'aria-label': 'Prospector' });
   body.append(tree);
-  const open = new Set(prefs.get('prospector.open', ['project', 'options', 'opt:A', 'round:A', 'legs:A', 'checks:A']));
+  const open = new Set(prefs.get('prospector.open', ['project', 'options', 'opt:A', 'round:A', 'legs:A', 'checks:A', 'objects', ...KINDS.map((k) => `kind:${k.kind}`)]));
+  // A tree saved before objects had them opens the Objects folder once, so a surface Claude makes is seen there.
+  if (!prefs.get('prospector.objects', false)) { open.add('objects'); for (const k of KINDS) open.add(`kind:${k.kind}`); prefs.set('prospector.objects', true); }
   const shut = new Set(prefs.get('prospector.shut', []));   // note branches are open unless she closed them
   const save = () => { prefs.set('prospector.open', [...open]); prefs.set('prospector.shut', [...shut]); };
   const isOpen = (r) => (r.notesBranch ? !shut.has(r.key) : open.has(r.key));
@@ -31,8 +35,7 @@ export function createProspector(app, body) {
     add({ key: 'project', depth: 0, icon: 'project', label: p.name, branch: true });
     if (!open.has('project')) return out;
     add({ key: 'options', depth: 1, icon: 'folder', label: 'Options', count: p.options.length, branch: true });
-    if (!open.has('options')) return out;
-    for (const o of p.options) {
+    for (const o of open.has('options') ? p.options : []) {
       const res = app.evaluateOption(o);
       const status = !res ? 'info' : !res.ok ? 'fail' : worst(res.checks.map((c) => c.status));
       add({ key: `opt:${o.id}`, depth: 2, icon: 'roundabout', label: o.name, status, branch: true, current: o.id === current.id, option: o.id });
@@ -68,7 +71,23 @@ export function createProspector(app, body) {
         }
       }
     }
+    objectRowsOf(p, add);
     return out;
+  }
+
+  /** The Objects folder: a folder for each kind that has any, each object under it (a click selects it). */
+  function objectRowsOf(p, add) {
+    const list = objectsOf(p);
+    if (!list.length) return;
+    add({ key: 'objects', depth: 1, icon: 'folder', label: 'Objects', count: list.length, branch: true });
+    if (!open.has('objects')) return;
+    for (const k of KINDS) {
+      const mine = list.filter((o) => o.kind === k.kind);
+      if (!mine.length) continue;
+      add({ key: `kind:${k.kind}`, depth: 2, icon: k.kind, label: k.plural.replace(/^./, (c) => c.toUpperCase()), count: mine.length, branch: true });
+      if (!open.has(`kind:${k.kind}`)) continue;
+      for (const o of mine) add({ key: `object:${o.id}`, depth: 3, icon: k.kind, label: o.name, obj: objKey(o.id), object: o.id });
+    }
   }
 
   function make(r) {
@@ -141,6 +160,12 @@ export function createProspector(app, body) {
         items.push({ label: 'Rename...', run: () => { choose(r); app.runCommand('RENAME'); } });
         items.push({ sep: true });
         items.push({ label: 'Delete leg', run: () => { choose(r); app.runCommand('ERASE'); } });
+      }
+      if (r.object) {
+        items.push({ label: 'Rename...', run: () => { choose(r); app.runCommand('RENAME'); } });
+        items.push({ label: 'Set level...', run: () => { choose(r); app.runCommand('LEVEL'); } });
+        items.push({ sep: true });
+        items.push({ label: 'Delete', run: () => { choose(r); app.runCommand('ERASE'); } });
       }
     } else if (r.check) {
       items.push({ label: 'Show in Checks', run: () => { choose(r); app.ui.panorama.show('checks'); } });

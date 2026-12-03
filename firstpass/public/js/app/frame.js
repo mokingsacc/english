@@ -1,16 +1,20 @@
 // One animation frame of the page: work out the roundabout on screen (the draft while a grip is dragged), keep the last
 // shape that could be built for each option (shown dimmed while the current one cannot be), build the scene, draw it
-// through the layers face, and let each panel write only what changed. Asked for by request(); never runs on its own.
+// through the layers face (or, while the 3D view is on, through ui/view3.js), and let each panel write only what
+// changed. Asked for by request(); never runs on its own.
 //   const frames = createFrames(app);  frames.request('why');  frames.info()  (the last frame's facts, for picking)
 import { currentOption, selectedLegs } from './store.js';
 import { gripPoints } from './grips/index.js';
 import { indexOf } from './model-index.js';
+import { createObjectScene } from './object-scene.js';
 
-const QUIET = new Set(['cursor', 'view']);   // these redraw the canvas but leave the panels alone
+// These redraw the canvas but leave the panels alone ('objdraft': an object's point under her hand, app/object-drag.js).
+const QUIET = new Set(['cursor', 'view', 'objdraft']);
 
 export function createFrames(app) {
   const lastGood = new Map();
   let F = null, modelVersion = 0, modelKey = '', panelsDirty = true, lastEvalTotal = 0;
+  const objectScene = createObjectScene(app.shapes);
 
   function compute() {
     const st = app.store.get();
@@ -30,8 +34,9 @@ export function createFrames(app) {
     } else result = app.evaluator.run(round, rules);
     if (result.ok) lastGood.set(option.id, result);
     const shown = result.ok ? result : lastGood.get(option.id) || null;
-    const grips = gripPoints(round, result.ok ? result : shown, st.selection);
-    return { st, option, round, result, fresh, shown, dim: !result.ok, grips, index: indexOf(shown), problem: result.ok ? null : result.problems[0] };
+    const objects = objectScene.build(st, app.camera, app.viewport ? app.viewport.state().hover : null);
+    const grips = gripPoints(round, result.ok ? result : shown, st.selection).concat(objects.grips);
+    return { st, option, round, result, fresh, shown, dim: !result.ok, grips, objects, index: indexOf(shown), problem: result.ok ? null : result.problems[0] };
   }
 
   function focusOf(st, shown) {
@@ -53,19 +58,27 @@ export function createFrames(app) {
     // The photo is not in this key: the layers keep it in its own bitmap and paint it again when it changes.
     const key = [st.display.photo, st.display.curbs, st.display.edges, st.display.islands, st.display.paths, st.display.speeds, st.display.sight,
       st.display.landtake, st.toggles.grid, st.focusCheck && st.focusCheck.id, F.dim,
-      st.selection.join(',')].join('|');   // the selection's grips are kept clear of the speed labels
+      st.selection.join(','),   // the selection's grips are kept clear of the speed labels
+      // The objects: a changed one, and the one being dragged (drawn over the model each frame instead).
+      st.display.contours, st.display.mesh, app.shapes.version, F.objects.dragId || ''].join('|');
     if (key !== modelKey || F.shown !== app._lastShown) { modelVersion++; modelKey = key; app._lastShown = F.shown; }
     const cursor = vs.cursor ? { ...vs.cursor, mode: app.viewport.cursorMode() } : null;
     const scene = {
       modelVersion, shown: F.shown, dim: F.dim, display: st.display, toggles: st.toggles, index: F.index,
       selection: st.selection, hover: vs.hover, grips: F.grips, hotGrip: vs.hotGrip, hoverGrip: vs.hoverGrip,
       band: vs.band, cursor, problem: F.dim && cursor && cursor.visible ? F.problem : null, focus,
-      underlay: app.underlayFace,
+      underlay: app.underlayFace, objects: F.objects, gripsHidden: F.objects.gripsHidden, sketch: sketchOf(),
     };
-    app.layers.draw(scene, app.camera);
-    if (app.ui.findMe) app.ui.findMe.update(app.camera, F.index);
-    app.ui.statusbar.update(st, vs.cursor && vs.cursor.visible ? vs.cursor : null);
-    if (app.viewport.dragging() && vs.cursor) app.dyn.place(vs.cursor.sx, vs.cursor.sy, dragShown());
+    if (app.view3 && app.view3.active()) {
+      // The 3D view draws in place of the plan view (ui/view3.js); the panels below are the same in both.
+      app.view3.frame(F, scene.sketch);
+      app.ui.statusbar.update(st, app.view3.cursor());
+    } else {
+      app.layers.draw(scene, app.camera);
+      if (app.ui.findMe) app.ui.findMe.update(app.camera, F.index);
+      app.ui.statusbar.update(st, vs.cursor && vs.cursor.visible ? vs.cursor : null);
+      if (app.viewport.dragging() && vs.cursor) app.dyn.place(vs.cursor.sx, vs.cursor.sy, dragShown());
+    }
     if (panelsDirty) {
       panelsDirty = false;
       const legs = selectedLegs(st);
@@ -92,6 +105,7 @@ export function createFrames(app) {
    * answered for the shape under the hand, so the box keeps what it showed rather than mixing two shapes.
    */
   function dragShown() {
+    if (app.objectDrag.active()) return app.objectDrag.shown();
     const d = app.viewport.dragInfo();
     if (!d) return null;
     const res = F.result && F.result.ok ? F.result : null;
@@ -106,6 +120,13 @@ export function createFrames(app) {
       return built.toFixed(2);
     });
     return { values, note };
+  }
+
+  /** The points the running command has taken so far, drawn as a line (LINE gives them in its prompt's sketch). */
+  function sketchOf() {
+    const spec = app.runner && app.runner.waiting();
+    const s = spec && spec.sketch;
+    return s && Array.isArray(s.pts) && s.pts.length ? s : null;
   }
 
   return {

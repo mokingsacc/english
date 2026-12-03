@@ -19,6 +19,11 @@ first. `CONTRACT.md` records each behaviour as built.
   database, with photo tiles answered 404.
 - `FP_EZDXF_PYTHON=<a python with ezdxf> node --test tests/engine/dxf.test.mjs`: the DXF tests plus ezdxf's audit of
   the file (skipped without the variable; keep ezdxf in a virtual environment outside the repo).
+  `FP_EZDXF_PYTHON=<that python, with lxml> FP_LANDXML_XSD=<LandXML-1.2.xsd, kept outside the repo> node --test
+  tests/engine/landxml.test.mjs`: the LandXML tests plus Python's XML parser and the LandXML 1.2 schema.
+- `tests/golden/`: the exports' reference files for one fixed drawing, compared byte for byte. After a deliberate change
+  to a writer or to the roundabout's geometry: `FP_GOLDEN_RENEW=1 node --test tests/engine/golden.test.mjs`, read
+  `git diff tests/golden/`, and say why in CONTRACT.md.
 - `npm run build`: bundles `src/worker/index.js` to `public/_worker.js` (esbuild; the file is git-ignored).
 - `npm run test:workerd`: the Worker under the real runtime. Builds, makes a local D1 in `.wrangler/test-workerd`
   (git-ignored) with the migrations and a test user, starts `wrangler pages dev` on port 8791 (`FP_PORT`), checks
@@ -45,10 +50,23 @@ with its first comment line. Read it to find a file. The overview:
 - `public/js/engine/crs.js` state plane conversion: `toLatLon`, `fromLatLon` (CCS83 zones 1 to 6, EPSG 2225 to 2230,
   US survey feet, NAD83 taken as WGS84) and `zoneFor` (by county lines; the project's `epsg` overrides it). Tested
   against proj4, a dev dependency that must never be imported under `public/` or `src/`.
-- `public/js/engine/export/` the exports: `index.js` the registry (`EXPORTS`, `exportFileName`), `dxf.js` the DXF
-  writer and `checkDxf`. The page's EXPORT command (`commands/export.js`) builds the file in her browser;
-  `src/worker/api/export.js` serves the same text at `GET /api/projects/:id/export/<option>.dxf`.
+- `public/js/engine/export/` the exports: `index.js` the registry (`EXPORTS`, `exportFileName`, `fileNameFor`), `dxf.js`
+  the DXF writer and `checkDxf`, `landxml.js` the LandXML writer (surfaces) and `checkLandXml`. The page's EXPORT command
+  (`commands/export.js`) builds the file in her browser; `src/worker/api/export.js` serves the same text at
+  `GET /api/projects/:id/export/<option>.dxf` and `.xml`. No file is saved or sent that fails its export's check.
 - `public/js/draw/underlay.js` the aerial photo under the drawing (tiles placed through `crs.js`).
+- Objects (points, lines, surfaces; design.md Phase 2): `public/js/engine/objects.js` what every object shares
+  (`validateObject`, `shapeOf`, `gripsOf`, `measuresOf`, `boundsOf`, `nextId`, `pathInfo`, `getPath`, `setPath`);
+  `engine/kinds/` the kinds registry (`index.js` `KINDS`, one file per kind, `fields.js` the shared field checks);
+  `engine/tin.js` the surface maths (`triangulate`, `sample`, `sampler`, `contours`, `boundary`);
+  `app/object-ops.js` the four object ops and `OBJECT_LIMITS`, shared by the page and `src/worker/store/ops.js`. On the
+  page: `app/shapes.js` the shape cache both views share, `app/selection.js`, `app/object-drag.js` (a grip drag: one
+  change on release), `app/object-scene.js` with `draw/paint-objects.js`, `object-paint.js`, `object-hit.js` (plan).
+- `public/js/draw3d/` the 3D drawing: `index.js` (`createView3`: WebGL2 `gl.js`, or lines only `wire.js` with a plain
+  line why), `camera3.js`, `scene3.js` (`buildScene3`, draped lines, `scene.extra` for a drag), `pick3.js` (`pick3`,
+  `levelPoint`, `levelChange`). `app/view3-scene.js` feeds it from the page (the roundabout draped on the highest surface,
+  level 0 where none; a grip drag builds only the moving piece); `ui/view3.js` is the 3D view in the drawing area (3D and
+  PLAN, the view bar). `public/dev/view3.html` its demo page.
 - `src/worker/index.js` the entry (it exports only `default`; workerd refuses other exports, and
   `tests/worker/bundle.test.mjs` checks the bundle): keyed `/api/*` (header `X-Key`), the connector at `/mcp/<token>`,
   `/tiles/*`, static files otherwise. `src/worker/routes.js` holds the route table, `KEY_HEADER` and
@@ -56,14 +74,35 @@ with its first comment line. Read it to find a file. The overview:
 - `src/worker/store/` the database side: `ops.js` (the change ops, their checks and exact inverses, pure),
   `change.js` (applyChange, undoChange, the poll, history), `projects.js`, `users.js`.
 - `src/worker/mcp/` the connector: `registry.js` lists the tools, one file each in `mcp/tools/`; `instructions.js`
-  (under 2,000 characters); `server.js` (JSON-RPC).
-- `src/worker/debug/` problem reports: `trace.js` (request traces), `bugs.js` (reports and their routes).
+  (under 2,000 characters); `server.js` (JSON-RPC). Objects: `kinds.js` (the kinds in words, from the registry),
+  `objects.js` (an object as Claude reads it), tools `get_objects`, `add_objects`, `change_objects`, `move_objects`,
+  `remove_objects`; also `change_legs`, `new_project`, `export_link` (DXF and LandXML links).
+- `src/worker/debug/` problem reports: `trace.js` (request traces), `bugs.js` (reports and their routes; a report is
+  one database row, so a big project beside a screenshot is kept trimmed with a plain note, `fitReport`).
 - `public/js/shared/report.js` (breadcrumbs, traceparent, `window.fpState()`, the button hook) and `report-sheet.js`
   (the Report a problem sheet, loaded when opened).
 - `public/js/app/`, `draw/`, `ui/`, `commands/`, `css/`, `index.html` the page.
 - `migrations/` D1 migrations, numbered. `tests/worker/` node:test on `tests/worker/d1-fake.mjs` (a D1 on
   node:sqlite) with `helpers.mjs` (`setup()`, `call`, `tool`, `newProject`).
 - `claude/skills/fix-bugs/SKILL.md` how a problem report is fixed.
+
+## A new kind of object (an arc, a road line, a pad)
+
+1. `public/js/engine/kinds/<kind>.js`: copy the nearest kind (`point.js` one position, `line.js` a list of points,
+   `surface.js` triangles) and default-export `{ kind, title, plural, prefix, order, fields, describe, create, validate,
+   shape, grips, measures }` (and `bounds(obj)` when it draws beyond its grips). Use `kinds/fields.js` for the checks
+   (0.001 ft, refusals in plain words with the label and unit, never throwing). The prefix (capital letters) is new.
+2. One line in `engine/kinds/index.js`. That is all the changes, undo, the connector's tools (`mcp/kinds.js` reads the
+   registry), Properties, Prospector, both views, the DXF and the problem reports need.
+3. `shape(obj)` gives `{ paths: [{ pts, closed, tag }], points: [{ x, y, z, label? }], mesh: { pts, tris } | null,
+   contours }`: everything draws and writes from it. A mesh is also a LandXML surface. A new path tag takes the line
+   colour; its own colour is one entry in `draw/colors.js` `LAYERS` and one in `app/view3-scene.js` `TAG3`.
+4. An icon named as the kind in `public/icons/icons.js` (Prospector's folder). To draw it by hand: a command file in
+   `public/js/commands/` (see `point.js`, `line.js`, `surface.js`) and its line in `commands/index.js`.
+5. Tests: `tests/engine/kinds.test.mjs` (the registry test names the kinds in order; its validate, shape, grips and
+   measures), `tests/worker/mcp-objects.test.mjs` (add_objects, change_objects on one of its paths, undo),
+   `tests/engine/dxf-objects.test.mjs`, and `tests/engine/landxml.test.mjs` when it has a mesh.
+6. `npm run map`, `node scripts/module-graph.mjs`, `npm test`, `npm run test:web`, and a dated CONTRACT.md section.
 
 ## Conventions
 
@@ -79,7 +118,7 @@ with its first comment line. Read it to find a file. The overview:
   the router. A new prefix goes in both.
 - Every source file starts with a `// ` comment saying what it is for (the agent map shows it; a test checks).
 - A behaviour change: a dated CONTRACT.md section, and tests.
-- The connector's tools/list stays under 12,000 characters (a test checks).
+- The connector's tools/list stays under 20,000 characters (`LIST_MAX`, a test checks).
 
 ## Problem reports: how she reports and how you fix
 

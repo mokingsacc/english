@@ -1,42 +1,92 @@
-// EXPORT: saves the option on screen as a drawing file, built here in the browser from the engine's result by the
-// exports registry (public/js/engine/export/), so it works with no server and nothing of hers leaves the page. One export
-// today (DXF, in state plane feet, named <project>-<option>.dxf); with more in the registry it asks which. The drawing
-// is marked in US survey feet unless Settings, DXF units, says international feet (kept on this computer); the line it
-// echoes says which, the zone, and how to insert it.
-// The link #p=<project>&o=<option>&do=export-dxf runs it once the option is open (app/main.js).
-import { EXPORTS, exportById, exportFileName } from '../engine/export/index.js';
+// EXPORT: saves a file from the drawing, built here in the browser by the exports registry (public/js/engine/export/),
+// so it works with no server and nothing of hers leaves the page. It asks which file: DXF, the option on screen with
+// every object (points, lines, surfaces), in state plane feet, named <project>-<option>.dxf; or XML, the project's
+// surfaces as LandXML, named <project>-surfaces.xml. Enter takes DXF. Each format's option is its keyword (its ending in
+// capitals unless the part names one): "landXML" for LandXML, so XML (its capitals, the CAD way) and LANDXML, the ribbon
+// button's name, both answer, in any case. The ribbon's DXF and LandXML buttons answer the question for her. Every
+// file goes through its export's check before it is handed to the browser: a file that fails it is not saved, and she
+// reads one plain line instead. The file is marked in US survey feet unless Settings, DXF units, says international
+// feet (kept on this computer); the line it echoes says which, the zone, and how to bring it in, and any note the writer
+// gave (a line drawn without its levels) follows it on its own line.
+// The link #p=<project>&o=<option>&do=export-<format> (the format's id or ending: export-dxf, export-landxml or
+// export-xml) runs it once the option is open, with the file type answered (exportLinkAnswers, used by app/main.js).
+import { EXPORTS, exportById, fileNameFor } from '../engine/export/index.js';
+import { objectsOf } from '../engine/objects.js';
 import { zoneNumber } from '../app/sample.js';
 import { prefs } from '../app/prefs.js';
 
-/** The units the DXF is marked in, from Settings on this computer: 'survey' (the default) or 'international'. */
+/** The units the file is marked in, from Settings on this computer: 'survey' (the default) or 'international'. */
 export function exportUnits() {
   return prefs.get('dxf.units', 'survey') === 'international' ? 'international' : 'survey';
 }
 
-/** The line EXPORT echoes: the file, its units and zone, and how to insert it at its true place. */
-export function savedLine(file, epsg, units = 'survey') {
+/** The line EXPORT echoes: the file, its units and zone, and how to bring it in at its true place. */
+export function savedLine(file, epsg, units = 'survey', how = 'Insert it at 0,0 with scale 1.') {
   const z = zoneNumber(epsg);
   const where = z ? `California zone ${z} (EPSG ${epsg})` : `EPSG ${epsg}`;
-  const how = units === 'international' ? 'with its units set to feet' : 'in US survey feet';
-  return `Saved ${file} ${how}, ${where}. Insert it at 0,0 with scale 1.`;
+  const unitWords = units === 'international' ? 'with its units set to feet' : 'in US survey feet';
+  return `Saved ${file} ${unitWords}, ${where}. ${how}`;
 }
+
+const pad = (n) => String(n).padStart(2, '0');
 
 /** Today in her own time zone, as YYYY-MM-DD (the date the drawing's note gives). */
 export function localDate(d = new Date()) {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-/** The file for the option on screen: { ok, file, text, mime } or { ok: false, error } in plain words. */
-export function buildExport(app, format = exportById('dxf'), { units = exportUnits() } = {}) {
+/** The time now in her own time zone, as HH:MM:SS (the LandXML header's time). */
+export function localTime(d = new Date()) {
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
+
+/** The question EXPORT asks, from the registry: "Enter a file type, DXF for the DXF drawing or XML for the ..." */
+export const formatPromptText = () => `Enter a file type, ${EXPORTS.map((e) => `${e.ext.toUpperCase()} for the ${e.label}`).join(' or ')}`;
+
+/**
+ * The file for the option on screen in one export's format: { ok, file, text, mime, units, counts, notes } or
+ * { ok: false, error } in plain words. The file is checked with its export's own check, and refused when it fails.
+ * notes are the writer's plain sentences about the file (a line drawn without its levels), most often none.
+ */
+export function buildExport(app, format = exportById('dxf'), { units = exportUnits(), now = new Date() } = {}) {
   const project = app.project(), opt = app.option();
   if (!project || !opt) return { ok: false, error: 'There is no option on screen to export.' };
-  const result = app.evaluateOption(opt);
+  let text;
+  const notes = [];
   try {
-    const text = format.build(result, { name: project.name, epsg: project.epsg, option: { id: opt.id, name: opt.name }, date: localDate(), units });
-    return { ok: true, text, mime: format.mime, file: exportFileName(project.name, opt.id, format.ext), units };
+    const result = format.scope === 'project' ? null : app.evaluateOption(opt);
+    text = format.build(result, {
+      name: project.name, epsg: project.epsg, option: { id: opt.id, name: opt.name },
+      date: localDate(now), time: localTime(now), units, objects: objectsOf(project), notes,
+    });
   } catch (e) {
-    return { ok: false, error: e && e.refused ? e.message : `The drawing could not be written (${(e && e.message) || e}). Use Report a problem so it can be fixed.` };
+    return { ok: false, error: e && e.refused ? e.message : `The ${format.label} could not be written (${(e && e.message) || e}). Use Report a problem so it can be fixed.` };
   }
+  const check = format.check(text);
+  if (!check.ok) return { ok: false, error: `The ${format.label} failed its own check, so it was not saved. ${check.problems[0]} Use Report a problem so it can be fixed.` };
+  return { ok: true, text, mime: format.mime, file: fileNameFor(format, project.name, opt.id), units, counts: check.counts, notes };
+}
+
+/** A format's option at the file type question: its keyword ("landXML": XML in capitals is what she types, and the
+ * whole word works too), or its ending in capitals. */
+export const keywordOf = (format) => format.keyword || format.ext.toUpperCase();
+
+/** The export a word names: a format's keyword, ending or id, in any case (DXF, XML, landXML, LANDXML). Null for none. */
+export function exportByWord(word) {
+  const w = String(word ?? '').trim().toLowerCase();
+  if (!w) return null;
+  return EXPORTS.find((e) => keywordOf(e).toLowerCase() === w || e.ext === w || e.id === w) || null;
+}
+
+/** The answers a page link's do=export-<format> gives EXPORT: [the file type] for a format named by its id or its
+ * ending ('export-dxf', 'export-landxml', 'export-xml'); [] for a format there is not, so she is asked; null when the
+ * link asks for no export. */
+export function exportLinkAnswers(doWord) {
+  const m = /^export-([a-z0-9]{1,16})$/i.exec(String(doWord || ''));
+  if (!m) return null;
+  const w = m[1].toLowerCase();
+  const format = EXPORTS.find((e) => e.id === w || e.ext === w);
+  return format ? [format.ext.toUpperCase()] : [];
 }
 
 /** Hands the text to the browser as a file to save. */
@@ -54,19 +104,24 @@ export function download(text, file, mime) {
 export default {
   name: 'EXPORT',
   aliases: ['EXP', 'DXFOUT', 'PLOT'],
-  description: 'Saves the option on screen as a DXF drawing in state plane feet, to open in your CAD program.',
-  ribbon: [{ tab: 'output', panel: 'Export', label: 'DXF', icon: 'export', size: 'large' }],
+  description: 'Saves the option on screen as a DXF drawing, or the surfaces as a LandXML file, in state plane feet, to open in your CAD program.',
+  ribbon: [
+    { tab: 'output', panel: 'Export', label: 'DXF', icon: 'export', size: 'large', args: ['DXF'] },
+    { tab: 'output', panel: 'Export', label: 'LandXML', icon: 'export', size: 'large', args: ['XML'] },
+  ],
   qat: 6,
   async run(ctx) {
     let format = EXPORTS[0];
     if (EXPORTS.length > 1) {
-      const kw = await ctx.keyword({ text: 'Enter a file type', keywords: EXPORTS.map((e) => e.ext.toUpperCase()), def: EXPORTS[0].ext.toUpperCase() });
+      const keywords = EXPORTS.map(keywordOf);
+      const kw = await ctx.keyword({ text: formatPromptText(), join: ' ', keywords, def: keywords[0] });
       if (!kw) return;
-      format = EXPORTS.find((e) => e.ext.toUpperCase() === kw) || EXPORTS[0];
+      format = exportByWord(kw) || EXPORTS[0];
     }
     const r = buildExport(ctx.app, format);
     if (!r.ok) { ctx.echo(`Not exported: ${r.error}`, 'error'); return; }
     download(r.text, r.file, r.mime);
-    ctx.echo(savedLine(r.file, ctx.project().epsg, r.units), 'done');
+    ctx.echo(savedLine(r.file, ctx.project().epsg, r.units, format.how || 'Insert it at 0,0 with scale 1.'), 'done');
+    for (const note of r.notes || []) ctx.echo(note, 'note');
   },
 };

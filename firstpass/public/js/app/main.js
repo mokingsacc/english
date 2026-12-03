@@ -4,20 +4,30 @@
 // app is the one object every part is handed; each method here is named for what a part asks of it.
 import { evaluate } from '../engine/index.js';
 import { createStore, initialState, currentOption, selectedLegs } from './store.js';
-import { createApi, linkFor } from './api.js';
+import { createApi, linkFor, parseLink } from './api.js';
 import { createSync } from './sync.js';
-import { op } from './ops.js';
+import { op, changeParts } from './ops.js';
 import { createEvaluator, percentiles } from './evaluator.js';
 import { createFrameMeter } from './frame-meter.js';
 import { createFrames } from './frame.js';
 import { prefs } from './prefs.js';
 import { indexOf, roughExtents, whereBox } from './model-index.js';
+import { objectsOf } from '../engine/objects.js';
+import { createShapeCache } from './shapes.js';
+import { createObjectDrag } from './object-drag.js';
+import { boxWithObjects } from './object-scene.js';
+import { selectedObjects, objKey, objIdOf, isObjKey } from './selection.js';
+import { createNewerWatch } from './newer.js';
+import { createOffer } from '../ui/offer.js';
 import { createCamera, boxOf } from '../draw/camera.js';
 import { createLayers } from '../draw/layers.js';
+import { drawnLabels } from '../draw/paint-objects.js';
 import { createUnderlay } from '../draw/underlay.js';
 import { defaultDisplay, DISPLAY } from '../draw/colors.js';
 import { COMMANDS, ribbonEntries } from '../commands/index.js';
 import { createRunner } from '../commands/runner.js';
+import { exportLinkAnswers } from '../commands/export.js';
+import { nameMatch, findCommand } from '../commands/parser.js';
 import { createTitlebar } from '../ui/titlebar.js';
 import { createRibbon } from '../ui/ribbon.js';
 import { createPalette } from '../ui/palettes.js';
@@ -26,6 +36,7 @@ import { createSettings } from '../ui/settings.js';
 import { createProperties } from '../ui/properties.js';
 import { createDocTabs } from '../ui/doctabs.js';
 import { createViewport } from '../ui/viewport.js';
+import { createView3Panel } from '../ui/view3.js';
 import { createFindMe } from '../ui/findme.js';
 import { createDynInput } from '../ui/dyninput.js';
 import { createPanorama } from '../ui/panorama.js';
@@ -57,19 +68,30 @@ export function boot() {
   const canvas = $('canvas');
   const camera = createCamera();
   const evaluator = createEvaluator(evaluate, { worker: makeWorker(), onReady: () => app.request('eval') });
-  const meter = createFrameMeter({ target: $('viewport') });
+  // The meter says which view drew the frames, and in one plain line when the 3D view could draw lines only.
+  const meter = createFrameMeter({ target: $('viewport'), about: () => ({ view: app.view(), line: app.view() === '3d' && app.view3.kind() === 'wire' ? app.view3.note() : '' }) });
   const views = [];
-  let frames = null, layers = null, cmdline = null, runner = null, viewport = null, lastPrompt = null, photoV = 0, viewTimer = 0;
+  let frames = null, layers = null, cmdline = null, runner = null, viewport = null, lastPrompt = null, photoV = 0, viewTimer = 0, shown3d = false;
+  const in3d = () => !!(app.view3 && app.view3.active());
 
   const app = {
     store, api, camera, evaluator, meter, op, commands: COMMANDS, stats: { lastFrameMs: 0 }, ui: {}, lastSelfCheck: null,
     _lastShown: null,
+    // Each object's shape, worked out once until it changes; shared by every view (app/shapes.js).
+    shapes: createShapeCache(),
 
     // ---- what is on screen
     option: () => currentOption(store.get()),
     round: () => { const o = currentOption(store.get()); return o ? o.round : null; },
     project: () => store.get().project,
     selectedLegs: () => selectedLegs(store.get()),
+    objects: () => objectsOf(store.get().project),
+    selectedObjects: () => selectedObjects(store.get()),
+    /**
+     * The id of the object she named: its id or its name (any case), or the one name starting so, never cut inside a
+     * number ("Point 1" is not "Point 10"); null when none (commands/parser.js nameMatch).
+     */
+    findObject: (text) => nameMatch(app.objects(), text),
     frameInfo: () => (frames ? frames.info() : {}),
     // The option on screen follows a grip drag (the draft's answer), so the tree, the tabs and Compare agree with the checks.
     evaluateOption: (o) => {
@@ -83,18 +105,37 @@ export function boot() {
 
     // ---- changes
     change: (ops, summary) => sync.change(ops, summary),
+    /**
+     * Many ops as few changes as the server takes (app/ops.js changeParts: at most 60 ops, and small enough to keep in
+     * one step), each its own step in the history, in order; an item that is a list of ops stays in one change. each(r)
+     * hears every change's answer. Says so when it took more than one. Answers the last change's answer, or the first
+     * one that failed (the changes after it are not made).
+     */
+    changeAll(items, summary, each = () => {}) {
+      const parts = changeParts(store.get().project, items);
+      let r = { ok: true, nothing: true }, n = 0;
+      for (const ops of parts) {
+        r = sync.change(ops, parts.length === 1 ? summary : undefined);
+        each(r);
+        if (!r.ok) return r;
+        if (!r.nothing) n++;
+      }
+      if (n > 1) app.echo(`That took ${n} changes, since one change can hold only so much. U takes them back one at a time.`, 'note');
+      return r;
+    },
     setDraft(round) { store.set({ draft: round }, 'draft'); },
     select(keys) {
       const cur = store.get().selection;
       if (keys.length === cur.length && keys.every((k, i) => k === cur[i])) return;
       store.set({ selection: keys }, 'selection');
     },
-    selectAll() { const r = app.round(); if (r) app.select(['round', ...r.legs.map((l) => `leg:${l.id}`)]); },
+    selectAll() { const r = app.round(); if (r) app.select(['round', ...r.legs.map((l) => `leg:${l.id}`), ...app.objects().map((o) => objKey(o.id))]); },
     setOption(id) {
       const st = store.get();
       if (!st.project || !st.project.options.some((o) => o.id === id) || st.optionId === id) return;
-      if (viewport) viewport.cancelDrag();
-      store.set({ optionId: id, selection: [], draft: null, focusCheck: null }, 'option');
+      app.cancelDrag();
+      // The objects belong to the project, not to one option: they stay selected.
+      store.set({ optionId: id, selection: st.selection.filter(isObjKey), draft: null, focusCheck: null }, 'option');
       writeHash();
     },
     findLeg(text) {
@@ -136,31 +177,43 @@ export function boot() {
 
     // ---- the view
     zoomExtents() {
+      if (in3d()) { app.view3.fit(); return; }
       pushView();
       const shown = app.frameInfo().shown;
       const ix = indexOf(shown);
-      fitBox(ix ? ix.extents : roughExtents(app.round()), 28);
+      fitBox(withObjects(ix ? ix.extents : roughExtents(app.round()), app.objects()), 28);
     },
-    /** The first view: framed on the roundabout itself (model-index.js firstView). */
+    /** The first view: framed on the roundabout itself (model-index.js firstView) and the project's objects. */
     zoomFirst() {
+      if (in3d()) { app.view3.fit(); return; }
       pushView();
       const ix = indexOf(app.frameInfo().shown);
-      fitBox(ix ? ix.firstView : roughExtents(app.round()), 28);
+      fitBox(withObjects(ix ? ix.firstView : roughExtents(app.round()), app.objects()), 28);
     },
     zoomToKeys(keys) {
       const ix = indexOf(app.frameInfo().shown);
-      if (!ix) return;
       const pts = [];
       for (const k of keys) {
-        const b = k === 'round' ? ix.roundBox() : k.startsWith('leg:') ? ix.legBox(k.slice(4)) : null;
+        const id = objIdOf(k);
+        if (id) {
+          const o = app.objects().find((x) => x.id === id);
+          const b = o ? app.shapes.entry(o).bounds : null;
+          if (b) pts.push({ x: b.minX, y: b.minY }, { x: b.maxX, y: b.maxY });
+          continue;
+        }
+        const b = !ix ? null : k === 'round' ? ix.roundBox() : k.startsWith('leg:') ? ix.legBox(k.slice(4)) : null;
         if (b) pts.push({ x: b.x0, y: b.y0 }, { x: b.x1, y: b.y1 });
       }
+      // A single point has no size: a window 100 ft across round it.
+      if (pts.length && pts.every((p) => p.x === pts[0].x && p.y === pts[0].y)) pts.push({ x: pts[0].x - 50, y: pts[0].y - 50 }, { x: pts[0].x + 50, y: pts[0].y + 50 });
       const box = boxOf(pts);
-      if (box) { pushView(); fitBox(box, 40); }
+      if (box && in3d()) app.view3.fitBox(box);
+      else if (box) { pushView(); fitBox(box, 40); }
     },
     zoomToWhere(where) {
       const box = whereBox(app.frameInfo().shown, where);
-      if (box) { pushView(); fitBox(box, 60); }
+      if (box && in3d()) app.view3.fitBox(box);
+      else if (box) { pushView(); fitBox(box, 60); }
     },
     saveView() {
       const p = store.get().project;
@@ -178,21 +231,55 @@ export function boot() {
       const c = shown && shown.checks.find((x) => x.id === id);
       if (c && c.where) app.zoomToWhere(c.where);
     },
-    focusDrawing() { canvas.focus({ preventScroll: true }); },
+    focusDrawing() { (in3d() ? $('canvas3') : canvas).focus({ preventScroll: true }); },
+
+    // ---- plan or 3D (ui/view3.js): one drawing area, the choice remembered on this browser
+    /** 'plan' or '3d'. */
+    view: () => (in3d() ? '3d' : 'plan'),
+    /**
+     * Shows the plan or the 3D view. The selection, the running command and its prompt stay as they are; a grip drag
+     * under way is put back first, with one line saying so. True when the view changed.
+     */
+    setView(kind, { quiet = false } = {}) {
+      const want = kind === '3d' ? '3d' : 'plan';
+      prefs.set('view', want);
+      if (app.view() === want) return false;
+      if (app.cancelDrag(true)) app.echo('The point went back where it was: changing the view ends a grip drag.', 'note');
+      closeMenu();
+      if (want === '3d') {
+        app.view3.show({ quiet });
+        if (!quiet && !shown3d) app.echo('3D view. Drag on empty space to turn it, the wheel zooms, a click selects. PLAN goes back.', 'note');
+        shown3d = true;
+      } else {
+        app.view3.hide();
+        layers.resize();
+      }
+      app.request('view');
+      return true;
+    },
+    /** Whether a grip is being dragged, in either view. */
+    dragging: () => !!((viewport && viewport.dragging()) || (app.view3 && app.view3.dragging())),
 
     // ---- commands and the command line
     runCommand(name, args = []) {
-      if (viewport && viewport.dragging()) viewport.cancelDrag();
+      // A transparent command (3D, PLAN) leaves a drag to the command itself (setView says what happened to it).
+      const cmd = findCommand(COMMANDS, name);
+      if (!(cmd && cmd.transparent) && app.dragging()) app.cancelDrag();
       closeMenu();
       return runner.run(name, args);
     },
     echoCommand(name) { cmdline.echo(`Command: ${name}`, 'command'); },
     echo(text, kind = 'note') { if (cmdline && text) cmdline.echo(text, kind); },
     cmdPrompt(text) { cmdline.prompt(text ? { command: '', line: text } : lastPrompt); },
-    cancelDrag() { return viewport ? viewport.cancelDrag() : false; },
+    /** Ends a drag in either view, putting a grip back (quiet: without the *Cancel* line). */
+    cancelDrag(quiet = false) {
+      const a = viewport ? viewport.cancelDrag(quiet) : false;
+      const b = app.view3 ? app.view3.cancelDrag(quiet) : false;
+      return a || b;
+    },
     escape() {
       closeMenu();
-      if (viewport && viewport.cancelDrag()) return;
+      if (app.cancelDrag()) return;
       if (viewport) viewport.panMode(false);
       const cancelled = runner.cancel();
       cmdline.clearInput();
@@ -219,6 +306,8 @@ export function boot() {
     return out;
   }
   function pushView() { views.push(camera.save()); if (views.length > 30) views.shift(); }
+  /** A view box ({x0, y0, x1, y1}) grown to take in every object (their boxes from the shape cache). */
+  const withObjects = (box, objects) => boxWithObjects(box, objects, app.shapes);
   function fitBox(box, pad) {
     if (!box) return;
     layers.size(camera);
@@ -234,6 +323,7 @@ export function boot() {
   }
 
   // ---- the drawing
+  app.objectDrag = createObjectDrag(app);
   frames = createFrames(app);
   layers = createLayers(canvas, { onFrame: () => frames.frame() });
   app.layers = layers;
@@ -274,6 +364,9 @@ export function boot() {
   app.dyn = createDynInput(app, $('viewport'));
   ui.findMe = createFindMe(app, $('viewport'));
   viewport = app.viewport = createViewport(app, canvas);
+  app.view3 = ui.view3 = createView3Panel(app, $('viewport'));
+  // The view she used last on this browser; a lines-only 3D view says why once the project is open.
+  if (prefs.get('view', 'plan') === '3d') { app.view3.show({ quiet: true }); shown3d = true; }
   createTooltips(document.body);
 
   runner = app.runner = createRunner({
@@ -286,6 +379,11 @@ export function boot() {
   });
 
   function commandContext(base) {
+    const say = (r, quiet = false) => {
+      if (!r.ok) base.echo(r.error, 'error');
+      else if (r.nothing) { if (!quiet) base.echo('Nothing changed: the drawing already has that value.'); }
+      else if (!quiet) base.echo(r.summary, 'done');
+    };
     const ctx = {
       ...base,
       app, ui, op,
@@ -294,6 +392,12 @@ export function boot() {
       project: app.project,
       selection: () => store.get().selection,
       selectedLegs: app.selectedLegs,
+      objects: app.objects,
+      selectedObjects: app.selectedObjects,
+      findObject: app.findObject,
+      object: (spec) => base.object({ findObject: app.findObject, ...spec }),
+      /** The point in the middle of the view: where a new object goes when she gives no place. */
+      viewCentre: () => (in3d() ? app.view3.centre() : camera.toWorld(camera.w / 2, camera.h / 2)),
       select: app.select,
       findLeg: app.findLeg,
       bearingTo: app.bearingTo,
@@ -303,12 +407,15 @@ export function boot() {
       /** Changes the drawing and says so on the command line (or why not). */
       change(ops, summary, { quiet = false } = {}) {
         const r = app.change(ops, summary);
-        if (!r.ok) base.echo(r.error, 'error');
-        else if (r.nothing) { if (!quiet) base.echo('Nothing changed: the drawing already has that value.'); }
-        else if (!quiet) base.echo(r.summary, 'done');
+        say(r, quiet);
         return r;
       },
       set: (path, value) => ctx.change([op.set(app.option().id, path, value)]),
+      /**
+       * Many ops as few changes as the server takes (app.changeAll), each its own step in the history and each said;
+       * an item that is a list of ops (a centre's easting and northing) stays in one change.
+       */
+      changeAll: (items, summary) => app.changeAll(items, summary, (r) => say(r)),
       /** The one selected leg, or the leg she picks or names. */
       async oneLeg(text) {
         const legs = app.selectedLegs();
@@ -319,9 +426,9 @@ export function boot() {
       view: {
         extents: () => app.zoomExtents(),
         object: (keys) => app.zoomToKeys(keys),
-        window: (a, b) => { pushView(); fitBox(boxOf([a, b]), 8); },
-        scale: (f) => { pushView(); camera.zoomAt(camera.w / 2, camera.h / 2, f); app.request('view'); app.saveView(); },
-        previous: () => { const v = views.pop(); if (!v) return false; camera.restore(v); app.request('view'); app.saveView(); return true; },
+        window: (a, b) => { if (in3d()) { app.view3.fitBox(boxOf([a, b])); return; } pushView(); fitBox(boxOf([a, b]), 8); },
+        scale: (f) => { if (in3d()) { app.view3.zoomBy(f); return; } pushView(); camera.zoomAt(camera.w / 2, camera.h / 2, f); app.request('view'); app.saveView(); },
+        previous: () => { if (in3d()) return app.view3.previous(); const v = views.pop(); if (!v) return false; camera.restore(v); app.request('view'); app.saveView(); return true; },
         panMode: (on) => viewport.panMode(on),
       },
     };
@@ -333,9 +440,31 @@ export function boot() {
     api, store,
     echo: (t, kind) => app.echo(t, kind),
     onProject: (project, why) => {
-      if (why === 'load') { frames.forget(); views.length = 0; restoreView(project); writeHash(); evaluator.warm(project.options[0].round, project.rules); }
+      if (why === 'load') { frames.forget(); views.length = 0; app.view3.forget(); restoreView(project); writeHash(); evaluator.warm(project.options[0].round, project.rules); }
+      objectsArrived(project, why);
     },
   });
+
+  // Objects that came in from Claude (or another window), or changed or went while she was dragging one of their points:
+  // the drag goes on over the object as it is now, or stops with one line saying why (app/object-drag.js holdOver).
+  let knownObjects = null;
+  function objectsArrived(project, why) {
+    const list = objectsOf(project);
+    const held = app.objectDrag.follow(project);
+    if (held && held.stopped) app.cancelDrag(true);
+    if (held) app.echo(held.text, 'note');
+    const before = knownObjects;
+    knownObjects = new Set(list.map((o) => o.id));
+    if (why !== 'remote' || !before) return;
+    const v = camera.visible();
+    // In 3D the camera stays where she left it (fitted only on Fit): a new object out of its sight is named.
+    const away = list.filter((o) => !before.has(o.id)).filter((o) => {
+      const b = app.shapes.entry(o).bounds;
+      if (b && in3d()) return !app.view3.onScreen(b);
+      return b && (b.maxX < v.x0 || b.minX > v.x1 || b.maxY < v.y0 || b.minY > v.y1);
+    });
+    if (away.length) app.echo(`${away.length === 1 ? `${away[0].name} is` : `${away.length} new objects are`} off the screen. ZOOM Extents shows ${away.length === 1 ? 'it' : 'them'}.`, 'note');
+  }
 
   // Her input keeps the poll at its quick pace; the window's focus asks the server at once (sync.js). Moves are counted
   // at most once a second, so a drag does no more work than before.
@@ -351,7 +480,8 @@ export function boot() {
       const o = project.options[0];
       const res = evaluator.run(o.round, project.rules);
       const ix = indexOf(res && res.ok ? res : null);
-      camera.fit(ix ? ix.firstView : roughExtents(o.round), 28);   // framed on the roundabout; ZOOM Extents takes in the roads
+      // Framed on the roundabout and the objects; ZOOM Extents takes in the roads too.
+      camera.fit(withObjects(ix ? ix.firstView : roughExtents(o.round), objectsOf(project)), 28);
     }
     app.request('view');
   }
@@ -365,20 +495,40 @@ export function boot() {
   const parts = (window.fpParts = window.fpParts || {});
   parts.page = () => {
     const st = store.get();
-    return { project_id: st.project && st.project.id, option: st.optionId, selection: st.selection, project: st.project, sync: { mode: sync.mode(), waiting: sync.waiting(), net: st.net.text }, photo: st.photo.text || st.photo.state, command_lines: cmdline.lastLines(12) };
+    return { project_id: st.project && st.project.id, option: st.optionId, selection: st.selection, view: app.view(), project: st.project, sync: { mode: sync.mode(), waiting: sync.waiting(), net: st.net.text }, photo: st.photo.text || st.photo.state, command_lines: cmdline.lastLines(12) };
   };
-  parts.perf = () => ({ perf: { frames: meter.summary(), evaluate_ms: percentiles(evaluator.times.slice(-60)), evaluate_worker_ms: percentiles(evaluator.workerTimes.slice(-60)), draw_ms: percentiles(layers.stats.draws.slice(-120)), last_frame_ms: app.stats.lastFrameMs } });
+  parts.perf = () => ({ perf: { frames: meter.summary(), evaluate_ms: percentiles(evaluator.times.slice(-60)), evaluate_worker_ms: percentiles(evaluator.workerTimes.slice(-60)), draw_ms: percentiles(layers.stats.draws.slice(-120)), last_frame_ms: app.stats.lastFrameMs, view: app.view(), view3: app.view3.perf() } });
   // A small read-only face for the browser tests and for looking into the page from the console.
-  window.fpPage = { state: () => store.get(), info: () => frames.info(), meter, layers: layers.stats, camera, evaluator, ready: null };
+  window.fpPage = {
+    state: () => store.get(), info: () => frames.info(), meter, layers: layers.stats, camera, evaluator, ready: null,
+    shapes: app.shapes.stats, checkNewer: () => newer.check(), offer: () => offer.shown(), labels: drawnLabels, stats: app.stats,
+    view3: app.view3,
+  };
+
+  // A project that appears while the page is open, such as one Claude made with new_project: offered once (app/newer.js).
+  const offer = ui.offer = createOffer(app, $('viewport'));
+  const newer = createNewerWatch({ api, current: () => (store.get().project || {}).id || null, onNew: (p) => offer.show(p) });
+  store.on((s, why) => { if (why === 'load' && s.project && s.project.id) { newer.seen(s.project.id); if (offer.shown() && offer.shown().id === s.project.id) offer.hide(); } });
+  // A link to another project pasted into this tab's address bar changes only the part after #: open that project.
+  window.addEventListener('hashchange', () => {
+    const l = parseLink(location.hash);
+    const cur = store.get().project;
+    if (!l.p || !cur || l.p === cur.id || sync.mode() !== 'server') return;
+    app.openProject(l.p).then((r) => { if (!r.ok) app.echo(r.error, 'error'); else app.echo(`Opened "${r.project.name}".`, 'done'); });
+  });
 
   app.echo('First Pass. Type a command, or click a button on the ribbon. F1 lists every command.', 'note');
   const ready = sync.start({ projectId: link.p || null, optionId: link.o || null }).then(() => {
     const st = store.get();
     app.echo(`${sync.mode() === 'server' ? 'Opened' : 'Showing'} "${st.project.name}". ${st.net.text}`, 'note');
+    if (app.view() === '3d' && app.view3.note()) app.echo(app.view3.note(), 'note');
     app.request('load');
-    if (link.do === 'export-dxf') {
+    if (sync.mode() === 'server') newer.start();
+    // do=export-<format>, such as export-dxf or export-landxml: EXPORT with the file type answered, so it saves at once.
+    const exportAnswers = exportLinkAnswers(link.do);
+    if (exportAnswers) {
       writeHash();
-      app.runCommand('EXPORT');
+      app.runCommand('EXPORT', exportAnswers);
     }
     return true;
   }).catch((e) => { console.error(e); app.echo(`The page could not open the project: ${e.message}. Use Report a problem.`, 'error'); return false; });

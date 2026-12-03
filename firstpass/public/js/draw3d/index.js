@@ -9,8 +9,8 @@ import { createView3 as createGL } from './gl.js';
 import { createView3 as createWire } from './wire.js';
 
 export { createCamera3, box3, VIEWS, VSCALES, ORBIT_RATE, MIN_PITCH, MAX_PITCH, MIN_DIST, MAX_DIST } from './camera3.js';
-export { buildScene3, gripSetsShown, groundSampler, levelRGB, niceStep, rgba, COLORS3, WIRE_COLORS, LINE_GROUPS, LEVEL_STOPS, GRIP_ROOM } from './scene3.js';
-export { pick3, hitSurface, pointUnder, levelPoint, levelChange, levelOnUpright, PICK_PX, GRIP_PX } from './pick3.js';
+export { buildScene3, gripSetsShown, groundSampler, levelsIn, levelRGB, niceStep, rgba, COLORS3, WIRE_COLORS, LINE_GROUPS, LEVEL_STOPS, GRIP_ROOM } from './scene3.js';
+export { pick3, hitSurface, pointUnder, levelPoint, levelChange, levelOnUpright, promptPoint, PICK_PX, GRIP_PX, SNAP_PX } from './pick3.js';
 export { paintWire, paintLabels } from './wire.js';
 
 export const NOTES = {

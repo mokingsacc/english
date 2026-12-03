@@ -3,14 +3,16 @@
 // long the maths takes beside the page.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { runSelfCheck, speedVerdict, FRAME_OK_MS, engineSelfTest, exportSelfTest } from '../../public/js/app/selfcheck.js';
+import { runSelfCheck, speedVerdict, FRAME_OK_MS, engineSelfTest, exportSelfTest, view3Line } from '../../public/js/app/selfcheck.js';
+import { NOTES } from '../../public/js/draw3d/index.js';
 import { evaluate } from '../../public/js/engine/index.js';
 import { sampleProject } from '../../public/js/app/sample.js';
+import { sampleDrawing } from '../golden/sample-drawing.mjs';
 
 const DEV_WORDS = /npm|node |wrangler|\.js\b|\.mjs\b|\.dxf\b|\.md\b|#k=|EXPORT|CHECKMYSELF|CLAUDE|scripts\/|=>|->|\{|\}/;
 
-function fakeApp({ hasKey = true, server = null, frames = null } = {}) {
-  const p = sampleProject();
+function fakeApp({ hasKey = true, server = null, frames = null, project = null, view = 'plan', probe = { kind: 'gl', note: '' } } = {}) {
+  const p = project || sampleProject();
   return {
     api: { hasKey: () => hasKey, selfcheck: async () => server || { ok: false, offline: true, data: null } },
     store: { get: () => ({ photo: { state: 'off', text: 'Photo not available', why: 'the photo service did not answer' }, project: p }) },
@@ -19,13 +21,15 @@ function fakeApp({ hasKey = true, server = null, frames = null } = {}) {
     meter: { summary: () => ({ frames }) },
     layers: { bench: () => [4, 5, 6, 7, 8], stats: { draws: [] } },
     evaluator: { async: () => true },
+    view: () => view,
+    view3: { probe: () => probe, bench: () => [9, 10, 11], stats: { draws: [] } },
   };
 }
 
 test('every line Check myself writes on the page is in her words', async () => {
   for (const app of [fakeApp(), fakeApp({ hasKey: false }), fakeApp({ frames: { n: 50, p50: 16.7, p90: 18.2, p99: 30 } })]) {
     const lines = await runSelfCheck(app);
-    assert.deepEqual(lines.map((l) => l.id), ['data', 'connector', 'engine', 'export', 'photo', 'speed']);
+    assert.deepEqual(lines.map((l) => l.id), ['data', 'connector', 'engine', 'export', 'photo', 'view3d', 'speed']);
     for (const l of lines) {
       assert.doesNotMatch(l.text, DEV_WORDS, `${l.id}: "${l.text}"`);
       assert.match(l.text, /[.]$/, `${l.id} ends with a full stop`);
@@ -36,6 +40,20 @@ test('every line Check myself writes on the page is in her words', async () => {
   }
   assert.equal(engineSelfTest().ok, true);
   assert.equal(exportSelfTest().ok, true);
+});
+
+test('the 3D view line: green when shaded, red in one plain line with what to do when lines only', async () => {
+  assert.deepEqual(view3Line(fakeApp()), { id: 'view3d', ok: true, title: '3D view', text: 'The 3D view draws shaded surfaces here with the graphics card.' });
+  const missing = view3Line(fakeApp({ probe: { kind: 'wire', note: NOTES.missing } }));
+  assert.equal(missing.ok, false);
+  assert.match(missing.text, /^The 3D view shows lines only, because this browser cannot draw shaded 3D here\. .*hardware acceleration/);
+  const lost = view3Line(fakeApp({ probe: { kind: 'wire', note: NOTES.lost } }));
+  assert.equal(lost.ok, false);
+  assert.match(lost.text, /graphics card stopped drawing.*reload the page\.$/);
+  for (const l of [missing, lost]) assert.doesNotMatch(l.text, DEV_WORDS);
+  // In the 3D view the speed line times the 3D picture.
+  const lines = await runSelfCheck(fakeApp({ view: '3d' }));
+  assert.match(lines.find((l) => l.id === 'speed').text, /^Drawing a frame of the 3D view takes about 1[01]\.\d ms here/);
 });
 
 test('speed is judged on the frames she sees, not on the maths beside the page', () => {
@@ -51,4 +69,22 @@ test('speed is judged on the frames she sees, not on the maths beside the page',
   assert.equal(speedVerdict({ draw: { p50: 10, p90: 12 }, evaluate: slowMaths, beside: true }).ok, true);
   assert.equal(speedVerdict({ draw: { p50: 10, p90: 12 }, evaluate: slowMaths, beside: false }).ok, false);
   assert.match(speedVerdict({ draw: { p50: 10, p90: 12 }, evaluate: slowMaths, beside: true }).text, /Move or zoom the drawing/);
+});
+
+test('the export line covers both files: a test drawing made as DXF and as LandXML, each passing its own check', async () => {
+  const t = exportSelfTest();
+  assert.equal(t.ok, true, t.problems.join('; '));
+  assert.deepEqual([t.counts.POINT, t.counts.POLYLINE, t.counts['3DFACE'] > 0, t.landxml.surfaces, t.landxml.points], [1, 2, true, 1, 9]);
+  const plain = (await runSelfCheck(fakeApp())).find((l) => l.id === 'export');
+  assert.equal(plain.ok, true);
+  assert.equal(plain.title, 'DXF and LandXML export');
+  assert.match(plain.text, /^The exports work on this page: a test drawing made a well formed DXF drawing \(.+\) and a well formed LandXML file \(1 surface, 9 points, \d+ triangles\) in [\d.]+ ms\. Option A can be saved as a drawing too\.$/);
+  const { project } = sampleDrawing();
+  const withSurface = (await runSelfCheck(fakeApp({ project }))).find((l) => l.id === 'export');
+  assert.match(withSurface.text, /Option A can be saved as a drawing too\. Its surfaces can be saved as LandXML too\.$/);
+  // A line with levels on only some points no longer stops the drawing (it is drawn flat and named in the file).
+  project.objects[1].points[0].z = null;
+  const half = (await runSelfCheck(fakeApp({ project }))).find((l) => l.id === 'export');
+  assert.match(half.text, /Option A can be saved as a drawing too\. Its surfaces can be saved as LandXML too\.$/);
+  assert.doesNotMatch(half.text, DEV_WORDS);
 });

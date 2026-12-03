@@ -3,8 +3,12 @@
 // click takes away); dragging or clicking out a window selects, left to right a window (inside only), right to left a
 // crossing (anything it touches); square grips on the selection edit live when dragged (or clicked, moved and clicked
 // again), with the value in a dynamic input box by the cursor, and commit one change on release; right click opens the
-// shortcut menu; a running command takes picked points and legs. The cursor is the crosshair with its pick box, drawn by
-// the canvas.
+// shortcut menu; a running command takes picked points, legs and objects. The cursor is the crosshair with its pick box,
+// drawn by the canvas.
+// Objects (docs/design.md Phase 2) are picked by their true lines (object-hit.js): a click near a point or a line takes
+// it, a click inside a surface takes the surface unless the press moves, when it drags out a window as on empty space.
+// A selected object's grips drag one of its points (app/object-drag.js), with Easting, Northing and Level in the box,
+// and commit one change on release. Object snap catches objects' points (node) for a point prompt and a grip drag.
 // A trackpad: a pinch (the wheel with Ctrl) zooms at a comfortable rate and two fingers pan. Which is a mouse wheel and
 // which a trackpad is told from the events (wheelKind); Settings, Scrolling on the drawing (Auto, Zoom, Pan), decides
 // when the guess is wrong. Touch: one finger taps, drags a grip or drags out a window; two fingers pinch-zoom and pan and
@@ -16,6 +20,9 @@ import { paramFor, setAt } from '../engine/index.js';
 import { gripPaths } from '../app/grips/index.js';
 import { indexOf, legIdOf } from '../app/model-index.js';
 import { prefs } from '../app/prefs.js';
+import { objectsOf } from '../engine/objects.js';
+import { pickData, objectNear, areaUnder, windowObjects } from '../draw/object-hit.js';
+import { objKey, objIdOf } from '../app/selection.js';
 import { openMenu, closeMenu } from './menu.js';
 
 const PICK_PX = 5, MOVE_PX = 4, DBL_MS = 420;
@@ -48,7 +55,7 @@ const legName = (name) => (/\bleg$/i.test(name) ? `The ${name}` : `The ${name} l
 export function createViewport(app, canvas) {
   const cam = app.camera;
   const st = { cursor: null, hover: null, hoverGrip: null, hotGrip: null, band: null, panMode: false };
-  let drag = null;        // { kind: 'pan' | 'window' | 'grip', ... }
+  let drag = null;        // { kind: 'pan' | 'window' | 'grip' | 'objgrip', ... }
   let lastMiddle = 0;
   let touchy = false;     // the last pointer put down was a finger
   const touches = new Map();          // fingers on the drawing: pointerId to { sx, sy }
@@ -62,22 +69,51 @@ export function createViewport(app, canvas) {
   const tol = () => (touchy ? TOUCH_PICK_PX : PICK_PX) / cam.k;
   const index = () => indexOf(app.frameInfo().shown);
   const capture = (id) => { try { canvas.setPointerCapture(id); } catch { /* the pointer is already up */ } };
+  const gripDrag = () => !!drag && (drag.kind === 'grip' || drag.kind === 'objgrip');
+
+  // The objects' pick data, made once per object shape (app/shapes.js memo) and listed again only when the objects change.
+  let pickFor = null, pickList = [];
+  function objItems() {
+    const entries = app.shapes.entries(objectsOf(app.store.get().project));
+    if (entries !== pickFor) {
+      pickFor = entries;
+      pickList = entries.map((e) => ({ id: e.id, name: e.obj.name, pick: app.shapes.memo(e, 'pick', (x) => pickData(x.shape)) }));
+    }
+    return pickList;
+  }
+  const objName = (id) => { const it = objItems().find((o) => o.id === id); return it ? it.name : id; };
+
+  /** Object snap's points of the objects (node: each grip, with its level), leaving out the object being dragged. */
+  function objectSnaps(sx, sy, best, bd) {
+    const skip = drag && drag.kind === 'objgrip' ? drag.obj : null;
+    const R = bd / cam.k;
+    const w = cam.toWorld(sx, sy);
+    for (const e of app.shapes.entries(objectsOf(app.store.get().project))) {
+      const b = e.bounds;
+      if (e.id === skip || !b || w.x < b.minX - R || w.x > b.maxX + R || w.y < b.minY - R || w.y > b.maxY + R) continue;
+      for (const g of e.grips) {
+        const d = Math.hypot(cam.sx(g.x) - sx, cam.sy(g.y) - sy);
+        if (d < bd) { bd = d; best = { x: g.x, y: g.y, z: Number.isFinite(g.z) ? g.z : null, kind: 'node', obj: e.id }; }
+      }
+    }
+    return { best, bd };
+  }
 
   function snapped(w, sx, sy) {
     const s = app.store.get();
     const spec = app.runner.waiting();
     // Object snap catches picked points and the centre grip (moving the roundabout onto a point); a grip that changes one
     // size follows the cursor freely, or the size would stick at whatever named point lies near.
-    const moving = drag && drag.kind === 'grip' && drag.grip.id === 'center';
+    const moving = drag && ((drag.kind === 'grip' && drag.grip.id === 'center') || drag.kind === 'objgrip');
     if (!s.toggles.osnap || !(spec && spec.type === 'point') && !moving) return { p: w, snap: null };
     const ix = index();
-    if (!ix) return { p: w, snap: null };
     let best = null, bd = 10;
-    for (const q of ix.snaps) {
+    for (const q of ix ? ix.snaps : []) {
       const d = Math.hypot(cam.sx(q.x) - sx, cam.sy(q.y) - sy);
       if (d < bd) { bd = d; best = q; }
     }
-    return best ? { p: { x: best.x, y: best.y }, snap: best } : { p: w, snap: null };
+    ({ best, bd } = objectSnaps(sx, sy, best, bd));
+    return best ? { p: { x: best.x, y: best.y, ...(best.kind === 'node' && Number.isFinite(best.z) ? { z: best.z } : {}) }, snap: best } : { p: w, snap: null };
   }
 
   function gripAt(sx, sy) {
@@ -91,15 +127,26 @@ export function createViewport(app, canvas) {
     return best;
   }
 
+  /** The key under the cursor: an object's point or line, or the roundabout's, whichever is nearer (an object wins a tie). */
   function objectAt(w) {
+    const t = tol();
+    const items = objItems();
+    const o = items.length ? objectNear(items, w.x, w.y, t) : null;
     const ix = index();
-    if (!ix) return null;
-    const hit = nearest(ix.items, w.x, w.y, tol());
+    const hit = ix ? nearest(ix.items, w.x, w.y, t) : null;
+    if (o && (!hit || o.d <= hit.d)) return objKey(o.id);
     if (hit) return hit.key;
     // Inside the central island counts as the roundabout, as a hatch is picked by its area.
     const res = app.frameInfo().shown;
     if (res && res.ok && Math.hypot(w.x - res.geometry.center.x, w.y - res.geometry.center.y) < res.geometry.radii.island) return 'round';
     return null;
+  }
+
+  /** The surface whose border holds the point (the one drawn last), as a key; null when none does. */
+  function areaAt(w) {
+    const items = objItems();
+    const id = items.length ? areaUnder(items, w.x, w.y) : null;
+    return id ? objKey(id) : null;
   }
 
   function move(e) {
@@ -110,6 +157,7 @@ export function createViewport(app, canvas) {
     if (drag && drag.kind === 'pan') { cam.panBy(sx - drag.sx, sy - drag.sy); drag.sx = sx; drag.sy = sy; app.request('view'); return; }
     // A grip moves by the hand's motion from where it was taken (a snapped point is used as it is).
     if (drag && drag.kind === 'grip') { dragTo(snap ? p : { x: drag.g0.x + w.x - drag.w0.x, y: drag.g0.y + w.y - drag.w0.y }, sx, sy); return; }
+    if (drag && drag.kind === 'objgrip') { objDragTo(snap ? { x: p.x, y: p.y } : { x: drag.g0.x + w.x - drag.w0.x, y: drag.g0.y + w.y - drag.w0.y }, sx, sy); return; }
     if (drag && drag.kind === 'window') {
       if (Math.abs(sx - drag.sx) > MOVE_PX || Math.abs(sy - drag.sy) > MOVE_PX) drag.moved = true;
       const win = selectionWindow(drag.w0, w, drag.sx, sx);
@@ -151,8 +199,24 @@ export function createViewport(app, canvas) {
     if (space.held) { space.used = true; drag = { kind: 'pan', sx, sy }; capture(e.pointerId); return; }
     if (st.panMode) { drag = { kind: 'pan', sx, sy }; capture(e.pointerId); return; }
     if (drag && drag.kind === 'grip' && !drag.held) { commitDrag(); return; }
+    if (drag && drag.kind === 'objgrip' && !drag.held) { commitObjDrag(); return; }
     const spec = app.runner.waiting();
-    if (spec && spec.type === 'point') { const { p, snap } = snapped(w, sx, sy); app.runner.pick(p, snap ? `${snap.kind === 'center' ? 'centre' : snap.kind} point` : undefined); st.band = null; return; }
+    if (spec && spec.type === 'point') {
+      const { p, snap } = snapped(w, sx, sy);
+      if (snap && snap.kind === 'node') app.runner.pick(p, `the point of ${objName(snap.obj)}`, true);
+      else app.runner.pick(p, snap ? `${snap.kind === 'center' ? 'centre' : snap.kind} point` : undefined);
+      st.band = null;
+      return;
+    }
+    if (spec && spec.type === 'object') {
+      const key = objectAt(w) || areaAt(w);
+      const id = objIdOf(key);
+      const leg = spec.legs ? legIdOf(key) : null;
+      if (id) app.runner.pickObject(id, objName(id));
+      else if (leg) app.runner.pickObject(`leg:${leg}`, (app.round().legs.find((l) => l.id === leg) || {}).name);
+      else app.echo(`That is not ${spec.legs ? 'an object or a leg' : 'an object'}. Click a point, a line or inside a surface${spec.legs ? ', or a leg' : ''}.`, 'error');
+      return;
+    }
     if (spec && spec.type === 'leg') {
       const key = objectAt(w);
       const id = legIdOf(key);
@@ -162,16 +226,21 @@ export function createViewport(app, canvas) {
     }
     if (drag && drag.kind === 'window') { finishWindow(w, sx, e.shiftKey); return; }
     const g = gripAt(sx, sy);
-    if (g) { startDrag(g, e); return; }
+    if (g) { if (g.obj) startObjDrag(g, e); else startDrag(g, e); return; }
     const key = objectAt(w);
-    if (key) {
-      app.select(e.shiftKey ? app.store.get().selection.filter((k) => k !== key) : [...new Set([...app.store.get().selection, key])]);
-      return;
-    }
-    if (e.shiftKey && !app.store.get().selection.length) return;
+    if (key) { pickKey(key, e.shiftKey); return; }
+    // Inside a surface: a click takes it, a press that moves drags out a window as on empty space.
+    const area = areaAt(w);
+    if (area && tap) { pickKey(area, e.shiftKey); return; }
+    if (e.shiftKey && !app.store.get().selection.length && !area) return;
     if (tap) return;   // a finger's tap on nothing starts no window (a finger drags one out instead)
-    drag = { kind: 'window', sx, sy, w0: w, moved: false, shift: e.shiftKey };
+    drag = { kind: 'window', sx, sy, w0: w, moved: false, shift: e.shiftKey, area };
     capture(e.pointerId);
+  }
+
+  function pickKey(key, shift) {
+    const cur = app.store.get().selection;
+    app.select(shift ? cur.filter((k) => k !== key) : [...new Set([...cur, key])]);
   }
 
   function up(e) {
@@ -179,8 +248,9 @@ export function createViewport(app, canvas) {
     if (!drag) return;
     if (drag.kind === 'pan') { drag = null; app.request('view'); app.saveView(); return; }
     if (drag.kind === 'window' && drag.moved) { finishWindow(cam.toWorld(sx, sy), sx, drag.shift || e.shiftKey); return; }
-    if (drag.kind === 'grip' && drag.held) {
-      if (drag.moved) commitDrag();
+    if (drag.kind === 'window' && drag.area) { const a = drag.area, shift = drag.shift || e.shiftKey; drag = null; st.band = null; pickKey(a, shift); return; }
+    if ((drag.kind === 'grip' || drag.kind === 'objgrip') && drag.held) {
+      if (drag.moved) { if (drag.kind === 'grip') commitDrag(); else commitObjDrag(); }
       else { drag.held = false; app.echo(`** ${drag.word} ** Move the cursor and click to place, or type a value. Esc puts it back.`, 'prompt'); }
     }
   }
@@ -190,9 +260,8 @@ export function createViewport(app, canvas) {
     drag = null;
     st.band = null;
     const ix = index();
-    if (!ix) return;
     const win = selectionWindow(d.w0, w1, d.sx, sx1);
-    const keys = windowSelect(ix.items, win.box, win.crossing);
+    const keys = (ix ? windowSelect(ix.items, win.box, win.crossing) : []).concat(windowObjects(objItems(), win.box, win.crossing).map(objKey));
     const cur = app.store.get().selection;
     app.select(shift ? cur.filter((k) => !keys.includes(k)) : [...new Set([...cur, ...keys])]);
   }
@@ -340,6 +409,46 @@ export function createViewport(app, canvas) {
     return out;
   }
 
+  // ---------------------------------------------------------------- object grips
+
+  function startObjDrag(g, e) {
+    const s = app.objectDrag.start({ id: g.obj, path: g.path });
+    if (!s) return;
+    const { sx, sy } = local(e);
+    drag = { kind: 'objgrip', key: g.key, obj: g.obj, held: true, moved: false, sx, sy, g0: { x: g.x, y: g.y }, w0: cam.toWorld(sx, sy), word: 'STRETCH' };
+    st.hotGrip = g.key;
+    capture(e.pointerId);
+    if (app.store.get().toggles.dyn) {
+      app.dyn.open({
+        fields: app.objectDrag.fields(),
+        onEnter: (vals) => {
+          if (!drag || drag.kind !== 'objgrip') return;
+          app.objectDrag.move({ x: vals[0], y: vals[1], z: vals[2] });
+          commitObjDrag();
+        },
+      });
+    }
+    app.cmdPrompt(`** STRETCH ** Specify the new place of ${s.words}, or type easting, northing and level`);
+    app.request('drag');
+  }
+
+  function objDragTo(P, sx, sy) {
+    if (Math.abs(sx - drag.sx) > 2 || Math.abs(sy - drag.sy) > 2) drag.moved = true;
+    if (!drag.moved) return;
+    app.objectDrag.move(P);
+  }
+
+  function commitObjDrag() {
+    drag = null;
+    st.hotGrip = null;
+    app.dyn.close();
+    app.cmdPrompt(null);
+    const res = app.objectDrag.commit();
+    if (res && !res.ok) app.echo(res.error, 'error');
+    else if (res && !res.nothing && res.summary) app.echo(`** STRETCH ** ${res.summary}`, 'done');
+    app.request('drag');
+  }
+
   function cancelDrag(quiet = false) {
     if (!drag) return false;
     const was = drag.kind;
@@ -347,6 +456,7 @@ export function createViewport(app, canvas) {
     st.hotGrip = null;
     st.band = null;
     if (was === 'grip') { app.dyn.close(); app.cmdPrompt(null); app.setDraft(null); if (!quiet) app.echo('*Cancel*', 'cancel'); }
+    if (was === 'objgrip') { app.dyn.close(); app.cmdPrompt(null); app.objectDrag.cancel(); if (!quiet) app.echo('*Cancel*', 'cancel'); }
     app.request('drag');
     return true;
   }
@@ -355,7 +465,7 @@ export function createViewport(app, canvas) {
 
   function contextMenu(e) {
     e.preventDefault();
-    if (drag && drag.kind === 'grip') { cancelDrag(); return; }
+    if (gripDrag()) { cancelDrag(); return; }
     const spec = app.runner.waiting();
     const items = [];
     if (spec) {
@@ -377,11 +487,14 @@ export function createViewport(app, canvas) {
       const when = new Set(['any']);
       if (sel.includes('round')) when.add('round');
       if (sel.some((k) => k.startsWith('leg:'))) when.add('leg');
-      const scoped = app.commands.filter((c) => c.menu && when.has(c.menu.when) && c.menu.when !== 'any');
-      const general = app.commands.filter((c) => c.menu && c.menu.when === 'any');
-      for (const c of scoped) items.push({ label: c.menu.label, hint: c.name, run: () => app.runCommand(c.name, c.menu.args || []) });
+      if (sel.some((k) => objIdOf(k))) when.add('object');
+      // A command's menu entry, or its list of entries (one for each kind of selection).
+      const entries = app.commands.flatMap((c) => (Array.isArray(c.menu) ? c.menu : c.menu ? [c.menu] : []).map((m) => ({ c, m })));
+      const scoped = entries.filter(({ m }) => when.has(m.when) && m.when !== 'any');
+      const general = entries.filter(({ m }) => m.when === 'any');
+      for (const { c, m } of scoped) items.push({ label: m.label, hint: c.name, run: () => app.runCommand(c.name, m.args || []) });
       if (scoped.length) items.push({ sep: true });
-      for (const c of general) items.push({ label: c.menu.label, hint: c.name, run: () => app.runCommand(c.name, c.menu.args || []) });
+      for (const { c, m } of general) items.push({ label: m.label, hint: c.name, run: () => app.runCommand(c.name, m.args || []) });
       if (sel.length) items.push({ sep: true }, { label: 'Deselect all', hint: 'Esc', run: () => app.select([]) });
     }
     openMenu(items, e.clientX, e.clientY, { className: 'ctx' });
@@ -403,7 +516,7 @@ export function createViewport(app, canvas) {
   function startPinch() {
     pending = null;
     // Whatever the first finger began stops: a window goes, a grip goes back as it was.
-    if (drag) { if (drag.kind === 'grip') cancelDrag(true); else { drag = null; st.band = null; } }
+    if (drag) { if (gripDrag()) cancelDrag(true); else { drag = null; st.band = null; } }
     const [a, b] = [...touches.values()];
     pinch = { d: Math.hypot(a.sx - b.sx, a.sy - b.sy) || 1, mx: (a.sx + b.sx) / 2, my: (a.sy + b.sy) / 2 };
     afterPinch = true;
@@ -464,7 +577,7 @@ export function createViewport(app, canvas) {
     if (!touches.size) afterPinch = false;
     pending = null;
     if (!drag) return;
-    if (drag.kind === 'grip') cancelDrag();
+    if (gripDrag()) cancelDrag();
     else { drag = null; st.band = null; app.request('drag'); }
   }
 
@@ -496,14 +609,15 @@ export function createViewport(app, canvas) {
   canvas.addEventListener('wheel', onWheel, { passive: false });
   canvas.addEventListener('contextmenu', contextMenu);
   canvas.addEventListener('dblclick', (e) => {
-    const key = objectAt(cam.toWorld(local(e).sx, local(e).sy));
+    const w = cam.toWorld(local(e).sx, local(e).sy);
+    const key = objectAt(w) || areaAt(w);
     if (key) { app.select([key]); app.ui.properties.open(); }
   });
   canvas.addEventListener('auxclick', (e) => { if (e.button === 1) e.preventDefault(); });
 
   return {
     state: () => st,
-    dragging: () => !!(drag && drag.kind === 'grip'),
+    dragging: gripDrag,
     dragInfo: () => (drag && drag.kind === 'grip' ? drag : null),
     cancelDrag,
     panMode(on) { st.panMode = on; canvas.classList.toggle('hand', on || space.held); if (st.cursor) st.cursor.mode = on ? 'hand' : null; app.request('cursor'); },
@@ -518,5 +632,9 @@ export function createViewport(app, canvas) {
       return used;
     },
     spaceHeld: () => space.held,
+    /** The 3D view panned with Space held: letting Space go then does not repeat the last command. */
+    spaceUsed() { space.used = true; },
+    /** The right-click menu, for the 3D view's canvas too (ui/view3.js). */
+    menu: contextMenu,
   };
 }

@@ -16,7 +16,8 @@
 //                                              when none is) lands there, every object with it; resolved as
 //                                              {site, epsg, centers, shift?, was} (shift {dx, dy} only when there are objects)
 //   add_object    {object: {kind, ...fields}, id?, name?, index?}   remove_object {object}
-//   set_object    {object, path, value}         put_object {object, value}   (docs/design.md, Phase 2; their resolve,
+//   set_object    {object, path, value}         put_object {object, value}   move_object {object, dx?, dy?, dz?}
+//                                              (docs/design.md, Phase 2; their resolve,
 //                                              apply, inverse, touch keys and words are public/js/app/object-ops.js, the
 //                                              page's own, as placeSite is)
 import { LEG_PARAMS, ROUND_PARAMS, LEG_COUNT, paramFor, legField, defaultRoundabout, defaultLeg, validate, ruleById } from '../engine.js';
@@ -308,6 +309,7 @@ function resolveObject(doc, raw, state) {
 const RESOLVE = { set: resolveSet, add_option: resolveAddOption, remove_option: resolveRemoveOption, rename_option: resolveRenameOption,
   add_leg: resolveAddLeg, remove_leg: resolveRemoveLeg, set_rule: resolveSetRule, set_site: resolveSetSite,
   add_object: resolveObject, remove_object: resolveObject, set_object: resolveObject, put_object: resolveObject };
+for (const name of OBJECT_OPS) RESOLVE[name] = resolveObject;   // every object op, move_object too, is the shared code's
 
 /**
  * One raw op resolved against doc: a list of resolved ops ([] when it changes nothing). Throws OpError. state is shared by
@@ -396,7 +398,9 @@ export function invertOp(op) {
     case 'set_site': return { op: 'set_site', site: op.was.site, epsg: op.was.epsg, centers: op.was.centers,
       ...(op.shift ? { shift: { dx: -op.shift.dx, dy: -op.shift.dy } } : {}), was: { site: op.site, epsg: op.epsg, centers: op.centers } };
     case 'add_object': case 'remove_object': case 'set_object': case 'put_object': return invertObjectOp(op);
-    default: throw new Error(`no inverse for ${op && op.op}`);
+    default:
+      if (OBJECT_OPS.includes(op && op.op)) return invertObjectOp(op);
+      throw new Error(`no inverse for ${op && op.op}`);
   }
 }
 
@@ -440,7 +444,7 @@ export function touchKeys(op) {
     case 'set_rule': return [`rules/${op.rule}`];
     case 'set_site': return ['site', ...Object.keys(op.centers).map(id => `${id}/center`), ...(op.shift ? ['#objects'] : [])];
     case 'add_object': case 'remove_object': case 'set_object': case 'put_object': return objectTouchKeys(op);
-    default: return ['*'];
+    default: return OBJECT_OPS.includes(op.op) ? objectTouchKeys(op) : ['*'];
   }
 }
 const within = (a, b) => a === b || a.startsWith(`${b}/`) || a.startsWith(`${b}.`);
@@ -473,7 +477,7 @@ function opWords(doc, op) {
     case 'add_leg': return `Added ${legWords(op.leg.name)} to ${optName(op.option)}`;
     case 'remove_leg': return `Removed ${legWords(op.was.name)} from ${optName(op.option)}`;
     case 'set_site': return op.site ? siteWords(op, op.was && op.was.epsg) : 'Took the drawing off its site';
-    case 'add_object': case 'remove_object': case 'set_object': case 'put_object': return objectOpWords(doc, op);
+    case 'add_object': case 'remove_object': case 'set_object': case 'put_object': case 'move_object': return objectOpWords(doc, op);
     case 'set_rule': {
       const r = ruleById(op.rule);
       const label = r ? r.label : op.rule;

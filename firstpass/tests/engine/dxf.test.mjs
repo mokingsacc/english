@@ -3,7 +3,11 @@
 // islands, the paths and their labels, sight triangles, the land take (its area too), the header (version, units in
 // feet, extents that hold everything, handles), the layers, the note, byte-stable output, and the refusals. The numbers
 // compared are whatever evaluate() answers now, never the engine's defaults. An outside check runs ezdxf's audit when
-// FP_EZDXF_PYTHON names a Python that has ezdxf (the Commands list of the project's notes for agents).
+// FP_EZDXF_PYTHON names a Python that has ezdxf (the Commands list of the project's notes for agents), on the roundabout
+// alone and on the golden sample drawing with its objects, where ezdxf's own reading of every POINT, 3D polyline and its
+// vertices, light polyline elevation and 3DFACE corner is compared with the drawing. The registry test covers both
+// exports; the objects' own cases are in dxf-objects.test.mjs and the read-back of the golden files in
+// export-readback.test.mjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -13,7 +17,9 @@ import { execFileSync } from 'node:child_process';
 import { evaluate } from '../../public/js/engine/evaluate.js';
 import { defaultRoundabout, defaultLeg } from '../../public/js/engine/roundabout/model.js';
 import { toDxf, checkDxf, DXF_LAYERS, DXF_UNITS, num, dxfText } from '../../public/js/engine/export/dxf.js';
-import { EXPORTS, exportById, exportForFile, exportFileName } from '../../public/js/engine/export/index.js';
+import { EXPORTS, exportById, exportForFile, exportFileName, fileNameFor } from '../../public/js/engine/export/index.js';
+import { sampleDrawing, GOLDEN_OPTS } from '../golden/sample-drawing.mjs';
+import { validateObject } from '../../public/js/engine/objects.js';
 
 const TOL = 1e-6;
 const OPTS = { name: 'Sample roundabout', epsg: 2226, option: { id: 'A', name: 'Option A' }, date: '2026-11-11' };
@@ -355,16 +361,24 @@ test('the well-formedness check finds a broken file', () => {
   assert.match(checkDxf('').problems.join(' '), /sections/);
 });
 
-test('the exports registry: DXF by id and by file name, and one file name for page and server', () => {
-  assert.deepEqual(EXPORTS.map((e) => e.id), ['dxf']);
+test('the exports registry: DXF and LandXML by id and by file name, and one file name for page and server', () => {
+  assert.deepEqual(EXPORTS.map((e) => e.id), ['dxf', 'landxml']);
   for (const e of EXPORTS) {
     assert.equal(typeof e.build, 'function');
+    assert.equal(typeof e.check, 'function', `${e.id} has a checker, so no file goes out unchecked`);
     assert.match(e.ext, /^[a-z0-9]+$/);
     assert.match(e.mime, /^[a-z]+\/[\w.+-]+$/);
     assert.ok(e.label && !/autodesk|civil 3d|autocad/i.test(e.label));
+    assert.match(e.how, /^[A-Z][^.]*\.$/, `${e.id} says how to bring the file in, in one sentence`);
+    assert.ok(['option', 'project'].includes(e.scope));
   }
+  assert.equal(new Set(EXPORTS.map((e) => e.ext)).size, EXPORTS.length, 'one export per file ending');
   assert.equal(exportById('dxf').ext, 'dxf');
-  assert.equal(exportById('landxml'), null);
+  assert.equal(exportById('landxml').ext, 'xml');
+  assert.equal(exportById('pdf'), null);
+  assert.deepEqual(exportForFile('A.xml'), { format: exportById('landxml'), option: 'A' });
+  assert.equal(fileNameFor(exportById('dxf'), 'Sample roundabout', 'B'), 'Sample-roundabout-B.dxf');
+  assert.equal(fileNameFor(exportById('landxml'), 'Sample roundabout', 'B'), 'Sample-roundabout-surfaces.xml', 'the surfaces are the same for every option');
   assert.deepEqual(exportForFile('A.dxf'), { format: exportById('dxf'), option: 'A' });
   assert.deepEqual(exportForFile('B.DXF').option, 'B');
   assert.equal(exportForFile('A.dwg'), null);
@@ -391,4 +405,85 @@ test('outside check: ezdxf loads the file, its audit finds nothing, and the enti
   const ents = parse(toDxf(built.sample, OPTS)).entities.length;
   assert.deepEqual(out, ['0', '0', '0', '0', String(ents), 'AC1015', '21']);
   assert.deepEqual(intl, ['0', '0', '0', '0', String(ents), 'AC1015', '2']);
+});
+
+test('outside check: ezdxf loads the drawing with objects, its audit finds nothing, and every object entity and coordinate is there', { skip: process.env.FP_EZDXF_PYTHON ? false : 'set FP_EZDXF_PYTHON to a Python with ezdxf to run it' }, () => {
+  const drawing = sampleDrawing();
+  const { option, ...rest } = GOLDEN_OPTS;
+  const text = toDxf(evaluate(drawing.option.round, drawing.project.rules), { ...rest, option, objects: drawing.objects });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fp-dxf-'));
+  const file = path.join(dir, 'objects.dxf');
+  fs.writeFileSync(file, text);
+  // ezdxf reads the file on its own terms and prints what it found, layer by layer, as JSON.
+  const script = [
+    'import sys, json, ezdxf', 'from ezdxf import recover',
+    'doc = ezdxf.readfile(sys.argv[1]); a = doc.audit(); d2, a2 = recover.readfile(sys.argv[1])',
+    'msp = doc.modelspace()',
+    'pts = [list(e.dxf.location) for e in msp.query("POINT")]',
+    'polys = [{"layer": e.dxf.layer, "is3d": e.is_3d_polyline, "closed": e.is_closed, "flags": e.dxf.flags, "verts": [list(v.dxf.location) for v in e.vertices], "vflags": [v.dxf.flags for v in e.vertices]} for e in msp.query("POLYLINE")]',
+    'lws = [{"layer": e.dxf.layer, "closed": e.closed, "elevation": e.dxf.elevation, "has38": e.dxf.hasattr("elevation"), "verts": [[float(x), float(y)] for x, y in e.get_points("xy")]} for e in msp.query("LWPOLYLINE") if e.dxf.layer.startswith("FP-LINE")]',
+    'faces = [{"layer": e.dxf.layer, "corners": [list(e.dxf.get(k)) for k in ("vtx0", "vtx1", "vtx2", "vtx3")]} for e in msp.query("3DFACE")]',
+    'layers = sorted(l.dxf.name for l in doc.layers)',
+    'print(json.dumps({"audit": [len(a.errors), len(a.fixes), len(a2.errors), len(a2.fixes)], "count": len(msp), "points": pts, "polys": polys, "lws": lws, "faces": faces, "layers": layers, "extmin": list(doc.header["$EXTMIN"]), "extmax": list(doc.header["$EXTMAX"])}))',
+  ].join('\n');
+  const got = JSON.parse(execFileSync(process.env.FP_EZDXF_PYTHON, ['-I', '-c', script, file], { encoding: 'utf8' }));
+  fs.rmSync(dir, { recursive: true, force: true });
+  const ob = Object.fromEntries(drawing.objects.map((o) => [o.id, o]));
+  const xyz = (p) => [p.x, p.y, p.z];
+  assert.deepEqual(got.audit, [0, 0, 0, 0], 'ezdxf audits and recovers the file with no errors and nothing to fix');
+  assert.equal(got.count, parse(text).entities.filter((e) => !['VERTEX', 'SEQEND'].includes(e.type)).length, 'ezdxf finds every entity');
+  for (const l of ['FP-POINT', 'FP-LINE', 'FP-SURFACE']) assert.ok(got.layers.includes(l), l);
+  assert.deepEqual(got.points, [xyz(ob.P1.at)]);
+  // The open line with levels that differ, and the surface's outer edge, are 3D polylines.
+  const line = got.polys.find((p) => p.layer === 'FP-LINE');
+  assert.deepEqual(line, { layer: 'FP-LINE', is3d: true, closed: false, flags: 8, verts: ob.L1.points.map(xyz), vflags: ob.L1.points.map(() => 32) });
+  const edge = got.polys.find((p) => p.layer === 'FP-SURFACE');
+  assert.equal(edge.is3d && edge.closed, true);
+  for (const v of edge.verts) assert.ok(ob.S1.points.some((p) => p.x === v[0] && p.y === v[1] && p.z === v[2]), 'each edge vertex is a surface point with its level');
+  // The flat closed shape is a light polyline at its elevation.
+  assert.deepEqual(got.lws, [{ layer: 'FP-LINE', closed: true, elevation: 102.5, has38: true, verts: ob.L2.points.map((p) => [p.x, p.y]) }]);
+  // Every face's corners are surface points, levels and all; the fourth is the third again.
+  assert.equal(got.faces.length, 10);
+  for (const f of got.faces) {
+    assert.equal(f.layer, 'FP-SURFACE');
+    assert.deepEqual(f.corners[3], f.corners[2]);
+    for (const c of f.corners) assert.ok(ob.S1.points.some((p) => p.x === c[0] && p.y === c[1] && p.z === c[2]), `corner ${c.join(', ')} is a surface point`);
+  }
+  assert.equal(got.extmin[2], 0);
+  assert.equal(got.extmax[2], Math.max(...ob.S1.points.map((p) => p.z), ob.P1.at.z, ...ob.L1.points.map((p) => p.z), ...ob.L2.points.map((p) => p.z)));
+});
+
+test('outside check: ezdxf reads things with no level on their own layers at level 0, a half levelled line flat, and a 7 mile surface at her points', { skip: process.env.FP_EZDXF_PYTHON ? false : 'set FP_EZDXF_PYTHON to a Python with ezdxf to run it' }, () => {
+  const drawing = sampleDrawing();
+  const c = drawing.option.round.center;
+  const v = (raw) => { const r = validateObject(raw); assert.ok(r.ok, r.problems.join(' ')); return r.value; };
+  const wide = [];
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) wide.push({ x: c.x + 500 + i * 12000 + 0.003, y: c.y + j * 100 + 0.007, z: 100 + i });
+  const objects = [
+    v({ id: 'P1', kind: 'point', name: 'No level', at: { x: c.x + 10, y: c.y + 10, z: null } }),
+    v({ id: 'L1', kind: 'line', name: 'Ditch', points: [{ x: c.x, y: c.y - 50, z: null }, { x: c.x + 100, y: c.y - 50, z: 99 }, { x: c.x + 200, y: c.y - 60, z: null }] }),
+    v({ id: 'S1', kind: 'surface', name: 'Wide', points: wide }),
+  ];
+  const { option, ...rest } = GOLDEN_OPTS;
+  const text = toDxf(evaluate(drawing.option.round, drawing.project.rules), { ...rest, option, objects });
+  assert.deepEqual(checkDxf(text).problems, []);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fp-dxf-'));
+  const file = path.join(dir, 'nolevel.dxf');
+  fs.writeFileSync(file, text);
+  const script = [
+    'import sys, json, ezdxf', 'from ezdxf import recover',
+    'doc = ezdxf.readfile(sys.argv[1]); a = doc.audit(); d2, a2 = recover.readfile(sys.argv[1])',
+    'msp = doc.modelspace()',
+    'pts = [[e.dxf.layer, list(e.dxf.location)] for e in msp.query("POINT")]',
+    'lws = [[e.dxf.layer, e.dxf.hasattr("elevation"), [[float(x), float(y)] for x, y in e.get_points("xy")]] for e in msp.query("LWPOLYLINE") if e.dxf.layer.startswith("FP-LINE")]',
+    'corners = sorted(set(tuple(e.dxf.get(k)) for e in msp.query("3DFACE") for k in ("vtx0", "vtx1", "vtx2")))',
+    'print(json.dumps({"audit": [len(a.errors), len(a.fixes), len(a2.errors), len(a2.fixes)], "points": pts, "lws": lws, "corners": [list(k) for k in corners], "layers": sorted(l.dxf.name for l in doc.layers)}))',
+  ].join('\n');
+  const got = JSON.parse(execFileSync(process.env.FP_EZDXF_PYTHON, ['-I', '-c', script, file], { encoding: 'utf8' }));
+  fs.rmSync(dir, { recursive: true, force: true });
+  assert.deepEqual(got.audit, [0, 0, 0, 0]);
+  for (const l of ['FP-POINT-NO-LEVEL', 'FP-LINE-NO-LEVEL']) assert.ok(got.layers.includes(l), l);
+  assert.deepEqual(got.points, [['FP-POINT-NO-LEVEL', [c.x + 10, c.y + 10, 0]]]);
+  assert.deepEqual(got.lws, [['FP-LINE-NO-LEVEL', false, objects[1].points.map((p) => [p.x, p.y])]]);
+  assert.deepEqual(got.corners, [...objects[2].points].map((p) => [p.x, p.y, p.z]).sort((a, b) => a[0] - b[0] || a[1] - b[1]), 'every corner is one of her points, exactly');
 });

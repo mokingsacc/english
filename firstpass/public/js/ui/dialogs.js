@@ -6,7 +6,7 @@ import { runSelfCheck } from '../app/selfcheck.js';
 import { DISPLAY, LAYERS } from '../draw/colors.js';
 
 const LAYER_COLOR = { curbs: LAYERS.curb.color, edges: LAYERS.edge.color, islands: LAYERS.island.color, paths: '#5adc46', speeds: LAYERS.pathLabel.color,
-  sight: LAYERS.sightEntering.color, landtake: LAYERS.landtake.color, photo: '#7cc0f0' };
+  sight: LAYERS.sightEntering.color, landtake: LAYERS.landtake.color, photo: '#7cc0f0', contours: LAYERS.contourMajor.color, mesh: LAYERS.surfBorder.color };
 
 function modal(title, cls = '') {
   const dlg = h('dialog', { class: `dlg ${cls}` });

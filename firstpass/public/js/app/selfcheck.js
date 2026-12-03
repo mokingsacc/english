@@ -1,11 +1,14 @@
 // Check myself: one plain line each, green or red with what to do when red, for the data service, the Claude connector,
-// the maths engine (a self-test on the page), the DXF export, the aerial photos, and the speed measured on this
-// machine. Every line is in her words: no commands, file names or codes. Speed is judged on the frames she sees (90
+// the maths engine (a self-test on the page), the exports (a test drawing with a point, a 3D line, a flat shape and a
+// small surface written as DXF and as LandXML here and read back by each export's own check), the aerial photos, the
+// 3D view (shaded, or lines only and why), and the speed measured on this machine (the 3D view's frames when it is on). Every line is in her words: no commands, file names or codes. Speed is judged on
+// the frames she sees (90
 // percent within about 34 ms), not on how long the maths takes, since that runs beside the page. The server's lines
 // come from GET /api/selfcheck. A new line: one function that answers { id, ok, title, text } and one entry in
 // runSelfCheck.
 import { evaluate, defaultRoundabout, CHECKS, speedFromRadius, stoppingSightDistance, resolveRules } from '../engine/index.js';
-import { toDxf, checkDxf } from '../engine/export/dxf.js';
+import { exportById } from '../engine/export/index.js';
+import { validateObject, objectsOf } from '../engine/objects.js';
 import { buildExport } from '../commands/export.js';
 import { percentiles } from './evaluator.js';
 
@@ -69,37 +72,82 @@ export async function runSelfCheck(app) {
   lines.push({ id: 'photo', ok: !!(tl && tl.ok && pageOk), title: 'Aerial photo',
     text: [tl ? tl.text : 'The photo service could not be asked (it needs the server).',
       pageOk ? 'The page places the photo under the drawing.' : `The page cannot place the photo yet: ${ph.why || 'the coordinate converter is not loaded'}. The drawing works without it.`].join(' ') });
-  // 6. Speed on this machine.
+  // 6. The 3D view: shaded by the graphics card, or lines only.
+  lines.push(view3Line(app));
+  // 7. Speed on this machine.
   lines.push(speedLine(app));
   return lines;
 }
 
-/** The DXF export's self-test: the default roundabout's drawing built here and read back as well formed. */
+/** The objects of the exports' self-test, about the default roundabout's centre: a point, a 3D line, a flat closed shape
+ * and a small surface, one of each way the DXF writes an object. */
+export function selfTestObjects(c = defaultRoundabout().center) {
+  const at = (dx, dy, z) => ({ x: c.x + dx, y: c.y + dy, z });
+  const raw = [
+    { id: 'P1', kind: 'point', name: 'Test point', at: at(150, 150, 101.5) },
+    { id: 'L1', kind: 'line', name: 'Test 3D line', points: [at(-200, -150, 98), at(-150, -140, 99), at(-100, -150, 100.5)] },
+    { id: 'L2', kind: 'line', name: 'Test flat shape', closed: true, points: [at(160, 100, 102), at(200, 100, 102), at(200, 130, 102), at(160, 130, 102)] },
+    { id: 'S1', kind: 'surface', name: 'Test surface', points: [at(150, -200, 100), at(200, -200, 101), at(250, -195, 100.5), at(150, -150, 102), at(205, -148, 103), at(250, -150, 101.5), at(152, -100, 101), at(200, -102, 102.5), at(248, -100, 100)] },
+  ];
+  return raw.map((o) => {
+    const v = validateObject(o);
+    if (!v.ok) throw new Error(`the test drawing's ${o.id} is not valid (${v.problems[0]})`);
+    return v.value;
+  });
+}
+
+/** The exports' self-test: the default roundabout and the test objects written as DXF and as LandXML here, each read
+ * back by its export's own check, with the counts it found. */
 export function exportSelfTest() {
   const t0 = performance.now();
   try {
     const r = evaluate(defaultRoundabout(), {});
     if (!r.ok) return { ok: false, problems: ['the default roundabout could not be built, so there was nothing to draw'], ms: 0 };
-    const text = toDxf(r, { name: 'Check myself', epsg: 2226, option: { id: 'A', name: 'Option A' }, date: '2026-11-11' });
-    const c = checkDxf(text);
-    const problems = c.problems.map((p) => p.replace(/\.$/, '').toLowerCase());
-    if (!c.counts.ARC || !c.counts.LWPOLYLINE) problems.push('the drawing came out without its arcs or outlines');
-    return { ok: !problems.length, problems, counts: c.counts, bytes: text.length, ms: performance.now() - t0 };
+    const opts = { name: 'Check myself', epsg: 2226, option: { id: 'A', name: 'Option A' }, date: '2026-12-02', time: '12:00:00', objects: selfTestObjects() };
+    const dxf = exportById('dxf'), landxml = exportById('landxml');
+    const d = dxf.check(dxf.build(r, opts));
+    const x = landxml.check(landxml.build(null, opts));
+    const problems = [...d.problems, ...x.problems].map((p) => p.replace(/\.$/, '').toLowerCase());
+    if (!d.counts.ARC || !d.counts.LWPOLYLINE) problems.push('the drawing came out without its arcs or outlines');
+    if (d.counts.POINT !== 1 || d.counts.POLYLINE !== 2 || !d.counts['3DFACE']) problems.push('the drawing came out without its point, 3D lines or surface');
+    if (x.counts.surfaces !== 1 || x.counts.points !== 9) problems.push('the LandXML file came out without its surface');
+    return { ok: !problems.length, problems, counts: d.counts, landxml: x.counts, ms: performance.now() - t0 };
   } catch (e) {
     return { ok: false, problems: [`writing it failed (${(e && e.message) || e})`], ms: performance.now() - t0 };
   }
 }
 
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
 function exportLine(app) {
+  const title = 'DXF and LandXML export';
   const t = exportSelfTest();
-  if (!t.ok) return { id: 'export', ok: false, title: 'DXF export', text: `The DXF export failed its self-test: ${t.problems.join('; ')}. Use Report a problem so it can be fixed.` };
-  const n = t.counts;
+  if (!t.ok) return { id: 'export', ok: false, title, text: `The exports failed their self-test: ${t.problems.join('; ')}. Use Report a problem so it can be fixed.` };
+  const n = t.counts, x = t.landxml;
   const opt = app.option();
   const here = opt ? buildExport(app) : { ok: false, error: 'There is no option on screen.' };
+  const project = typeof app.project === 'function' ? app.project() : null;
+  const hasSurface = objectsOf(project).some((o) => o && o.kind === 'surface');
+  const xml = opt && hasSurface ? buildExport(app, exportById('landxml')) : null;
   return {
-    id: 'export', ok: true, title: 'DXF export',
-    text: `The DXF export works on this page: the default roundabout made a well formed drawing (${n.LINE} lines, ${n.ARC} arcs, ${n.LWPOLYLINE} outlines and paths, ${n.TEXT} labels) in ${t.ms.toFixed(1)} ms.`
-      + (here.ok ? ` ${opt.name} can be saved as a drawing too.` : ` ${opt ? opt.name : 'The option on screen'} cannot be saved yet: ${here.error}`),
+    id: 'export', ok: true, title,
+    text: `The exports work on this page: a test drawing made a well formed DXF drawing (${plural(n.LINE, 'line')}, ${plural(n.ARC, 'arc')}, ${plural(n.LWPOLYLINE, 'outline')} and paths, ${plural(n.POINT, 'point')}, ${plural(n.POLYLINE, '3D line')}, ${plural(n['3DFACE'], 'triangle')}) and a well formed LandXML file (${plural(x.surfaces, 'surface')}, ${plural(x.points, 'point')}, ${plural(x.faces, 'triangle')}) in ${t.ms.toFixed(1)} ms.`
+      + (here.ok ? ` ${opt.name} can be saved as a drawing too.` : ` ${opt ? opt.name : 'The option on screen'} cannot be saved yet: ${here.error}`)
+      + (xml ? (xml.ok ? ' Its surfaces can be saved as LandXML too.' : ` Its surfaces cannot be saved as LandXML yet: ${xml.error}`) : ''),
+  };
+}
+
+/** The 3D view's line: green when it draws shaded surfaces, red with what to do when it can draw lines only. */
+export function view3Line(app) {
+  const title = '3D view';
+  const p = app.view3 && app.view3.probe ? app.view3.probe() : { kind: 'wire', note: '' };
+  if (p.kind === 'gl') return { id: 'view3d', ok: true, title, text: 'The 3D view draws shaded surfaces here with the graphics card.' };
+  const lost = /stopped drawing/.test(p.note || '');
+  return {
+    id: 'view3d', ok: false, title,
+    text: lost
+      ? 'The 3D view shows lines only, because the graphics card stopped drawing for this page. It comes back by itself when the card recovers, or reload the page.'
+      : 'The 3D view shows lines only, because this browser cannot draw shaded 3D here. Everything else works. Turn on hardware acceleration in the browser settings, or use another browser.',
   };
 }
 
@@ -114,9 +162,11 @@ function speedLine(app) {
   const beside = app.evaluator.async();
   // A drag frame paints the whole model again, so the drawing is timed painting it from scratch, not from the quick frames
   // that only lay the cursor over a kept picture.
-  const bench = app.layers.bench ? app.layers.bench(15) : [];
-  const draws = percentiles(bench.length ? bench : app.layers.stats.draws.slice(-120));
-  return speedVerdict({ frames: m.frames && m.frames.n > 10 ? m.frames : null, draw: draws, evaluate: ev, beside });
+  // In the 3D view its own picture is timed the same way.
+  const in3d = !!(app.view && app.view() === '3d' && app.view3);
+  const bench = in3d ? app.view3.bench(15) : app.layers.bench ? app.layers.bench(15) : [];
+  const draws = percentiles(bench.length ? bench : in3d ? app.view3.stats.draws.slice(-120) : app.layers.stats.draws.slice(-120));
+  return speedVerdict({ frames: m.frames && m.frames.n > 10 ? m.frames : null, draw: draws, evaluate: ev, beside, view3: in3d });
 }
 
 /**
@@ -124,13 +174,13 @@ function speedLine(app) {
  * FRAME_OK_MS); before she has moved it, on a frame's own work timed here (drawing from scratch, plus the maths when it
  * cannot run beside the page). Pure, for tests.
  */
-export function speedVerdict({ frames = null, draw = null, evaluate: ev = null, beside = true }) {
+export function speedVerdict({ frames = null, draw = null, evaluate: ev = null, beside = true, view3 = false }) {
   const mathsWords = ev ? ` Working out the shape takes ${ev.p50.toFixed(1)} ms${beside ? ', beside the page, so it does not hold up the drawing' : ''}.` : '';
   if (frames) {
     const ok = frames.p90 < FRAME_OK_MS;
     return {
       id: 'speed', ok, title: 'Speed on this machine',
-      text: `While you moved the drawing, 90 percent of frames came within ${Number(frames.p90).toFixed(1)} ms, and half within ${Number(frames.p50).toFixed(1)} ms. The drawing keeps up with your hand when 90 percent come within ${FRAME_OK_MS} ms.${mathsWords}`
+      text: `While you moved the drawing${view3 ? ' in the 3D view' : ''}, 90 percent of frames came within ${Number(frames.p90).toFixed(1)} ms, and half within ${Number(frames.p50).toFixed(1)} ms. The drawing keeps up with your hand when 90 percent come within ${FRAME_OK_MS} ms.${mathsWords}`
         + (ok ? '' : ' That is slower than it should be: close other heavy tabs or programs, or use Report a problem with these numbers.'),
     };
   }
@@ -138,7 +188,7 @@ export function speedVerdict({ frames = null, draw = null, evaluate: ev = null, 
   const ok = work < FRAME_OK_MS;
   return {
     id: 'speed', ok, title: 'Speed on this machine',
-    text: `Drawing a frame takes about ${work.toFixed(1)} ms here, and the drawing keeps up with your hand when a frame takes under ${FRAME_OK_MS} ms.${mathsWords} Move or zoom the drawing for a few seconds, then run this again to measure the frames you see.`
+    text: `Drawing a frame${view3 ? ' of the 3D view' : ''} takes about ${work.toFixed(1)} ms here, and the drawing keeps up with your hand when a frame takes under ${FRAME_OK_MS} ms.${mathsWords} Move or zoom the drawing for a few seconds, then run this again to measure the frames you see.`
       + (ok ? '' : ' That is slower than it should be: close other heavy tabs or programs, or use Report a problem with these numbers.'),
   };
 }

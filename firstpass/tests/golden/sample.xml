@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<LandXML xmlns="http://www.landxml.org/schema/LandXML-1.2" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.landxml.org/schema/LandXML-1.2 http://www.landxml.org/schema/LandXML-1.2/LandXML-1.2.xsd" date="2026-12-02" time="09:30:00" version="1.2">
+  <Units>
+    <Imperial areaUnit="squareFoot" linearUnit="USSurveyFoot" volumeUnit="cubicYard" temperatureUnit="fahrenheit" pressureUnit="inHG" angularUnit="decimal degrees" directionUnit="decimal degrees"/>
+  </Units>
+  <CoordinateSystem name="NAD83 / California zone 2 (ftUS)" epsgCode="2226" horizontalDatum="NAD83" horizontalCoordinateSystemName="CA83-IIF" desc="California state plane, CCS83 zone 2 (EPSG 2226), US survey feet"/>
+  <Project name="Sample roundabout" desc="First Pass sketch, made 2026-12-02. A first look for testing ideas: check it before you build on it."/>
+  <Application name="First Pass" desc="Roundabout and ground sketches" manufacturer="First Pass"/>
+  <Surfaces>
+    <Surface name="Existing ground" desc="S1: Existing ground">
+      <Definition surfType="TIN" area2DSurf="8176.63" area3DSurf="8186.99" elevMax="102.75" elevMin="99.4">
+        <Pnts>
+          <P id="1">1987200 6638950 100.5</P>
+          <P id="2">1987198.5 6639000.25 100</P>
+          <P id="3">1987201 6639050 99.4</P>
+          <P id="4">1987240 6638948.5 101.2</P>
+          <P id="5">1987241.25 6639001 102.75</P>
+          <P id="6">1987239.5 6639051.5 99.9</P>
+          <P id="7">1987280 6638951 101.8</P>
+          <P id="8">1987281.5 6638999.5 101.1</P>
+          <P id="9">1987279 6639049 100.6</P>
+          <P id="10">1987260.125 6639024.75 101.05</P>
+        </Pnts>
+        <Faces>
+          <F>8 10 9</F>
+          <F>4 1 5</F>
+          <F>10 8 5</F>
+          <F>9 10 6</F>
+          <F>6 10 5</F>
+          <F>8 7 5</F>
+          <F>7 4 5</F>
+          <F>5 1 2</F>
+          <F>5 2 3</F>
+          <F>6 5 3</F>
+        </Faces>
+      </Definition>
+    </Surface>
+  </Surfaces>
+</LandXML>

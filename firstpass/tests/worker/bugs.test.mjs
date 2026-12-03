@@ -1,10 +1,11 @@
 // Problem reports and request traces: create, list, get (with the traces it names and both copies of the project), close,
-// the connector's bugs tool, scrubbing of secrets, and the kill switch.
+// the connector's bugs tool, scrubbing of secrets, the kill switch, and a big project kept whole, or trimmed with a
+// plain note when it would not fit one database row beside a screenshot.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setup } from './helpers.mjs';
 import { makeUser, insertUser } from '../../src/worker/store/users.js';
-import { scrubBundle, cleanUrl, reportOf } from '../../src/worker/debug/bugs.js';
+import { scrubBundle, cleanUrl, reportOf, fitReport, trimProject, scrubProject, BUG, TRIMMED_NOTE, LEFT_OUT_NOTE, PAGE_LEFT_OUT_NOTE } from '../../src/worker/debug/bugs.js';
 import { _hooks } from '../../src/worker/debug/trace.js';
 
 // A 1 x 1 PNG.
@@ -65,6 +66,93 @@ test('a report keeps the page\'s own project when it differs from the server\'s'
   const got = (await t.call('GET', '/api/bugs/rep-00000002')).json;
   assert.equal(got.bundle.project.options[0].round.icd, 133);
   assert.equal(got.bundle.server_project.doc.options[0].round.icd, 130);
+});
+
+/** A surface of n points at survey-like numbers (about 45 characters a point). */
+const bigSurface = (id, n, c = { x: 6638974.125, y: 1987030.5 }) => ({ id, kind: 'surface', name: `Surface ${id}`,
+  points: Array.from({ length: n }, (_, i) => ({ x: c.x + (i % 100) * 3.137, y: c.y + Math.floor(i / 100) * 3.211, z: 100 + (i % 7) * 0.137 })) });
+const enc = new TextEncoder();
+
+test('a big project comes whole with a report; beside a screenshot it is kept trimmed, with a plain note', async () => {
+  const t = await setup();
+  const p = await t.newProject();
+  // The page's copy, with six 5,000 point surfaces she has not saved (about 1.4 million characters).
+  const mine = JSON.parse(JSON.stringify(p));
+  mine.objects = ['S1', 'S2', 'S3', 'S4', 'S5', 'S6'].map((id) => bigSurface(id, 5000));
+  const size = JSON.stringify(mine).length;
+  assert.ok(size > 1_200_000 && size <= BUG.projectMax, `the page's project is ${size} characters`);
+
+  // Without a screenshot it fits one row: kept whole, every point (it was cut to 60 points a list before).
+  await t.call('POST', '/api/bugs', { body: { id: 'rep-big-0001', note: 'the big surface looks wrong', state: { project_id: p.id, project: mine } } });
+  const whole = (await t.call('GET', '/api/bugs/rep-big-0001')).json.bundle;
+  assert.equal(whole.project.objects.length, 6);
+  assert.deepEqual(whole.project.objects.map((o) => o.points.length), [5000, 5000, 5000, 5000, 5000, 5000]);
+  assert.deepEqual(whole.project.objects[2].points[4321], mine.objects[2].points[4321]);
+  assert.equal(whole.project.trimmed, undefined);
+
+  // With a screenshot of nearly the largest size, the page's copy is trimmed so the report still fits one row.
+  const shot = { mime: 'image/png', data: 'A'.repeat(900_000) };
+  const r = await t.call('POST', '/api/bugs', { body: { id: 'rep-big-0002', note: 'the big surface looks wrong', state: { project_id: p.id, project: mine }, shot } });
+  assert.equal(r.status, 200);
+  const got = (await t.call('GET', '/api/bugs/rep-big-0002')).json.bundle;
+  assert.equal(got.project.trimmed.note, TRIMMED_NOTE);
+  assert.deepEqual(got.project.trimmed.cut.map((c) => [c.id, c.field, c.kept, c.of]), ['S1', 'S2', 'S3', 'S4', 'S5', 'S6'].map((id) => [id, 'points', 200, 5000]));
+  assert.deepEqual(got.project.objects.map((o) => o.points.length), [200, 200, 200, 200, 200, 200]);
+  assert.equal(got.project.options[0].round.icd, 130, 'the roundabout itself is kept whole');
+  assert.equal(got.server_project.doc.options[0].round.icd, 130);
+  assert.ok(enc.encode(JSON.stringify(got)).length + shot.data.length <= BUG.rowMax);
+});
+
+test('fitReport: the page copy is trimmed first, then the server copy, then each is left out with a note (the server\'s first)', () => {
+  const doc = { options: [{ id: 'A', round: { icd: 130 } }], objects: ['S1', 'S2', 'S3', 'S4', 'S5'].map((id) => bigSurface(id, 5000)) };
+  // Both copies of over a million characters each: the page copy is trimmed, which is enough.
+  let b = { project: JSON.parse(JSON.stringify(doc)), server_project: { doc: JSON.parse(JSON.stringify(doc)) } };
+  assert.deepEqual(fitReport(b, 0), ['page project trimmed']);
+  assert.equal(b.server_project.doc.objects[0].points.length, 5000);
+  // With a screenshot as well: the server copy is trimmed too.
+  b = { project: JSON.parse(JSON.stringify(doc)), server_project: { doc: JSON.parse(JSON.stringify(doc)) } };
+  assert.deepEqual(fitReport(b, 1_000_000), ['page project trimmed', 'server project trimmed']);
+  assert.ok(enc.encode(JSON.stringify(b)).length + 1_000_000 <= BUG.rowMax);
+  // Thousands of small objects have no long list to trim: left out, each with its plain note (no note of a cut).
+  const many = { options: [{ id: 'A' }], objects: Array.from({ length: 12000 }, (_, i) => ({ id: `P${i}`, kind: 'point', name: `A point with a long name ${i}`, at: { x: 6638974.125 + i, y: 1987030.5, z: 100.125 } })) };
+  b = { project: many, server_project: { doc: JSON.parse(JSON.stringify(many)) } };
+  assert.deepEqual(fitReport(b, 1_000_000), ['server project left out', 'page project left out']);
+  assert.deepEqual(b.project, { left_out: PAGE_LEFT_OUT_NOTE });
+  assert.deepEqual(b.server_project.doc, { left_out: LEFT_OUT_NOTE });
+  // A small report is left as it is.
+  b = { project: { options: [], objects: [] } };
+  assert.deepEqual(fitReport(b, 1000), []);
+  // trimProject keeps short lists and everything outside the objects; scrubProject keeps lists whole but drops secrets.
+  const t = trimProject({ options: [1], objects: [{ id: 'L1', points: [1, 2, 3] }, bigSurface('S9', 300)] }, 200);
+  assert.deepEqual(t.objects[0].points, [1, 2, 3]);
+  assert.equal(t.objects[1].points.length, 200);
+  assert.deepEqual(t.trimmed.cut, [{ id: 'S9', field: 'points', kept: 200, of: 300 }]);
+  const sp = scrubProject({ name: 'Mine', token: 'abc', objects: Array.from({ length: 100 }, (_, i) => ({ id: `P${i}` })) });
+  assert.equal(sp.objects.length, 100);
+  assert.equal(sp.token, undefined);
+});
+
+test('fitReport never says a list was cut when none was long enough to cut, and keeps the page\'s copy longest', () => {
+  // The review's case: 190 lines of 150 points each (about 1.3 million characters), the page's copy one change ahead of
+  // the server's. No list is over 200 points, so trimming cuts nothing: no "cut to its first 200" note may be added.
+  const lines = Array.from({ length: 190 }, (_, i) => ({ id: `L${i + 1}`, kind: 'line', name: `Line ${i + 1}`, closed: false,
+    points: Array.from({ length: 150 }, (_, k) => ({ x: 6638974.125 + k * 1.5, y: 1987030.5 + i * 2.25, z: 100.125 + k * 0.01 })) }));
+  const doc = { options: [{ id: 'A', round: { icd: 130 } }], objects: lines };
+  const mine = JSON.parse(JSON.stringify(doc));
+  mine.objects[0].name = 'Edge';   // her change, not saved yet
+  const b = { project: mine, server_project: { project_id: 'p1', seq: 7, doc: JSON.parse(JSON.stringify(doc)) } };
+  const did = fitReport(b, 600_000);
+  assert.deepEqual(did, ['server project left out'], 'nothing to trim; the server\'s copy goes, since the server holds it');
+  assert.equal(b.project.trimmed, undefined, 'no note on a copy that was not cut');
+  assert.equal(b.project.objects[0].name, 'Edge', 'her unsaved change is kept');
+  assert.deepEqual(b.project.objects.map((o) => o.points.length), lines.map(() => 150));
+  assert.deepEqual(b.server_project.doc, { left_out: LEFT_OUT_NOTE });
+  assert.equal(b.server_project.seq, 7, 'the seq says which version the server held');
+  assert.ok(enc.encode(JSON.stringify(b)).length + 600_000 <= BUG.rowMax);
+  // trimProject with nothing to cut gives the project back as it is, with no note.
+  const same = { options: [1], objects: [{ id: 'L1', points: [1, 2, 3] }] };
+  assert.equal(trimProject(same, 200), same);
+  assert.ok(!/even with/.test(LEFT_OUT_NOTE), 'the note does not say lists were cut');
 });
 
 test('reports need words or a screenshot, an id, and a real picture', async () => {

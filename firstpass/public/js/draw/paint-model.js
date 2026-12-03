@@ -51,7 +51,7 @@ export function paintModel(ctx, cam, scene) {
   const names = legNamePlaces(ctx, cam, G);
   // Speed labels keep clear of the leg names, the grips of what is selected and the legend.
   const taken = names.map((p) => p.box);
-  for (const g of scene.grips || []) taken.push([cam.sx(g.x) - 7, cam.sy(g.y) - 7, 14, 14]);
+  for (const g of scene.grips || []) if (!g.obj) taken.push([cam.sx(g.x) - 7, cam.sy(g.y) - 7, 14, 14]);   // the roundabout's own grips
   if (D.paths) taken.push(legendBox(cam));
   if (D.speeds && D.paths) paintSpeedLabels(ctx, cam, res, taken);
   paintLegNames(ctx, names);

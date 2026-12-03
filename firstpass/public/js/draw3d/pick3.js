@@ -7,14 +7,19 @@
 // (Alt drag: the change of level for a drag up or down). Both stay sensible when the ray runs nearly flat or straight
 // down, and every answer is a finite number or null.
 //
+// promptPoint answers a command's point prompt from a click, taking a level only where the point has one (a surface, or
+// an object's point that has a level), as the plan view does.
+//
 //   pick3(scene, cam, sx, sy) -> { type: 'grip', id, path, index, point, depth } | { type: 'object', id, part, point, depth } | null
 //   hitSurface(scene, cam, sx, sy) -> { id, point, depth } | null      levelPoint(cam, sx, sy, level, anchor) -> { x, y, z }
 //   levelChange(cam, anchor, from, to) -> feet up (from and to are screen points {x, y})
+//   promptPoint(scene, cam, sx, sy, { snap, nodesOf }) -> { kind: 'grip' | 'node' | 'surface' | 'line', id, point } | null
 
 import { gripSetsShown } from './scene3.js';
 
 export const PICK_PX = 6;      // a line or point within this many CSS px is under the cursor
 export const GRIP_PX = 7;      // a grip within this many CSS px
+export const SNAP_PX = 10;     // an object's point within this many CSS px is snapped to at a point prompt (as in plan)
 const FLAT = Math.sin(4 * Math.PI / 180);   // a ray closer than 4 degrees to level is too flat to meet a level plane well
 
 const fin = Number.isFinite;
@@ -117,6 +122,39 @@ export function hitSurface(scene, camera, sx, sy) {
   return { id: bestId, point: { x: o.x + lx, y: o.y + ly, z: o.z + lz }, depth: out.depth };
 }
 
+/**
+ * A click answering a command's point prompt, by the plan view's rule (ui/viewport.js snapped): a level is taken only
+ * from a surface or from an object's point that has one. Never the level something is drawn at (a line or a point with
+ * no level, or the roundabout, drawn on the ground). Answers { kind, id, point } or null on empty space:
+ *   'grip'     a selected object's grip: its exact place, with its own level (none when it has none)
+ *   'node'     with snap on, a point of the object under the cursor within SNAP_PX (nodesOf(id) lists them, as the kind's
+ *              grips): exact, with its own level
+ *   'surface'  a point on a surface, with the surface's level there (to 0.001 ft)
+ *   'line'     a point on a line, a point object or the roundabout (id 'round' or 'leg:<id>'): its plan place only
+ */
+export function promptPoint(scene, camera, sx, sy, { snap = true, nodesOf = null } = {}) {
+  const hit = pick3(scene, camera, sx, sy);
+  if (!hit) return null;
+  const r3 = (v) => Math.round(v * 1000) / 1000;
+  const own = (x, y, z) => ({ x, y, ...(fin(z) ? { z } : {}) });
+  if (hit.type === 'grip') return { kind: 'grip', id: hit.id, point: own(hit.point.x, hit.point.y, hit.level) };
+  const nodes = snap && typeof nodesOf === 'function' ? nodesOf(hit.id) : null;
+  if (Array.isArray(nodes) && nodes.length) {
+    const drawn = typeof scene.levelAt === 'function' ? scene.levelAt : () => 0;
+    let best = null, bd = SNAP_PX;
+    for (const q of nodes) {
+      if (!q || !fin(q.x) || !fin(q.y)) continue;
+      const s = camera.project({ x: q.x, y: q.y, z: fin(q.z) ? q.z : drawn(q.x, q.y) });
+      if (!s.ok) continue;
+      const d = Math.hypot(s.x - sx, s.y - sy);
+      if (d < bd) { bd = d; best = q; }
+    }
+    if (best) return { kind: 'node', id: hit.id, point: own(best.x, best.y, best.z) };
+  }
+  if (hit.part === 'surface') return { kind: 'surface', id: hit.id, point: { x: r3(hit.point.x), y: r3(hit.point.y), z: r3(hit.point.z) } };
+  return { kind: 'line', id: hit.id, part: hit.part, point: { x: r3(hit.point.x), y: r3(hit.point.y) } };
+}
+
 /** The true world point under the cursor for zooming about it: a surface there, else null (the camera then uses the
  * target's level). */
 export function pointUnder(scene, camera, sx, sy) {
@@ -129,14 +167,18 @@ export function pointUnder(scene, camera, sx, sy) {
  * nearly edge on (the ray within 4 degrees of level, or meeting it behind the eye or very far off), the point moves in
  * the upright plane through anchor that faces the camera instead, keeping its level, so a drag in Front view still
  * moves it sideways. Always { x, y, z: level } with finite numbers (the anchor itself when nothing fits).
+ * Worked in view space (levels stretched by the vertical scale), where the ray is the one she sees: the plane meets it at
+ * the same x and y as in true feet, and "seen edge on" is judged by the angle on her screen, so at 10 times a ray that
+ * meets the ground at 20 degrees there is not taken for a flat one.
  */
 export function levelPoint(camera, sx, sy, level, anchor) {
   const a = anchor && fin(anchor.x) && fin(anchor.y) ? anchor : { ...camera.target };
   const z = fin(level) ? level : (fin(a.z) ? a.z : 0);
-  const ray = camera.ray(sx, sy), o = ray.origin, d = ray.dir;
-  const far = Math.max(camera.far(), 10 * camera.radius);
+  const zv = camera.toView({ x: a.x, y: a.y, z }).z;
+  const ray = camera.rayView(sx, sy), o = ray.origin, d = ray.dir;
+  const far = Math.max(camera.far(), 10 * camera.radius * Math.max(1, camera.vscale));
   if (Math.abs(d.z) > FLAT) {
-    const t = (z - o.z) / d.z;
+    const t = (zv - o.z) / d.z;
     if (t > 0 && t < far) {
       const x = o.x + d.x * t, y = o.y + d.y * t;
       if (fin(x) && fin(y)) return { x, y, z };

@@ -1,7 +1,7 @@
 // The keyboard, as in the CAD original: typing anywhere outside a text field goes to the command line without a click
 // (or into the dynamic input box during a grip drag); Esc cancels the running command and clears the selection; Enter
-// or Space repeats the last command; Delete removes the selected legs; Ctrl+Z undoes and Ctrl+Y redoes; Ctrl+1 opens
-// Properties; F1 help, F2 the larger history, F3 object snap, F7 grid, F10 polar tracking, F12 dynamic input.
+// or Space repeats the last command; Delete removes the selected legs and objects; Ctrl+Z undoes and Ctrl+Y redoes; Ctrl+1 opens
+// Properties; Tab during a grip drag (in the plan or the 3D view) moves to the box's next field; F1 help, F2 the larger history, F3 object snap, F7 grid, F10 polar tracking, F12 dynamic input.
 // Space held down with a left drag pans the drawing; a Space let go without a drag does what Space always did (when the
 // command line is empty, it repeats the last command or takes the prompt's default).
 // A new shortcut: one entry in FKEYS or CTRL.
@@ -47,9 +47,10 @@ export function installKeys(app) {
     }
     if (isField(t)) return;
     if (e.key === 'Escape') { e.preventDefault(); app.escape(); return; }
-    if (app.viewport.dragging() && app.dyn.isOpen() && /^[-0-9.]$/.test(e.key)) { e.preventDefault(); app.dyn.typeKey(e.key); return; }
+    if (app.dragging() && app.dyn.isOpen() && /^[-0-9.]$/.test(e.key)) { e.preventDefault(); app.dyn.typeKey(e.key); return; }
+    if (app.dragging() && app.dyn.isOpen() && e.key === 'Tab') { e.preventDefault(); app.dyn.nextField(); return; }
     if (e.key === 'Delete') {
-      if (app.selectedLegs().length) { e.preventDefault(); app.runCommand('ERASE'); }
+      if (app.selectedLegs().length || app.selectedObjects().length) { e.preventDefault(); app.runCommand('ERASE'); }
       return;
     }
     if (e.key === 'Enter' || e.key === ' ') {

@@ -9,9 +9,10 @@ export function initialState() {
   return {
     project: null,          // { id, name, epsg, site, rules, options, seq }
     optionId: null,         // the option on screen
-    selection: [],          // 'round' and 'leg:<id>' keys
+    selection: [],          // 'round', 'leg:<id>' and 'obj:<id>' keys (app/selection.js)
     hover: null,            // the object key under the cursor
     draft: null,            // the roundabout being dragged (not yet committed)
+    objectDraft: null,      // one object's point being dragged: { id, path, at, base } (app/object-drag.js)
     focusCheck: null,       // the check chosen in the Checks window ({ id, option })
     display: defaultDisplay(),
     toggles: { grid: false, polar: true, osnap: true, dyn: true },

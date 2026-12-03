@@ -4,7 +4,7 @@
 // on screen, the highest of two surfaces as the ground, and bad input that never throws.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildScene3, groundSampler, levelRGB, niceStep, rgba, gripSetsShown, LINE_GROUPS, LEVEL_STOPS } from '../../public/js/draw3d/scene3.js';
+import { buildScene3, groundSampler, levelRGB, niceStep, rgba, gripSetsShown, levelsIn, LINE_GROUPS, LEVEL_STOPS } from '../../public/js/draw3d/scene3.js';
 import { createCamera3 } from '../../public/js/draw3d/camera3.js';
 
 const SP = { x: 6636000.25, y: 1976700.75 };
@@ -197,4 +197,34 @@ test('a 5,000 point surface with contours builds quickly enough to rebuild on a 
   assert.equal(s.counts.verts, 5000);
   assert.equal(s.counts.tris, 99 * 49 * 2);
   assert.ok(ms < 250, `built in ${ms.toFixed(1)} ms`);
+});
+
+test('levelsIn: the levels drawn inside a plan box, for ZOOM Object and Window in 3D', () => {
+  // The review's case: a surface at 1,480 ft away from a roundabout at 100 ft. Framing the surface must use its own
+  // levels, not every level of the drawing (which drew it 70 by 22 px, half under the view bar).
+  const high = grid(11, 11, 20, (x) => 1480 + 0.01 * x, SP.x + 1000, SP.y + 1000);
+  const low = grid(11, 11, 20, () => 100);
+  const line = { id: 'L1', kind: 'line', shape: { paths: [{ pts: [{ x: SP.x - 300, y: SP.y + 1100, z: 1490 }, { x: SP.x + 3000, y: SP.y + 1100, z: 1490 }], closed: false, tag: 'line' }], points: [], mesh: null, contours: [] } };
+  const s = buildScene3([surface('HIGH', high), surface('LOW', low)]);
+  near(s.bounds.z0, 100, 1e-6);
+  const box = { x0: SP.x + 1000, y0: SP.y + 1000, x1: SP.x + 1200, y1: SP.y + 1200 };
+  const lv = levelsIn(s, box);
+  near(lv.z0, 1480, 1e-3); near(lv.z1, 1482, 1e-3);
+  // A line crossing the box with both ends outside it still counts, where it crosses.
+  const s2 = buildScene3([surface('HIGH', high), surface('LOW', low), line]);
+  const lv2 = levelsIn(s2, box);
+  near(lv2.z0, 1480, 1e-3); near(lv2.z1, 1490, 1e-3);
+  // A window over the low surface; a window between them over nothing takes the ground's level there.
+  near(levelsIn(s, { x0: SP.x, y0: SP.y, x1: SP.x + 50, y1: SP.y + 50 }).z1, 100, 1e-3);
+  const gap = levelsIn(s, { x0: SP.x + 500, y0: SP.y + 500, x1: SP.x + 520, y1: SP.y + 520 });
+  assert.ok(gap && Number.isFinite(gap.z0) && Number.isFinite(gap.z1));
+  // Fitted to those levels, the surface fills the view; fitted to every level it was small.
+  const cam = createCamera3({ w: 864, h: 375 });
+  const size = () => { const q = [high.pts[0], high.pts[10], high.pts[110], high.pts[120]].map((p) => cam.project(p)); return Math.max(...q.map((p) => p.y)) - Math.min(...q.map((p) => p.y)); };
+  cam.fit({ ...box, z0: s.bounds.z0, z1: s.bounds.z1 });
+  const before = size();
+  cam.fit({ ...box, ...lv });
+  assert.ok(size() > 2.5 * before, `${size().toFixed(0)} px tall now, ${before.toFixed(0)} px before`);
+  assert.equal(levelsIn(null, box), null);
+  assert.equal(levelsIn(s, null), null);
 });

@@ -31,13 +31,21 @@ export function parseNumber(input) {
   return m ? Number(m[1]) : null;
 }
 
-/** A point typed at a prompt: "x,y" (easting, northing) or "@dx,dy" (from `base`). Null when it is not one. */
+/** A point typed at a prompt: "x,y" (easting, northing), "x,y,z" (and level), or "@dx,dy" (from `base`). Null when it is not one. */
 export function parsePoint(input, base) {
-  const m = /^\s*(@)?\s*([-+]?(?:\d+\.?\d*|\.\d+))\s*,\s*([-+]?(?:\d+\.?\d*|\.\d+))\s*$/.exec(String(input ?? ''));
+  const N = '([-+]?(?:\\d+\\.?\\d*|\\.\\d+))';
+  const m = new RegExp(`^\\s*(@)?\\s*${N}\\s*,\\s*${N}(?:\\s*,\\s*${N})?\\s*$`).exec(String(input ?? ''));
   if (!m) return null;
   const a = Number(m[2]), b = Number(m[3]);
-  if (m[1]) return base ? { x: base.x + a, y: base.y + b } : null;
-  return { x: a, y: b };
+  // A third number is the level: "6012345.5,2110340.25,104.5" (relative to the last point's level after @).
+  const z = m[4] === undefined ? null : Number(m[4]);
+  if (m[1]) {
+    if (!base) return null;
+    const out = { x: base.x + a, y: base.y + b };
+    if (z !== null) out.z = Number.isFinite(base.z) ? base.z + z : z;
+    return out;
+  }
+  return z === null ? { x: a, y: b } : { x: a, y: b, z };
 }
 
 /** A default value as the prompt shows it: two decimals for numbers. */
@@ -82,4 +90,35 @@ export function suggest(list, typed, max = 8) {
 /** Splits a typed line into words; a space ends a word as Enter does, as on a CAD command line. */
 export function words(line) {
   return String(line || '').trim().split(/\s+/).filter(Boolean);
+}
+
+const fold = (s) => String(s ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+
+/**
+ * The id of the item she named, or null: its id or its whole name in any case (spaces counted once), else the one
+ * name that starts with what she typed. A start never ends inside a number, so "Point 1" is never "Point 10".
+ * items: [{ id, name }].
+ */
+export function nameMatch(items, text) {
+  const t = fold(text);
+  if (!t || !items || !items.length) return null;
+  const byId = items.find((x) => fold(x.id) === t) || items.find((x) => fold(x.name) === t);
+  if (byId) return byId.id;
+  const starts = items.filter((x) => { const n = fold(x.name); return n.startsWith(t) && !(/\d$/.test(t) && /^\d/.test(n.slice(t.length))); });
+  return starts.length === 1 ? starts[0].id : null;
+}
+
+/** Whether a name goes on past what she typed with a space ("Point" of "Point 1"): a space there is part of the name. */
+export function nameGoesOn(names, text) {
+  const t = fold(text);
+  return !!t && (names || []).some((n) => fold(n).startsWith(`${t} `));
+}
+
+/**
+ * How many of the words typed name one thing, for a prompt that takes a name ("Point 1", "North leg"): the longest run
+ * from the first word that find(text) knows, else 1, so no part of a name answers the next prompt.
+ */
+export function nameWords(ws, find) {
+  for (let k = ws.length; k > 1; k--) if (find && find(ws.slice(0, k).join(' '))) return k;
+  return Math.min(1, ws.length);
 }

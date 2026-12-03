@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { setup } from './helpers.mjs';
 import { legsView, BUILT, r1 } from '../../src/worker/mcp/common.js';
 import { evaluate } from '../../public/js/engine/evaluate.js';
+import { LIST_MAX } from '../../src/worker/mcp/registry.js';
 
 /** What as_built should be for one leg of a result against the asked leg. */
 function expected(builtLeg, askedLeg) {
@@ -66,7 +67,7 @@ test('get_option shows each leg as the engine built it', async (tc) => {
 test('get_option stays inside the connector\'s size limit with as_built on every leg', async () => {
   const t = await setup();
   const list = await t.mcp('tools/list');
-  assert.ok(JSON.stringify(list.json.result.tools).length < 12000);
+  assert.ok(JSON.stringify(list.json.result.tools).length < LIST_MAX);
   const desc = list.json.result.tools.find(x => x.name === 'get_option').description;
   assert.match(desc, /as_built/);
 });

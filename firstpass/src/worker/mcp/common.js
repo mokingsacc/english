@@ -98,5 +98,5 @@ export function evaluateOption(doc, opt) {
 
 /** The answer of a changing tool when the store refused: the store's own words. */
 export function storeRefusal(r) {
-  refuse(r.conflict ? `${r.error} Call get_option again to see the drawing as it is now.` : r.error);
+  refuse(r.conflict ? `${r.error} Call get_option or get_objects again to see the drawing as it is now.` : r.error);
 }

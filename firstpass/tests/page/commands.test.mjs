@@ -3,7 +3,7 @@
 // real tab with a real icon, the quick access toolbar in order, plain words in every description.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { shortcutOf, matchKeyword, parseNumber, parsePoint, formatPrompt, findCommand, suggest, words } from '../../public/js/commands/parser.js';
+import { shortcutOf, matchKeyword, parseNumber, parsePoint, formatPrompt, findCommand, suggest, words, nameMatch, nameGoesOn, nameWords } from '../../public/js/commands/parser.js';
 import { createRunner } from '../../public/js/commands/runner.js';
 import { COMMANDS, ribbonEntries } from '../../public/js/commands/index.js';
 import { TABS } from '../../public/js/ui/ribbon.js';
@@ -35,6 +35,32 @@ test('numbers and points are read as she types them', () => {
   assert.equal(parsePoint('@10,-5'), null);
   assert.equal(parsePoint('10'), null);
   assert.deepEqual(words('  ICD   110 '), ['ICD', '110']);
+});
+
+test('names are found by id or whole name in any case, or by the one name that starts so, never cut inside a number', () => {
+  const items = [{ id: 'P1', name: 'Point 1' }, { id: 'P10', name: 'Point 10' }, { id: 'S1', name: 'Existing  ground' }, { id: 'L2', name: 'Edge' }];
+  assert.equal(nameMatch(items, 'p10'), 'P10');
+  assert.equal(nameMatch(items, 'point 1'), 'P1', 'the whole name, not the start of Point 10');
+  assert.equal(nameMatch(items, ' POINT   10 '), 'P10');
+  assert.equal(nameMatch(items, 'existing ground'), 'S1', 'spaces count once');
+  assert.equal(nameMatch(items, 'exist'), 'S1');
+  assert.equal(nameMatch(items, 'Point'), null, 'two names start so');
+  assert.equal(nameMatch([{ id: 'P10', name: 'Point 10' }], 'Point 1'), null, 'a start never ends inside a number');
+  assert.equal(nameMatch([{ id: 'P10', name: 'Point 10' }], 'Point'), 'P10');
+  assert.equal(nameMatch(items, ''), null);
+  assert.equal(nameMatch([], 'x'), null);
+  // A space typed after "Point" goes on with the name; after "Point 1" or an id it ends the answer.
+  assert.equal(nameGoesOn(['Point 1', 'Edge'], 'point'), true);
+  assert.equal(nameGoesOn(['Point 1', 'Edge'], 'Point 1'), false);
+  assert.equal(nameGoesOn(['Point 1', 'Edge'], 'S1'), false);
+  assert.equal(nameGoesOn(['Point 1'], ''), false);
+  // The longest run of words that names one thing; else one word.
+  const find = (t) => nameMatch(items, t);
+  assert.equal(nameWords(['Point', '1', '120'], find), 2);
+  assert.equal(nameWords(['S1', '104'], find), 1);
+  assert.equal(nameWords(['Existing', 'ground', 'E', '100'], find), 2);
+  assert.equal(nameWords(['nothing', 'here'], find), 1);
+  assert.equal(nameWords([], find), 0);
 });
 
 test('prompts read like the CAD original', () => {
@@ -111,6 +137,141 @@ test('Esc cancels the running command; Enter on an empty line repeats the last o
   h.runner.cancel();
 });
 
+test('a transparent command (3D, PLAN) runs while another waits, which then asks again; Enter still repeats the other', async () => {
+  const lines = [], prompts = [], views = [], got = [];
+  const ask = {
+    name: 'ASK', aliases: [], description: 'A test command.',
+    async run(ctx) { got.push(await ctx.number({ text: 'Specify size', def: 5 })); got.push(await ctx.text({ text: 'Type a name' })); },
+  };
+  const view = { name: 'VIEWX', aliases: ['VX'], description: 'A test view command.', transparent: true, noRepeat: true, async run(ctx) { views.push(ctx.args.slice()); } };
+  const runner = createRunner({ commands: [ask, view], io: { echo: (t, kind) => lines.push([kind, t]), prompt: (s) => prompts.push(s) } });
+  const done = runner.run('ASK');
+  await tick();
+  runner.submit('vx Top');
+  await tick();
+  assert.deepEqual(views, [['Top']]);
+  assert.equal(runner.running(), 'ASK');
+  assert.deepEqual(lines.slice(-2), [['command', 'VIEWX, while ASK waits'], ['note', 'Resuming ASK command.']]);
+  assert.equal(prompts.at(-1).line, 'Specify size <5.00>:');
+  // A button runs it the same way.
+  await runner.run('VIEWX');
+  assert.equal(runner.waiting().type, 'number');
+  runner.submit('7');
+  await tick();
+  // At a text prompt the word is the answer; with an apostrophe it is the command.
+  runner.submit("'VIEWX");
+  await tick();
+  assert.equal(views.length, 3);
+  assert.equal(runner.waiting().type, 'text');
+  runner.submit('VIEWX');
+  await done;
+  assert.deepEqual(got, [7, 'VIEWX']);
+  assert.equal(runner.last(), 'ASK');
+  // Alone it runs as any command, and is not the one Enter repeats.
+  await runner.run('VIEWX', ['Side']);
+  assert.deepEqual(views.at(-1), ['Side']);
+  assert.equal(runner.last(), 'ASK');
+});
+
+test('"3D Top" typed with its space: the word after 3D picks the view, alone or while another command waits', async () => {
+  // The command line sends "3D" on Space (Space ends a word as Enter does) and then "Top" on Enter, as two lines.
+  const lines = [], prompts = [], views = [], got = [];
+  const ask = { name: 'ASK', aliases: [], description: 'A test command.', async run(ctx) { got.push(await ctx.point({ text: 'Specify a point', keywords: ['Undo'] })); } };
+  const top = { name: 'TOPPER', aliases: [], description: 'A command whose name starts like a view word.', async run() { got.push('TOPPER ran'); } };
+  const view = { name: 'VIEWX', aliases: ['VX'], description: 'A test view command.', transparent: true, noRepeat: true, follow: ['Top', 'Front', 'Side', 'Corner', 'Fit'], async run(ctx) { views.push(ctx.args.slice()); } };
+  const runner = createRunner({ commands: [ask, top, view], io: { echo: (t, kind) => lines.push([kind, t]), prompt: (s) => prompts.push(s) } });
+  runner.submit('VIEWX');
+  await tick();
+  runner.submit('Top');
+  await tick();
+  assert.deepEqual(views, [[], ['Top']]);
+  assert.ok(!lines.some(([k]) => k === 'error'), JSON.stringify(lines));
+  // Only the very next line: a view word later is a command again (here unknown).
+  runner.submit('Front');
+  await tick();
+  assert.deepEqual(views.length, 2);
+  assert.match(lines.at(-1)[1], /^Unknown command "FRONT"/);
+  // While ASK waits at a point prompt: "VX" runs beside it, and "Side" picks the view instead of answering the point.
+  const done = runner.run('ASK');
+  await tick();
+  runner.submit('VX');
+  await tick();
+  runner.submit('Side');
+  await tick();
+  assert.deepEqual(views.at(-1), ['Side']);
+  assert.equal(runner.waiting().type, 'point', 'ASK still waits');
+  assert.ok(!lines.some(([k, t]) => k === 'error' && /Pick a point/.test(t)), 'the word did not answer the point prompt');
+  // A word that answers the waiting prompt's own options answers it; a command's name runs the command.
+  runner.submit('VX');
+  await tick();
+  runner.submit('Undo');
+  await done;
+  assert.deepEqual(got, ['Undo']);
+  runner.submit('VIEWX');
+  await tick();
+  runner.submit('TOPPER');
+  await tick();
+  assert.equal(got.at(-1), 'TOPPER ran');
+  // Esc in between forgets the word.
+  runner.submit('VIEWX');
+  await tick();
+  runner.cancel();
+  runner.submit('Corner');
+  await tick();
+  assert.match(lines.at(-1)[1], /^Unknown command "CORNER"/);
+});
+
+test('typed ahead while a command winds down: the words go to the next command, never run as a command', async () => {
+  // The review's case: U waits for the server; EXPORT is sent by Space and waits for U to end; "DXF" and Enter come before
+  // EXPORT asks. They answer EXPORT's question, as the CAD original keeps type-ahead.
+  const lines = [], got = [];
+  let finish;
+  const slow = { name: 'U', aliases: [], description: 'A test undo.', async run(ctx) { await new Promise((r) => { finish = r; }); ctx.echo('Undid it.', 'done'); } };
+  const exp = { name: 'EXPORT', aliases: [], description: 'A test export.', async run(ctx) { got.push(await ctx.keyword({ text: 'Enter a file type', join: ' ', keywords: ['DXF', 'landXML'], def: 'DXF' })); } };
+  const runner = createRunner({ commands: [slow, exp], io: { echo: (t, kind) => lines.push([kind, t]), prompt: () => {} } });
+  const u = runner.run('U');
+  await tick();
+  runner.submit('EXPORT');
+  await tick();
+  runner.submit('XML');
+  await tick();
+  assert.ok(!lines.some(([k]) => k === 'error'), JSON.stringify(lines));
+  finish();
+  await u;
+  for (let i = 0; i < 5; i++) await tick();
+  assert.deepEqual(got, ['landXML']);
+  assert.deepEqual(lines.map((l) => l[1]), ['Command: U', 'Undid it.', 'Command: EXPORT', 'Enter a file type [DXF/landXML] <DXF>: XML']);
+  // An empty line typed ahead is Enter at the prompt: it takes the default.
+  const u2 = runner.run('U');
+  await tick();
+  runner.submit('EXPORT');
+  runner.submit('');
+  finish();
+  await u2;
+  for (let i = 0; i < 5; i++) await tick();
+  assert.deepEqual(got, ['landXML', 'DXF']);
+  // Esc while it waits to start: it does not start.
+  const u3 = runner.run('U');
+  await tick();
+  runner.submit('EXPORT');
+  runner.cancel();
+  finish();
+  await u3;
+  for (let i = 0; i < 5; i++) await tick();
+  assert.deepEqual(got, ['landXML', 'DXF']);
+  assert.equal(runner.running(), null);
+});
+
+test('3D and PLAN are transparent, kept out of Enter, on the ribbon\'s Draw panel (design.md)', () => {
+  for (const w of ['3D', '3DO', '3DORBIT', 'PLAN']) assert.ok(findCommand(COMMANDS, w), w);
+  for (const name of ['3D', 'PLAN']) {
+    const c = findCommand(COMMANDS, name);
+    assert.equal(c.transparent, true);
+    assert.equal(c.noRepeat, true);
+    assert.ok(ribbonEntries().some((e) => e.command === name && e.tab === 'home' && e.panel === 'Draw'));
+  }
+});
+
 test('an unknown command says so in plain words', async () => {
   const h = harness();
   assert.equal(await h.runner.run('XYZ'), false);
@@ -152,8 +313,12 @@ test('the quick access toolbar has new, open, save, undo, redo and export in tha
   assert.deepEqual(qat, ['NEW', 'OPEN', 'QSAVE', 'U', 'REDO', 'EXPORT']);
 });
 
-test('right-click menu entries name a scope the menu knows', () => {
-  for (const c of COMMANDS) if (c.menu) assert.ok(['any', 'round', 'leg'].includes(c.menu.when), c.name);
+test('right-click menu entries name a scope the menu knows (one entry, or a list with one for each scope)', () => {
+  for (const c of COMMANDS) {
+    const list = Array.isArray(c.menu) ? c.menu : c.menu ? [c.menu] : [];
+    for (const m of list) assert.ok(['any', 'round', 'leg', 'object'].includes(m.when) && m.label, c.name);
+    assert.equal(new Set(list.map((m) => m.when)).size, list.length, `${c.name} names a scope twice`);
+  }
 });
 
 test('the design.md command words all exist', () => {

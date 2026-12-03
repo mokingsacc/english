@@ -7,6 +7,8 @@
 // and grips are small squares (a crowded set of grips is left out: scene3.js gripSetsShown). Sized for the screen's
 // pixel ratio; draws only when request() is called, inside requestAnimationFrame. A lost graphics context (the card was
 // reset) stops drawing and calls onLost; when the browser gives it back everything is uploaded again.
+// A scene may carry scene.extra, a second small scene drawn in the same frame with the same depth buffer (the page's
+// grip drag: the drawing stays uploaded and only the moving piece is built and sent each frame).
 //   opts: { onFrame(now), maxDpr, overlay (a 2D canvas laid over this one for point labels), edges (triangle edges,
 //   default off), antialias ('auto': smoothed edges unless the drawing is done in software), onLost, onRestored }
 
@@ -145,7 +147,7 @@ export function createView3(canvas, { onFrame = null, maxDpr = 3, overlay = null
   if (!gl) return null;
   const loseExt = gl.getExtension('WEBGL_lose_context');
   const octx = overlay ? overlay.getContext('2d') : null;
-  let res = null, up = null, lost = false, alive = true, raf = 0, needSize = true;
+  let res = null, up = null, upx = null, lost = false, alive = true, raf = 0, needSize = true;
   let w = 1, h = 1, dpr = 1, last = { scene: null, camera: null };
   const bg = rgba(COLORS3.bg).map((v) => v / 255), edge = rgba(COLORS3.gripEdge).map((v) => v / 255);
   const stats = { kind: 'gl', frames: 0, uploads: 0, lastDrawMs: 0, lastUploadMs: 0, draws: [], lost: 0, restored: 0, renderer: '', antialias: aa };
@@ -155,7 +157,7 @@ export function createView3(canvas, { onFrame = null, maxDpr = 3, overlay = null
     res.marks = markVao(new ArrayBuffer(12 * MARK_STRIDE), gl.DYNAMIC_DRAW);
     const dbg = gl.getExtension('WEBGL_debug_renderer_info');
     stats.renderer = String(dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER) || '');
-    up = null;
+    up = null; upx = null;
   }
 
   function program(vs, fs) {
@@ -210,15 +212,19 @@ export function createView3(canvas, { onFrame = null, maxDpr = 3, overlay = null
     return { vao, buf: b };
   }
 
-  function free() {
-    if (!up) return;
-    for (const v of up.vaos) gl.deleteVertexArray(v);
-    for (const b of up.bufs) gl.deleteBuffer(b);
-    up = null;
+  function free(u) {
+    if (!u) return;
+    for (const v of u.vaos) gl.deleteVertexArray(v);
+    for (const b of u.bufs) gl.deleteBuffer(b);
+  }
+  /** The scene's buffers on the card, made again only when it is another scene or another version of it. */
+  function uploaded(scene, u) {
+    if (u && u.scene === scene && u.version === scene.version) return u;
+    free(u);
+    return upload(scene);
   }
   function upload(scene) {
     const t0 = performance.now();
-    free();
     const u = { scene, version: scene.version, vaos: [], bufs: [], lines: {} };
     const keep = (x) => { u.vaos.push(x.vao); u.bufs.push(x.buf); return x; };
     const s = scene.surf;
@@ -244,9 +250,9 @@ export function createView3(canvas, { onFrame = null, maxDpr = 3, overlay = null
     // Grips: one buffer; each object's set is a run in it, so a crowded set is skipped.
     const G = scene.grips;
     if (G && G.n) u.grips = keep(markVao(expandMarks(G, 0, G.n)));
-    up = u;
     stats.uploads++;
     stats.lastUploadMs = performance.now() - t0;
+    return u;
   }
 
   function size(camera) {
@@ -292,7 +298,7 @@ export function createView3(canvas, { onFrame = null, maxDpr = 3, overlay = null
     e.preventDefault();
     lost = true; stats.lost++;
     if (raf) { cancelAnimationFrame(raf); raf = 0; }
-    up = null; res = null;
+    up = null; upx = null; res = null;
     if (onLost) onLost();
   };
   const onRestoredEvent = () => {
@@ -322,8 +328,11 @@ export function createView3(canvas, { onFrame = null, maxDpr = 3, overlay = null
       const t0 = performance.now();
       if (needSize || Math.min(maxDpr, globalThis.devicePixelRatio || 1) !== dpr) size(camera);
       else camera.resize(w, h);
-      if (!up || up.scene !== scene || up.version !== scene.version) upload(scene);
-      const m = camera.matrices(scene.origin);
+      up = uploaded(scene, up);
+      const ex = scene.extra && scene.extra.surf ? scene.extra : null;
+      if (ex) upx = uploaded(ex, upx); else if (upx) { free(upx); upx = null; }
+      const parts = [[scene, up, camera.matrices(scene.origin)]];
+      if (ex) parts.push([ex, upx, camera.matrices(ex.origin)]);
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.clearColor(bg[0], bg[1], bg[2], 1);
       gl.clearDepth(1);
@@ -333,7 +342,8 @@ export function createView3(canvas, { onFrame = null, maxDpr = 3, overlay = null
       gl.depthFunc(gl.LEQUAL);
       gl.disable(gl.CULL_FACE);
       gl.disable(gl.BLEND);
-      if (up.surf) {
+      for (const [, u, m] of parts) {
+        if (!u.surf) continue;
         const P = res.surf;
         gl.useProgram(P.p);
         setCommon(P, m);
@@ -342,8 +352,8 @@ export function createView3(canvas, { onFrame = null, maxDpr = 3, overlay = null
         gl.uniform3f(P.u.uEye, m.toEye.x, m.toEye.y, m.toEye.z);
         gl.enable(gl.POLYGON_OFFSET_FILL);
         gl.polygonOffset(1, 2);
-        gl.bindVertexArray(up.surf.vao);
-        gl.drawElements(gl.TRIANGLES, up.surf.count, gl.UNSIGNED_INT, 0);
+        gl.bindVertexArray(u.surf.vao);
+        gl.drawElements(gl.TRIANGLES, u.surf.count, gl.UNSIGNED_INT, 0);
         gl.disable(gl.POLYGON_OFFSET_FILL);
       }
       gl.enable(gl.BLEND);
@@ -351,32 +361,38 @@ export function createView3(canvas, { onFrame = null, maxDpr = 3, overlay = null
       gl.depthMask(false);
       const LP = res.line;
       gl.useProgram(LP.p);
-      setCommon(LP, m);
       gl.uniform1f(LP.u.uPull, PULL_LINE);
-      for (const g of LINE_GROUPS) {
-        const L = up.lines[g];
-        if (!L) continue;
-        gl.bindVertexArray(L.vao);
-        gl.drawArrays(gl.TRIANGLES, 0, L.count);
+      for (const [, u, m] of parts) {
+        setCommon(LP, m);
+        for (const g of LINE_GROUPS) {
+          const L = u.lines[g];
+          if (!L) continue;
+          gl.bindVertexArray(L.vao);
+          gl.drawArrays(gl.TRIANGLES, 0, L.count);
+        }
       }
       const MP = res.mark;
       gl.useProgram(MP.p);
-      setCommon(MP, m);
       gl.uniform1f(MP.u.uPull, PULL_MARK);
       gl.uniform4f(MP.u.uEdge, edge[0], edge[1], edge[2], 1);
-      if (up.points) {
-        gl.bindVertexArray(up.points.vao);
-        gl.drawArrays(gl.TRIANGLES, 0, up.points.count);
-      }
-      if (up.grips) {
-        const shown = gripSetsShown(scene, camera);
-        gl.bindVertexArray(up.grips.vao);
-        scene.grips.sets.forEach((set, k) => { if (shown[k]) gl.drawArrays(gl.TRIANGLES, set.first * 6, set.count * 6); });
+      for (const [sc, u, m] of parts) {
+        setCommon(MP, m);
+        if (u.points) {
+          gl.bindVertexArray(u.points.vao);
+          gl.drawArrays(gl.TRIANGLES, 0, u.points.count);
+        }
+        if (u.grips) {
+          const shown = gripSetsShown(sc, camera);
+          gl.bindVertexArray(u.grips.vao);
+          sc.grips.sets.forEach((set, k) => { if (shown[k]) gl.drawArrays(gl.TRIANGLES, set.first * 6, set.count * 6); });
+        }
       }
       // The grip under the cursor and the one being dragged, on top of everything.
-      const hot = marksOf(scene);
-      if (hot.length) {
-        const G = scene.grips, one = { pos: new Float32Array(6), col: new Uint8Array(8), size: new Float32Array(2) };
+      for (const [sc, , m] of parts) {
+        const hot = marksOf(sc);
+        if (!hot.length) continue;
+        setCommon(MP, m);
+        const G = sc.grips, one = { pos: new Float32Array(6), col: new Uint8Array(8), size: new Float32Array(2) };
         hot.forEach(([i, c], k) => {
           one.pos.set(G.pos.subarray(i * 3, i * 3 + 3), k * 3);
           one.col.set(c, k * 4);
@@ -396,6 +412,7 @@ export function createView3(canvas, { onFrame = null, maxDpr = 3, overlay = null
         octx.clearRect(0, 0, overlay.width, overlay.height);
         octx.setTransform(dpr, 0, 0, dpr, 0, 0);
         paintLabels(octx, scene, camera);
+        if (ex) paintLabels(octx, ex, camera);
       }
       stats.lastDrawMs = performance.now() - t0;
       stats.draws.push(stats.lastDrawMs);
@@ -434,7 +451,7 @@ export function createView3(canvas, { onFrame = null, maxDpr = 3, overlay = null
       if (ro) ro.disconnect();
       canvas.removeEventListener('webglcontextlost', onLostEvent);
       canvas.removeEventListener('webglcontextrestored', onRestoredEvent);
-      if (!lost) free();
+      if (!lost) { free(up); free(upx); up = null; upx = null; }
     },
   };
   return api;

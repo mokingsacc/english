@@ -1,4 +1,5 @@
 // ZOOM (Z): a window picked in the drawing, a scale factor ("2x"), or the options Extents, Window, Object and Previous.
+// Object zooms to the selection (the roundabout, legs and objects), or to the leg or object she picks.
 export default {
   name: 'ZOOM',
   aliases: ['Z'],
@@ -9,6 +10,7 @@ export default {
         { label: 'Object', icon: 'zoomObject', args: ['O'] }, { label: 'Previous', icon: 'zoomPrevious', args: ['P'] }] },
     { tab: 'ctx-round', panel: 'General', label: 'Zoom to', icon: 'zoomObject', args: ['O'] },
     { tab: 'ctx-leg', panel: 'General', label: 'Zoom to', icon: 'zoomObject', args: ['O'] },
+    { tab: 'ctx-obj', panel: 'General', label: 'Zoom to', icon: 'zoomObject', args: ['O'] },
   ],
   menu: { when: 'any', label: 'Zoom extents', args: ['E'] },
   async run(ctx) {
@@ -17,6 +19,13 @@ export default {
     if (v === 'Previous') { if (!ctx.view.previous()) ctx.echo('There is no previous view.'); return; }
     if (v === 'Object') {
       if (!ctx.selection().length) {
+        if (ctx.objects && ctx.objects().length) {
+          const findObject = (s) => ctx.findObject(s) || (ctx.findLeg(s) ? `leg:${ctx.findLeg(s)}` : null);
+          const id = await ctx.object({ text: 'Select an object or a leg', findObject, legs: true });
+          if (!id) return;
+          ctx.view.object([id.startsWith('leg:') ? id : `obj:${id}`]);
+          return;
+        }
         const id = await ctx.leg({ text: 'Select a leg', findLeg: ctx.findLeg });
         if (!id) return;
         ctx.view.object([`leg:${id}`]);

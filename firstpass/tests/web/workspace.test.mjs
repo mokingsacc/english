@@ -324,7 +324,8 @@ test('EXPORT answers in plain words: the DXF file it saved, or why it could not'
   const { page, close } = await fresh();
   try {
     await page.mouse.move(700, 400);
-    await page.keyboard.type('EXPORT');
+    // EXPORT asks which file (DXF or XML); the word after it answers, as on a CAD command line.
+    await page.keyboard.type('EXPORT DXF');
     await page.keyboard.press('Enter');
     // Either answer is plain words on one line: the file, its units and zone, and how to insert it; or why not.
     await until(page, async (p) => /^(Saved|Not exported)/.test((await history(p, 1))[0]), 'export answers');

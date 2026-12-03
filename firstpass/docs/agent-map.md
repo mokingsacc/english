@@ -33,12 +33,19 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 
 - `get_project` src/worker/mcp/tools/get_project.js
 - `get_option` src/worker/mcp/tools/get_option.js
+- `get_objects` src/worker/mcp/tools/get_objects.js
 - `change_option` src/worker/mcp/tools/change_option.js
+- `change_legs` src/worker/mcp/tools/change_legs.js
 - `add_option` src/worker/mcp/tools/add_option.js
+- `add_objects` src/worker/mcp/tools/add_objects.js
+- `change_objects` src/worker/mcp/tools/change_objects.js
+- `move_objects` src/worker/mcp/tools/move_objects.js
+- `remove_objects` src/worker/mcp/tools/remove_objects.js
 - `compare_options` src/worker/mcp/tools/compare_options.js
 - `sweep` src/worker/mcp/tools/sweep.js
 - `undo` src/worker/mcp/tools/undo.js
 - `set_site` src/worker/mcp/tools/set_site.js
+- `new_project` src/worker/mcp/tools/new_project.js
 - `export_link` src/worker/mcp/tools/export_link.js
 - `bugs` src/worker/mcp/tools/bugs.js
 
@@ -46,7 +53,7 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 
 - src/worker/api/account.js: Small routes about the server and the person using it: health (no key), who am I, and the server settings (only
 - src/worker/api/changes.js: Change routes: the page's changes, the 1.5 s poll, and undo. Every write goes through store/change.js.
-- src/worker/api/export.js: GET /api/projects/:id/export/:file: one option of a project as a drawing file to save, built from the stored project by
+- src/worker/api/export.js: GET /api/projects/:id/export/:file: a project as a file to save, built from the stored project by the same export part
 - src/worker/api/projects.js: Project routes: list and create her projects, and read one with its recent history (the export is api/export.js).
 - src/worker/api/selfcheck.js: GET /api/selfcheck: the server checks itself and answers in her words, one line each: the database answers, people
 - src/worker/api/tiles.js: Aerial photo tiles: standard XYZ tiles at /tiles/naip/:z/:x/:y, kept in the Cache API for 30 days, zoom 10 to 20
@@ -59,16 +66,25 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - src/worker/mcp/args.js: checkArgs: the connector's own check of a tool call's arguments against the tool's inputSchema, before the tool runs
 - src/worker/mcp/common.js: What the connector's tools share: the project a call is about, the engine's results in compact form (numbers to one
 - src/worker/mcp/instructions.js: The connector's instructions, sent at initialize: under 2,000 characters, because some Claude clients cut them at
+- src/worker/mcp/kinds.js: The connector's description of the kinds of object, built from the kinds registry (public/js/engine/kinds/) every time
+- src/worker/mcp/objects.js: The connector's view of a project's objects (docs/design.md, Phase 2, Claude's tools): each object with its fields, its
 - src/worker/mcp/registry.js: The connector's tool registry: every tool is one file in mcp/tools/ that default-exports {name, title, description,
 - src/worker/mcp/schema.js: The connector's description of a parameter path, built from the engine's parameters table, so a new parameter there
 - src/worker/mcp/server.js: The connector for Claude (MCP over Streamable HTTP, tools only, stateless: each request is one JSON-RPC POST answered
+- src/worker/mcp/tools/add_objects.js: Connector tool add_objects: up to 50 new objects (points, lines and closed shapes, surfaces, and any kind added to the
 - src/worker/mcp/tools/add_option.js: Connector tool add_option: a new option beside the others, as a copy of one (from) or the standard roundabout, as one
 - src/worker/mcp/tools/bugs.js: Connector tool bugs: problem reports, for the owner's Claude Code fix loop (claude/skills/fix-bugs/SKILL.md). One tool
+- src/worker/mcp/tools/change_legs.js: Connector tool change_legs: adds legs to an option's roundabout (each by its bearing, with the standard leg's other
+- src/worker/mcp/tools/change_objects.js: Connector tool change_objects: changes to objects as one change she can undo, with Claude's reason as its step name.
 - src/worker/mcp/tools/change_option.js: Connector tool change_option: sets one or more parameters of an option as one change (one step in her history, with
 - src/worker/mcp/tools/compare_options.js: Connector tool compare_options: the options side by side, headline numbers and each check's status, in a table.
-- src/worker/mcp/tools/export_link.js: Connector tool export_link: a link that opens First Pass on one option and downloads it as a DXF in her browser (the
+- src/worker/mcp/tools/export_link.js: Connector tool export_link: links that open First Pass on one option and save a file in her browser, one for every
+- src/worker/mcp/tools/get_objects.js: Connector tool get_objects: the drawing's objects (all, or those named), each with its fields, its box and its measures
 - src/worker/mcp/tools/get_option.js: Connector tool get_option: one option in full: its parameters, the headline, every check with its words, and each
-- src/worker/mcp/tools/get_project.js: Connector tool get_project: the project at a glance (options with headline numbers, project settings that differ from
+- src/worker/mcp/tools/get_project.js: Connector tool get_project: the project at a glance (options with their centre and headline numbers, the objects with
+- src/worker/mcp/tools/move_objects.js: Connector tool move_objects: moves whole objects by one shift east, north and up, as one change she can undo, with
+- src/worker/mcp/tools/new_project.js: Connector tool new_project: a new project from a sentence ("a new design for Elm and 5th"), with its roundabout as
+- src/worker/mcp/tools/remove_objects.js: Connector tool remove_objects: takes objects out of the drawing as one change she can undo (undo puts each back with
 - src/worker/mcp/tools/set_site.js: Connector tool set_site: places the drawing at a place in California, as one change she can undo (the set_site op,
 - src/worker/mcp/tools/sweep.js: Connector tool sweep: one parameter of an option stepped over a range on a copy, with the headline numbers at each
 - src/worker/mcp/tools/undo.js: Connector tool undo: undoes Claude's own newest change (or the change with the seq given, hers too), as a new change,
@@ -98,24 +114,32 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/app/grips/splitter-tip.js: Grip: the nose (tip) of a leg's splitter island as built, which can be further out than the asked length when the
 - public/js/app/main.js: The page's start: makes the store, the server link, the drawing and every panel, joins them in one `app` object that
 - public/js/app/model-index.js: What the drawing is made of, for picking and zooming: every primitive of an evaluate result with the object that owns
+- public/js/app/newer.js: Notices a project that appeared since the page opened, such as one Claude just made with new_project, and offers it
+- public/js/app/object-drag.js: Dragging one point of an object by its grip, for every view: the plan view (ui/viewport.js) hands it plan points, the
 - public/js/app/object-ops.js: The four object changes (docs/design.md, Phase 2, Changes), shared by the page (app/ops.js) and the server
+- public/js/app/object-scene.js: What a view needs to draw the objects in one frame (docs/design.md Phase 2): each object's entry from the shape cache
 - public/js/app/ops.js: The page's side of the change ops (docs/design.md, Server; the server's own copy is src/worker/store/ops.js): builders
 - public/js/app/prefs.js: Remembered settings on this browser only (palette sizes, which palettes are open, display layers, toggles): a small
 - public/js/app/sample.js: The first-run sample project, used when the page has no key or no server: the server's own sample (a rural four-way
+- public/js/app/selection.js: What she has selected, as keys every view shares: 'round' (the roundabout on screen), 'leg:<id>' (one of its legs) and
 - public/js/app/selfcheck.js: Check myself: one plain line each, green or red with what to do when red, for the data service, the Claude connector,
+- public/js/app/shapes.js: The per object shape cache, shared by the plan view and the 3D view: each object's kind shape (engine/objects.js
 - public/js/app/store.js: The page's one store: the project, the current option, the selection, the draft roundabout while a grip is dragged,
 - public/js/app/sync.js: Changes, undo and the poll. change(ops) applies the ops on the page at once (app/ops.js) and sends them to
+- public/js/app/view3-scene.js: The 3D view's scene for the page (docs/design.md Phase 2, "5. Page, 3D view"): what the drawing holds, handed to
 - public/js/commands/check.js: CHECK: opens the Checks tab of the Panorama window: every check, its value and limit, and what to do.
 - public/js/commands/checkmyself.js: CHECKMYSELF: the page checks itself and the server, one plain line each, green or red with what to do.
 - public/js/commands/compare.js: COMPARE: opens the Compare tab of the Panorama window: the options side by side, the best value in each row marked.
 - public/js/commands/deleteoption.js: DELETEOPTION: removes the option on screen from the project, after she says Yes. The last option cannot go.
-- public/js/commands/erase.js: ERASE (E): removes the selected legs (or the leg she picks). A roundabout keeps at least three legs.
-- public/js/commands/export.js: EXPORT: saves the option on screen as a drawing file, built here in the browser from the engine's result by the
+- public/js/commands/erase.js: ERASE (E): removes the selected legs and objects (or the one she picks). A roundabout keeps at least three legs.
+- public/js/commands/export.js: EXPORT: saves a file from the drawing, built here in the browser by the exports registry (public/js/engine/export/),
 - public/js/commands/help.js: HELP (F1): lists every command with its short names and what it does, in the command history.
 - public/js/commands/icd.js: ICD: sets the inscribed circle diameter of the roundabout on screen ("ICD 110" in one go).
 - public/js/commands/index.js: The commands registry. Each command is one file that default-exports { name, aliases, description, ribbon, menu?,
 - public/js/commands/layer.js: LAYER (LA): the display layers. On its own it opens the Layers palette; with a layer named after it ("LA P") it turns
 - public/js/commands/leg.js: LEG: adds a leg at a typed bearing or toward a picked point (the default is the middle of the widest gap).
+- public/js/commands/level.js: LEVEL (LEV, ELEV): sets levels on the selected objects, or the one she picks (docs/design.md Phase 2).
+- public/js/commands/line.js: LINE (L): draws a line through the points she clicks or types, as the CAD original does: each point after the first
 - public/js/commands/move.js: MOVE (M): moves the whole roundabout from a base point to a second point, or by a typed displacement (east,north).
 - public/js/commands/new.js: NEW: starts a new project with the sample roundabout and opens it. After the name it asks for the site as latitude,
 - public/js/commands/open.js: OPEN: lists her projects and opens the one she picks.
@@ -123,24 +147,31 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/commands/pan.js: PAN (P): real-time pan. The cursor becomes a hand; drag to move the drawing; Esc or Enter ends it.
 - public/js/commands/panorama.js: PANORAMA: shows or hides the Panorama window (Checks and Compare) under the drawing.
 - public/js/commands/parser.js: The command line's words, in the manner of a CAD command line, as pure functions (tests/page/commands.test.mjs): finding a command
+- public/js/commands/plan.js: PLAN: the drawing from above again, north up, in place of the 3D view (the choice remembered on this browser). It can
+- public/js/commands/point.js: POINT (PO): places points, each with an optional level, such as spot levels or survey shots (docs/design.md Phase 2).
 - public/js/commands/properties.js: PROPERTIES (PR): opens the Properties palette for the selection. Ctrl+1 does the same.
 - public/js/commands/qsave.js: QSAVE (SAVE): every change is saved as she makes it; this sends anything still waiting and says where things stand.
 - public/js/commands/redo.js: REDO: puts back the change the last undo took away. Ctrl+Y does the same.
 - public/js/commands/regen.js: REGEN (RE): works the drawing out again from its numbers and redraws it.
-- public/js/commands/rename.js: RENAME: renames the option on screen, or the selected leg.
+- public/js/commands/rename.js: RENAME: renames the option on screen, the selected leg, or the selected object.
 - public/js/commands/report.js: REPORT: opens Report a problem (public/js/shared/report.js): her words, a screenshot, and Copy for Claude.
 - public/js/commands/rotate.js: ROTATE (RO): turns a leg to a new bearing (typed, or picked as the direction from the centre), or by an angle.
 - public/js/commands/runner.js: Runs commands the way a CAD command line does. A line she enters is split into words (a space ends a word as Enter does): the first
 - public/js/commands/settings.js: SETTINGS: opens the Settings tab of the Toolspace: every design limit, where it comes from, editable for this project.
 - public/js/commands/site.js: SITE (LOCATE): places the roundabout at a place in California from its latitude and longitude, pasted as Google Maps
+- public/js/commands/surface.js: SURFACE (SURF): makes a surface (ground from points with levels, docs/design.md Phase 2) in one of two ways:
 - public/js/commands/toolspace.js: TOOLSPACE (TS): shows or hides the Toolspace palette (Prospector and Settings) on the left.
 - public/js/commands/u.js: U: undoes the newest change (hers or Claude's), as one step. Ctrl+Z does the same.
+- public/js/commands/view3d.js: 3D (3DO, 3DORBIT): shows the drawing in three dimensions in the drawing area (ui/view3.js), the choice remembered on
 - public/js/commands/zoom.js: ZOOM (Z): a window picked in the drawing, a scale factor ("2x"), or the options Extents, Window, Object and Previous.
 - public/js/draw/camera.js: The drawing's camera: world (state plane feet, y north) to screen (CSS px, y down) and back, zoom about a point, pan,
 - public/js/draw/colors.js: The drawing's colours in one table, after the CAD colour index habit on a dark model space: white curbs, grey edge
 - public/js/draw/hit.js: Hit testing against the true lines and arcs of the drawing (never against pixels): the distance from a point to a
 - public/js/draw/layers.js: The drawing's one face: createLayers(canvas, { onFrame }) -> { resize, request, draw(scene, camera), stats, destroy }.
+- public/js/draw/object-hit.js: Picking objects in the plan view (docs/design.md Phase 2): what is under the cursor and what a selection window takes,
+- public/js/draw/object-paint.js: What the plan view draws for the objects (docs/design.md Phase 2, The page), as plain lists with no canvas: made once
 - public/js/draw/paint-model.js: Paints the roundabout itself from an evaluate result: land take, sight triangles, islands with their hatch, edge and
+- public/js/draw/paint-objects.js: Paints the objects in the plan view (docs/design.md Phase 2, The page): surfaces as faint triangle edges with their
 - public/js/draw/paint-overlay.js: Paints what sits over the model and changes with every mouse move: the grid, selection and rollover highlights, grips
 - public/js/draw/prims.js: Tracing the engine's true lines and arcs onto a 2D canvas through the camera: arcs stay arcs (canvas arc() in screen
 - public/js/draw/underlay.js: The aerial photo under the drawing: standard Web Mercator XYZ tiles from /tiles/naip/{z}/{x}/{y} (zoom 10 to 18),
@@ -163,6 +194,8 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/engine/evaluate.js: evaluate(roundabout, rules) -> { ok, problems, geometry, movements, legs, checks, headline }
 - public/js/engine/export/dxf.js: DXF export: an evaluate() result as an ASCII DXF drawing, version R2000 (AC1015), to open in her CAD program.
 - public/js/engine/export/index.js: The exports registry (docs/design.md, Modular rule). Each export is one file in this folder that default-exports
+- public/js/engine/export/landxml.js: LandXML export: the project's surfaces as a LandXML 1.2 file, to bring them into her CAD program as TIN surfaces.
+- public/js/engine/export/mesh.js: What the DXF and LandXML writers share about a surface's triangles: the points to write (her own, as she stored them)
 - public/js/engine/format.js: Number formatting for the sentences the engine writes. Plain and the same everywhere (no locale).
 - public/js/engine/geom.js: Plane geometry on true line segments and circular arcs.
 - public/js/engine/index.js: The engine's public API. The page and the server import from here (and from the parameter, model and
@@ -195,15 +228,18 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/ui/findme.js: "Show the roundabout": a button over the top of the drawing that appears only when the roundabout is off the screen
 - public/js/ui/keys.js: The keyboard, as in the CAD original: typing anywhere outside a text field goes to the command line without a click
 - public/js/ui/menu.js: Shortcut menus (right click) and flyout lists: one floating menu at a time, closed by a click elsewhere, Esc or a
+- public/js/ui/object-rows.js: The Properties palette's rows for selected objects (docs/design.md Phase 2), from the kind's own tables: General (Name,
+- public/js/ui/offer.js: The offer of a project that appeared while the page was open (app/newer.js), such as one Claude just made: a bar over
 - public/js/ui/palettes.js: Docked palettes (Toolspace on the left, Properties on the right): a title strip with the name written down its edge,
 - public/js/ui/panorama.js: The Panorama window docked under the drawing: its name down a strip at the left with close and collapse, the tabs
 - public/js/ui/properties.js: The Properties palette: a dropdown naming the selection ("Roundabout", "Leg (1)", "No selection"), then category rows
 - public/js/ui/prospector.js: Prospector, the Toolspace's tree: the project, its Options, each option with its Roundabout, Legs, Fastest paths and
 - public/js/ui/ribbon.js: The ribbon: tabs Home, Roundabout, Analyze, Output, Manage, each with panels titled in a strip along their bottom
 - public/js/ui/settings.js: Settings, the Toolspace's second tab: at the top, two choices kept on this computer (what scrolling on the drawing
-- public/js/ui/statusbar.js: The status bar along the very bottom: the cursor's northing and easting in feet (two decimals, live), the drawing
+- public/js/ui/statusbar.js: The status bar along the very bottom: the cursor's northing and easting in feet (two decimals, live; in the 3D view its
 - public/js/ui/titlebar.js: The title bar: the application button with our own FP mark (its menu: New, Open, Save, Export, Check myself, Report a
 - public/js/ui/tooltip.js: Tooltips in two stages, as CAD ribbons show them: rest on a button and its name, its command and one line come up;
+- public/js/ui/view3.js: The 3D view in the drawing area (docs/design.md Phase 2, "5. Page, 3D view"): the same drawing as the plan view, in
 - public/js/ui/viewport.js: The drawing area's mouse, trackpad and touch, as in the CAD original: a mouse wheel zooms about the cursor; a middle
 
 ## Scripts (scripts)

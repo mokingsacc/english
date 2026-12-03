@@ -1,28 +1,32 @@
 // The ribbon: tabs Home, Roundabout, Analyze, Output, Manage, each with panels titled in a strip along their bottom
 // edge; large buttons (32 px icon, label under) and small ones (16 px icon, label beside) in rows of three; flyout
-// arrows where a button has variants. Selecting the roundabout or a leg adds a contextual tab at the right end in a
-// contrasting colour ("Roundabout: Option A", "Leg: North leg") and opens it. Every button comes from the commands
+// arrows where a button has variants. Selecting the roundabout, a leg or an object adds a contextual tab at the right end
+// in a contrasting colour ("Roundabout: Option A", "Leg: North leg", "Surface: Ground") and opens it. Every button comes from the commands
 // registry (commands/index.js ribbonEntries); pressing one runs its command, which echoes on the command line.
 // A new tab or panel: one row in TABS (a panel a command names that is not listed is added at the end of its tab).
 // A short window (under SHORT_PX high, as a laptop at 150 per cent scaling) folds the ribbon to its tab row so the drawing
 // keeps its room; a tab then opens its panels over the drawing until she presses a button or clicks elsewhere, and the
-// arrow at the right keeps them open on this browser.
+// arrow at the right keeps them open on this browser. A narrow window folds panels from the right end into one button
+// each, named for the panel, that lists its buttons, until the tab fits (fit()); the page never scrolls sideways.
 
 import { h, ico, setText, setClass } from './dom.js';
 import { tipFor } from './tooltip.js';
 import { openMenu } from './menu.js';
 import { prefs } from '../app/prefs.js';
+import { selectedObjects } from '../app/selection.js';
+import { kindOf } from '../engine/objects.js';
 
 export const SHORT_PX = 700;
 
 export const TABS = [
-  { id: 'home', label: 'Home', panels: ['Create', 'Modify', 'Layers', 'View', 'Palettes'] },
+  { id: 'home', label: 'Home', panels: ['Create', 'Draw', 'Modify', 'Layers', 'View', 'Palettes'] },
   { id: 'roundabout', label: 'Roundabout', panels: ['Circle', 'Legs', 'Options'] },
   { id: 'analyze', label: 'Analyze', panels: ['Checks', 'Show', 'Tool'] },
   { id: 'output', label: 'Output', panels: ['Export', 'Reports'] },
   { id: 'manage', label: 'Manage', panels: ['Project', 'Settings', 'Help'] },
   { id: 'ctx-round', contextual: 'round', panels: ['Modify', 'General', 'Analyze'] },
   { id: 'ctx-leg', contextual: 'leg', panels: ['Modify', 'General'] },
+  { id: 'ctx-obj', contextual: 'object', panels: ['Modify', 'General'] },
 ];
 
 export function createRibbon(app, root, entries) {
@@ -30,7 +34,7 @@ export function createRibbon(app, root, entries) {
   const body = h('div', { class: 'rb-body' });
   const minBtn = h('button', { class: 'rb-min', type: 'button', 'data-tip': 'Minimize the ribbon', 'data-tip-text': 'Shows only the tab names, to give the drawing more room. Click again to show the panels.' }, ico('caretDown', 16));
   root.append(tabsEl, body);
-  const tabBtns = new Map(), panes = new Map();
+  const tabBtns = new Map(), panes = new Map(), folds = new Map();
   let active = prefs.get('ribbon.tab', 'home');
   let beforeCtx = null;
 
@@ -45,9 +49,10 @@ export function createRibbon(app, root, entries) {
     body.append(pane);
     const mine = entries.filter((e) => e.tab === t.id);
     const names = [...t.panels, ...new Set(mine.map((e) => e.panel).filter((p) => !t.panels.includes(p)))];
+    folds.set(t.id, []);
     for (const name of names) {
       const list = mine.filter((e) => e.panel === name);
-      if (list.length) pane.append(panel(name, list));
+      if (list.length) { const p = panel(name, list); folds.get(t.id).push(p); pane.append(p.el); }
     }
   }
   tabsEl.append(h('span', { class: 'rb-spacer' }), minBtn);
@@ -81,20 +86,45 @@ export function createRibbon(app, root, entries) {
     const f = on ? 'addEventListener' : 'removeEventListener';
     document[f]('pointerdown', away, true);
     document[f]('keydown', esc, true);
+    if (on) fit();
   }
 
+  /** One panel: its buttons, and the single button it folds into when the window is too narrow for the whole tab. */
   function panel(name, list) {
     const row = h('div', { class: 'rb-panel-body' });
     let col = null;
+    const items = [];
     // Large buttons first, then the small ones stacked three to a column, as a CAD ribbon panel lays them out.
     const ordered = [...list.filter((e) => e.size === 'large'), ...list.filter((e) => e.size !== 'large')];
     for (const e of ordered) {
-      if (e.size === 'large') { row.append(button(e, 'large')); col = null; continue; }
+      const b = button(e, e.size === 'large' ? 'large' : 'small');
+      const main = b.matches('.rb-split') ? b.firstChild : b;
+      items.push(e.flyout
+        ? { label: e.label, sub: [{ label: e.label, run: () => main.click() }, ...e.flyout.map((f) => ({ label: f.label, run: () => app.runCommand(e.command, f.args || []) }))] }
+        : { label: e.label, run: () => main.click() });
+      if (e.size === 'large') { row.append(b); col = null; continue; }
       if (!col || col.children.length >= 3) { col = h('div', { class: 'rb-col' }); row.append(col); }
-      col.append(button(e, 'small'));
+      col.append(b);
     }
-    return h('section', { class: 'rb-panel' }, row, h('div', { class: 'rb-panel-title', text: name }));
+    const foldBtn = h('button', { type: 'button', class: 'rb-btn large rb-fold', 'data-panel': name, 'data-tip': name, 'data-tip-text': 'The window is too narrow for this panel, so its buttons are in this list.', 'aria-label': `${name} panel` },
+      ico(ordered[0].icon, 32), h('span', { class: 'rb-label', text: name }));
+    foldBtn.addEventListener('click', () => {
+      const r = foldBtn.getBoundingClientRect();
+      openMenu(items, r.left, r.bottom + 2, { className: 'flyout' });
+    });
+    const folded = h('div', { class: 'rb-panel-body', hidden: true }, foldBtn);
+    const el = h('section', { class: 'rb-panel', 'data-panel': name }, row, folded, h('div', { class: 'rb-panel-title', text: name }));
+    return { el, fold(on) { row.hidden = on; folded.hidden = !on; setClass(el, 'folded', on); } };
   }
+
+  /** Folds panels from the right end of the open tab, one at a time, until the tab fits the window. */
+  function fit() {
+    const pane = panes.get(active), list = folds.get(active) || [];
+    for (const p of list) p.fold(false);
+    if (!pane || !pane.clientWidth) return;
+    for (let i = list.length - 1; i > 0 && pane.scrollWidth > pane.clientWidth; i--) list[i].fold(true);
+  }
+  if (typeof ResizeObserver === 'function') new ResizeObserver(() => fit()).observe(root);
 
   function button(e, size) {
     const cmd = app.commands.find((c) => c.name === e.command);
@@ -124,6 +154,7 @@ export function createRibbon(app, root, entries) {
     if (byHand && !id.startsWith('ctx-')) { prefs.set('ribbon.tab', id); beforeCtx = null; }
     if (byHand && root.classList.contains('folded')) peek(!(again && root.classList.contains('peek')));
     else if (byHand && root.classList.contains('minimized')) { prefs.set('ribbon.min', false); fold(); app.layout(); }
+    fit();
   }
   fold();
   select(active.startsWith('ctx-') ? 'home' : active);
@@ -131,15 +162,21 @@ export function createRibbon(app, root, entries) {
   let shownCtx = null;
   return {
     select,
-    /** Contextual tabs follow the selection: the roundabout's or a leg's tab appears and opens; it goes when cleared. */
+    /** Contextual tabs follow the selection: the roundabout's, a leg's or an object's tab appears and opens; it goes when cleared. */
     update(st, option, legs) {
       const hasRound = st.selection.includes('round');
-      const want = legs.length ? 'ctx-leg' : hasRound ? 'ctx-round' : null;
-      const rb = tabBtns.get('ctx-round'), lb = tabBtns.get('ctx-leg');
+      const objects = selectedObjects(st);
+      const want = legs.length ? 'ctx-leg' : hasRound ? 'ctx-round' : objects.length ? 'ctx-obj' : null;
+      const rb = tabBtns.get('ctx-round'), lb = tabBtns.get('ctx-leg'), ob = tabBtns.get('ctx-obj');
       rb.hidden = !hasRound || !!legs.length;
       lb.hidden = !legs.length;
+      ob.hidden = want !== 'ctx-obj';
       if (option) setText(rb, `Roundabout: ${option.name}`);
       if (legs.length) setText(lb, legs.length === 1 ? `Leg: ${legs[0].name}` : `Legs: ${legs.length} selected`);
+      if (objects.length) {
+        const k = objects.length === 1 ? kindOf(objects[0]) : null;
+        setText(ob, k ? `${k.title}: ${objects[0].name}` : `Objects: ${objects.length} selected`);
+      }
       if (want !== shownCtx) {
         if (want) { if (!beforeCtx && !active.startsWith('ctx-')) beforeCtx = active; select(want); }
         else select(beforeCtx || prefs.get('ribbon.tab', 'home'));

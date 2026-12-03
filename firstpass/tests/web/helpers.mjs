@@ -90,10 +90,13 @@ function staticFile(pathname) {
 const EXPECTED = [/\/js\/engine\/crs\.js/, /\/tiles\/naip\//];
 
 /** A page on the project (fresh browser storage), with console errors collected. */
-export async function openPage(server, project, { width = 1440, height = 900, dsf = 1, key = server.key, browser = null, touch = false } = {}) {
+export async function openPage(server, project, { width = 1440, height = 900, dsf = 1, key = server.key, browser = null, touch = false, init = null, context: given = null } = {}) {
   const { chromium } = playwright();
   const b = browser || await chromium.launch();
-  const context = await b.newContext({ viewport: { width, height }, deviceScaleFactor: dsf, hasTouch: touch });
+  // init: a script run before the page's own (such as one that takes WebGL2 away); context: open in one already made,
+  // so its browser storage (the remembered view) carries over.
+  const context = given || await b.newContext({ viewport: { width, height }, deviceScaleFactor: dsf, hasTouch: touch });
+  if (init) await context.addInitScript(init);
   const page = await context.newPage();
   const errors = [];
   page.on('console', (m) => {
@@ -108,7 +111,7 @@ export async function openPage(server, project, { width = 1440, height = 900, ds
   await page.waitForFunction(() => window.fpPage && window.fpPage.ready);
   await page.evaluate(() => window.fpPage.ready);
   await settle(page);
-  return { browser: b, context, page, errors, close: async () => { await context.close(); if (!browser) await b.close(); } };
+  return { browser: b, context, page, errors, close: async () => { if (given) await page.close(); else await context.close(); if (!browser) await b.close(); } };
 }
 
 /** Two animation frames: whatever was asked for has been drawn. */
@@ -129,12 +132,12 @@ export async function pointOn(page, key) {
   return { x: box.x + p.x, y: box.y + p.y };
 }
 
-/** The screen point (page px) of a grip by its key ('entry-width:N:0') or grip id. */
+/** The screen point (page px) of a grip by its key ('entry-width:N:0', 'obj:S1:points.3') or a roundabout grip's id. */
 export async function gripAt(page, id) {
   const box = await canvasBox(page);
   const g = await page.evaluate((k) => {
     const f = window.fpPage.info(), c = window.fpPage.camera;
-    const q = f.grips.find((x) => x.key === k) || f.grips.find((x) => x.grip.id === k);
+    const q = f.grips.find((x) => x.key === k) || f.grips.find((x) => x.grip && x.grip.id === k);
     return q ? { x: c.sx(q.x), y: c.sy(q.y) } : null;
   }, id);
   return g ? { x: box.x + g.x, y: box.y + g.y } : null;
