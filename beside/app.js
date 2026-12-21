@@ -3673,7 +3673,7 @@
     LK.lock = L;
     if (sig === LK.sig) { hostReid(); return; } // the 5 s check brings the same list most times
     LK.sig = sig;
-    if (US.on) window.BesideUs.look(); // a device more or less: its copy of the message key
+    if (US.on) { window.BesideUs.look(); window.BesideTalk.cards(); } // a device more or less: its copy of the message key
     store.set(lockStoreKey(), sig);
     lockUi();
     askUi();
@@ -3689,6 +3689,7 @@
     if (!box) return;
     if (!LK.out) {
       LK.out = true;
+      if (US.on) window.BesideUs.stop(); // let in, the page opens afresh
       if (isGuest && !G.left) guestLeave();
       else if (!isGuest && ['waiting', 'live'].includes(app.state)) hostStop();
       box.hidden = false;

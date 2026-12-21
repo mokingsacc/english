@@ -55,7 +55,7 @@
     theirs(U.pose[them], true);
   }
   function theirs(p, now) { if (!H) return; const here = U.here[them] > 0; if (!here && asleep(them)) p = { a: 'bed' }; else if (!p) p = { a: 'sofa' }; else if (!here && p.a === 'bed') p = { a: 'sofa' }; H.put(whoOf(them), p, now); }
-  U.on('here', (role, p, first) => { if (role === them && p) theirs(p, !!first); }).on('who', () => { const h1 = U.here[them] > 0; if (h1 !== E.was) { E.was = h1; if (h1) { toast(their() + ' is here', 'house'); U.stand(H ? H.pose() : { a: 'sofa' }); } else theirs(U.pose[them]); } top(); }).on('live', () => { if (U.live && H) U.stand(H.pose()); });
+  U.on('here', (role, p, first) => { if (role === them && p) theirs(p, !!first); }).on('who', () => { const h1 = U.here[them] > 0; if (h1 !== E.was) { E.was = h1; if (h1) { if (!O.sheetOpen() && !T.ui.sheetOpen()) toast(their() + ' is here', 'house'); U.stand(H ? H.pose() : { a: 'sofa' }); } else theirs(U.pose[them]); } top(); }).on('live', () => { if (U.live && H) U.stand(H.pose()); });
 
   // ---------- a hug, a high five, a dance ----------
   const WORDS = { hug: 'hugged you', five: 'high fived you', wave: 'waved', dance: 'wants to dance', heart: 'sent you a heart' };
