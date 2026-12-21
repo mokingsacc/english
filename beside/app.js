@@ -142,6 +142,7 @@
     const back = !!prev && !SHELL.includes(prev) && SHELL.includes(state);
     const snap = into ? tvSnap() : null; // before the tabs go
     if (back) callLog(); // while how long you were together is still known
+    if (into && window.BesideTalk) { window.BesideTalk.ui.closeSheet(); document.querySelectorAll('.tk-full').forEach((el) => el.querySelector('.x').click()); } // nothing from the house covers Leave
     if (into) { ['inviteSheet', 'soundSheet'].forEach((id) => { const sh = $(id); if (sh) sh.hidden = true; }); boardSheet(false); homeSheetsClose(); }
     if (app.state !== state) { app.states.push(state); if (app.states.length > 300) app.states.shift(); }
     app.state = state;
@@ -538,8 +539,8 @@
     const U = window.BesideUs, T = window.BesideTalk, B = window.BesideHome, root = $('talkRoot');
     if (!U || !T || !B || !root) { $('tabHome').classList.add('flat'); flatHome(); return; }
     US.on = true;
-    const say = (m) => note(m, 'info'), busy = () => !SHELL.includes(app.state);
-    T.mount(root, { them: themName, who: whoThem, place: theirRoom, busy, note: say, heart: quickHeart, call: homeRing, card: talkCard, unwrap: B.unwrap, gift: B.wrap, draw: B.draw, frame: B.hang, hearts: () => (window.BesideBoard ? window.BesideBoard.hearts() : []) });
+    const say = (m) => note(m, 'info'), busy = () => !SHELL.includes(app.state) || !!H.starting || !!G.joining;
+    T.mount(root, { them: themName, who: whoThem, place: theirRoom, busy, note: say, sealed: () => !!(LK.lock && LK.lock.on), heart: quickHeart, call: homeRing, card: talkCard, unwrap: B.unwrap, gift: B.wrap, draw: B.draw, frame: B.hang, hearts: () => (window.BesideBoard ? window.BesideBoard.hearts() : []) });
     B.boot($('tabHome'), {
       role: ringRole(), them: themName, note: say, flat: flatHome, ring: homeRing, heart: quickHeart, cal: () => calSheet(true), todo: () => todoSheet(true), count: () => boardSheet(true, 'count'), setup: () => setupSheet(true), busy, ios: IS_IOS || NATIVE(),
       talk: () => { if ($('talkRoot').closest('.hs-side')) T.focus(); else setTab('talk'); }, face: () => {}, sheetOpen: () => !!document.querySelector('.sheet:not([hidden])'),
@@ -2304,7 +2305,7 @@
     if (chip) chip.classList.toggle('camoff', camOff);
     if (inCallWithSomeone() && !(isGuest ? G.left : H.stopping)) { // not while the call is being taken down
       const now = Date.now();
-      if (!V.since || now - V.lastWith > 60000) { V.since = now; snapClear(); }
+      if (!V.since || now - V.lastWith > 60000) { V.since = now; snapClear(); if (RG.rang && US.on) window.BesideUs.do('ringoff'); } // answered: their other devices stop ringing
       V.lastWith = now;
       if (name && V.pair) V.withName = name;
     }
@@ -5004,6 +5005,7 @@
       const wantMic = !!H.moveTo || !$('micStartToggle') || $('micStartToggle').getAttribute('aria-pressed') !== 'false';
       if (wantMic) {
         try {
+          if (window.BesideHome) await window.BesideHome.quiet(); // the record's engine closes before the mic opens
           H.mic = await getOwn('audio', micWant(CLEAR.mode));
           H.ctx.resume().catch(() => {}); // allowed now the page uses the mic: a tab opened from a ring has had no click
           H.mic.getAudioTracks().forEach((t) => { try { t.contentHint = CLEAR.mode === 'music' ? 'music' : 'speech'; } catch (e) {} });
@@ -6063,6 +6065,7 @@
       if (G.mic) { G.mic.getTracks().forEach((t) => t.stop()); G.mic = null; }
       if (withMic && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
         try {
+          if (window.BesideHome) await window.BesideHome.quiet(); // the record's engine closes before the mic opens
           G.mic = await getOwn('audio', micWant(CLEAR.mode));
           G.mic.getAudioTracks().forEach((t) => { try { t.contentHint = CLEAR.mode === 'music' ? 'music' : 'speech'; } catch (e) {} });
         } catch (e) {

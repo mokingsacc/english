@@ -70,9 +70,12 @@
     const L = U.get('left:' + them); if ((L && L.k === k) || Date.now() - leftAt < 4000) { O.note('Your ' + k + ' is waiting for ' + their() + '.'); return; }
     leftAt = Date.now(); U.send({ t: 'h', k }, { tell: 'Left you a ' + k }); U.thing('left:' + them, { k, at: U.now() }).catch(() => {}); O.note('Left for ' + their() + '. It plays when they come in.');
   }
+  let missed = '';
+  document.addEventListener('visibilitychange', () => { const k = missed; if (!k || document.visibilityState !== 'visible') return; missed = ''; setTimeout(() => { toast(their() + ' ' + WORDS[k], k === 'heart' ? 'heartf' : k); if (!H || !on) return; const w = whoOf(them); if (k === 'heart') H.throwHeart(w); else if (k === 'wave') H.act(w, 'wave', 2300); else { H.together(w, k); buzz(); } }, 700); });
   const buzz = () => { if (navigator.vibrate) try { navigator.vibrate([12, 60, 18]); } catch (e) { /* not here */ } };
   U.on('do', (role, k) => {
     if (role !== them) return; const w = whoOf(them); if (!/^(hug|five|wave|dance|heart)$/.test(k)) return;
+    if (document.visibilityState !== 'visible') { if (k !== 'dance') missed = k; return; } // it plays when I look again
     if (!H || !on) { toast(their() + ' ' + WORDS[k], k === 'heart' ? 'heartf' : k === 'dance' ? 'music' : k); return; }
     if (k === 'heart') H.throwHeart(w); else if (k === 'wave') H.act(w, 'wave', 2300); else if (k === 'dance') H.state(w, 'dance'); else { H.together(w, k); buzz(); }
   });
@@ -225,15 +228,17 @@
     const line = (s) => { g.lineCap = g.lineJoin = 'round'; g.strokeStyle = s.c; g.lineWidth = s.w; g.beginPath(); g.moveTo(s.p[0], s.p[1]); if (s.p.length === 2) g.lineTo(s.p[0] + .1, s.p[1]); for (let i = 2; i < s.p.length; i += 2) g.lineTo(s.p[i], s.p[i + 1]); g.stroke(); };
     const merged = () => { const d = D(), ids = new Set(d.s.map((s) => s.i)); mine = mine.filter((s) => !ids.has(s.i)); return d.s.concat(mine); };
     const redraw = () => { g.fillStyle = '#fff'; g.fillRect(0, 0, W, HT); merged().forEach(line); if (cur) line(cur); };
-    const save = () => { clearTimeout(saveT); saveT = setTimeout(async () => { const s = merged(); try { await U.thing('draw', { s, g: D().g || 0 }, { tell: U.now() - +(get('beside.drew') || 0) > 36e5 ? 'Is drawing on the easel' : '' }); set('beside.drew', String(U.now())); } catch (e) { fail(e); } }, 500); };
+    // Both may be drawing at once: what is saved is built on the newest page, and tried again if theirs came first.
+    const put1 = async (make, tell) => { for (let i = 0; i < 6; i++) { if (await U.thing('draw', make(), { was: (U.things.draw || { e: 0 }).e, tell })) return redraw(); await new Promise((r) => setTimeout(r, 60 + Math.random() * 160)); } };
+    const save = () => { clearTimeout(saveT); saveT = setTimeout(async () => { try { await put1(() => ({ s: merged(), g: D().g || 0 }), U.now() - +(get('beside.drew') || 0) > 36e5 ? 'Is drawing on the easel' : ''); set('beside.drew', String(U.now())); } catch (e) { fail(e); } }, 500); };
     const at = (e) => { const r = c.getBoundingClientRect(); return [Math.round((e.clientX - r.left) / r.width * W), Math.round((e.clientY - r.top) / r.height * HT)]; };
     c.onpointerdown = (e) => { e.preventDefault(); if (JSON.stringify(merged()).length > 26000) return O.note('The page is full. Keep it, then start a new one.'); c.setPointerCapture(e.pointerId); cur = { i: U.newId().slice(0, 6), c: col, w, p: at(e) }; line(cur); };
     c.onpointermove = (e) => { if (!cur) return; const [x, y] = at(e), n = cur.p.length; if (Math.hypot(x - cur.p[n - 2], y - cur.p[n - 1]) < 7) return; cur.p.push(x, y); line({ ...cur, p: cur.p.slice(-4) }); };
     c.onpointerup = c.onpointercancel = () => { if (!cur) return; mine.push(cur); cur = null; save(); };
     const cols = ['#23262F', '#D6463A', '#F3B557', '#79A88F', '#3F6EA6', '#B07CC6', '#FFFFFF'].map((v, i) => h('button', { type: 'button', class: 'ush-dot', style: 'background:' + v, 'aria-label': ['Black', 'Red', 'Yellow', 'Green', 'Blue', 'Purple', 'Rubber'][i], 'aria-pressed': String(v === col), onclick: (e) => { col = v; w = v === '#FFFFFF' ? 40 : size1; cols.forEach((b) => b.setAttribute('aria-pressed', String(b === e.currentTarget))); } })); let size1 = 8;
     const thick = h('input', { type: 'range', min: 3, max: 30, value: 8, 'aria-label': 'How thick', oninput: () => { size1 = +thick.value; if (col !== '#FFFFFF') w = size1; } });
-    const undo = () => { const s = merged(), i = s.map((q) => !!q).length - 1; if (i < 0) return; const last = s[i]; mine = mine.filter((q) => q !== last); U.thing('draw', { s: s.filter((q) => q !== last), g: D().g || 0 }).then(redraw).catch(fail); };
-    const clear = () => { mine = []; U.thing('draw', { s: [], g: (D().g || 0) + 1 }).then(redraw).catch(fail); };
+    const undo = () => { const s = merged(), i = s.map((q) => !!q).length - 1; if (i < 0) return; const last = s[i]; mine = mine.filter((q) => q !== last); put1(() => ({ s: merged().filter((q) => q.i !== last.i), g: D().g || 0 }), '').catch(fail); };
+    const clear = () => { mine = []; put1(() => ({ s: [], g: (D().g || 0) + 1 }), '').catch(fail); };
     const keepIt = () => c.toBlob((b) => { if (!b) return; T.sendPhotos([new File([b], 'drawing.jpg', { type: 'image/jpeg' })], 'From the easel'); closeSheet(); O.note('Kept in your messages.'); }, 'image/jpeg', .9);
     redraw(); put2('Draw together', [c, h('div', { class: 'ush-line' }, h('div', { class: 'ush-dots' }, cols), thick), h('div', { class: 'ush-line' }, h('button', { type: 'button', class: 'btn sm', onclick: undo }, 'Undo'), h('button', { type: 'button', class: 'btn sm', onclick: clear }, 'New page'), h('button', { type: 'button', class: 'btn sm primary', onclick: keepIt }, 'Keep it'))], { wide: true, end: () => sawIt('draw') }, (ks) => { if (ks.includes('draw')) redraw(); });
   }
@@ -263,7 +268,7 @@
     let c = Math.floor(Math.random() * 5), f = null; const x = h('textarea', { class: 'ush-area', rows: 3, maxlength: 1000, placeholder: 'What’s inside? Write it here', 'aria-label': 'What’s inside', 'data-first': true }), pv = h('div', { class: 'ush-pv' });
     const box = h('div', { class: 'tk-gift g' + c, 'aria-hidden': 'true' }, ico('gift', 48)), dots = [0, 1, 2, 3, 4].map((i) => h('button', { type: 'button', class: 'ush-dot p' + i, 'aria-label': 'Paper ' + (i + 1), 'aria-pressed': String(i === c), onclick: () => { c = i; box.className = 'tk-gift g' + c; dots.forEach((d, k) => d.setAttribute('aria-pressed', String(k === c))); } }));
     const add = h('button', { type: 'button', class: 'btn sm', onclick: async () => { [f] = await T.ui.pickPhotos(false); pv.replaceChildren(...(f ? [h('img', { src: URL.createObjectURL(f), alt: 'Photo inside' })] : [])); } }, 'Put a photo in');
-    const go = h('button', { type: 'button', class: 'btn primary wide', onclick: () => { const v = x.value.trim(); if (!v && !f) return x.focus(); const m = { t: 'g', x: v || undefined, c }, one = f; const id = U.send(m, { tell: 'Left you a present', files: one ? [one] : undefined, prep: one ? async () => { const p = await T.ui.upPhotos([one]); return { m: { ...m, p }, b: p.map((q) => q.id) }; } : undefined }); U.thing('gift:' + id, { c }).catch(() => {}); closeSheet(); O.note('Wrapped, and waiting at home for ' + their() + '.'); } }, 'Leave it for ' + their());
+    const go = h('button', { type: 'button', class: 'btn primary wide', onclick: () => { const v = x.value.trim(); if (!v && !f) return x.focus(); const m = { t: 'g', x: v || undefined, c }, one = f; const id = U.send(m, { tell: 'Left you a present', files: one ? [one] : undefined, keep: one ? { k: 'p', x: [one] } : undefined, prep: one ? () => U.preps.p(m, [one]) : undefined }); U.thing('gift:' + id, { c }).catch(() => {}); closeSheet(); O.note('Wrapped, and waiting at home for ' + their() + '.'); } }, 'Leave it for ' + their());
     put2('Wrap a present', [box, x, h('div', { class: 'ush-line' }, h('div', { class: 'ush-dots' }, dots), add), pv, go]);
   }
   function unwrap(r) {
@@ -303,6 +308,8 @@
       }
     }, 120);
   }
+  // Before a call opens the mic: the record's engine closes for good, as one that is merely open makes an iPhone's call crackle.
+  async function quiet() { if (!A) return; const a = A; A = null; clearInterval(a.t); try { await Promise.race([a.c.close(), new Promise((r) => setTimeout(r, 600))]); } catch (e) { /* gone */ } }
   let tapped = false, mutedHere = false; const tap1 = () => { if (!tapped) { tapped = true; music(); } }; addEventListener('pointerdown', tap1, true); addEventListener('keydown', tap1, true);
   function records() {
     const box = h('div', { class: 'ush-recs' }), vol = h('input', { type: 'range', min: 0, max: 1, step: .05, value: get('beside.vol') || .7, 'aria-label': 'How loud here', oninput: () => { set('beside.vol', vol.value); mutedHere = +vol.value === 0; if (A) A.out.gain.setTargetAtTime(+vol.value * .5, A.c.currentTime, .05); music(); } });
@@ -332,5 +339,5 @@
   function ping(x, y) { const p = h('i', { class: 'hs-ping', style: 'left:' + x + 'px;top:' + y + 'px' }); E.over.append(p); setTimeout(() => p.remove(), 500); }
 
   setInterval(() => { if (O && on) { top(); tags(); statusUi(); } }, 30000);
-  window.BesideHome = { boot, show, board, isFlat: () => flat, side: () => E.side, unwrap, hang, wrap, draw, open, music, toast, status, house: () => H, today, theQ };
+  window.BesideHome = { boot, show, board, isFlat: () => flat, side: () => E.side, unwrap, hang, wrap, draw, open, music, quiet, toast, status, house: () => H, today, theQ };
 })();

@@ -148,16 +148,18 @@
     r.opened = Object.keys(r.x || {});
     return r;
   }
-  async function takeRows(list, quiet) {
-    const fresh = [], changed = [];
+  async function takeRows(list, quiet, back) { // back: older ones, asked for
+    const fresh = [], changed = [], top = U.rows.length ? U.rows[U.rows.length - 1].n : 0, low = U.rows.length ? U.rows[0].n : 0;
     for (const r of list) {
       const had = byId.get(r.id);
       if (had && had.e >= r.e) continue;
+      if (!had && !back && U.older && r.n < low) continue; // changed, but further back than is loaded: it comes when they scroll there
       await readRow(r);
       const now = byId.get(r.id);
       if (now && now.e >= r.e) continue;
-      byId.set(r.id, r); if (now) U.rows[U.rows.indexOf(now)] = r; else { U.rows.push(r); fresh.push(r); }
-      const i = U.out.findIndex((o) => o.id === r.id); if (i >= 0) { U.out.splice(i, 1); keepOut(); }
+      byId.set(r.id, r); if (now) U.rows[U.rows.indexOf(now)] = r; else { U.rows.push(r); if (r.n > top) fresh.push(r); }
+      const i = U.out.findIndex((o) => o.id === r.id); if (i >= 0) { U.out.splice(i, 1); keepOut(); keepFiles(r.id, null); }
+      if (U.later.some((q) => q.id === r.id)) { U.later = U.later.filter((q) => q.id !== r.id); say('later'); } // it has gone
       changed.push(r.id);
     }
     if (!changed.length) return;
@@ -188,6 +190,16 @@
   let cacheT = 0;
   function cache() { clearTimeout(cacheT); cacheT = setTimeout(() => { const s = JSON.stringify({ e: U.e, n: U.n, seen: U.seen, got: U.got, last: U.last, pose: U.pose, cur: U.cur, rows: U.rows.slice(-60).map(({ n, e, id, role, at, c, b, r, x, ed, del }) => ({ n, e, id, role, at, c, b, r, x, ed, del })), things: Object.fromEntries(Object.entries(U.things).map(([k, t]) => [k, { v: t.v, by: t.by, at: t.at, e: t.e, b: t.b }])) }); if (s.length < 1500000) store.set(cacheAt(), s); }, 800); }
   const outAt = () => 'beside.out.' + O.room + '.' + O.role;
+  // Photos and voice notes not sent yet stay on this device until they are, even if Beside is closed.
+  const kv = (fn) => new Promise((ok) => { try { const q = indexedDB.open('beside', 1); q.onupgradeneeded = () => q.result.createObjectStore('kv'); q.onerror = () => ok(null); q.onsuccess = () => { const db = q.result; let v = null; try { const t = db.transaction('kv', 'readwrite'); fn(t.objectStore('kv'), (x) => { v = x; }); t.oncomplete = () => { db.close(); ok(v); }; t.onerror = t.onabort = () => { db.close(); ok(null); }; } catch (e) { db.close(); ok(null); } }; } catch (e) { ok(null); } });
+  const filesAt = () => 'out.' + O.room + '.' + O.role + '.';
+  const keepFiles = (id, v) => kv((s) => { if (v) s.put(v, filesAt() + id); else s.delete(filesAt() + id); });
+  async function filesBack() {
+    const all = (await kv((s, set) => { const out = [], c = s.openCursor(); c.onsuccess = () => { const q = c.result; if (!q) return set(out); if (String(q.key).startsWith(filesAt())) out.push([String(q.key).slice(filesAt().length), q.value]); q.continue(); }; })) || [];
+    for (const [id, v] of all) { const make = U.preps[v.k]; if (!make || U.out.some((r) => r.id === id)) continue; if (byId.has(id)) { keepFiles(id, null); continue; } U.out.push({ id, role: O.role, at: v.at, m: v.m, state: 'waiting', tell: v.tell, files: v.x, prep: () => make(v.m, v.x) }); }
+    if (all.length) { U.out.sort((a, b) => a.at - b.at); say('rows', all.map((q) => q[0]), []); }
+  }
+  U.preps = {}; // kind -> (message, files) -> { m, b }: how what was kept is sent up
   function keepOut() { store.set(outAt(), U.out.length ? JSON.stringify(U.out.filter((o) => !o.files).map(({ id, m, at, tell, b }) => ({ id, m, at, tell, b }))) : null); }
 
   function sync() {
@@ -197,7 +209,14 @@
         again = false;
         const first = !U.loaded, j = await get(first ? '&last=60' : '&after=' + U.e);
         counts(j); await takeState(j);
-        if (first) { U.older = !!j.older; U.later = await laters(j.later); }
+        if (first) {
+          const n0 = j.rows && j.rows.length ? j.rows[0].n : 0, topN = U.rows.length ? U.rows[U.rows.length - 1].n : 0;
+          if (j.older && topN && n0 > topN + 1) { const ids = U.rows.map((r) => r.id); U.rows = []; byId.clear(); say('rows', ids, []); } // a gap: what was kept here is loaded again by scrolling
+          else if (j.older && topN) U.older = true;
+          U.older = !!j.older; U.later = await laters(j.later);
+          const gone = Object.keys(U.things).filter((k) => U.things[k].e > 0 && !(j.things || {})[k]); // taken down while this was closed
+          gone.forEach((k) => delete U.things[k]); if (gone.length) say('things', gone, true);
+        }
         await takeRows(j.rows || [], first); await takeThings(j.things || {}, first);
         U.e = Math.max(U.e, j.e || 0); if (j.more) again = true;
         if (first) { U.loaded = true; say('loaded'); }
@@ -210,12 +229,13 @@
   U.more = async () => { // older messages
     if (!U.older || !U.rows.length || U.moring) return 0;
     U.moring = true;
-    try { const j = await get('&before=' + U.rows[0].n), n = U.rows.length; U.older = !!j.older; await takeRows(j.rows, true); return U.rows.length - n; } finally { U.moring = false; }
+    try { const j = await get('&before=' + U.rows[0].n), n = U.rows.length; U.older = !!j.older; await takeRows(j.rows, true, true); return U.rows.length - n; } finally { U.moring = false; }
   };
 
   // Sending: it shows at once, goes when it can, and only once (the server knows an id it has had).
   U.send = (m, o) => {
     const r = { id: newId(), role: O.role, at: U.now(), m, state: 'sending', tell: o && o.tell != null ? o.tell : 'Sent you a message', b: (o && o.b) || undefined, files: o && o.files, prep: o && o.prep };
+    if (o && o.keep) keepFiles(r.id, { ...o.keep, m, at: r.at, tell: r.tell });
     U.out.push(r); keepOut(); say('rows', [r.id], [r]); flush(); return r.id;
   };
   let flushing = false, flushT = 0;
@@ -230,6 +250,7 @@
           const j = await post({ op: 'send', id: r.id, c: await seal(r.m, 'm:' + r.id + ':' + O.role), b: r.b, tell: r.tell, name: O.name() });
           await takeRows([j.row], true); U.e = Math.max(U.e, 0); cache();
         } catch (e) {
+          if (e && (e.stop || e.status === 507)) { r.state = 'failed'; r.why = e.stop ? e.message : 'There is no room left. Delete some photos first.'; say('rows', [r.id], []); continue; }
           if (e && e.status && e.status !== 429 && e.status < 500 && e.status !== 403) { r.state = 'failed'; r.why = e.message; say('rows', [r.id], []); continue; }
           r.state = 'waiting'; say('rows', [r.id], []); flushT = setTimeout(flush, 6000); break;
         }
@@ -237,7 +258,7 @@
     } finally { flushing = false; }
   }
   U.retry = (id) => { const r = U.out.find((x) => x.id === id); if (r) { r.state = 'sending'; say('rows', [id], []); flush(); } };
-  U.drop = (id) => { U.out = U.out.filter((x) => x.id !== id); keepOut(); say('rows', [id], []); };
+  U.drop = (id) => { keepFiles(id, null); U.out = U.out.filter((x) => x.id !== id); keepOut(); say('rows', [id], []); };
   U.edit = async (id, m) => { const j = await post({ op: 'edit', id, c: await seal(m, 'm:' + id + ':' + O.role) }); await takeRows([j.row], true); cache(); };
   U.react = async (id, e, tell) => { const j = await post({ op: 'mark', id, k: 'r', v: e ? await seal({ e }, 'r:' + id + ':' + O.role) : null, tell: e ? tell : undefined, name: O.name() }); await takeRows([j.row], true); cache(); };
   U.unwrap = async (id) => { const j = await post({ op: 'mark', id, k: 'x', v: { at: U.now() } }); await takeRows([j.row], true); cache(); };
@@ -252,6 +273,7 @@
   // o.was: change it only if nobody else has since (a turn in the game). Answers false when someone was quicker.
   U.thing = async (k, d, o) => {
     const had = U.things[k];
+    if (had && had.shut) throw new Error('This device is still getting its key. Try again in a moment.'); // never write over what it can’t read yet
     if (!(o && o.was != null)) { if (d == null) delete U.things[k]; else U.things[k] = { ...(had || {}), d, by: O.role, at: U.now(), e: (had && had.e) || 0 }; say('things', [k]); } // here at once
     try {
       const j = await post({ op: 'thing', k, v: d == null ? null : await seal(d, 't:' + k), b: o && o.b, was: o && o.was, tell: o && o.tell, name: O.name() });
@@ -286,7 +308,8 @@
   function connect() {
     if (stopped || !on || (ws && ws.readyState < 2) || document.visibilityState === 'hidden') return;
     clearTimeout(retryT);
-    let s; try { s = new WebSocket(O.base().replace(/^http/, 'ws') + '/live?role=' + O.role, ['beside', O.key()]); } catch (e) { return later(); }
+    let s; try { s = new WebSocket(new URL(O.base() + '/live?role=' + O.role, location.href).href.replace(/^http/, 'ws'), // whole: older iPhones refuse a short one
+      ['beside', O.key()]); } catch (e) { return later(); }
     ws = s; const slow = setTimeout(() => { if (s.readyState === 0) s.close(); }, 9000);
     s.onopen = () => { clearTimeout(slow); if (ws !== s) return; tries = 0; lastPong = Date.now(); U.live = true; looking(); sync().catch(() => {}); clearInterval(pingT); pingT = setInterval(() => { if (ws !== s || s.readyState > 1) return; if (Date.now() - lastPong > 65000) { s.close(); lost(s); return; } try { s.send('ping'); } catch (e) { /* closing */ } looking(); }, 25000); say('live'); };
     s.onmessage = (e) => { if (ws !== s) return; lastPong = Date.now(); if (e.data !== 'pong') hear(e.data); };
@@ -296,7 +319,7 @@
   function later() { if (stopped || !on) return; clearTimeout(retryT); retryT = setTimeout(connect, Math.min(30000, 800 * 2 ** tries++) * (.7 + Math.random() * .6)); }
   async function hear(raw) {
     let m; try { m = JSON.parse(raw); } catch (e) { return; }
-    if (m.t === 'hi') { U.off = m.now - Date.now(); counts(m, true); say('who'); say('here', other(O.role), U.pose[other(O.role)], true); }
+    if (m.t === 'hi') { U.off = m.now - Date.now(); seenSent = 0; counts(m, true); say('who'); say('hi'); say('here', other(O.role), U.pose[other(O.role)], true); }
     else if (m.t === 'who') { U.here = m.here; U.last = m.last || U.last; say('who'); }
     else if (m.t === 'here') { U.pose[m.role] = { ...m.p, at: U.now() }; say('here', m.role, m.p); }
     else if (m.t === 'do') say('do', m.role, m.k, m.d === undefined ? undefined : await open(m.d, 'do:' + m.k));
@@ -317,6 +340,7 @@
     try { U.out = (JSON.parse(store.get(outAt()) || '[]') || []).map((r) => ({ ...r, role: O.role, state: 'waiting' })); } catch (e) { U.out = []; }
     try { const c = JSON.parse(store.get(cacheAt()) || 'null'); if (c && c.rows) { counts(c); U.here = { host: 0, guest: 0 }; U.cur = c.cur || ''; U.locked = !!U.cur; await takeRows(c.rows, true); await takeThings(c.things || {}, true); say('state'); } } catch (e) { /* no cache */ }
     on = true; if (Object.keys(K).length) toWorker();
+    filesBack().then(flush).catch(() => {});
     const begin = () => sync().then(() => { U.old = false; connect(); }).catch((e) => { if (e && e.status === 404) { U.old = true; say('state'); } if (!stopped) setTimeout(begin, e && e.status === 404 ? 60000 : 5000); });
     begin();
     // Without the live line (some networks), a look every 12 seconds; and each time Beside comes back to the front.

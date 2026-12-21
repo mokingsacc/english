@@ -51,12 +51,14 @@
   });
   // A photo, made small enough to send and keep, with a tiny blurred copy that shows while the real one loads.
   async function shrink(file, max) {
-    let src; try { src = await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch (e) { src = await new Promise((ok, no) => { const i = new Image(), u = URL.createObjectURL(file); i.onload = () => { ok(i); setTimeout(() => URL.revokeObjectURL(u), 1000); }; i.onerror = () => no(new Error('That photo couldn’t be opened.')); i.src = u; }); }
+    let src; try { src = await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch (e) { src = await new Promise((ok, no) => { const i = new Image(), u = URL.createObjectURL(file); i.onload = () => { ok(i); setTimeout(() => URL.revokeObjectURL(u), 1000); }; i.onerror = () => no(Object.assign(new Error('That photo couldn’t be opened here.'), { stop: true })); i.src = u; }); }
     const W = src.width, H = src.height, at = (m) => { const k = Math.min(1, m / Math.max(W, H)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(W * k)); c.height = Math.max(1, Math.round(H * k)); const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(src, 0, 0, c.width, c.height); return c; };
     for (const [m, q] of [[max || 1800, .84], [1600, .76], [1200, .7]]) { const c = at(m), b = await new Promise((ok) => c.toBlob(ok, 'image/jpeg', q)); if (b && b.size < 1800000) return { bytes: await b.arrayBuffer(), w: c.width, h: c.height, th: at(20).toDataURL('image/jpeg', .5) }; }
-    throw new Error('That photo is too big to send.');
+    throw Object.assign(new Error('That photo is too big to send.'), { stop: true });
   }
   // Photos chosen now, sent up when the message goes.
+  U.preps.p = async (m, x) => { const p = await upPhotos(x); return { m: { ...m, p }, b: p.map((q) => q.id) }; }; // photos, with their words or in a present
+  U.preps.v = async (m, x) => { const b = await U.put(x); return { m: { ...m, b }, b: [b.id] }; };
   const upPhotos = async (files) => { const p = []; for (const f of files) { const s = await shrink(f), r = await U.put(s.bytes); p.push({ ...r, w: s.w, h: s.h, th: s.th }); } return p; };
   function photo(p, alt, cls) { const i = h('img', { class: cls || '', alt: alt || 'Photo', width: p.w, height: p.h, draggable: 'false', style: p.th ? 'background:url(' + p.th + ') center/cover' : '' }); U.url(p).then((u) => { i.src = u; }).catch(() => i.classList.add('gone')); return i; }
   const pickPhotos = (many) => new Promise((ok) => { const i = h('input', { type: 'file', accept: 'image/*', multiple: many }); i.style.display = 'none'; document.body.append(i); i.onchange = () => { ok([...i.files].filter((f) => /^image\//.test(f.type) || /\.(heic|heif)$/i.test(f.name)).slice(0, 6)); i.remove(); }; i.click(); });
@@ -71,15 +73,18 @@
   const long = (s) => (s < 60 ? s + ' seconds' : s < 3600 ? Math.round(s / 60) + (Math.round(s / 60) === 1 ? ' minute' : ' minutes') : Math.floor(s / 3600) + (Math.floor(s / 3600) === 1 ? ' hour ' : ' hours ') + Math.round((s % 3600) / 60) + ' minutes');
   const secs = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
 
+  const sounds = new Map(); // a voice note goes on playing when its row is drawn again
   function voice(m) {
-    let a = null; const bars = (m.w && m.w.length ? m.w : Array(36).fill(.4)).map((v) => h('i', { style: '--v:' + Math.max(.12, v).toFixed(2) })), t = h('small', {}, secs(m.s || 0)), wave = h('span', { class: 'tk-wave', 'aria-hidden': 'true' }, bars);
+    let a = sounds.get(m.b && m.b.id) || null; const bars = (m.w && m.w.length ? m.w : Array(36).fill(.4)).map((v) => h('i', { style: '--v:' + Math.max(.12, v).toFixed(2) })), t = h('small', {}, secs(m.s || 0)), wave = h('span', { class: 'tk-wave', 'aria-hidden': 'true' }, bars);
     const b = h('button', { type: 'button', class: 'tk-play', 'aria-label': 'Play voice note, ' + secs(m.s || 0) }, ico('play', 20)), face = (n, l) => { b.replaceChildren(ico(n, 20)); b.setAttribute('aria-label', l); };
     const draw = () => { const k = a && m.s ? a.currentTime / (isFinite(a.duration) && a.duration ? a.duration : m.s) : 0; bars.forEach((e, i) => e.classList.toggle('on', i / bars.length < k)); t.textContent = secs(a && a.currentTime ? a.currentTime : m.s || 0); };
     b.onclick = async () => {
       if (a && !a.paused) return a.pause();
-      if (!a) { b.disabled = true; try { const u = await U.url(m.b, m.y || 'audio/mp4'); a = new Audio(u); a.ontimeupdate = draw; a.onpause = () => face('play', 'Play voice note'); a.onended = () => { a.currentTime = 0; draw(); face('play', 'Play voice note'); }; a.onplay = () => { face('pause', 'Pause voice note'); document.querySelectorAll('.tk-play').forEach((q) => { if (q !== b && q.stop) q.stop(); }); }; b.stop = () => a.pause(); } catch (e) { b.disabled = false; O.note('That voice note couldn’t be opened. Try again.'); return; } b.disabled = false; }
+      if (!a) { b.disabled = true; try { const u = await U.url(m.b, m.y || 'audio/mp4'); a = new Audio(u); sounds.set(m.b.id, a); wire(); } catch (e) { b.disabled = false; O.note('That voice note couldn’t be opened. Try again.'); return; } b.disabled = false; }
       a.play().catch(() => O.note('This browser can’t play that voice note.'));
     };
+    function wire() { a.ontimeupdate = draw; a.onpause = () => face('play', 'Play voice note'); a.onended = () => { a.currentTime = 0; draw(); face('play', 'Play voice note'); }; a.onplay = () => { face('pause', 'Pause voice note'); document.querySelectorAll('.tk-play').forEach((q) => { if (q !== b && q.stop) q.stop(); }); }; b.stop = () => a.pause(); draw(); if (!a.paused) face('pause', 'Pause voice note'); }
+    if (a) wire();
     wave.onclick = (e) => { if (!a) return b.click(); const r = wave.getBoundingClientRect(); a.currentTime = (e.clientX - r.left) / r.width * (isFinite(a.duration) ? a.duration : m.s); draw(); };
     return h('div', { class: 'tk-voice' }, b, wave, t);
   }
@@ -179,11 +184,11 @@
   function grow() { const i = R.input; i.style.height = 'auto'; i.style.height = Math.min(140, i.scrollHeight) + 'px'; sendUi(); }
   function typed() { grow(); const now = Date.now(); if (now - typedAt > 3000 && R.input.value) { typedAt = now; U.typing(true); } clearTimeout(typingT); typingT = setTimeout(() => { typedAt = 0; U.typing(false); }, 4000); }
   // One line of words, from here or from the house.
-  function sendWords(x, o) { x = String(x || '').trim().slice(0, 4000); if (!x) return false; stuck = true; U.send({ t: 't', x, ...((o && o.re) ? { re: o.re } : {}) }); return true; }
-  function sendPhotos(list, x, r) { stuck = true; const m = { t: 'p', x: x || undefined, ...(r ? { re: r } : {}) }; U.send(m, { files: list, tell: list.length > 1 ? 'Sent you ' + list.length + ' photos' : 'Sent you a photo', prep: async () => { const p = await upPhotos(list); return { m: { ...m, p }, b: p.map((q) => q.id) }; } }); }
+  function sendWords(x, o) { x = String(x || '').trim().slice(0, 4000); if (!x) return false; if (!U.role) { O.note('Open your Beside link on this device first.'); return false; } stuck = true; U.send({ t: 't', x, ...((o && o.re) ? { re: o.re } : {}) }); return true; }
+  function sendPhotos(list, x, r) { stuck = true; const m = { t: 'p', x: x || undefined, ...(r ? { re: r } : {}) }; U.send(m, { files: list, tell: list.length > 1 ? 'Sent you ' + list.length + ' photos' : 'Sent you a photo', keep: { k: 'p', x: [...list] }, prep: () => U.preps.p(m, list) }); }
   function submit(e) {
     if (e) e.preventDefault(); const x = R.input.value.trim(); clearTimeout(typingT); typedAt = 0; U.typing(false);
-    if (editing) { const r = editing; editing = null; if (x && x !== r.m.x) U.edit(r.id, { ...r.m, x: x.slice(0, 4000) }).catch((q) => O.note(q.message)); }
+    if (editing) { const r = editing; editing = null; if (x && x !== r.m.x) U.edit(r.id, { ...r.m, x: x.slice(0, 4000) }).catch((q) => { O.note(q.message); if (!R.input.value && !editing) { editIt(r); R.input.value = x; grow(); } }); }
     else if (files.length) { sendPhotos(files, x.slice(0, 4000), re); files = []; filesUi(); } else if (!sendWords(x, { re })) return;
     R.input.value = ''; re = null; reUi(); grow(); stuck = true; draw(); R.input.focus();
   }
@@ -191,19 +196,20 @@
 
   // ---------- voice notes ----------
   const canRecord = () => !!(window.MediaRecorder && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
-  let rec = null;
+  let rec = null, recAsk = false;
   async function record() {
-    if (rec) return; if (O.busy()) return O.note('End the call first, then record.');
-    let s; try { s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); } catch (e) { return O.note('Beside needs the microphone for voice notes. Allow it, then try again.'); }
+    if (rec || recAsk) return; if (O.busy()) return O.note('End the call first, then record.');
+    let s; recAsk = true; try { s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); } catch (e) { return O.note('Beside needs the microphone for voice notes. Allow it, then try again.'); } finally { recAsk = false; }
+    if (!shown || O.busy()) return s.getTracks().forEach((t) => t.stop()); // a call began meanwhile
     const y = ['audio/mp4;codecs=mp4a.40.2', 'audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'].find((t) => MediaRecorder.isTypeSupported(t)) || '', parts = [], mr = new MediaRecorder(s, { ...(y ? { mimeType: y } : {}), audioBitsPerSecond: 48000 });
-    rec = { mr, s, at: Date.now(), parts, keep: false }; const time = h('b', {}, '0:00'), bar = h('div', { class: 'tk-rec', role: 'status' }, btn('tk-x0', 'bin', 'Throw it away', () => stop(false)), h('i', { class: 'tk-dot', 'aria-hidden': 'true' }), time, h('span', {}, 'Recording'), h('button', { type: 'button', class: 'tk-send', 'aria-label': 'Send voice note', onclick: () => stop(true) }, ico('send', 20)));
+    rec = { mr, s, at: Date.now(), parts, keep: false, stop: (k) => stop(k) }; const time = h('b', {}, '0:00'), bar = h('div', { class: 'tk-rec', role: 'status' }, btn('tk-x0', 'bin', 'Throw it away', () => stop(false)), h('i', { class: 'tk-dot', 'aria-hidden': 'true' }), time, h('span', {}, 'Recording'), h('button', { type: 'button', class: 'tk-send', 'aria-label': 'Send voice note', onclick: () => stop(true) }, ico('send', 20)));
     R.form.hidden = true; R.form.after(bar); U.typing(true, 'voice'); bar.lastChild.focus();
     const tm = setInterval(() => { const n = (Date.now() - rec.at) / 1000; time.textContent = secs(n); if (Math.round(n) % 4 === 0) U.typing(true, 'voice'); if (n > 240) stop(true); }, 500);
     mr.ondataavailable = (e) => { if (e.data && e.data.size) parts.push(e.data); };
     mr.onstop = async () => {
       clearInterval(tm); s.getTracks().forEach((t) => t.stop()); bar.remove(); R.form.hidden = false; U.typing(false); const q = rec; rec = null; const len = Math.round((Date.now() - q.at) / 100) / 10; if (!q.keep || len < .6 || !parts.length) return;
       const type = (mr.mimeType || y || 'audio/mp4').split(';')[0], blob = new Blob(parts, { type }), buf = await blob.arrayBuffer(), w = await peaks(buf.slice(0)), m = { t: 'v', s: len, w, y: type }; stuck = true;
-      U.send(m, { tell: 'Sent you a voice note', files: [1], prep: async () => { const b = await U.put(buf); return { m: { ...m, b }, b: [b.id] }; } });
+      U.send(m, { tell: 'Sent you a voice note', files: [1], keep: { k: 'v', x: buf }, prep: () => U.preps.v(m, buf) });
     };
     mr.start(1000);
     function stop(keep) { if (!rec) return; rec.keep = keep; try { mr.stop(); } catch (e) { rec = null; } }
@@ -242,7 +248,7 @@
     if (theyType) return theyType === 'voice' ? 'Recording a voice note' : 'Typing';
     if (U.here[them]) return 'Here now' + (there ? ', ' + there : ''); const l = U.last[them]; return (l ? 'Last here ' + ago(l) : p && p.late ? 'Asleep' : 'Not here yet') + (there ? ', ' + there : '');
   }
-  function head() { if (!R) return; R.name.textContent = first(); const s = status(); if (R.sub.textContent !== s) R.sub.textContent = s; R.root.classList.toggle('there', !!U.here[U.role === 'host' ? 'guest' : 'host']); R.lock.lastChild.textContent = U.locked ? 'Locked on your devices. Only the two of you can read this.' : 'It locks itself once ' + first() + ' has opened the new Beside too.'; }
+  function head() { if (!R) return; R.name.textContent = first(); const s = status(); if (R.sub.textContent !== s) R.sub.textContent = s; R.root.classList.toggle('there', !!U.here[U.role === 'host' ? 'guest' : 'host']); R.lock.lastChild.textContent = U.locked ? (O.sealed() ? 'Locked on your devices. Only the two of you can read this.' : 'Sent locked. Lock Beside in Setup too, so only your own devices can open it.') : 'It locks itself once ' + first() + ' has opened the new Beside too.'; }
   function cards() { if (!R) return; const c = O.card(); R.card.hidden = !c; if (c) R.card.replaceChildren(ico(c.icon, 22), h('span', {}, h('b', {}, c.title), h('small', {}, c.words)), h('button', { type: 'button', class: 'btn sm primary', onclick: c.go }, c.label), btn('tk-x0', 'x', 'Not now', () => { c.no(); cards(); })); }
 
   function mount(root, o) {
@@ -262,10 +268,10 @@
     sendUi();
   }
   const older = () => { R.grew = !stuck; return U.more().then(() => draw()).catch(() => {}); };
-  U.on('rows', (ids, fresh) => { if (shown && fresh.some((r) => r.role !== U.role)) R && R.root.dispatchEvent(new CustomEvent('fresh')); if (fresh.some((r) => r.role !== U.role)) { theyType = ''; } draw(); }).on('state', draw).on('loaded', draw).on('locked', draw).on('later', draw).on('who', () => head()).on('typing', (role, on, k) => { if (role === U.role) return; theyType = on ? k || 'text' : ''; clearTimeout(theyT); if (on) theyT = setTimeout(() => { theyType = ''; draw(); }, 6000); draw(); });
+  U.on('rows', (ids, fresh) => { if (shown && fresh.some((r) => r.role !== U.role)) R && R.root.dispatchEvent(new CustomEvent('fresh')); if (fresh.some((r) => r.role !== U.role)) { theyType = ''; } draw(); }).on('state', draw).on('loaded', draw).on('locked', draw).on('later', draw).on('who', () => head()).on('hi', () => setTimeout(read, 300)).on('typing', (role, on, k) => { if (role === U.role) return; theyType = on ? k || 'text' : ''; clearTimeout(theyT); if (on) theyT = setTimeout(() => { theyType = ''; draw(); }, 6000); draw(); });
   setInterval(() => { if (shown) head(); }, 20000);
   // Shown or not: read only counts while it is really on the screen.
-  function show(v) { if (!R || shown === v) return; shown = v; if (v) { R.newN = U.unread() ? U.seen[U.role] || 0 : 0; stuck = true; R.live = false; render(); cards(); requestAnimationFrame(() => { if (!R) return; bottom(); R.live = true; read(); }); } else { unpop(); R.newN = 0; } }
+  function show(v) { if (!R || shown === v) return; shown = v; if (v) { R.newN = U.unread() ? U.seen[U.role] || 0 : 0; stuck = true; R.live = false; render(); cards(); requestAnimationFrame(() => { if (!R) return; bottom(); R.live = true; read(); }); } else { unpop(); R.newN = 0; if (O.busy()) { if (rec) rec.stop(false); sounds.forEach((a) => a.pause()); } } }
   const read = () => { if (shown && document.visibilityState === 'visible' && document.hasFocus() !== false && !O.busy()) U.markSeen(); };
   U.on('rows', () => setTimeout(read, 400)); addEventListener('focus', () => setTimeout(read, 300)); document.addEventListener('visibilitychange', () => setTimeout(read, 300));
 

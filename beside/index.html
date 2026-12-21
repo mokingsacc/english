@@ -486,7 +486,7 @@ body.idle .stage.watch{cursor:none}
 @media (min-width:700px){.endmenu .grab{display:none}.endmenu{padding:24px 24px 22px;max-width:420px}}
 
 /* ───────────────────────── a ring while Beside is open on a computer or an iPad ───────────────────────── */
-.ringbanner{position:fixed;z-index:70;left:50%;top:calc(env(safe-area-inset-top,0px) + 12px);transform:translateX(-50%);width:min(calc(100% - 24px),520px);display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:12px;border-radius:var(--r4);background:var(--surface);color:var(--ink);box-shadow:var(--e2);animation:fade var(--move) var(--ease)}
+.ringbanner{position:fixed;z-index:95;left:50%;top:calc(env(safe-area-inset-top,0px) + 12px);transform:translateX(-50%);width:min(calc(100% - 24px),520px);display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:12px;border-radius:var(--r4);background:var(--surface);color:var(--ink);box-shadow:var(--e2);animation:fade var(--move) var(--ease)}
 .rb-head{flex:none;width:56px;height:56px;border-radius:50%;overflow:hidden;background:color-mix(in srgb,var(--them) 26%,var(--surface));box-shadow:0 0 0 3px var(--them);animation:rbpulse 2.4s ease-in-out infinite}
 .rb-head svg{display:block;width:100%;height:100%}
 @keyframes rbpulse{50%{box-shadow:0 0 0 3px var(--them),0 0 0 10px color-mix(in srgb,var(--them) 22%,transparent)}}
