@@ -141,6 +141,8 @@
     const into = SHELL.includes(prev) && !SHELL.includes(state);
     const back = !!prev && !SHELL.includes(prev) && SHELL.includes(state);
     const snap = into ? tvSnap() : null; // before the tabs go
+    if (back) callLog(); // while how long you were together is still known
+    if (into && window.BesideTalk) { window.BesideTalk.ui.closeSheet(); document.querySelectorAll('.tk-full').forEach((el) => el.querySelector('.x').click()); } // nothing from the house covers Leave
     if (into) { ['inviteSheet', 'soundSheet'].forEach((id) => { const sh = $(id); if (sh) sh.hidden = true; }); boardSheet(false); homeSheetsClose(); }
     if (app.state !== state) { app.states.push(state); if (app.states.length > 300) app.states.shift(); }
     app.state = state;
@@ -152,6 +154,7 @@
       el.hidden = !el.dataset.state.split(' ').includes(state);
     });
     boardPlace(state);
+    talkPlace();
     if (into) tvOpen(snap);
     else if (back) tvClose();
     if (state !== 'join') joinStage(false);
@@ -229,6 +232,13 @@
   function boardRendered(pp) {
     app.people = pp;
     houseDraw();
+    if (US.on) {
+      window.BesideUs.setThem(themName());
+      const hs = window.BesideBoard.house();
+      if (hs) window.BesideHome.board(hs);
+      const k = (window.BesideBoard.hearts() || []).map((x) => x.id).join();
+      if (k !== US.hearts) { US.hearts = k; window.BesideTalk.draw(); }
+    }
   }
 
   // ---------- HOME: the house (Next Door), version A: a kitchen downstairs ----------
@@ -430,27 +440,31 @@
   }
 
   // ---------- TABS ----------
-  // Three tabs. Calls is no longer a tab: anything that still asks for it lands on Home with Calls and setup open.
-  const TABS = ['home', 'plans', 'hearts'];
+  // The house, Messages and Plans; the heart history opens from Messages. Calls is no longer a tab: anything that still
+  // asks for it lands on Home with Calls and setup open.
+  const TABS = ['home', 'talk', 'plans'], PAGES = [...TABS, 'hearts'];
   const tabEl = (t) => $('tab' + t.charAt(0).toUpperCase() + t.slice(1));
   const tabScroll = {};
   app.tab = 'home';
   function setTab(name, instant) {
     if (name === 'calls') { setTab('home', instant); if (SHELL.includes(app.state)) setupSheet(true); return; }
-    if (!TABS.includes(name)) name = 'home';
+    if (!PAGES.includes(name)) name = 'home';
     const prev = app.tab;
     if (prev !== name) tabScroll[prev] = window.scrollY;
     app.tab = name;
-    TABS.forEach((t) => {
+    document.body.dataset.tab = name;
+    const lit = name === 'hearts' ? 'talk' : name;
+    PAGES.forEach((t) => {
       const p = tabEl(t), b = $('tb-' + t);
       if (p) p.hidden = t !== name;
-      if (b) { b.setAttribute('aria-selected', String(t === name)); b.tabIndex = t === name ? 0 : -1; }
+      if (b) { b.setAttribute('aria-selected', String(t === lit)); b.tabIndex = t === lit ? 0 : -1; }
     });
     const bar = document.querySelector('.tabbar-in');
-    if (bar) bar.style.setProperty('--i', TABS.indexOf(name));
+    if (bar) bar.style.setProperty('--i', TABS.indexOf(lit));
     const p = tabEl(name);
-    if (p && prev !== name && !instant) {
-      p.style.setProperty('--dir', TABS.indexOf(name) > TABS.indexOf(prev) ? '1' : '-1');
+    talkPlace();
+    if (p && prev !== name && !instant && /^(plans|hearts)$/.test(name)) {
+      p.style.setProperty('--dir', PAGES.indexOf(name) > PAGES.indexOf(prev) ? '1' : '-1');
       p.classList.remove('tab-in');
       void p.offsetWidth;
       p.classList.add('tab-in');
@@ -462,15 +476,13 @@
   function tabsBoot() {
     document.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.go)));
     const bar = document.querySelector('.tabbar-in');
-    // From 700 px wide the bar is a sidebar (up and down), an icon rail up to 900 px: there each tab and Calls and
-    // setup show their word as a tooltip (a screen reader has the word all along).
-    const side = window.matchMedia && matchMedia('(min-width:700px)'), rail = window.matchMedia && matchMedia('(min-width:700px) and (max-width:899.98px)');
+    // From 700 px wide the bar is a sidebar (up and down).
+    const side = window.matchMedia && matchMedia('(min-width:700px)');
     const fit = () => {
       if (bar) bar.setAttribute('aria-orientation', side && side.matches ? 'vertical' : 'horizontal');
-      document.querySelectorAll('.tabbar button').forEach((b) => { if (rail && rail.matches) b.title = b.textContent.trim(); else b.removeAttribute('title'); });
     };
     fit();
-    [side, rail].forEach((m) => { if (m && m.addEventListener) m.addEventListener('change', fit); });
+    if (side && side.addEventListener) side.addEventListener('change', fit);
     if (bar) bar.addEventListener('keydown', (e) => {
       const d = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
       if (!d) return;
@@ -481,6 +493,65 @@
       if (b) b.focus();
     });
     setTab('home', true);
+  }
+
+  // ---------- THE SHARED HOUSE AND MESSAGES (us.js keeps and locks them, talk.js and home.js show them) ----------
+  const US = { on: false, hearts: '' };
+  const WIDE = window.matchMedia ? matchMedia('(min-width:1080px)') : { matches: false };
+  const themName = () => (isGuest ? theirName : cleanName((app.people && app.people.them) || (theirRoom() || {}).name || '')) || (whoThem() === 'mo' ? 'Mo' : 'Semal');
+  // One box of messages: beside the house on a wide screen, else on its own tab. The house rests when it can't be seen.
+  function talkPlace() {
+    if (!US.on) return;
+    const el = $('talkRoot'), T = window.BesideTalk, B = window.BesideHome, out = SHELL.includes(app.state), home = out && app.tab === 'home';
+    const dock = home && WIDE.matches && !B.isFlat() && B.side(), to = dock || $('tabTalk');
+    if (el.parentNode !== to) { T.show(false); to.append(el); }
+    T.show(!!dock || (out && app.tab === 'talk'));
+    B.show(home);
+  }
+  function talkBadge() {
+    const b = $('talkBadge'), n = window.BesideUs.unread(), t = $('tb-talk');
+    if (b) { b.hidden = !n; b.textContent = n > 99 ? '99+' : n; }
+    if (t) t.setAttribute('aria-label', 'Messages' + (n ? ', ' + n + ' new' : ''));
+    try { if (n) { if (navigator.setAppBadge) navigator.setAppBadge(n).catch(() => {}); } else if (navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {}); } catch (e) { /* no badge here */ }
+  }
+  // A device that can't draw the 3D house gets the drawn one, as before.
+  function flatHome() { document.body.classList.add('flat-home'); document.querySelectorAll('#talkRoot .tk-face').forEach((f) => { f.innerHTML = headSvg(whoThem()); }); houseDraw(); talkPlace(); }
+  // One quiet card over the message box: Lock Beside (the host, while the link alone still opens it), then notifications.
+  function talkCard() {
+    const later = (k) => { store.set('beside.card.' + k, String(Date.now())); }, asked = (k) => Date.now() - (Number(store.get('beside.card.' + k)) || 0) < 7 * 864e5;
+    const L = LK.lock;
+    if (!isGuest && L && !L.on && !asked('lock') && ['host', 'guest'].every((r) => L.devices.some((d) => d.role === r)))
+      return { icon: 'lock', title: 'Make it yours alone', words: 'Lock Beside, so only your devices get in.', label: 'Lock', go: () => { setupSheet(true); const d = document.querySelector('#trustCard details'); if (d) d.open = true; lockToggle(); const c = $('trustConfirm'); if (c) c.scrollIntoView({ block: 'center' }); }, no: () => later('lock') };
+    if (!NATIVE() && !store.get(ringKey()) && !asked('ring'))
+      return { icon: 'bell', title: 'Know when they write or ring', words: 'Get notifications on this device.', label: 'Turn on', go: () => ringMe().then(() => window.BesideTalk.cards()), no: () => later('ring') };
+    return null;
+  }
+  // Each call leaves one line in Messages: how long you were together (the host writes it), or that a ring went unanswered.
+  function callLog() {
+    if (!US.on) return;
+    const s = V.since ? Math.round((V.lastWith - V.since) / 1000) : 0, rang = RG.rang;
+    if (rang && !V.since) window.BesideUs.do('ringoff');
+    RG.rang = 0;
+    if (MV.away) return;
+    if (s >= 5) { if (!isGuest) window.BesideUs.send({ t: 'c', s }, { tell: '' }); } else if (rang && !V.since) window.BesideUs.send({ t: 'c', miss: 1 }, { tell: '' });
+  }
+  function usBoot() {
+    const U = window.BesideUs, T = window.BesideTalk, B = window.BesideHome, root = $('talkRoot');
+    if (!U || !T || !B || !root) { $('tabHome').classList.add('flat'); flatHome(); return; }
+    US.on = true;
+    const say = (m) => note(m, 'info'), busy = () => !SHELL.includes(app.state) || !!H.starting || !!G.joining;
+    T.mount(root, { them: themName, who: whoThem, place: theirRoom, busy, note: say, sealed: () => !!(LK.lock && LK.lock.on), heart: quickHeart, call: homeRing, card: talkCard, unwrap: B.unwrap, gift: B.wrap, draw: B.draw, frame: B.hang, hearts: () => (window.BesideBoard ? window.BesideBoard.hearts() : []) });
+    B.boot($('tabHome'), {
+      role: ringRole(), them: themName, note: say, flat: flatHome, ring: homeRing, heart: quickHeart, cal: () => calSheet(true), todo: () => todoSheet(true), count: () => boardSheet(true, 'count'), setup: () => setupSheet(true), busy, ios: IS_IOS || NATIVE(),
+      talk: () => { if ($('talkRoot').closest('.hs-side')) T.focus(); else setTab('talk'); }, face: () => {}, sheetOpen: () => !!document.querySelector('.sheet:not([hidden])'),
+    });
+    ['rows', 'state', 'loaded', 'who', 'things'].forEach((ev) => U.on(ev, talkBadge));
+    U.on('do', (role, k) => { if (role === ringRole()) return; if (k === 'ring') ringBanner('./'); else if (k === 'ringoff') ringBanner(''); });
+    if (WIDE.addEventListener) WIDE.addEventListener('change', talkPlace);
+    if ($('linkAsk') && !$('linkAsk').hidden) { talkPlace(); return; } // no room yet: nothing to keep in it
+    U.start({ room: boardRoom(), role: ringRole(), key: () => LK.key, base: ringBase, name: boardName, them: themName(), denied: lockDenied });
+    talkPlace();
+    if (LK.first) LK.first.then(() => U.look()); // the hello listed this device's box: look again with it
   }
 
   // ---------- HOME: one Ring button, a heart, and three sheets (Calls and setup, the calendar, the note on the fridge) ----------
@@ -553,6 +624,18 @@
     hostStart('video');
   }
   // The round heart beside it: the same quick heart as before, with a tick for a moment.
+  // Any heart button in Messages or over the house: the same heart, with a tick for a moment.
+  function quickHeart(b) {
+    if (b && b.disabled) return false;
+    if (!window.BesideBoard || !window.BesideBoard.heart || !window.BesideBoard.heart()) { note('Your hearts open in a moment. Try again.', 'info'); return false; }
+    if (b && window.BesideIcons) {
+      const was = b.innerHTML;
+      b.disabled = true;
+      b.innerHTML = window.BesideIcons.svg('check', 22);
+      setTimeout(() => { b.disabled = false; b.innerHTML = was; }, 1600);
+    }
+    return true;
+  }
   function homeHeart() {
     const b = $('homeHeartBtn');
     if (!b || b.disabled || !window.BesideBoard || !window.BesideBoard.heart) return;
@@ -750,7 +833,7 @@
       const r = e.target.closest && e.target.closest('[data-check-open], [data-sound-open], #inviteRowBtn, #nameRowBtn, #startBtn, #joinBtn');
       if (r) homeSheet('setup', false);
     }, true);
-    on('nameRowBtn', 'click', () => { const row = $('nameRow'), inp = $('nameInput'); if (row) row.hidden = false; if (inp) { inp.focus(); inp.select(); } });
+    on('nameRowBtn', 'click', () => { setTab('home', true); const row = $('nameRow'), inp = $('nameInput'); if (row) row.hidden = false; if (inp) { inp.focus(); inp.select(); } });
     Object.keys(HOME_SHEETS).forEach((k) => {
       const sh = $(HOME_SHEETS[k]);
       if (!sh) return;
@@ -2222,7 +2305,7 @@
     if (chip) chip.classList.toggle('camoff', camOff);
     if (inCallWithSomeone() && !(isGuest ? G.left : H.stopping)) { // not while the call is being taken down
       const now = Date.now();
-      if (!V.since || now - V.lastWith > 60000) { V.since = now; snapClear(); }
+      if (!V.since || now - V.lastWith > 60000) { V.since = now; snapClear(); if (RG.rang && US.on) window.BesideUs.do('ringoff'); } // answered: their other devices stop ringing
       V.lastWith = now;
       if (name && V.pair) V.withName = name;
     }
@@ -3249,7 +3332,7 @@
   // ("Let Beside ring me": a web push, kept by the board's server for this room). In the Beside iPhone and iPad
   // app the ring is a real incoming call, and the app hands its device code over by itself (window.BesideNative).
   // Tapping the ring opens Beside with ?answer=1, which joins (guest) or starts the call (host) straight away.
-  const RG = { busy: false, until: 0, ringAt: 0, name: '', t: 0, bannerT: 0 };
+  const RG = { busy: false, until: 0, ringAt: 0, rang: 0, name: '', t: 0, bannerT: 0 };
   const ringBase = () => (srv ? 'http://' + srv : '') + '/peerjs/board/' + boardRoom();
   const ringRole = () => (isGuest ? 'guest' : 'host');
   function ringOpen() { return isGuest ? location.origin + location.pathname + location.hash : location.origin + location.pathname + '?room=' + hostCode(); }
@@ -3269,7 +3352,7 @@
       b.hidden = NATIVE();
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
-    text('ringMeLabel', /iPhone|iPod|Android.+Mobile/.test(navigator.userAgent) ? 'Ring this phone' : 'Ring this device');
+    text('ringMeLabel', 'Rings and messages here');
     text('ringMeVal', on ? 'On' : 'Off');
   }
   function b64uBytes(s) {
@@ -3287,7 +3370,7 @@
       try {
         await ringPost('/push', { off: true, endpoint: store.get(ringKey()) });
         store.set(ringKey(), '');
-        note('Beside won’t ring this device any more.', 'info');
+        note('No more rings or messages on this device while Beside is closed.', 'info');
       } catch (e) { note(e.message, 'info'); }
       RG.busy = false;
       ringMeUi();
@@ -3312,7 +3395,7 @@
       const j = s.toJSON();
       await ringPost('/push', { role: ringRole(), name: boardName(), open: ringOpen(), web: { endpoint: j.endpoint, keys: j.keys } });
       store.set(ringKey(), j.endpoint);
-      note('Done. When ' + (isGuest ? (theirName || 'they') : 'your person') + ' rings, this device will too.', 'info');
+      note('Done. Rings and messages from ' + themName() + ' will show here.', 'info');
     } catch (e) { if (!(e && e.steps && steps(e.steps))) note(e.message || 'That didn’t work. Try again.', 'stay'); }
     RG.busy = false;
     ringMeUi();
@@ -3335,12 +3418,14 @@
     if (Date.now() < RG.until) { note('Still ringing…', 'info'); return; }
     RG.until = Date.now() + 8000;
     if (btn) btn.disabled = true;
+    const open = US.on && window.BesideUs.here[isGuest ? 'host' : 'guest'] > 0; // Beside is open there: it rings on that page at once
+    if (open) window.BesideUs.do('ring');
     try {
-      const j = await ringPost('/ring', { role: ringRole(), name: isGuest ? boardName() : (myName() || 'Your person') });
+      const j = await ringPost('/ring', { role: ringRole(), name: isGuest ? boardName() : (myName() || 'Your person') }).catch((e) => { if (open) return { sent: 0, devices: 0 }; throw e; });
       const who = isGuest ? (theirName || 'them') : ((j.names && j.names[0]) || 'them');
       if (!isGuest && j.names && j.names[0]) RG.name = cleanName(j.names[0]);
       // The host's call screen says "Ringing" itself (their head, pulsing); the guest's waiting screen gets a note.
-      if (j.sent > 0) { if (isGuest) note('Ringing ' + who + '…', 'info'); else ringing(true); }
+      if (j.sent > 0 || open) { RG.rang = Date.now(); if (isGuest) note('Ringing ' + who + '…', 'info'); else ringing(true); }
       else { ringing(false); if (j.devices > 0) note('The ring couldn’t reach ' + who + '’s device. Try again in a minute, or send them a message.', 'stay');
       else note((isGuest && theirName ? theirName + ' hasn’t' : 'They haven’t') + ' let Beside ring them yet. ' + (isGuest ? 'Send them a message instead.' : 'Send the link instead.'), 'stay'); }
     } catch (e) { ringing(false); note(e.message || 'The ring didn’t go through. Try again.', 'stay'); }
@@ -3365,20 +3450,50 @@
     const b = $('ringBanner');
     if (!b) return;
     clearTimeout(RG.bannerT);
-    if (!url || !ringHere(url) || ['waiting', 'live', 'watching'].includes(app.state)) { b.hidden = true; return; }
+    if (!url || !ringHere(url) || ['waiting', 'live', 'watching'].includes(app.state)) { b.hidden = true; ringSound(false); return; }
     putHead($('ringBannerHead'), whoThem());
     const nm = isGuest ? theirName : ((theirRoom() || {}).name || '');
     text('ringBannerText', nm ? nm + ' is ringing' : 'They are ringing');
+    if (b.hidden) ringSound(true);
     b.hidden = false;
-    RG.bannerT = setTimeout(() => { b.hidden = true; }, 45000);
+    RG.bannerT = setTimeout(() => { b.hidden = true; ringSound(false); }, 45000);
+  }
+  // A soft ring on a computer while the banner is up (an iPhone rings by itself, and its sound is left alone).
+  function ringSound(on) {
+    clearInterval(RG.soundT);
+    const C = window.AudioContext || window.webkitAudioContext;
+    if (!on || IS_IOS || NATIVE() || !C) return;
+    const play = () => {
+      try {
+        const c = new C();
+        if (c.state !== 'running') { c.close(); return; } // nobody has tapped this page yet: the browser keeps it quiet
+        [[587, 0], [740, 0.16], [880, 0.32], [587, 0.8], [740, 0.96], [880, 1.12]].forEach(([f, d]) => {
+          const o = c.createOscillator(), g = c.createGain(), t = c.currentTime + d;
+          o.frequency.value = f;
+          g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.09, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0005, t + 0.6);
+          o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + 0.65);
+        });
+        setTimeout(() => c.close(), 2200);
+      } catch (e) { /* no sound */ }
+    };
+    play();
+    RG.soundT = setInterval(play, 3200);
   }
   function ringNoteClose() {
     if (!('serviceWorker' in navigator)) return;
     navigator.serviceWorker.getRegistration().then((r) => (r ? r.getNotifications({ tag: 'beside-ring' }) : [])).then((ns) => ns.forEach((n) => n.close())).catch(() => {});
   }
+  // A message's notification opens Messages; one about the house opens the house.
+  function goTo(where) { if (SHELL.includes(app.state)) { homeSheetsClose(); setTab(where === 'chat' && !(WIDE.matches && app.tab === 'home' && !document.body.classList.contains('flat-home')) ? 'talk' : 'home', true); } }
   function ringAnswer() {
     let q;
     try { q = new URLSearchParams(location.search); } catch (e) { return; }
+    if (q.get('go')) {
+      goTo(q.get('go'));
+      q.delete('go');
+      const left = q.toString();
+      try { history.replaceState(null, '', location.pathname + (left ? '?' + left : '') + location.hash); } catch (e) {}
+    }
     if (q.get('answer') !== '1') return;
     q.delete('answer');
     const qs2 = q.toString();
@@ -3438,6 +3553,7 @@
     if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => {
       const d = e.data;
       if (d && d.beside === 'ringing') { ringBanner(d.url || './'); return; }
+      if (d && d.beside === 'go') { goTo(d.go); return; } // a message's notification was tapped
       if (!d || d.beside !== 'answer') return;
       ringBanner('');
       if (!d.url) { if (d.fresh) ringAnswerNow(); return; } // no link said: this page
@@ -3532,6 +3648,8 @@
     try {
       const o = { role: ringRole(), name: sideName(ringRole()), kind: lockKind(), ask: !!ask };
       if (LK.pub) o.pub = LK.pub;
+      const bx = window.BesideUs && await window.BesideUs.boxReady; // what messages are locked to
+      if (bx) o.box = bx;
       if (recover) o.recover = recover;
       const r = await fetch(ringBase() + '/hello', { method: 'POST', cache: 'no-store', signal: c.signal, headers: { 'content-type': 'application/json', ...keyHead() }, body: JSON.stringify(o) });
       if (r.status === 403 || r.status === 429) { const j = await r.json().catch(() => null); return j && j.in === false ? j : null; }
@@ -3556,6 +3674,7 @@
     LK.lock = L;
     if (sig === LK.sig) { hostReid(); return; } // the 5 s check brings the same list most times
     LK.sig = sig;
+    if (US.on) { window.BesideUs.look(); window.BesideTalk.cards(); } // a device more or less: its copy of the message key
     store.set(lockStoreKey(), sig);
     lockUi();
     askUi();
@@ -3571,6 +3690,7 @@
     if (!box) return;
     if (!LK.out) {
       LK.out = true;
+      if (US.on) window.BesideUs.stop(); // let in, the page opens afresh
       if (isGuest && !G.left) guestLeave();
       else if (!isGuest && ['waiting', 'live'].includes(app.state)) hostStop();
       box.hidden = false;
@@ -3640,7 +3760,7 @@
       const li = document.createElement('li');
       const w = document.createElement('span'), b = document.createElement('b'), s = document.createElement('small');
       b.textContent = d.label;
-      s.textContent = d.me ? 'This device' : 'Seen ' + seenWords(d.seen);
+      s.textContent = (d.me ? 'This device' : 'Seen ' + seenWords(d.seen)) + (d.place ? ', ' + d.place : '');
       w.append(b, s);
       li.append(w);
       // Remove: only a device added after this one (one that got in later can't push out those before it), asked once.
@@ -3706,7 +3826,7 @@
       if (r.ok) {
         const j = await r.json();
         if (j.out) lockDenied(); // this device removed itself with the recovery code: signed out
-        else { lockSet(j.lock); if (j.recovery) recShow(j.recovery); }
+        else { lockSet(j.lock); if (j.recovery) recShow(j.recovery); if (o.op === 'forget' && window.BesideUs) window.BesideUs.rotate(); } // what comes next is locked with a key it never had
       } else msg = r.status === 400 || r.status === 403 || r.status === 429 ? (await r.text()).slice(0, 200) : 'Beside’s server didn’t answer. Try again.';
     } catch (e) { msg = 'Can’t reach Beside’s server. Try again.'; }
     if (btn) btn.disabled = false;
@@ -4885,6 +5005,7 @@
       const wantMic = !!H.moveTo || !$('micStartToggle') || $('micStartToggle').getAttribute('aria-pressed') !== 'false';
       if (wantMic) {
         try {
+          if (window.BesideHome) await window.BesideHome.quiet(); // the record's engine closes before the mic opens
           H.mic = await getOwn('audio', micWant(CLEAR.mode));
           H.ctx.resume().catch(() => {}); // allowed now the page uses the mic: a tab opened from a ring has had no click
           H.mic.getAudioTracks().forEach((t) => { try { t.contentHint = CLEAR.mode === 'music' ? 'music' : 'speech'; } catch (e) {} });
@@ -5606,10 +5727,11 @@
 
   // ---------- JOIN (a guest who opened the link in a browser) ----------
   // You see yourself first (or your figure, camera off), the host's head in the corner dot, and one Join button.
-  // The installed app, a ring being answered and a first visit (no name yet) open on Home as before.
+  // Only for a link opened from someone outside the two of you (no Beside home here): everyone else lands in the house,
+  // where Ring starts or joins the call.
   const J = { on: false, cam: null, mic: true };
   function joinFirst() {
-    if (!isGuest || !cleanName(store.get('beside.name') || '')) return false;
+    if (window.BesideHome || !isGuest || !cleanName(store.get('beside.name') || '')) return false;
     if (NATIVE() || navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches)) return false;
     try { if (new URLSearchParams(location.search).get('answer') === '1') return false; } catch (e) {}
     return true;
@@ -5943,6 +6065,7 @@
       if (G.mic) { G.mic.getTracks().forEach((t) => t.stop()); G.mic = null; }
       if (withMic && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
         try {
+          if (window.BesideHome) await window.BesideHome.quiet(); // the record's engine closes before the mic opens
           G.mic = await getOwn('audio', micWant(CLEAR.mode));
           G.mic.getAudioTracks().forEach((t) => { try { t.contentHint = CLEAR.mode === 'music' ? 'music' : 'speech'; } catch (e) {} });
         } catch (e) {
@@ -6886,6 +7009,7 @@
     if (saved && $('nameInput')) $('nameInput').value = saved;
     // The guest's name field shows on Home until there is a name (Calls and setup's Your name brings it back).
     if ($('nameRow')) $('nameRow').hidden = !!cleanName(saved || '');
+    on('nameInput', 'change', () => { const n = cleanName($('nameInput').value); if (n) { store.set('beside.name', n); $('nameRow').hidden = true; } });
     // Calls and setup's quiet way in: the room opens and nobody is rung (the camera starts off).
     on('startBtn', 'click', () => hostStart('voice'));
     on('endedClose', 'click', endClose);
@@ -6990,7 +7114,10 @@
       // Phones: keep the chat's typing line above the on-screen keyboard.
       const kb = () => {
         const vv = window.visualViewport;
-        document.documentElement.style.setProperty('--kb', Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop)) + 'px');
+        const el = document.documentElement, up = Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop));
+        el.style.setProperty('--kb', up + 'px');
+        el.style.setProperty('--vt', Math.max(0, Math.round(vv.offsetTop)) + 'px'); // how far the page slid up under it
+        el.classList.toggle('kb-up', up > 120);
       };
       visualViewport.addEventListener('resize', kb);
       visualViewport.addEventListener('scroll', kb);
@@ -7120,9 +7247,10 @@
     if (!window.Peer) peerLibOk();
     ringBoot();
     lockBoot();
+    usBoot();
     // The Voice focus noise remover (voiceiso.js) plugs in here: fn(ctx, mode) gives the node that goes first.
     app.setVoicePre = (fn) => { CLEAR.pre = typeof fn === 'function' ? fn : null; clearRebuild(); };
-    if (LOCAL) app.debug = { H, G, V, C, T, SND, OUT, CLEAR, ENGINE_OUT, MV, RG, J, mini, ringBanner, ringing, layout, setVol, setDuck, setMicMode, micWant, renderVoice, setTalk, clearChain, clearNodes, clearGate, clearRebuild, clearEss, CLEAR_TUNE, FOCUS_TUNE, FAR_TUNE, ISO, isoOff, W, ytWatch, ytClose, SW, soundCheck, soundFix, soundAsked, soundNative, laneWatch, engineUp, engineDown, outRest, sndLog, LK }; // automated tests only
+    if (LOCAL) app.debug = { H, G, V, C, T, SND, OUT, CLEAR, ENGINE_OUT, MV, RG, J, mini, ringBanner, ringing, layout, setVol, setDuck, setMicMode, micWant, renderVoice, setTalk, clearChain, clearNodes, clearGate, clearRebuild, clearEss, CLEAR_TUNE, FOCUS_TUNE, FAR_TUNE, ISO, isoOff, W, ytWatch, ytClose, SW, soundCheck, soundFix, soundAsked, soundNative, laneWatch, engineUp, engineDown, outRest, sndLog, LK, US }; // automated tests only
     app.booted = true;
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();

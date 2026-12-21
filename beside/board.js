@@ -2047,6 +2047,8 @@ html.is-hidden .bboard *,html.is-hidden .bboard *::before,html.is-hidden .bboard
     // A heart, the same as the Hearts tab sends (the call's end sheet offers one).
     heart() { if (!S) return false; sendThink('', null); return true; },
     house,
+    // Every heart kept, for Messages: who sent it, its words, its photo.
+    hearts() { const b = S && (S.lastView || view()); return b ? b.thinks.filter((t) => t.at).map((t) => ({ id: String(t.id), at: t.at, mine: mine(t), note: t.note || '', photo: t.photo ? photoUrl(t) : '' })) : []; },
     month: monthSheet,
     // The to-do list from Home's sheet: the same add, tick and delete as on Plans (with its Undo).
     todoList,
