@@ -13,12 +13,14 @@
    /peerjs/board/<room>/photo/<id>   a "thinking of you" photo
    /peerjs/board/<room>/push   POST: let this device ring ({role, name, open, web|voip, alert}), or {off} to stop
    /peerjs/board/<room>/ring   POST {role, name}: ring the other person's devices; GET: the last ring
+   /peerjs/board/<room>/chat, /blob/<id>, /live   their messages, the things in the house and who is in it (home.js)
    /peerjs/board/<room>/talk   POST {text, by, zone}: one sentence becomes to-dos, events or a countdown (Claude reads it)
    /peerjs/board/<room>/hello  POST {role, name, kind, pub, ask, recover}: this device says hello with its key (trusted devices, below).
                                One listed with the recovery code is named on the other listed devices.
    /peerjs/push/key            the public key browsers need to say yes to rings */
 
 import { sendWeb, sendVoip, sendAlert, vapidPublic, pushHostOk } from './push.js';
+import { Home, Nope } from './home.js';
 import { understand, toOps, TalkError, TALK_ZONES, TALK_MAX } from './talk.js';
 
 const STALE_MS = 120000; // PeerJS beats every 5 s (up to ~60 s in a hidden, throttled tab); silent longer = a dead line
@@ -112,7 +114,7 @@ const PHOTO_RE = /^data:image\/(jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})$/;
 const plain = (msg, status = 400) => new Response(msg, { status, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', ...CORS } });
 
 async function board(req, env, p) {
-  const m = p.match(/^\/peerjs\/board\/([^/]*)(\/photo\/([^/]+)|\/(push|ring|talk|hello))?\/?$/);
+  const m = p.match(/^\/peerjs\/board\/([^/]*)(\/(?:photo|blob)\/([^/]+)|\/(push|ring|talk|hello|chat|live))?\/?$/);
   // HOME_ROOM set: any other room isn't here at all (not even a preflight).
   if (env.HOME_ROOM && !(m && (await homeRoom(env, m[1])))) return plain('Not found', 404);
   if (req.method === 'OPTIONS') {
@@ -121,7 +123,8 @@ async function board(req, env, p) {
   if (!m) return plain('Not found', 404);
   if (!ROOM_RE.test(m[1])) return plain('That board name isn’t right: use 4 to 40 letters, numbers or _.');
   if (m[3] && !ID_RE.test(m[3])) return plain('Not found', 404);
-  const post = req.method === 'POST' && !m[3], get = req.method === 'GET' && m[4] !== 'push' && m[4] !== 'talk' && m[4] !== 'hello';
+  const blob = m[2] && m[2].startsWith('/blob/');
+  const post = req.method === 'POST' && (!m[3] || blob) && m[4] !== 'live', get = req.method === 'GET' && m[4] !== 'push' && m[4] !== 'talk' && m[4] !== 'hello';
   if (!post && !get) return plain('Only GET and POST work here.', 405);
   return env.BOARD.get(env.BOARD.idFromName(m[1])).fetch(req);
 }
@@ -201,19 +204,24 @@ const recNorm = (s) => s.toUpperCase().replace(/[\s-]+/g, '');
 // A call id: 16 random bytes as hex (a PeerJS id may only hold letters and digits, with single - or _ between them).
 const newCid = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (x) => x.toString(16).padStart(2, '0')).join('');
 const FULL = `The list is full (${DEVICES_MAX}). Remove a device on one that is let in, then try again.`;
+// The city a request came from, as Cloudflare sees it (never an address), or ''.
+function placeOf(req) {
+  const c = req.cf || {};
+  return [c.city, c.country].filter((x) => typeof x === 'string' && x).join(', ').slice(0, 60);
+}
 function recoveryCode() {
   let s = '';
   while (s.length < 12) for (const b of crypto.getRandomValues(new Uint8Array(16))) if (b < 250 && s.length < 12) s += REC_ABC[b % REC_ABC.length];
   return s;
 }
 // A device's public key: exactly {kty: 'EC', crv: 'P-256', x, y}, and a real point. Missing: null (an older page).
-async function pubKey(v) {
+async function pubKey(v, alg = EC, use = ['verify']) {
   if (v == null) return null;
   const bad = new Bad('This device’s key isn’t right. Reload Beside.');
   if (typeof v !== 'object' || Array.isArray(v) || Object.keys(v).sort().join() !== 'crv,kty,x,y') throw bad;
   if (v.kty !== 'EC' || v.crv !== 'P-256' || !KEY_RE.test(v.x) || !KEY_RE.test(v.y)) throw bad;
   const pub = { kty: 'EC', crv: 'P-256', x: v.x, y: v.y };
-  try { await crypto.subtle.importKey('jwk', pub, EC, false, ['verify']); } catch (e) { throw bad; }
+  try { await crypto.subtle.importKey('jwk', pub, alg, false, use); } catch (e) { throw bad; }
   return pub;
 }
 
@@ -226,18 +234,21 @@ export class Board {
     this.ring = null;
     this.hearts = {}; // when each person last pinged the other
     this.lock = { on: false, devices: [], asks: [] };
+    this.home = new Home(this); // messages, the house, and who is in it
     ctx.blockConcurrencyWhile(async () => {
       this.b = (await ctx.storage.get('board')) || { v: 0, countdown: null, todos: [], events: [], thinks: [] };
       this.subs = (await ctx.storage.get('subs')) || [];
       this.ring = (await ctx.storage.get('ring')) || null;
       this.lock = (await ctx.storage.get('lock')) || this.lock;
+      await this.home.load();
     });
   }
 
   // Who is asking: the hash of the key they sent, and their listed device if it is one. A photo's address may carry
   // the device's photo token instead (it opens photos and nothing else).
   async who(req, url) {
-    const k = req.headers.get('x-beside-key') || '';
+    // A WebSocket can't send a header of its own, so its key comes as the second protocol it offers: "beside, <key>".
+    const k = req.headers.get('x-beside-key') || (/\/live\/?$/.test(url.pathname) && (req.headers.get('sec-websocket-protocol') || '').split(',').map((x) => x.trim())[1]) || '';
     let h = '', dev = null;
     if (KEY_RE.test(k)) {
       h = await sha(k);
@@ -246,19 +257,20 @@ export class Board {
       const p = url.searchParams.get('k') || '';
       if (KEY_RE.test(p)) dev = this.lock.devices.find((d) => d.p === p) || null;
     }
-    if (dev && Date.now() - dev.seen > SEEN_MS) { dev.seen = Date.now(); await this.ctx.storage.put('lock', this.lock); }
+    if (dev && Date.now() - dev.seen > SEEN_MS) { dev.seen = Date.now(); dev.place = placeOf(req) || dev.place; await this.ctx.storage.put('lock', this.lock); }
     return { k: h ? k : '', h, dev };
   }
   listed(h) { return !!h && this.lock.devices.some((d) => d.h === h); }
   // The list as a listed device sees it (only ever a listed one): never anyone's h or p; pub is public, for the check at
   // a call's start. Locked, it carries the call id.
   lockView(h) {
-    const L = this.lock, now = Date.now();
+    const L = this.lock, now = Date.now(), role = (L.devices.find((d) => d.h === h) || {}).role;
+    // place: roughly where a device was last seen (its city). Only for your own devices, and for one asking to come in.
     return {
       on: L.on,
       ...(L.on && L.cid ? { cid: L.cid } : {}),
-      devices: L.devices.map((d) => ({ id: d.id, label: d.label, role: d.role, kind: d.kind, added: d.added, seen: d.seen, pub: d.pub, me: d.h === h })),
-      asks: L.asks.filter((a) => now - a.at < ASK_MS).map((a) => ({ id: a.id, label: a.label, kind: a.kind, at: a.at })),
+      devices: L.devices.map((d) => ({ id: d.id, label: d.label, role: d.role, kind: d.kind, added: d.added, seen: d.seen, pub: d.pub, box: d.box, me: d.h === h, ...(d.place && d.role === role ? { place: d.place } : {}) })),
+      asks: L.asks.filter((a) => now - a.at < ASK_MS).map((a) => ({ id: a.id, label: a.label, kind: a.kind, at: a.at, ...(a.place ? { place: a.place } : {}) })),
       // a device that rings but isn't on the list (it hasn't opened Beside since the update): Lock stops its rings
       strays: this.subs.some((s) => !this.listed(s.h)),
     };
@@ -298,7 +310,7 @@ export class Board {
   async hello(req, me) {
     const raw = await req.text();
     if (raw.length > 2000) return plain('That’s too big.');
-    let o, role, label, kind, pub;
+    let o, role, label, kind, pub, box;
     try { o = JSON.parse(raw); } catch (e) { return plain('That couldn’t be read.'); }
     if (!o || typeof o !== 'object') return plain('That couldn’t be read.');
     try {
@@ -307,6 +319,7 @@ export class Board {
       kind = text(o.kind, 'device', KIND_MAX, true) || 'browser';
       label = (text(o.name, 'name', NAME_MAX, true) || (role === 'host' ? 'Host' : 'Guest')) + ', ' + kind;
       pub = await pubKey(o.pub);
+      box = await pubKey(o.box, { name: 'ECDH', namedCurve: 'P-256' }, []); // what this device's copy of the message key is sealed with
     } catch (e) {
       if (e instanceof Bad) return plain(e.message);
       throw e;
@@ -317,7 +330,8 @@ export class Board {
     const rec = typeof o.recover === 'string' && o.recover.trim() && o.recover.length <= 40 ? await sha(recNorm(o.recover)) : '';
     // From here to the write there is no other await, so two hellos at once can't undo each other.
     const now = Date.now();
-    const me1 = { id: me.h.slice(0, 12), h: me.h, pub, p, label, role, kind };
+    const place = placeOf(req);
+    const me1 = { id: me.h.slice(0, 12), h: me.h, pub, p, label, role, kind, ...(box ? { box } : {}), ...(place ? { place } : {}) };
     let write = this.tidy(now), joined = false;
     const out = async (status, msg) => {
       if (write) await this.ctx.storage.put('lock', L);
@@ -325,8 +339,10 @@ export class Board {
     };
     const dev = L.devices.find((d) => d.h === me.h);
     if (dev) {
-      if (now - dev.seen > SEEN_MS || ['label', 'role', 'kind', 'p'].some((f) => dev[f] !== me1[f]) || JSON.stringify(dev.pub) !== JSON.stringify(pub)) {
-        Object.assign(dev, { seen: now, label, role, kind, p, pub });
+      if (now - dev.seen > SEEN_MS || ['label', 'role', 'kind', 'p'].some((f) => dev[f] !== me1[f]) || JSON.stringify(dev.pub) !== JSON.stringify(pub) || (box && JSON.stringify(dev.box) !== JSON.stringify(box))) {
+        // A new box: this device lost the old one, so its sealed copies are no use to it and it needs new ones.
+        if (box && dev.box && JSON.stringify(dev.box) !== JSON.stringify(box)) await this.home.forget(dev.id);
+        Object.assign(dev, { seen: now, label, role, kind, p, pub, ...(box ? { box } : {}), ...(place ? { place } : {}) });
         write = true;
       }
     } else if (!L.on) {
@@ -387,7 +403,7 @@ export class Board {
       if (!a) return true; // already let in, or the ask went
       if (!L.devices.some((d) => d.h === a.h)) {
         if (L.devices.length >= DEVICES_MAX) throw new Bad(`The list is full (${DEVICES_MAX}). Remove a device first.`);
-        L.devices.push({ id: a.id, h: a.h, pub: a.pub, p: a.p, label: a.label, role: a.role, kind: a.kind, added: now, seen: a.at });
+        L.devices.push({ id: a.id, h: a.h, pub: a.pub, box: a.box, place: a.place, p: a.p, label: a.label, role: a.role, kind: a.kind, added: now, seen: a.at });
       }
       L.asks = L.asks.filter((x) => x !== a);
     } else if (o.op === 'refuse') {
@@ -567,6 +583,7 @@ export class Board {
     b.v = this.b.v + 1;
     this.b = b;
     await this.ctx.storage.put('board', b);
+    this.home.all({ t: 'board', v: b.v });
     return this.reply({ board: b, added, undo: undo.reverse() });
   }
 
@@ -578,6 +595,51 @@ export class Board {
     if (n > 0 && now + n > max) return false;
     await this.ctx.storage.put('talk', { day, n: Math.max(0, now + n) });
     return true;
+  }
+
+  // Messages, the house and the live line (home.js). The lock was checked already.
+  async house(req, url, me) {
+    const role = url.searchParams.get('role') || '';
+    try {
+      if (/\/live\/?$/.test(url.pathname)) {
+        if ((req.headers.get('upgrade') || '').toLowerCase() !== 'websocket') return plain('Not found', 404);
+        if (!RING_RE.test(role)) return plain('Say who this is.');
+        return this.home.join(me, role);
+      }
+      const bl = url.pathname.match(/\/blob\/([^/]+)\/?$/);
+      if (bl && req.method === 'GET') {
+        const d = await this.home.getBlob(bl[1]);
+        return d ? new Response(d, { headers: { 'content-type': 'application/octet-stream', 'cache-control': 'private, max-age=31536000, immutable', ...CORS } }) : plain('That is no longer kept.', 404);
+      }
+      if (bl) {
+        return this.reply(await this.home.putBlob(bl[1], await req.arrayBuffer())); // read in full even when too big: answering mid-upload breaks the connection
+      }
+      if (req.method === 'GET') return this.reply(await this.home.get(me, url.searchParams));
+      const raw = await req.text();
+      if (raw.length > 64 * 1024) return plain('That’s too long.');
+      let o;
+      try { o = JSON.parse(raw); } catch (e) { return plain('That couldn’t be read.'); }
+      if (!o || typeof o !== 'object' || Array.isArray(o)) return plain('That couldn’t be read.');
+      return this.reply(await this.home.post(me, o));
+    } catch (e) {
+      if (e instanceof Nope) return plain(e.message, e.status);
+      throw e;
+    }
+  }
+  webSocketMessage(ws, raw) { return this.home.message(ws, raw); }
+  async webSocketClose(ws, code) { await this.home.left(ws); try { ws.close(code === 1005 || code === 1006 ? 1000 : code, 'bye'); } catch (e) {} }
+  alarm() { return this.home.alarm(); } // a message whose time came
+  async webSocketError(ws) { await this.home.left(ws); }
+
+  // A message, or something new in the house: a gentle notification with the words the page chose (home.js tell).
+  async sendTell(role, title, body, x) {
+    const now = Date.now();
+    const to = this.subs.filter((s) => s.role !== role && (s.kind === 'web' || s.alert) && this.rings(s));
+    const hour = hourIn(HOME[role === 'host' ? 'guest' : 'host'], now);
+    const level = hour >= 23 || hour < 6 ? 'active' : 'time-sensitive';
+    // kind 'heart' on the web, so an older copy of the page's service worker shows it gently and never as a call.
+    await this.notify(to, { kind: 'heart', k: 'msg', title, body, tag: 'beside-msg', go: x.go, id: x.id, c: x.c },
+      { aps: { alert: { title, body }, sound: 'default', 'thread-id': 'beside-messages', 'interruption-level': level, 'mutable-content': 1 }, kind: 'heart', go: x.go, c: x.c }, 'msg');
   }
 
   reply(b, status = 200) { return new Response(JSON.stringify(b), { status, headers: { ...JSON_H, ...CORS } }); }
@@ -594,6 +656,7 @@ export class Board {
     if (/\/hello\/?$/.test(url.pathname)) return this.hello(req, me);
     // Locked: a device that isn't listed gets nothing at all, checked before anything else.
     if (this.lock.on && !me.dev) return plain(NOT_IN, 403);
+    if (/\/(chat|live)\/?$/.test(url.pathname) || /\/blob\/[^/]+\/?$/.test(url.pathname)) return this.house(req, url, me);
     const ph = url.pathname.match(/\/photo\/([^/]+)\/?$/);
     if (ph) {
       const d = await this.ctx.storage.get('photo:' + ph[1]);
@@ -653,6 +716,8 @@ export class Board {
       }
       if (!done) return plain(NOT_IN, 403);
       await this.ctx.storage.put({ lock: this.lock, subs: this.subs });
+      if (o.op === 'forget' && !this.lock.devices.some((d) => d.id === o.id)) await this.home.forget(o.id);
+      this.home.tidy();
       if (asked && this.listed(asked.h)) {
         try { await this.sendNotice(`A new device was let in: ${asked.label}.`, [me.h, asked.h]); } catch (e) { /* let in either way */ }
       }
@@ -676,6 +741,7 @@ export class Board {
     const writes = [this.ctx.storage.put(puts)];
     if (next.drop && next.drop.length) writes.push(this.ctx.storage.delete(next.drop.map((id) => 'photo:' + id)));
     await Promise.all(writes);
+    this.home.all({ t: 'board', v: next.board.v }); // the other one's page asks for it at once
     if (o.op === 'think' && typeof o.role === 'string' && RING_RE.test(o.role)) {
       try { await this.sendHeart(o.role, next.board.thinks[0]); } catch (e) { /* the heart is saved either way */ }
     }
