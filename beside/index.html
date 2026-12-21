@@ -1393,6 +1393,7 @@ body[data-role=host] [data-role=guest],body[data-role=guest] [data-role=host]{di
 /* nobody is looking (window minimised, another tab, phone locked): every animation waits, to save battery */
 html.is-hidden *,html.is-hidden *::before,html.is-hidden *::after{animation-play-state:paused !important;transition:none !important}
 </style>
+<link rel="stylesheet" href="us.css?v=1">
 </head>
 <body>
 <!-- paint:start (the house's weather and paper chain patterns) -->
@@ -1421,8 +1422,9 @@ html.is-hidden *,html.is-hidden *::before,html.is-hidden *::after{animation-play
   </div>
 </section>
 
-<!-- NOT IN A CALL: the tabs. Home, Plans, Hearts (calls and setup are a sheet from Home). The board (board.js) draws its parts into the b* boxes. -->
+<!-- NOT IN A CALL: the house, Messages and Plans (calls and setup are a sheet). The board (board.js) draws its parts into the b* boxes. -->
 <section class="boardzone shell" id="boardZone" hidden>
+  <div class="cardstack">
   <!-- Move the call here: this room is in a call on another of your devices (or theirs, for a guest) -->
   <div class="endcard movecard" id="moveCard" role="region" aria-label="Move the call here" hidden>
     <div class="endcard-words"><h2 class="display" id="moveTitle">You’re in a call on your other device.</h2><p id="moveText">Move it here and carry on. Nobody is dropped.</p></div>
@@ -1433,16 +1435,20 @@ html.is-hidden *,html.is-hidden *::before,html.is-hidden *::after{animation-play
     <div class="endcard-words"><h2 class="display" id="askTitle">A device wants to come in.</h2><p id="askText">Only let it in if they tell you its code.</p></div>
     <div class="movecard-acts"><button class="btn primary" id="askLetIn">Let in</button><button class="movecard-not" id="askNo">No</button></div>
   </div>
+  <label class="namefield" id="nameRow" data-role="guest"><span>Your name</span><input id="nameInput" maxlength="20" autocomplete="given-name" placeholder="so they know it’s you"></label>
+    <div class="linkask" id="linkAsk" hidden>
+      <p><b>First, paste your Beside link.</b> Use the link you were sent, or your own room link (on your Mac: Calls and setup, then Use my room on another device).</p>
+      <div class="linkask-row"><input id="linkAskInput" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://sitbeside.pages.dev/#…" aria-label="Your Beside link"><button class="btn primary" id="linkAskGo">Open</button></div>
+    </div>
+  </div>
+  <!-- Home: the house in 3D (home.js fills this). Below it, the drawn house, for a device that can't show 3D. -->
   <div class="tabpanel" id="tabHome" data-tab="home" role="tabpanel" aria-labelledby="tb-home">
+  <div id="flatHome">
     <!-- how the other person is, by their clock: asleep (their lamp is off, 11 pm to 6 am there) or awake -->
     <header class="hometop">
       <div class="hometop-words"><h1 id="homeTitle">Beside</h1><p id="homeSub"></p></div>
       <button class="rb rb44" id="homeSetupBtn" data-setup-open aria-label="Calls and setup" aria-haspopup="dialog"><i data-icon="sliders" data-size="20"></i></button>
     </header>
-    <div class="linkask" id="linkAsk" hidden>
-      <p><b>First, paste your Beside link.</b> Use the link you were sent, or your own room link (on your Mac: Calls and setup, then Use my room on another device).</p>
-      <div class="linkask-row"><input id="linkAskInput" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://sitbeside.pages.dev/#…" aria-label="Your Beside link"><button class="btn primary" id="linkAskGo">Open</button></div>
-    </div>
     <!-- paint:start (the house drawing) -->
     <div class="house" id="house">
       <div class="nd-top" aria-hidden="true">
@@ -1508,7 +1514,6 @@ html.is-hidden *,html.is-hidden *::before,html.is-hidden *::after{animation-play
     <!-- both places in one line, under the house -->
     <div class="nd-words"><p><b>London</b> <span id="ndTimeMo"></span><span id="ndWxMo"></span><span class="nd-wx2" id="ndWx2Mo"></span></p><p><b>Los Angeles</b> <span id="ndTimeSemal"></span><span id="ndWxSemal"></span><span class="nd-wx2" id="ndWx2Semal"></span></p></div>
     <div class="home-acts">
-      <label class="namefield" id="nameRow" data-role="guest"><span>Your name</span><input id="nameInput" maxlength="20" autocomplete="given-name" placeholder="so they know it’s you"></label>
       <!-- one Ring button: a video call that rings their devices (voice is chosen inside the call), and a heart -->
       <div class="ringrow">
         <button class="btn primary ringmain" id="homeRingBtn"><i data-icon="video"></i><span id="homeRingText">Ring them</span></button>
@@ -1520,14 +1525,18 @@ html.is-hidden *,html.is-hidden *::before,html.is-hidden *::after{animation-play
     <div id="bHomeThink"></div>
     </div>
   </div>
+  </div>
+
+  <!-- Messages (talk.js). On a wide screen the same box sits beside the house instead. -->
+  <div class="tabpanel" id="tabTalk" data-tab="talk" role="tabpanel" aria-labelledby="tb-talk" hidden><div id="talkRoot"></div></div>
 
   <div class="tabpanel" id="tabPlans" data-tab="plans" role="tabpanel" aria-labelledby="tb-plans" hidden>
     <header class="tabhead tabhead-row"><h1 class="display">Plans</h1><span class="hint" id="bShared" hidden>Shared with them</span><button type="button" class="rb tabhead-add" id="bPlanAdd" aria-label="Add a plan" aria-haspopup="dialog"><i data-icon="plus"></i></button></header>
     <div class="boardin" id="boardMount"></div>
   </div>
 
-  <div class="tabpanel" id="tabHearts" data-tab="hearts" role="tabpanel" aria-labelledby="tb-hearts" hidden>
-    <header class="tabhead tabhead-row"><h1 class="display">Hearts</h1><span class="hint" id="bHeartsToday"></span></header>
+  <div class="tabpanel" id="tabHearts" data-tab="hearts" role="region" aria-label="Hearts" hidden>
+    <header class="tabhead tabhead-row"><button type="button" class="rb rb44" data-go="talk" aria-label="Back to messages"><i data-icon="chevl" data-size="20"></i></button><h1 class="display hearts-h">Hearts</h1><span class="hint" id="bHeartsToday"></span></header>
     <div id="bHearts"></div>
   </div>
 
@@ -1536,11 +1545,11 @@ html.is-hidden *,html.is-hidden *::before,html.is-hidden *::after{animation-play
     <div class="brand side-brand" aria-hidden="true"><span class="mark"><span class="big"></span><span class="dot"></span></span><span class="name">Beside</span></div>
     <div class="tabbar-in" role="tablist">
       <span class="tabpill" aria-hidden="true"></span>
-      <button role="tab" id="tb-home" data-go="home" aria-controls="tabHome" aria-selected="true"><i data-icon="home"></i><span>Home</span></button>
+      <button role="tab" id="tb-home" data-go="home" aria-controls="tabHome" aria-selected="true"><i data-icon="home"></i><span>House</span></button>
+      <button role="tab" id="tb-talk" data-go="talk" aria-controls="tabTalk" aria-selected="false" tabindex="-1"><i data-icon="chat"></i><span>Messages</span><span class="tabbadge" id="talkBadge" hidden></span></button>
       <button role="tab" id="tb-plans" data-go="plans" aria-controls="tabPlans" aria-selected="false" tabindex="-1"><i data-icon="calendar"></i><span>Plans</span></button>
-      <button role="tab" id="tb-hearts" data-go="hearts" aria-controls="tabHearts" aria-selected="false" tabindex="-1"><i data-icon="heart"></i><span>Hearts</span></button>
     </div>
-    <button type="button" class="side-setup" id="sideSetupBtn" data-setup-open aria-haspopup="dialog"><i data-icon="sliders"></i><span>Calls and setup</span></button>
+    <button type="button" class="side-setup" id="sideSetupBtn" data-setup-open aria-haspopup="dialog"><i data-icon="sliders"></i><span>Setup</span></button>
   </nav>
 </section>
 <div class="bb-notewrap" id="bNote"></div>
@@ -1938,9 +1947,12 @@ html.is-hidden *,html.is-hidden *::before,html.is-hidden *::after{animation-play
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js" integrity="sha512-iFU+yF1keEaLDC9HEwPfLMSRaS0unBHE14GEgx6pQKJXjp5v0tvX8xpfp2lgJ62XEjbYp/M5C3CAmej/PWXMyA==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 <script src="figures.js?v=6"></script>
-<script src="icons.js?v=1"></script>
-<script src="board.js?v=22"></script>
+<script src="icons.js?v=2"></script>
+<script src="board.js?v=23"></script>
+<script src="us.js?v=1"></script>
+<script src="talk.js?v=1"></script>
+<script src="home.js?v=1"></script>
 <script src="voiceiso.js?v=2"></script>
-<script src="app.js?v=57"></script>
+<script src="app.js?v=58"></script>
 </body>
 </html>
