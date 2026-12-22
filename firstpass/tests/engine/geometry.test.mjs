@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { derive } from '../../public/js/engine/roundabout/derive.js';
-import { validate, defaultRoundabout, defaultLeg } from '../../public/js/engine/roundabout/model.js';
+import { validate } from '../../public/js/engine/roundabout/model.js';
 import { resolveRules } from '../../public/js/engine/rules.js';
 import { movementChains } from '../../public/js/engine/roundabout/corridor.js';
 import { listMovements } from '../../public/js/engine/roundabout/fastest-path.js';
 import { primTangent, primLength, closedChainArea, dist, dot, flattenChain, DEG } from '../../public/js/engine/geom.js';
-import { shapes } from './helpers.mjs';
+import { shapes, plainRound, plainLeg } from './helpers.mjs';
 
 const rr = resolveRules({});
 const build = (r) => derive(validate(r).value, rr);
@@ -74,7 +74,7 @@ test('every corridor chain of every movement is continuous and tangent except at
 });
 
 test('the default roundabout has the expected circles, legs, islands and land take', () => {
-  const G = build(defaultRoundabout());
+  const G = build(plainRound());
   assert.equal(G.Ri, 65);
   assert.equal(G.Rc, 47);
   assert.equal(G.Ra, 37);
@@ -138,7 +138,7 @@ test('built widths equal the widths asked for, across widths, radii and circle s
   for (const icd of [90, 130, 200, 300]) {
     for (const [er, xr] of [[30, 40], [50, 65], [65, 100], [100, 200], [150, 400]]) {
       for (const w of [12, 14, 16, 18, 20, 23, 25]) {
-        const r = defaultRoundabout();
+        const r = plainRound();
         r.icd = icd;
         r.circWidth = Math.min(18, icd / 2 - 10);
         r.apronWidth = 0;
@@ -219,7 +219,7 @@ test('the island: lanes follow the curb, the island is what is left, and it reac
   }
   // A short island asked for is built long enough, and says so. With the default sizes the exit curb shifts
   // 12 ft along the taper (half the island and the exit width, less the departure lane), so the taper is 72 ft.
-  const r = defaultRoundabout(); r.legs[0].splitterLength = 20;
+  const r = plainRound(); r.legs[0].splitterLength = 20;
   const G = build(r);
   assert.ok(G.ok);
   assert.ok(G.legs[0].splitterLengthBuilt > 80);
@@ -229,8 +229,8 @@ test('the island: lanes follow the curb, the island is what is left, and it reac
 test('a tight entry curve beside a wide island: the island meets the circle on its body line', () => {
   // A 30 ft entry curb radius beside a 40 ft island: the island's body line reaches the circle before the
   // curve begins, so the island meets the circle at its body width and the curb is straight beside it there.
-  const r = defaultRoundabout();
-  r.legs = [0, 120, 240].map((b) => defaultLeg(b));
+  const r = plainRound();
+  r.legs = [0, 120, 240].map((b) => plainLeg(b));
   Object.assign(r.legs[0], { entryRadius: 30, entryWidth: 26, splitterWidth: 40 });
   const G = build(r);
   assert.ok(G.ok, String(G.problems));
@@ -250,7 +250,7 @@ test('ordinary curb radii build on ordinary circles: entry 30 to 150 ft, exit 40
   for (const icd of [110, 130, 150, 180, 200]) {
     for (const er of [30, 40, 50, 65, 80, 100, 120, 150]) {
       for (const xr of [40, 65, 100, 150, 200, 300, 400]) {
-        const r = defaultRoundabout();
+        const r = plainRound();
         r.icd = icd;
         r.legs.forEach((l) => Object.assign(l, { entryRadius: er, exitRadius: xr }));
         const G = build(r);
@@ -266,18 +266,19 @@ test('ordinary curb radii build on ordinary circles: entry 30 to 150 ft, exit 40
   }
 });
 
-test('turning one leg 40 degrees either way: radii as asked to 2 degrees, then shortened smoothly, then refused at 19', () => {
+test('turning one leg 40 degrees either way: radii as asked to 2 degrees, then shortened smoothly, then refused at 24', () => {
   // The stated limit: with the default sizes a leg turns 2 degrees either way before a corner needs shorter
-  // radii, and 18 degrees before even the smallest allowed radii (30 ft entry, 40 ft exit) do not fit.
+  // radii, 18 degrees before even the smallest allowed radii (30 ft entry, 40 ft exit) meet outside the circle, and 23
+  // before they meet too far outside it.
   for (const k of [0, 1]) {
     let prev = null;
     for (let d = -40; d <= 40; d++) {
-      const r = defaultRoundabout();
+      const r = plainRound();
       r.legs[k].bearing = (r.legs[k].bearing + d + 360) % 360;
       const G = build(r);
-      if (Math.abs(d) >= 19) {
+      if (Math.abs(d) >= 24) {
         assert.equal(G.ok, false, `leg ${k} turned ${d}`);
-        assert.match(G.problems[0], /are too close together\. Even with the smallest curb radii allowed \(30 ft at the entry and 40 ft at the exit\).* Spread the two legs about \d+ degrees? further apart/);
+        assert.match(G.problems[0], /are too close together for a 130 ft circle\. Even with the smallest curb radii allowed \(30 ft at the entry and 40 ft at the exit\).* Make the circle at least \d+ ft across, spread the two legs about \d+ degrees? further apart/);
         prev = null;
         continue;
       }
@@ -327,24 +328,63 @@ test('a shortened corner: both curves meet on the circle at one point, tangent, 
   assert.equal(G.legs[3].exitRadiusBuilt, 80);
 });
 
+test('legs closer still: the smallest curves meet outside the circle, tangent, and both lanes still cross it', () => {
+  let last = null;
+  for (let d = 74; d >= 67; d -= 0.5) {
+    const r = plainRound();
+    r.legs[1].bearing = d;
+    const G = build(r);
+    const label = `${d} degrees`;
+    assert.ok(G.ok, `${label}: ${G.problems}`);
+    const E = G.legs[1], N = G.legs[0], corner = G.corners.find((c) => c.from === 1 && c.to === 0);
+    assert.ok(corner.touching, label);
+    assert.ok(dist(E.T2, N.T2x) < 1e-6, label);
+    checkChain(G, corner.chain, label);
+    checkChain(G, E.splitter, label);
+    checkChain(G, G.landTake.chain, label);
+    // Tangent where they meet: both centers in line with the middle of the roundabout.
+    const out = Math.hypot(E.T2.x, E.T2.y) - G.Ri;
+    for (const O of [E.entryO, N.exitO]) assert.ok(Math.abs(O.x * E.T2.y - O.y * E.T2.x) / Math.hypot(O.x, O.y) < 1e-6, label);
+    // The curb is outside the circle by what the warning says, and never inside it.
+    if (d < 71.5) {
+      assert.deepEqual([E.entryRadiusBuilt, N.exitRadiusBuilt], [30, 40], label);
+      assert.ok(out > 0 && out <= 0.45 * 16 + 1e-9, `${label}: ${out}`);
+      assert.match(G.warnings[0], /^The East leg's entry curve and the North leg's exit curve meet \d+(\.\d)? ft outside the circle, so they are built at 30 ft and 40 ft, not 60 ft and 80 ft, and the roadway is wider there\.$/);
+    }
+    for (const p of flattenChain(corner.chain, 1)) assert.ok(Math.hypot(p.x, p.y) > G.Ri - 0.02, label);
+    // The widths are still the widths asked for, and the yield line still runs along the circle.
+    assert.ok(Math.abs(E.entryWidthBuilt - 16) < 1e-6 && Math.abs(N.exitWidthBuilt - 17) < 1e-6, label);
+    for (const p of [E.entrance.a, E.entrance.b, N.exitLine.a, N.exitLine.b]) assert.ok(Math.abs(Math.hypot(p.x, p.y) - G.Ri) < 1e-9, label);
+    // Nothing jumps as the leg turns.
+    if (last) assert.ok(Math.abs(out - last.out) < 1 && Math.abs(G.landTake.sqft - last.land) < 400, label);
+    last = { out, land: G.landTake.sqft };
+  }
+  // Too close: the circle the answer names is big enough, and one 4 ft smaller is not.
+  const r = plainRound();
+  r.legs[1].bearing = 60;
+  const need = Number(/Make the circle at least (\d+) ft across/.exec(build(r).problems[0])[1]);
+  assert.ok(build({ ...r, icd: need }).ok);
+  assert.equal(build({ ...r, icd: need - 4 }).ok, false);
+});
+
 test('shapes that cannot be built are reported in plain words, not drawn', () => {
   const cases = [];
-  const r1 = defaultRoundabout(); r1.icd = 70; r1.circWidth = 40;
+  const r1 = plainRound(); r1.icd = 70; r1.circWidth = 40;
   cases.push([r1, /no room for a central island/]);
-  const r2 = defaultRoundabout(); r2.apronWidth = 30; r2.icd = 80; r2.circWidth = 18;
+  const r2 = plainRound(); r2.apronWidth = 30; r2.icd = 80; r2.circWidth = 18;
   cases.push([r2, /truck apron/]);
-  const r3 = defaultRoundabout(); r3.legs = [0, 50, 180, 230].map((b) => defaultLeg(b));
-  cases.push([r3, /The Northeast leg and the North leg are too close together\..* Spread the two legs about \d+ degrees further apart/]);
-  const r4 = defaultRoundabout(); r4.legs[1].bearing = 0.5;
+  const r3 = plainRound(); r3.legs = [0, 50, 180, 230].map((b) => plainLeg(b));
+  cases.push([r3, /The Northeast leg and the North leg are too close together for a \d+ ft circle\..* [Ss]pread the two legs about \d+ degrees further apart/]);
+  const r4 = plainRound(); r4.legs[1].bearing = 0.5;
   cases.push([r4, /point the same way|too close together|overlap|crosses/]);
   // An outer curb too far out to turn onto the circle.
-  const r5 = defaultRoundabout(); r5.icd = 70; r5.circWidth = 14; r5.apronWidth = 0;
+  const r5 = plainRound(); r5.icd = 70; r5.circWidth = 14; r5.apronWidth = 0;
   Object.assign(r5.legs[0], { splitterWidth: 40 });
   cases.push([r5, /^The entry curb of the North leg cannot turn onto the circle: it runs 36 ft from the leg's centre line \(half the splitter island and the entry width\), too far out for a 70 ft circle\. Make the circle bigger, or the splitter island or the entry narrower\. The exit curb of the North leg cannot turn onto the circle: it runs 37 ft/]);
   // Wide entries and exits on a small circle crowd the corners: no curb radius fits.
-  const r6 = defaultRoundabout(); r6.icd = 90; r6.circWidth = 18; r6.apronWidth = 0;
-  r6.legs.forEach((l) => Object.assign(l, { entryWidth: 20, exitWidth: 21 }));
-  cases.push([r6, /too close together\..* or make that entry or exit narrower\.$/]);
+  const r6 = plainRound(); r6.icd = 90; r6.circWidth = 18; r6.apronWidth = 0;
+  r6.legs.forEach((l) => Object.assign(l, { entryWidth: 24, exitWidth: 26 }));
+  cases.push([r6, /too close together for a \d+ ft circle\..* or make that entry or exit narrower\.$/]);
   for (const [r, re] of cases) {
     const G = build(r);
     assert.equal(G.ok, false);
@@ -353,7 +393,7 @@ test('shapes that cannot be built are reported in plain words, not drawn', () =>
 });
 
 test('legs are taken counterclockwise whatever order they are listed in', () => {
-  const r = defaultRoundabout();
+  const r = plainRound();
   r.legs = [r.legs[2], r.legs[0], r.legs[3], r.legs[1]];
   const G = build(r);
   assert.ok(G.ok);

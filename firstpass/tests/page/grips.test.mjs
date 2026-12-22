@@ -3,14 +3,15 @@
 // leg and the roundabout their own lines, snaps and boxes.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { evaluate, defaultRoundabout, primPoint } from '../../public/js/engine/index.js';
+import { evaluate, primPoint } from '../../public/js/engine/index.js';
+import { plainRound } from '../engine/helpers.mjs';
 import { GRIPS, gripPoints, gripPaths } from '../../public/js/app/grips/index.js';
 import { curbArc, curveGrip, gripPlace, NEAR_END, radiusFromDrag, along, bearingOf, gearedAlong, MAX_PER_PX } from '../../public/js/app/grips/frame.js';
 import { BEYOND_NOSE } from '../../public/js/app/grips/bearing.js';
 import { indexOf, legIdOf, whereBox, roughExtents } from '../../public/js/app/model-index.js';
 
 const close = (a, b, tol, msg) => assert.ok(Math.abs(a - b) <= tol, msg || `${a} is not within ${tol} of ${b}`);
-const round = defaultRoundabout();
+const round = plainRound();
 const result = evaluate(round, {});
 const grip = (id) => GRIPS.find((g) => g.id === id);
 const legG = (id) => result.geometry.legs.find((l) => l.id === id);

@@ -9,7 +9,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createScene3Feeder, roundDrapes, primPoints, splitSurface, shape3, groundOf, TAG3 } from '../../public/js/app/view3-scene.js';
 import { createShapeCache } from '../../public/js/app/shapes.js';
-import { evaluate, defaultRoundabout } from '../../public/js/engine/index.js';
+import { evaluate } from '../../public/js/engine/index.js';
+import { plainRound } from '../engine/helpers.mjs';
 import { sample, boundary } from '../../public/js/engine/tin.js';
 import { shapeOf } from '../../public/js/engine/objects.js';
 import { createCamera3 } from '../../public/js/draw3d/camera3.js';
@@ -17,7 +18,7 @@ import { pick3 } from '../../public/js/draw3d/pick3.js';
 import { indexOf } from '../../public/js/app/model-index.js';
 import { layerView, OFF_AT_FIRST } from '../../public/js/draw/layer-view.js';
 
-const round = defaultRoundabout();
+const round = plainRound();
 const C = round.center;
 const result = evaluate(round, {});
 const display = { contours: true, mesh: true };

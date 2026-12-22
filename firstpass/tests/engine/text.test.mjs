@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { evaluate, defaultRoundabout, defaultLeg, PARAMS, RULES, CHECKS } from '../../public/js/engine/index.js';
-import { shapes } from './helpers.mjs';
+import { evaluate, PARAMS, RULES, CHECKS } from '../../public/js/engine/index.js';
+import { shapes, plainRound, plainLeg } from './helpers.mjs';
 import { mph1 } from '../../public/js/engine/format.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -30,30 +30,30 @@ function collect() {
   for (const r of RULES) labels.push(r.label);
   for (const c of CHECKS) labels.push(c.title);
   const cases = [...Object.values(shapes())];
-  const skew = defaultRoundabout(); skew.legs = [0, 75, 180, 255].map((b) => defaultLeg(b)); cases.push(skew);
+  const skew = plainRound(); skew.legs = [0, 75, 180, 255].map((b) => plainLeg(b)); cases.push(skew);
   // The new words of the second engine pass: a corner built with shorter radii, legs too close for any radii,
   // widths that cannot be met for each reason.
-  const close = defaultRoundabout(); close.legs[0].bearing = 30; cases.push(close);
-  const close1 = defaultRoundabout(); close1.legs[0].bearing = 23; cases.push(close1);
-  const wide = defaultRoundabout(); wide.legs[0].splitterLength = 20; cases.push(wide);
-  const long = defaultRoundabout(); long.legs[0].entryRadius = 250; long.legs[2].exitRadius = 150; cases.push(long);
-  const pinch = defaultRoundabout(); pinch.legs[0].entryWidth = 15; pinch.legs[1].exitWidth = 16; cases.push(pinch);
-  const cross = defaultRoundabout(); Object.assign(cross.legs[0], { entryWidth: 12, splitterWidth: 4 }); cases.push(cross);
-  const tight = defaultRoundabout(); tight.circWidth = 12; tight.legs.forEach((l) => { l.entryWidth = 12; l.exitWidth = 12; l.exitRadius = 100; l.splitterWidth = 30; }); cases.push(tight);
+  const close = plainRound(); close.legs[0].bearing = 30; cases.push(close);
+  const close1 = plainRound(); close1.legs[0].bearing = 23; cases.push(close1);
+  const wide = plainRound(); wide.legs[0].splitterLength = 20; cases.push(wide);
+  const long = plainRound(); long.legs[0].entryRadius = 250; long.legs[2].exitRadius = 150; cases.push(long);
+  const pinch = plainRound(); pinch.legs[0].entryWidth = 15; pinch.legs[1].exitWidth = 16; cases.push(pinch);
+  const cross = plainRound(); Object.assign(cross.legs[0], { entryWidth: 12, splitterWidth: 4 }); cases.push(cross);
+  const tight = plainRound(); tight.circWidth = 12; tight.legs.forEach((l) => { l.entryWidth = 12; l.exitWidth = 12; l.exitRadius = 100; l.splitterWidth = 30; }); cases.push(tight);
   // The third and fourth passes: a curb too far out to turn onto the circle, entries too wide for a small
   // circle, an island built longer than asked, and an island that meets the circle on its body line.
-  const miss = defaultRoundabout(); miss.icd = 70; miss.circWidth = 14; miss.apronWidth = 0;
+  const miss = plainRound(); miss.icd = 70; miss.circWidth = 14; miss.apronWidth = 0;
   Object.assign(miss.legs[0], { splitterWidth: 40 }); cases.push(miss);
-  const crowd = defaultRoundabout(); crowd.icd = 90; crowd.apronWidth = 0;
+  const crowd = plainRound(); crowd.icd = 90; crowd.apronWidth = 0;
   crowd.legs.forEach((l) => Object.assign(l, { entryWidth: 20, exitWidth: 21 })); cases.push(crowd);
-  const longer = defaultRoundabout(); longer.icd = 150; longer.legs.forEach((l) => { l.entryRadius = 100; l.exitRadius = 200; l.splitterLength = 40; }); cases.push(longer);
-  const body = defaultRoundabout(); body.legs = [0, 120, 240].map((b) => defaultLeg(b));
+  const longer = plainRound(); longer.icd = 150; longer.legs.forEach((l) => { l.entryRadius = 100; l.exitRadius = 200; l.splitterLength = 40; }); cases.push(longer);
+  const body = plainRound(); body.legs = [0, 120, 240].map((b) => plainLeg(b));
   Object.assign(body.legs[0], { entryRadius: 30, entryWidth: 26, splitterWidth: 40 }); cases.push(body);
-  const junk = defaultRoundabout(); junk.icd = 'x'; junk.legs[0].entryRadius = 9999; cases.push(junk);
+  const junk = plainRound(); junk.icd = 'x'; junk.legs[0].entryRadius = 9999; cases.push(junk);
   cases.push(null, { legs: [] });
   for (const r of cases) sentences.push(...sentencesOf(evaluate(r, {})));
-  sentences.push(...sentencesOf(evaluate(defaultRoundabout(), { 'speed.entry.max': 20, 'speed.consistency.warn': 5 })));
-  sentences.push(...sentencesOf(evaluate(defaultRoundabout(), { 'fp.offset.curb': 'x', 'speed.decel': 99, 'sight.isd.criticalHeadway': 1 })));
+  sentences.push(...sentencesOf(evaluate(plainRound(), { 'speed.entry.max': 20, 'speed.consistency.warn': 5 })));
+  sentences.push(...sentencesOf(evaluate(plainRound(), { 'fp.offset.curb': 'x', 'speed.decel': 99, 'sight.isd.criticalHeadway': 1 })));
   return { sentences, labels };
 }
 
@@ -75,11 +75,11 @@ test('every sentence a person reads is plain words and ends with a full stop', (
 });
 
 test('an entry just over its limit reads as over: the speed is written finely enough to differ from the limit', () => {
-  const v = evaluate(defaultRoundabout(), {}).checks.find((c) => c.id === 'entry-speed').value;
+  const v = evaluate(plainRound(), {}).checks.find((c) => c.id === 'entry-speed').value;
   // A limit under the fastest entry that rounds to the same whole number, so whole numbers would read the same.
   const lo = Math.round(v) - 0.5;
   const limit = (Math.max(lo, v - 0.4) + v) / 2;
-  const c = evaluate(defaultRoundabout(), { 'speed.entry.max': limit }).checks.find((x) => x.id === 'entry-speed');
+  const c = evaluate(plainRound(), { 'speed.entry.max': limit }).checks.find((x) => x.id === 'entry-speed');
   const over = c.items.filter((it) => it.status === 'fail');
   assert.ok(over.length, 'some entry is over the limit');
   for (const it of over) {
@@ -107,9 +107,9 @@ function comparedSpeeds(e) {
 }
 
 test('the headline and the entry, exit and consistency sentences give every speed to a tenth of a mph', () => {
-  const r = defaultRoundabout();
+  const r = plainRound();
   r.legs[0].entryRadius = r.legs[0].entryRadius * 1.6;
-  for (const round of [defaultRoundabout(), r]) {
+  for (const round of [plainRound(), r]) {
     const e = evaluate(round, {});
     const speeds = comparedSpeeds(e);
     assert.ok(speeds.length > 10);
@@ -121,7 +121,7 @@ test('the headline and the entry, exit and consistency sentences give every spee
 
 test('a speed difference reads on the same side of its limits as its status', () => {
   const warnAt = RULES.find((x) => x.id === 'speed.consistency.warn').value;
-  for (const round of Object.values(shapes()).concat([defaultRoundabout()])) {
+  for (const round of Object.values(shapes()).concat([plainRound()])) {
     const c = evaluate(round, {}).checks.find((x) => x.id === 'speed-consistency');
     for (const it of c.items.filter((i) => i.value !== null)) {
       const written = Math.max(...[...it.text.matchAll(/(?:changes|differs) by (\d+(?:\.\d+)?) mph/g)].map((m) => Number(m[1])));
@@ -129,15 +129,15 @@ test('a speed difference reads on the same side of its limits as its status', ()
     }
   }
   // Pushed just past the warning line, the written difference is past it too.
-  const base = evaluate(defaultRoundabout(), {}).checks.find((x) => x.id === 'speed-consistency').value;
-  const c = evaluate(defaultRoundabout(), { 'speed.consistency.warn': base - 0.03 }).checks.find((x) => x.id === 'speed-consistency');
+  const base = evaluate(plainRound(), {}).checks.find((x) => x.id === 'speed-consistency').value;
+  const c = evaluate(plainRound(), { 'speed.consistency.warn': base - 0.03 }).checks.find((x) => x.id === 'speed-consistency');
   const warned = c.items.filter((i) => i.status === 'warn');
   assert.ok(warned.length);
   for (const it of warned) assert.ok([...it.text.matchAll(/by (\d+(?:\.\d+)?) mph/g)].some((m) => Number(m[1]) > base - 0.03), it.text);
 });
 
 test('a shape that only warns counts its warnings as the geometry check\'s value, not "0 problems"', () => {
-  const r = defaultRoundabout();
+  const r = plainRound();
   for (const l of r.legs) l.entryRadius = l.entryRadius * 2.5;
   const g = evaluate(r, {}).checks.find((c) => c.id === 'geometry');
   assert.equal(g.status, 'warn');
@@ -145,7 +145,7 @@ test('a shape that only warns counts its warnings as the geometry check\'s value
   assert.ok(warns > 0);
   assert.equal(g.value, warns);
   assert.equal(g.unit, warns === 1 ? 'warning' : 'warnings');
-  const ok = evaluate(defaultRoundabout(), {}).checks.find((c) => c.id === 'geometry');
+  const ok = evaluate(plainRound(), {}).checks.find((c) => c.id === 'geometry');
   assert.equal(ok.status, 'pass');
   assert.deepEqual([ok.value, ok.unit], [0, 'problems']);
 });

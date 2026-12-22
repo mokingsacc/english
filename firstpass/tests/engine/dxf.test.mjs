@@ -8,6 +8,7 @@
 // vertices, light polyline elevation and 3DFACE corner is compared with the drawing. The registry test covers both
 // exports; the objects' own cases are in dxf-objects.test.mjs and the read-back of the golden files in
 // export-readback.test.mjs.
+import { plainRound, plainLeg } from './helpers.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -15,7 +16,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { evaluate } from '../../public/js/engine/evaluate.js';
-import { defaultRoundabout, defaultLeg } from '../../public/js/engine/roundabout/model.js';
+
 import { toDxf, checkDxf, DXF_LAYERS, DXF_UNITS, num, dxfText } from '../../public/js/engine/export/dxf.js';
 import { EXPORTS, exportById, exportForFile, exportFileName, fileNameFor } from '../../public/js/engine/export/index.js';
 import { sampleDrawing, GOLDEN_OPTS } from '../golden/sample-drawing.mjs';
@@ -27,21 +28,21 @@ const OPTS = { name: 'Sample roundabout', epsg: 2226, option: { id: 'A', name: '
 // ---------------------------------------------------------------- shapes (compared with what evaluate gives now)
 
 function sampleShape() {
-  const r = defaultRoundabout();
+  const r = plainRound();
   r.center = { x: 6636072.770088, y: 1976790.232075 };
   return r;
 }
 function skewShape() {
-  const r = defaultRoundabout();
+  const r = plainRound();
   r.center = { x: 6250123.4567, y: 2101234.5678 };
-  r.legs = [0, 75, 180, 255].map((b) => defaultLeg(b));
+  r.legs = [0, 75, 180, 255].map((b) => plainLeg(b));
   r.legs[0].offsetLeft = 4;
   r.legs[2].offsetLeft = -3;
   return r;
 }
 function threeLegShape() {
-  const r = defaultRoundabout();
-  r.legs = [10, 100, 280].map((b) => defaultLeg(b));
+  const r = plainRound();
+  r.legs = [10, 100, 280].map((b) => plainLeg(b));
   return r;
 }
 const SHAPES = { sample: sampleShape, skew: skewShape, three: threeLegShape };
@@ -329,7 +330,7 @@ test('the drawing units: US survey feet unless international feet are asked for,
 });
 
 test('a shape that cannot be built is refused in plain words, and nothing is written', () => {
-  const r = defaultRoundabout();
+  const r = plainRound();
   r.icd = 5000;
   const res = evaluate(r, {});
   assert.equal(res.ok, false);

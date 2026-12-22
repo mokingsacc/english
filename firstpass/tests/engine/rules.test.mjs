@@ -5,7 +5,7 @@ import { RULES, ruleById, resolveRules } from '../../public/js/engine/rules.js';
 test('every rule row is complete and its value lies within its own range', () => {
   const ids = new Set();
   for (const r of RULES) {
-    assert.ok(typeof r.id === 'string' && /^[a-z]+(\.[A-Za-z]+)+$/.test(r.id), r.id);
+    assert.ok(typeof r.id === 'string' && /^[a-z]+(\.[A-Za-z0-9-]+)+$/.test(r.id), r.id);
     assert.ok(!ids.has(r.id), `duplicate ${r.id}`);
     ids.add(r.id);
     for (const k of ['value', 'min', 'max']) assert.ok(Number.isFinite(r[k]), `${r.id} ${k}`);
@@ -18,15 +18,24 @@ test('every rule row is complete and its value lies within its own range', () =>
   }
 });
 
-test('every constant taken from NCHRP Report 672 is marked to be checked against the source', () => {
+test('every number taken from a report says where in it, and none is left to be checked', () => {
+  let from = 0;
   for (const r of RULES) {
-    if (/NCHRP Report 672/.test(r.source)) assert.equal(r.verify, true, r.id);
+    assert.equal(r.verify, false, r.id);
+    if (!/NCHRP/.test(r.source)) continue;
+    from++;
+    assert.match(r.source, /(page|pages|section|sections|equation|equations|exhibit) [\dA]+[-.]\d+/i, `${r.id}: ${r.source}`);
   }
-  for (const id of ['speed.eq.pos.k', 'speed.eq.pos.p', 'speed.eq.neg.k', 'speed.eq.neg.p', 'speed.decel', 'speed.accel',
-    'speed.entry.max', 'speed.consistency.warn', 'speed.consistency.fail', 'fp.offset.curb', 'fp.offset.centerline',
-    'fp.offset.paint', 'fp.window', 'sight.isd.criticalHeadway']) {
-    assert.equal(ruleById(id).verify, true, id);
-  }
+  assert.ok(from > 20, String(from));
+  // Read in the reports themselves on 22 December 2026 (672: pages 6-27, 6-54, 6-57 to 6-59 and 6-64; 1043: pages 9-7, 9-11,
+  // 9-12, 9-17, 9-19, 10-27 to 10-30, 10-49, 10-55 and A-6).
+  const read = {
+    'speed.eq.pos.k': 3.4415, 'speed.eq.pos.p': 0.3861, 'speed.eq.neg.k': 3.4614, 'speed.eq.neg.p': 0.3673, 'speed.accel': 6.9,
+    'speed.entry.max': 25, 'fp.offset.curb': 5, 'fp.offset.centerline': 5, 'fp.offset.paint': 3, 'fp.window': 65,
+    'sight.isd.criticalHeadway': 5, 'angle.entry.min': 20, 'angle.entry.max': 40, 'angle.view.max': 105, 'cross.setback.min': 20,
+    'cross.refuge.min': 6, 'cross.width.shared': 10, 'splitter.length.min': 50, 'splitter.length.fast': 150,
+  };
+  for (const [id, v] of Object.entries(read)) assert.equal(ruleById(id).value, v, id);
 });
 
 test('project overrides are applied, and bad ones are reported without being used', () => {

@@ -1,12 +1,15 @@
-// Paints the roundabout itself from an evaluate result: land take, sight triangles, islands with their hatch, edge and
-// center lines, yield lines, curbs, the fastest paths colored by speed with R and V labels at each fitted arc, the leg
-// names, the speed legend, and the checks that fail (their `where` in red). Each part is on one of the drawing's layers
+// Paints the roundabout itself from an evaluate result: land take, what of it lies beyond a right of way line, sight
+// triangles, islands with their hatch, crosswalks, edge and center lines, yield lines, curbs, truck turns, the fastest
+// paths colored by speed with R and V labels at each fitted arc, the leg names, the speed legend, and the checks that fail
+// (their `where` in red, with the lines an angle is measured between). Each part is on one of the drawing's layers
 // (engine/layers.js DESIGN_LAYERS): it is drawn while that layer is on, in the style of colors.js LAYERS or in the color
 // and linetype she gave the layer (layer-view.js). Text keeps one screen size at every zoom. A new part: a few lines
 // here, a row in LAYERS and one in DESIGN_LAYERS.
 
 import { LAYERS, BUCKET_COLORS, SPEED_BUCKETS, speedBucket, speedColor, SPEED_STOPS, STATUS_COLOR } from './colors.js';
 import { traceChain, tracePolygon, closedRuns, hatchPattern, haloText, tracePrim } from './prims.js';
+import { paintTrucks } from './paint-trucks.js';
+import { beyondRings } from '../engine/index.js';
 
 const FONT = '11px "Segoe UI", system-ui, sans-serif';
 const BOLD = '600 12px "Segoe UI", system-ui, sans-serif';
@@ -33,6 +36,7 @@ export function paintModel(ctx, cam, scene) {
     ctx.fillStyle = st.fill; ctx.fill();
     stroke(ctx, st);
   }
+  if (scene.limits && scene.limits.length && res.rightOfWay && res.rightOfWay.outside > 0) paintBeyond(ctx, cam, G, scene.limits);
   if (on('sight')) {
     for (const t of G.sightTriangles) {
       const st = V.part('sight', t.stream === 'entering' ? LAYERS.sightEntering : LAYERS.sightCirculating);
@@ -41,6 +45,7 @@ export function paintModel(ctx, cam, scene) {
     }
   }
   paintIslands(ctx, cam, L, scene.dpr, V);
+  if (on('crossing')) paintCrosswalks(ctx, cam, G, part('crossing'));
   for (const id of ['edge', 'centerline', 'inscribed', 'entrance', 'exit', 'curb']) {
     if (!on(id)) continue;
     ctx.beginPath();
@@ -48,6 +53,7 @@ export function paintModel(ctx, cam, scene) {
     stroke(ctx, part(id));
   }
   ctx.setLineDash([]);
+  paintTrucks(ctx, cam, scene.turns, V);
   paintFailures(ctx, cam, scene);
   if (on('path')) paintPaths(ctx, cam, res);
   const names = legNamePlaces(ctx, cam, G);
@@ -58,6 +64,30 @@ export function paintModel(ctx, cam, scene) {
   if (on('pathText') && on('path')) paintSpeedLabels(ctx, cam, res, taken);
   paintLegNames(ctx, names);
   ctx.restore();
+}
+
+/** The ground of the design that lies beyond a right of way line, tinted red. limits: the lines whose layer is on. */
+function paintBeyond(ctx, cam, G, limits) {
+  const far = 3 * Math.max(...G.layers.landtake.map((p) => Math.hypot(p.a.x - G.center.x, p.a.y - G.center.y)));
+  ctx.save();
+  ctx.beginPath(); traceChain(ctx, cam, G.layers.landtake); ctx.closePath(); ctx.clip();
+  ctx.fillStyle = LAYERS.beyond.fill;
+  for (const line of limits) {
+    ctx.beginPath();
+    for (const ring of beyondRings(line, G.center, far)) tracePolygon(ctx, cam, ring);
+    ctx.fill('evenodd');
+  }
+  ctx.restore();
+}
+
+function paintCrosswalks(ctx, cam, G, st) {
+  ctx.fillStyle = st.bar && st.color === LAYERS.crossing.color ? st.bar : st.color;
+  ctx.beginPath();
+  for (const c of G.crosswalks) for (const bar of c.bars) tracePolygon(ctx, cam, bar);
+  ctx.fill();
+  ctx.beginPath();
+  for (const p of G.layers.crossing) tracePrim(ctx, cam, p, true);
+  stroke(ctx, st);
 }
 
 function paintIslands(ctx, cam, L, dpr, V) {
@@ -209,7 +239,7 @@ function paintFailures(ctx, cam, scene) {
   for (const c of res.checks) {
     if (c.status === 'fail') marks.push({ where: c.where, color: LAYERS.fail.color, width: 3.5 });
   }
-  if (scene.focus) marks.push({ where: scene.focus.where, color: STATUS_COLOR[scene.focus.status] || LAYERS.focus.color, width: 4.5 });
+  if (scene.focus) marks.push({ where: scene.focus.where, color: STATUS_COLOR[scene.focus.status] || LAYERS.focus.color, width: 4.5, chosen: true });
   if (!marks.length) return;
   ctx.save();
   ctx.globalAlpha = scene.dim ? 0.3 : 0.75;
@@ -238,7 +268,20 @@ function paintFailures(ctx, cam, scene) {
       ctx.lineWidth = mk.width + 2; ctx.globalAlpha *= 0.6; ctx.stroke(); ctx.globalAlpha /= 0.6; ctx.lineWidth = mk.width;
     }
     for (const poly of w.polygons || []) { ctx.beginPath(); tracePolygon(ctx, cam, poly); ctx.lineWidth = 1.5; ctx.stroke(); ctx.lineWidth = mk.width; }
+    // The lines an angle or a distance is measured between.
+    if (w.lines && w.lines.length) {
+      ctx.beginPath();
+      for (const l of w.lines) { ctx.moveTo(cam.sx(l.a.x), cam.sy(l.a.y)); ctx.lineTo(cam.sx(l.b.x), cam.sy(l.b.y)); }
+      ctx.lineWidth = 1.5; ctx.stroke(); ctx.lineWidth = mk.width;
+    }
     for (const p of w.points || []) { ctx.beginPath(); ctx.arc(cam.sx(p.x), cam.sy(p.y), 8, 0, 2 * Math.PI); ctx.stroke(); }
+    // What each place is, beside it: on the chosen check always, on a failing one while there are only a few.
+    if (mk.chosen || (w.points || []).length <= 4) {
+      ctx.globalAlpha = scene.dim ? 0.3 : 1;
+      ctx.font = FONT; ctx.textBaseline = 'middle';
+      for (const p of w.points || []) if (p.label) haloText(ctx, p.label, cam.sx(p.x) + 12, cam.sy(p.y), mk.color);
+      ctx.globalAlpha = scene.dim ? 0.3 : 0.75;
+    }
   }
   ctx.restore();
 }

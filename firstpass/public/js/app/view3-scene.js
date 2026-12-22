@@ -38,7 +38,7 @@ const now = () => (typeof performance !== 'undefined' ? performance.now() : Date
 export const TAG3 = { boundary: 'surfBorder' };
 
 /** The roundabout's parts draped on the ground in 3D (the land take, sight triangles and paths are plan things). */
-export const DRAPE_PARTS = new Set(['curb', 'splitter', 'island', 'apron', 'edge', 'centerline', 'inscribed', 'entrance', 'exit']);
+export const DRAPE_PARTS = new Set(['curb', 'splitter', 'crossing', 'island', 'apron', 'edge', 'centerline', 'inscribed', 'entrance', 'exit']);
 
 const ARC_FT = 2.5;   // ft along an arc between two of its points in 3D
 

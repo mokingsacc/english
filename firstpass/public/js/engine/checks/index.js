@@ -2,8 +2,9 @@
 // check means adding its file and one line here. The page's checks panel and the connector read this list.
 //
 // run(ctx) returns { status: 'pass' | 'warn' | 'fail' | 'info', value, unit, limit,
-//   items: [{ leg, status, value, text }], explain, fix, where: { legs, movements, points, polygons } }.
-// ctx = { ok, problems, round, rules, rule(id), overridden, geometry, movements, legs, derived, toWorld, warnings }
+//   items: [{ leg, status, value, text }], explain, fix, where: { legs, movements, points, polygons, lines } }.
+// ctx = { ok, problems, round, rules, rule(id), overridden, geometry, movements, legs, derived, toWorld, warnings, notes,
+//   rightOfWay (null when no line is drawn), trucks (null when not asked for) }
 // with every point in world coordinates. A check that needs a buildable shape sets needsShape (the default);
 // when the shape cannot be built such a check is reported as not checked, without being run.
 
@@ -11,13 +12,18 @@ import geometry from './geometry.js';
 import entrySpeed from './entry-speed.js';
 import speedConsistency from './speed-consistency.js';
 import exitSpeed from './exit-speed.js';
+import entryAngle from './entry-angle.js';
 import sightStopping from './sight-stopping.js';
 import sightIntersection from './sight-intersection.js';
+import viewAngle from './view-angle.js';
+import crosswalks from './crosswalks.js';
 import landTake from './land-take.js';
+import rightOfWay from './right-of-way.js';
 import truckTurns from './truck-turns.js';
 
 export const CHECKS = [
-  geometry, entrySpeed, speedConsistency, exitSpeed, sightStopping, sightIntersection, landTake, truckTurns,
+  geometry, entrySpeed, speedConsistency, exitSpeed, entryAngle, sightStopping, sightIntersection, viewAngle, crosswalks, landTake,
+  rightOfWay, truckTurns,
 ].sort((a, b) => a.order - b.order);
 
 export function checkById(id) {
@@ -61,5 +67,5 @@ export function runChecks(ctx) {
 }
 
 export function emptyWhere() {
-  return { legs: [], movements: [], points: [], polygons: [] };
+  return { legs: [], movements: [], points: [], polygons: [], lines: [] };
 }

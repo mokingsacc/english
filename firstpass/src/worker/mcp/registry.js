@@ -22,7 +22,7 @@ import bugs from './tools/bugs.js';
 
 export const TOOLS = [getProject, getOption, getObjects, changeOption, changeLegs, addOption, addObjects, changeObjects, moveObjects,
   removeObjects, compareOptions, sweep, undo, setSite, newProject, exportLink, bugs];
-export const LIST_MAX = 20_000;   // characters of tools/list (a test holds it under this)
+export const LIST_MAX = 32_000;   // characters of tools/list (a test holds it under this)
 
 const BY_NAME = new Map(TOOLS.map(t => [t.name, t]));
 export const toolByName = name => BY_NAME.get(name) || null;

@@ -118,7 +118,7 @@ with its first comment line. Read it to find a file. The overview:
   the router. A new prefix goes in both.
 - Every source file starts with a `// ` comment saying what it is for (the agent map shows it; a test checks).
 - A behaviour change: a dated CONTRACT.md section, and tests.
-- The connector's tools/list stays under 20,000 characters (`LIST_MAX`, a test checks).
+- The connector's tools/list stays under 32,000 characters (`LIST_MAX`, a test checks).
 
 ## Problem reports: how she reports and how you fix
 

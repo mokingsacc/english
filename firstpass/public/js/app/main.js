@@ -8,7 +8,7 @@ import { createStore, initialState } from './store.js';
 import { createCore } from './core.js';
 import { createApi, linkFor, parseLink } from './api.js';
 import { createSync } from './sync.js';
-import { createEvaluator, percentiles } from './evaluator.js';
+import { createEvaluator, linesOf, percentiles } from './evaluator.js';
 import { createFrameMeter } from './frame-meter.js';
 import { createFrames } from './frame.js';
 import { prefs } from './prefs.js';
@@ -68,7 +68,7 @@ export function boot() {
 
   const canvas = $('canvas');
   const camera = createCamera();
-  const evaluator = createEvaluator(evaluate, { worker: makeWorker(), onReady: () => app.request('eval') });
+  const evaluator = createEvaluator(evaluate, { worker: makeWorker(), trucks: makeWorker(), onReady: () => app.request('eval') });
   // The meter says which view drew the frames, and in one plain line when the 3D view could draw lines only.
   const meter = createFrameMeter({ target: $('viewport'), about: () => ({ view: app.view(), line: app.view() === '3d' && app.view3.kind() === 'wire' ? app.view3.note() : '' }) });
   const views = [];
@@ -85,7 +85,7 @@ export function boot() {
       if (!o) return null;
       const st = store.get();
       if (st.draft && o.id === st.optionId && frames) { const f = frames.info(); if (f.result) return f.result; }
-      return evaluator.run(o.round, (st.project || {}).rules);
+      return evaluator.full(o.round, (st.project || {}).rules, linesOf(st.project));
     },
 
     photoVersion: () => photoV,

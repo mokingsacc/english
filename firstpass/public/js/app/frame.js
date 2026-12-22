@@ -1,7 +1,8 @@
 // One animation frame of the page: work out the roundabout on screen (the draft while a grip is dragged), keep the last
 // shape that could be built for each option (shown dimmed while the current one cannot be), build the scene, draw it
 // through the layers face (or, while the 3D view is on, through ui/view3.js), and let each panel write only what
-// changed. Asked for by request(); never runs on its own.
+// changed. Asked for by request(); never runs on its own. The truck turns are worked out once a drag is over, by a worker
+// of their own (app/evaluator.js full): the drawing shows at once, and again when they are ready.
 //   const frames = createFrames(app);  frames.request('why');  frames.info()  (the last frame's facts, for picking)
 import { currentOption, selectedLegs } from './store.js';
 import { gripPoints } from './grips/index.js';
@@ -9,6 +10,8 @@ import { indexOf } from './model-index.js';
 import { createObjectScene } from './object-scene.js';
 import { shapeOf } from '../engine/objects.js';
 import { flatten } from '../engine/curves.js';
+import { linesOf } from './evaluator.js';
+import { shownTurns, turnKey } from './truck-shapes.js';
 
 // These redraw the canvas but leave the panels alone ('objdraft': an object's point under her hand, app/object-drag.js).
 const QUIET = new Set(['cursor', 'view', 'objdraft']);
@@ -23,17 +26,17 @@ export function createFrames(app) {
     const option = currentOption(st);
     if (!option) return null;
     const round = st.draft || option.round;
-    const rules = st.project.rules;
+    const rules = st.project.rules, lines = linesOf(st.project);
     let result = null, fresh = true;
     if (st.draft && app.evaluator.async()) {
       // While dragging, the worker works the shape out; until it answers, the last answer for this option stands.
-      result = app.evaluator.peek(round, rules);
+      result = app.evaluator.peek(round, rules, lines);
       if (!result) {
-        app.evaluator.ask(round, rules);
+        app.evaluator.ask(round, rules, lines);
         fresh = false;
-        result = F && F.option.id === option.id && F.result ? F.result : app.evaluator.run(option.round, rules);
+        result = F && F.option.id === option.id && F.result ? F.result : app.evaluator.run(option.round, rules, lines);
       }
-    } else result = app.evaluator.run(round, rules);
+    } else result = st.draft ? app.evaluator.run(round, rules, lines) : app.evaluator.full(round, rules, lines);
     if (result.ok) lastGood.set(option.id, result);
     const shown = result.ok ? result : lastGood.get(option.id) || null;
     // Grips show while nothing else is going on: a running command takes the clicks, as in the CAD original.
@@ -61,7 +64,10 @@ export function createFrames(app) {
     const vs = app.viewport.state();
     const focus = focusOf(st, F.shown);
     // The photo is not in this key: the layers keep it in its own bitmap and paint it again when it changes.
-    const key = [st.display.photo, F.layers.key, st.toggles.grid, st.focusCheck && st.focusCheck.id, F.dim,
+    // Truck turns show while their layer is on, and while their check is the one chosen.
+    const turns = F.layers.partOn('truck') || (focus && st.focusCheck.id === 'truck-turns') ? shownTurns(F.shown, st.turns) : [];
+    const limits = linesOf(st.project).filter((o) => o.use === 'right_of_way' && F.layers.shows(o));
+    const key = [turns.map(turnKey).join(','), st.display.photo, F.layers.key, st.toggles.grid, st.focusCheck && st.focusCheck.id, F.dim,
       st.selection.join(','),   // the selection's grips are kept clear of the speed labels
       // The objects: a changed one, and the one being dragged (drawn over the model each frame instead).
       st.display.contours, st.display.mesh, app.shapes.version, F.objects.dragId || ''].join('|');
@@ -69,6 +75,7 @@ export function createFrames(app) {
     const cursor = vs.cursor ? { ...vs.cursor, mode: app.viewport.cursorMode() } : null;
     const scene = {
       modelVersion, shown: F.shown, dim: F.dim, display: st.display, layers: F.layers, toggles: st.toggles, index: F.index,
+      turns, limits,
       selection: st.selection, hover: vs.hover, grips: F.grips, hotGrip: vs.hotGrip, hoverGrip: vs.hoverGrip,
       band: vs.band, cursor, problem: F.dim && cursor && cursor.visible ? F.problem : null, focus,
       underlay: app.underlayFace, objects: F.objects, gripsHidden: F.objects.gripsHidden, sketch: sketchOf(), ghost: ghostOf(), mark: st.mark,

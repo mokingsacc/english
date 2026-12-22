@@ -1,4 +1,10 @@
-// evaluate(roundabout, rules) -> { ok, problems, geometry, movements, legs, checks, headline }
+// evaluate(roundabout, rules, { objects, trucks }) -> { ok, problems, geometry, movements, legs, rightOfWay, trucks, checks, headline }
+//
+//   objects   the project's own objects: lines whose use is Right of way are what the design is held inside, and lines
+//             whose use is Truck path are driven along by the design trucks. Left out, there are none.
+//   trucks    true to work out the truck turns, which takes longer than everything else together; or { legs, vehicles,
+//             outline } for some of them (ids; outline false leaves out the ways steered). Left out, trucks is null; so it
+//             is with 'later', for a caller that is having them worked out meanwhile, unless no truck is chosen.
 //
 // Pure and deterministic. Never throws: a shape that cannot be built, a bad number or a bad project setting
 // gives ok false with plain-word problems. Everything returned is in world coordinates (state plane ft).
@@ -12,8 +18,13 @@ import { movementSpeeds, speedProfile, speedDifference } from './roundabout/spee
 import {
   stoppingSightDistance, intersectionSightLength, entryEyePoint, sightTriangle, insideRange,
 } from './sight.js';
+import { entryAngle, viewAngle } from './roundabout/angles.js';
+import { limitLines, rightOfWay, designReach, LINE_REACH } from './roundabout/right-of-way.js';
+import { truckTurns, vehiclesOn } from './roundabout/truck-turns.js';
+import { vehicleById } from './vehicles.js';
 import { runChecks } from './checks/index.js';
 import { translatePrim } from './geom.js';
+import { objectsOf } from './objects.js';
 import { whole, num, mph1, theLeg } from './format.js';
 
 // Scratch arrays shared by every call. They carry nothing from one call to the next that can change an
@@ -23,9 +34,9 @@ let WS = null;
 const RADII = ['R1', 'R2', 'R3', 'R4', 'R5'];
 const SPEEDS = ['V1', 'V2', 'V3', 'V4', 'V5'];
 
-export function evaluate(round, rules) {
+export function evaluate(round, rules, site = {}) {
   try {
-    return evaluateShape(round, rules);
+    return evaluateShape(round, rules, site || {});
   } catch (err) {
     const out = failed(['The tool could not work this shape out. Please send it with the Report a problem button so it can be fixed.'], resolveSafe(rules), null);
     out.internalError = String((err && err.stack) || err);
@@ -37,7 +48,7 @@ function resolveSafe(rules) {
   try { return resolveRules(rules); } catch { return resolveRules(null); }
 }
 
-function evaluateShape(round, rules) {
+function evaluateShape(round, rules, site) {
   const v = validate(round);
   const rr = resolveRules(rules);
   const problems = [...v.problems, ...rr.problems];
@@ -81,6 +92,9 @@ function evaluateShape(round, rules) {
       exit: s.exitSpeed === null ? null : ssd(s.exitSpeed, rr),
     };
     s.isd = { entering: null, circulating: null };
+    s.entryAngle = entryAngleOf(G, s.idx, rr, W);
+    s.viewAngle = null;
+    s.crosswalk = crosswalkUse(L, moves, W);
     const eye = entryEyePoint(L, rr.get('sight.isd.eyeBack'));
     if (!eye) continue;
     s.eye = W(eye);
@@ -88,7 +102,11 @@ function evaluateShape(round, rules) {
     if (up && up.ok) {
       const vEnt = 0.5 * (up.V.V1 + (up.kind === 'left' ? up.V.V4 : up.V.V2));
       const tri = isdTriangle(G, eye, L, up, vEnt, 'entering', s, rr, W);
-      if (tri) { s.isd.entering = tri; triangles.push(tri); }
+      if (tri) {
+        s.isd.entering = tri; triangles.push(tri);
+        const v = viewAngle(G, s.idx, { x: tri.end.x - cx, y: tri.end.y - cy });
+        if (v) s.viewAngle = { angle: v.angle, at: W(v.at), to: tri.end, ahead: W({ x: v.at.x + 40 * v.dir.x, y: v.at.y + 40 * v.dir.y }) };
+      }
     }
     const cf = s.conflicting ? byId.get(s.conflicting) : null;
     if (cf && cf.ok) {
@@ -99,7 +117,7 @@ function evaluateShape(round, rules) {
 
   // World coordinates for everything handed out.
   const layers = {
-    curb: [], edge: [], centerline: [], splitter: [], island: [], apron: [], inscribed: [], entrance: [], exit: [], landtake: [],
+    curb: [], edge: [], centerline: [], splitter: [], island: [], apron: [], inscribed: [], entrance: [], exit: [], landtake: [], crossing: [],
   };
   for (const c of G.corners) for (const p of c.chain) (p.tag === 'edge' ? layers.edge : layers.curb).push(WP(p));
   for (const L of G.legs) {
@@ -107,6 +125,7 @@ function evaluateShape(round, rules) {
     for (const p of L.centerline) layers.centerline.push(WP(p));
     layers.entrance.push(WP(L.entrance));
     layers.exit.push(WP(L.exitLine));
+    if (L.crosswalk) for (const p of L.crosswalk.lines) layers.crossing.push(WP(p));
   }
   layers.island = G.island.map(WP);
   layers.apron = G.apron.map(WP);
@@ -143,23 +162,83 @@ function evaluateShape(round, rules) {
     })),
     landTake,
     sightTriangles: triangles,
+    crosswalks: G.legs.filter((L) => L.crosswalk).map((L) => ({
+      leg: L.id, bars: L.crosswalk.bars.map((bar) => bar.map(W)), corners: L.crosswalk.corners.map(W), entry: W(L.crosswalk.at.entry), exit: W(L.crosswalk.at.exit),
+    })),
   };
 
   const movements = moves.map((m) => publicMovement(m, W));
   const legsOut = legs.map(publicLeg);
 
+  const lines = objectsOf(site).filter((o) => o.kind === 'line' && o.use);
+  const limits = lines.filter((o) => o.use === 'right_of_way');
+  const row = limits.length ? worldRow(rightOfWay(G, limitLines(limits, R.center, designReach(G) + LINE_REACH)), W) : null;
+  const wanted = site.trucks === 'later' ? !vehiclesOn(rr).length : !!site.trucks;
+  const trucks = wanted ? worldTrucks(truckTurns(G, rr, { ...truckChoice(site.trucks), objects: lines.filter((o) => o.use === 'truck_path'), center: R.center }), W) : null;
+
   const ctx = {
     ok: true, problems: [], round: R, rules: rr, rule: (id) => rr.get(id), overridden: rr.overridden,
-    geometry, movements, legs: legsOut, derived: G, toWorld: W, warnings: G.warnings, notes: G.notes,
+    geometry, movements, legs: legsOut, derived: G, toWorld: W, warnings: G.warnings, notes: G.notes, rightOfWay: row, trucks,
+    trucksLater: site.trucks === 'later',
   };
   const checks = runChecks(ctx);
-  return { ok: true, problems: [], geometry, movements, legs: legsOut, checks, headline: headline(legsOut, landTake, checks) };
+  return { ok: true, problems: [], geometry, movements, legs: legsOut, rightOfWay: row, trucks, checks, headline: headline(legsOut, landTake, checks) };
+}
+
+/** Which turns are wanted, from evaluate's trucks: true for all of them, or some legs and vehicles by id. */
+function truckChoice(t) {
+  if (typeof t !== 'object') return {};
+  const vehicles = Array.isArray(t.vehicles) ? t.vehicles.map(vehicleById).filter(Boolean) : undefined;
+  return { legs: t.legs || null, outline: t.outline !== false, ...(vehicles ? { vehicles } : {}) };
+}
+
+function worldRow(R, W) {
+  const w = (r) => (r ? { ...r, at: r.at && W(r.at), on: r.on && W(r.on) } : null);
+  return { ...w(R), legs: R.legs.map(w), circle: w(R.circle) };
+}
+
+function worldTrucks(T, W) {
+  const w = (t) => {
+    const out = { ...t, at: t.at ? W(t.at) : null };
+    if (t.body) out.body = { ...t.body, at: t.body.at ? W(t.body.at) : null };
+    if (t.places) for (let k = 0; k < t.places.length; k += 5) { const p = W({ x: t.places[k], y: t.places[k + 1] }); t.places[k] = p.x; t.places[k + 1] = p.y; }
+    return out;
+  };
+  return { vehicles: T.vehicles, turns: T.turns.map(w), lines: T.lines.map(w) };
+}
+
+function entryAngleOf(G, i, rr, W) {
+  const e = entryAngle(G, i, rr.get('angle.entry.near'));
+  return e && { phi: e.phi, method: e.method, apart: e.apart, a: W(e.a), b: W(e.b), c: W(e.c), d: W(e.d) };
+}
+
+/** A leg's crosswalk with the speeds the fastest cars cross it at, on the way in and on the way out, or null. */
+function crosswalkUse(L, moves, W) {
+  const C = L.crosswalk;
+  if (!C) return null;
+  const mid = (C.s1 + C.s2) / 2;
+  const speedAt = (p, out) => {
+    // Along the path from its far end, the first place as near the circle as the middle of the crosswalk.
+    const at = (k) => p.x[k] * L.u.x + p.y[k] * L.u.y;
+    for (let k = out ? p.n - 1 : 0, d = out ? -1 : 1; k >= 0 && k < p.n; k += d) if (at(k) <= mid) return p.speed[k];
+    return null;
+  };
+  let speedIn = null, speedOut = null;
+  for (const m of moves) {
+    if (!m.ok) continue;
+    if (m.i === L.idx) { const v = speedAt(m.local, false); if (v !== null && (speedIn === null || v > speedIn)) speedIn = v; }
+    if (m.j === L.idx) { const v = speedAt(m.local, true); if (v !== null && (speedOut === null || v > speedOut)) speedOut = v; }
+  }
+  return {
+    setback: L.crosswalkSetback, width: L.crosswalkWidth, entry: C.entry, exit: C.exit, refuge: C.refuge, short: C.short, speedIn, speedOut,
+    at: { entry: W(C.at.entry), exit: W(C.at.exit) },
+  };
 }
 
 function failed(problems, rr, round) {
   const ctx = { ok: false, problems, round, rules: rr, rule: (id) => rr.get(id), overridden: rr.overridden, geometry: null, movements: [], legs: [], warnings: [] };
   const checks = runChecks(ctx);
-  return { ok: false, problems, geometry: null, movements: [], legs: [], checks, headline: headline([], null, checks, problems) };
+  return { ok: false, problems, geometry: null, movements: [], legs: [], rightOfWay: null, trucks: null, checks, headline: headline([], null, checks, problems) };
 }
 
 function nulls(keys) {

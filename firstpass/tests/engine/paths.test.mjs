@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { derive } from '../../public/js/engine/roundabout/derive.js';
-import { validate, defaultRoundabout } from '../../public/js/engine/roundabout/model.js';
+import { validate } from '../../public/js/engine/roundabout/model.js';
 import { resolveRules } from '../../public/js/engine/rules.js';
 import { movementChains, compileMovement, clearanceFor } from '../../public/js/engine/roundabout/corridor.js';
 import { listMovements, solveMovement, createPathWorkspace, pathRadii, passOptions } from '../../public/js/engine/roundabout/fastest-path.js';
 import { chainSlack, arcSweep } from '../../public/js/engine/geom.js';
 import { evaluate } from '../../public/js/engine/evaluate.js';
-import { shapes } from './helpers.mjs';
+import { shapes, plainRound } from './helpers.mjs';
 
 const rr = resolveRules({});
 const ws = createPathWorkspace();
@@ -19,7 +19,7 @@ function solveAll(r, rules = rr) {
 }
 
 test('movements: every leg to every other leg, classed by turn angle', () => {
-  const { paths } = solveAll(defaultRoundabout());
+  const { paths } = solveAll(plainRound());
   assert.equal(paths.length, 12);
   const kinds = Object.fromEntries(paths.map(({ mv }) => [mv.id, mv.kind]));
   assert.equal(kinds['N-S'], 'through');
@@ -71,7 +71,7 @@ test('the circulating radius of a left turn lies within 15 percent of the island
       assert.ok(Math.abs(L.R.R4 - target) <= 0.15 * target, `${name} ${L.id}: R4 ${L.R.R4} against ${target}`);
     }
   }
-  const e = evaluate(defaultRoundabout(), {});
+  const e = evaluate(plainRound(), {});
   for (const L of e.legs) assert.ok(Math.abs(L.R.R4 - 52) < 0.5, `default R4 ${L.R.R4}`);
 });
 
@@ -87,7 +87,7 @@ test('a symmetric four-leg roundabout gives the same numbers on every leg', () =
 });
 
 test('the default roundabout lands in the expected speed band', () => {
-  const e = evaluate(defaultRoundabout(), {});
+  const e = evaluate(plainRound(), {});
   for (const L of e.legs) {
     assert.ok(L.V.V1 >= 18 && L.V.V1 <= 30, `V1 ${L.V.V1}`);
     assert.ok(L.V.V5 >= 15 && L.V.V5 <= 30, `V5 ${L.V.V5}`);
@@ -121,13 +121,13 @@ test('a wider entry raises R1 and a wider exit raises R3', () => {
   for (const icd of [110, 130, 160, 200]) {
     let prev1 = -Infinity, prev3 = -Infinity;
     for (let w = 14; w <= 22; w += 1) {
-      const a = defaultRoundabout();
+      const a = plainRound();
       a.icd = icd;
       a.legs[0].entryWidth = w;
       const R1 = throughR(a, `ICD ${icd} entry width ${w}`, 0, 'R1');
       assert.ok(R1 > prev1, `ICD ${icd} entry width ${w}: R1 ${R1} after ${prev1}`);
       prev1 = R1;
-      const b = defaultRoundabout();
+      const b = plainRound();
       b.icd = icd;
       b.legs[0].exitWidth = w;
       const R3 = throughR(b, `ICD ${icd} exit width ${w}`, 0, 'R3');
@@ -142,7 +142,7 @@ test('the approach and departure lane widths have only a small effect on R1 and 
   for (const icd of [110, 130, 160, 200]) {
     const R1s = [], R3s = [];
     for (let w = 11; w <= 16; w += 1) {
-      const r = defaultRoundabout();
+      const r = plainRound();
       r.icd = icd;
       r.legs[0].approachWidth = w;
       r.legs[0].departWidth = w;
@@ -158,7 +158,7 @@ test('a larger entry radius never lowers R1', () => {
   for (const icd of [110, 130, 160, 200]) {
     let prev = -Infinity;
     for (const er of [30, 40, 50, 65, 80, 100, 125, 150]) {
-      const r = defaultRoundabout();
+      const r = plainRound();
       r.icd = icd;
       r.legs[0].entryRadius = er;
       const R1 = throughR(r, `ICD ${icd} entry radius ${er}`, 0, 'R1');
@@ -173,7 +173,7 @@ test('a larger exit radius never lowers R3', () => {
   for (const icd of [110, 130, 160, 200]) {
     let prev = -Infinity;
     for (const xr of [40, 60, 80, 100, 150, 200, 300, 400]) {
-      const r = defaultRoundabout();
+      const r = plainRound();
       r.icd = icd;
       r.legs[0].exitRadius = xr;
       const R3 = throughR(r, `ICD ${icd} exit radius ${xr}`, 0, 'R3');
@@ -188,7 +188,7 @@ test('a bigger entry radius changes R1 smoothly', () => {
   // size gives steps of up to about 4 percent).
   let prev = null;
   for (let er = 30; er <= 150; er += 1) {
-    const r = defaultRoundabout();
+    const r = plainRound();
     r.legs[0].entryRadius = er;
     const R1 = legR1(r);
     if (prev !== null) assert.ok(Math.abs(R1 - prev) <= 0.05 * prev, `entry radius ${er}: R1 ${R1} after ${prev}`);
@@ -203,7 +203,7 @@ test('shifting the approach left bends the entry curb further and lowers R1', ()
   let prevSweep = -Infinity, prevR1 = Infinity;
   const R1s = [];
   for (let o = -3; o <= 8; o += 1) {
-    const r = defaultRoundabout();
+    const r = plainRound();
     r.legs[0].offsetLeft = o;
     const G = derive(validate(r).value, rr);
     assert.ok(G.ok, String(G.problems));
@@ -252,7 +252,7 @@ test('solver.converged says whether each path was solved to its stopping rules',
     }
   }
   // Cut short, the same solve says so.
-  const G = derive(validate(defaultRoundabout()).value, rr);
+  const G = derive(validate(plainRound()).value, rr);
   const mv = listMovements(G)[1];
   const cut = solveMovement(G, mv, rr, ws, () => ({ tol: 1e-14, ftol: 0, maxIter: 2 }));
   assert.equal(cut.solver.converged, false);
@@ -260,7 +260,7 @@ test('solver.converged says whether each path was solved to its stopping rules',
 });
 
 test('a path that cannot fit is reported with its place', () => {
-  const r = defaultRoundabout();
+  const r = plainRound();
   r.circWidth = 12; // a 12 ft roadway cannot hold a car 5 ft clear of both curbs on a tight circle
   r.legs.forEach((l) => { l.entryWidth = 12; l.exitWidth = 12; l.exitRadius = 100; l.splitterWidth = 30; });
   const e = evaluate(r, {});

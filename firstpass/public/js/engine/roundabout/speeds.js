@@ -1,10 +1,12 @@
-// Fastest path speeds (NCHRP Report 672 section 6.7.1, Equations 6-1 to 6-4).
+// Fastest path speeds (NCHRP Research Report 1043 section 9.4.3, after NCHRP Report 672 section 6.7.1).
 //
 // Each fitted radius gives a speed from the radius and the cross slope of the curve: entry, exit and right
 // turn curves (R1, R3, R5) are taken as sloping 2 percent toward the inside of the curve, the circulating
-// curves (R2, R4) 2 percent toward the outside. Then the entry speed is lowered to what a car can shed before
-// the circulating curve, and the exit speed to what it can gain after it. Every speed is capped at the
-// approach speed of the road. All constants come from the rules table.
+// curves (R2, R4) 2 percent toward the outside. The exit speed is then lowered to what a car can gain after the
+// circulating curve. The entry speed is not lowered to what it could shed before it: Report 672 advises against
+// that for design (page 6-58, "it is recommended that predicted speeds from Equation 6-1 be used") and Report 1043
+// leaves the equation out. Every speed is capped at the approach speed of the road. All constants come from the
+// rules table.
 
 /** Speed in mph on a curve of radius r ft. slope is +1 (toward the inside) or -1 (toward the outside). */
 export function speedFromRadius(r, slope, rr) {
@@ -50,14 +52,11 @@ export function movementSpeeds(mv, radii, entryCap, exitCap, rr) {
   const raw3 = speedFromRadius(radii.R3, 1, rr);
   out.raw.V1 = raw1; out.raw[vName] = rawCirc; out.raw.V3 = raw3;
   const vc = Math.min(rawCirc, entryCap);
-  let v1 = Math.min(raw1, entryCap);
+  const v1 = Math.min(raw1, entryCap);
   let v3 = Math.min(raw3, exitCap);
   const a1 = arcs.R1, ac = arcs[circName], a3 = arcs.R3;
   const has = (a) => a && a.a >= 0 && Number.isFinite(a.sMid);
-  if (has(a1) && has(ac)) {
-    out.d12 = Math.max(0, ac.sMid - a1.sMid);
-    v1 = Math.min(v1, speedAfter(vc, rr.get('speed.decel'), out.d12, rr));
-  }
+  if (has(a1) && has(ac)) out.d12 = Math.max(0, ac.sMid - a1.sMid);
   if (has(ac) && has(a3)) {
     out.d23 = Math.max(0, a3.sMid - ac.sMid);
     v3 = Math.min(v3, speedAfter(vc, rr.get('speed.accel'), out.d23, rr));

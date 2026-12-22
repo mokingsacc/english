@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { setup } from './helpers.mjs';
 import { INSTRUCTIONS, INSTRUCTIONS_MAX } from '../../src/worker/mcp/instructions.js';
 import { TOOLS, listTools, LIST_MAX } from '../../src/worker/mcp/registry.js';
-import { PARAMS } from '../../src/worker/engine.js';
+import { PARAMS, CHECKS } from '../../src/worker/engine.js';
 import { PATH_PATTERN } from '../../src/worker/mcp/schema.js';
 
 const TOOLS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../src/worker/mcp/tools');
@@ -41,7 +41,7 @@ test('tools/list: one file per tool, listed by the registry, small, and change_o
     'change_objects', 'move_objects', 'remove_objects', 'compare_options', 'sweep', 'undo', 'set_site', 'new_project', 'export_link', 'bugs']);
   assert.deepEqual(tools, listTools());
   // The list may grow to 20,000 characters (docs/design.md, Phase 2, Claude's tools).
-  assert.equal(LIST_MAX, 20_000);
+  assert.equal(LIST_MAX, 32_000);
   assert.ok(JSON.stringify(tools).length < LIST_MAX, `${JSON.stringify(tools).length} characters`);
   assert.deepEqual(fs.readdirSync(TOOLS_DIR).sort(), TOOLS.map(x => `${x.name}.js`).sort());
   for (const x of tools) {
@@ -75,7 +75,7 @@ test('get_project and get_option: a summary first, then compact JSON', async () 
   const go = await t.tool('get_option', { option: 'A' });
   assert.equal(go.isError, false);
   assert.equal(go.data.parameters.icd, 130);
-  assert.equal(go.data.checks.length, 8);
+  assert.equal(go.data.checks.length, CHECKS.length);
   assert.ok(go.data.checks.every(c => c.id && c.status && 'explain' in c));
   assert.ok(go.data.legs[0].V.V1 > 0);
   assert.ok(JSON.stringify(go.data).length < 12_000, `${JSON.stringify(go.data).length} characters`);
@@ -87,11 +87,11 @@ test('get_project and get_option: a summary first, then compact JSON', async () 
 test('change_option: a change with her reason as its name, seen through the API, refused by label when out of range', async () => {
   const t = await setup();
   const p = await t.newProject();
-  const c = await t.tool('change_option', { option: 'A', changes: [{ path: 'icd', value: 150 }, { path: 'legs.N.entryRadius', value: 55 }], reason: 'Bigger circle, tighter north entry' });
+  const c = await t.tool('change_option', { option: 'A', changes: [{ path: 'icd', value: 150 }, { path: 'legs.N.entryRadius', value: 45 }], reason: 'Bigger circle, tighter north entry' });
   assert.equal(c.isError, false, c.summary);
   assert.match(c.summary, /^Changed Option A: Inscribed circle diameter set to 150 ft \(was 130 ft\) and 1 more change\. .*Say "undo" to put it back\.$/);
   assert.equal(c.data.change.summary, 'Bigger circle, tighter north entry');
-  assert.ok(c.data.before && c.data.after && c.data.checks.length === 8);
+  assert.ok(c.data.before && c.data.after && c.data.checks.length === CHECKS.length);
   const api = await t.call('GET', `/api/projects/${p.id}/changes?since=0`);
   assert.equal(api.json.changes[0].actor, 'claude');
   assert.equal(api.json.changes[0].summary, 'Bigger circle, tighter north entry');

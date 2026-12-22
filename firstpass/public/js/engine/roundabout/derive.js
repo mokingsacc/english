@@ -25,12 +25,14 @@ import {
   arcSweep, segmentDistance, arcDistance, bracketRoot, TAU, DEG,
 } from '../geom.js';
 import { paramFor } from './params.js';
+import { crosswalkOf } from './crosswalk.js';
 import { theLeg, sentence, whole, num } from '../format.js';
 
 const MIN_ISLAND_RADIUS = 1; // ft; below this the central island is a point, not an island
 const TOUCH = 1e-9; // radians of circle; less than this between an entry curve and the next exit curve is none
 const EPS = 1e-6; // ft; a line or arc shorter than this is left out of a chain
 const CURB_ROOM = 2; // ft; an outer curb line must pass at least this far inside the circle to turn onto it
+const OUT_MOST = 0.45; // two curbs may meet outside the circle by this much of the narrower lane beside them
 const ORIGIN = { x: 0, y: 0 };
 
 export function derive(round, rr) {
@@ -76,7 +78,8 @@ export function derive(round, rr) {
   if (problems.length) return { ok: false, problems, warnings, notes };
 
   // Where one leg's entry curve and the next leg's exit curve would overlap before reaching the circle,
-  // both radii are shortened by one common factor until the two curves just meet on the circle.
+  // both radii are shortened by one common factor until the two curves just meet on the circle, or, for legs
+  // closer together than the smallest radii allow, meet a little outside it.
   const minEntry = paramFor('legs.*.entryRadius').min, minExit = paramFor('legs.*.exitRadius').min;
   for (let p = 0; p < ccw.length; p++) {
     const A = legs[ccw[p]], B = legs[ccw[(p + 1) % ccw.length]];
@@ -85,14 +88,15 @@ export function derive(round, rr) {
     const fit = fitCorner(A, B, gap, Ri, minEntry, minExit);
     if (!fit.ok) {
       const more = fit.short > 0 ? Math.max(1, Math.ceil(fit.short / DEG)) : 0;
-      problems.push(`${sentence(theLeg(A.name))} and ${theLeg(B.name)} are too close together. Even with the smallest curb radii allowed (${whole(minEntry)} ft at the entry and ${whole(minExit)} ft at the exit), the entry curve of ${theLeg(A.name)} runs into the exit curve of ${theLeg(B.name)} before they reach the circle. ${more ? `Spread the two legs about ${more} ${more === 1 ? 'degree' : 'degrees'} further apart` : 'Spread the two legs further apart'}, or make that entry or exit narrower.`);
+      problems.push(`${sentence(theLeg(A.name))} and ${theLeg(B.name)} are too close together for a ${fmt(round.icd)} ft circle. Even with the smallest curb radii allowed (${whole(minEntry)} ft at the entry and ${whole(minExit)} ft at the exit), the entry curve of ${theLeg(A.name)} runs into the exit curve of ${theLeg(B.name)} too far outside the circle. ${fit.icd ? `Make the circle at least ${whole(fit.icd)} ft across, ` : ''}${fit.icd ? 'spread' : 'Spread'} the two legs ${more ? `about ${more} ${more === 1 ? 'degree' : 'degrees'} ` : ''}further apart, or make that entry or exit narrower.`);
       continue;
     }
     A.entrySide = fit.entry;
     B.exitSide = fit.exit;
     const asked = `${whole(A.entryRadius)} ft and ${whole(B.exitRadius)} ft`;
     const built = `${whole(fit.entry.R)} ft and ${whole(fit.exit.R)} ft`;
-    warnings.push(`${sentence(theLeg(A.name))}'s entry curve and ${theLeg(B.name)}'s exit curve meet with no circle between them${built === asked ? '.' : `, so they are built at ${built}, not ${asked}.`}`);
+    const where = fit.out > 0.05 ? `meet ${num(fit.out)} ft outside the circle` : 'meet with no circle between them';
+    warnings.push(`${sentence(theLeg(A.name))}'s entry curve and ${theLeg(B.name)}'s exit curve ${where}${built === asked ? '' : `, so they are built at ${built}, not ${asked}`}${fit.out > 0.05 ? ', and the roadway is wider there' : ''}.`);
   }
   if (problems.length) return { ok: false, problems, warnings, notes };
 
@@ -171,6 +175,7 @@ function legFrame(lg, idx, Ri, icd, problems) {
     approachSpeed: lg.approachSpeed, approachWidth: lg.approachWidth, departWidth: lg.departWidth,
     entryWidth: lg.entryWidth, exitWidth: lg.exitWidth, entryRadius: lg.entryRadius, exitRadius: lg.exitRadius,
     splitterLength: lg.splitterLength, splitterWidth: lg.splitterWidth, hw, P,
+    crosswalkSetback: lg.crosswalkSetback, crosswalkWidth: lg.crosswalkWidth,
   };
   // Angles of points about the centre, measured from the leg axis (counterclockwise positive); stations
   // along the leg, and lateral offsets from its axis toward the entry side.
@@ -201,32 +206,34 @@ function sideProblem(L, exit, icd) {
 }
 
 /**
- * One side of a leg (exit false: the entry) at curb radius R. Returns { ok: false } when the curb cannot be
- * laid out on the circle, else the side in leg terms (q is the lateral offset from the axis toward this side):
+ * One side of a leg (exit false: the entry) at curb radius R. The curve is tangent to a circle of radius Rt about
+ * the center: the inscribed circle, or one a little larger where two curbs meet outside it. Returns { ok: false }
+ * when the curb cannot be laid out, else the side in leg terms (q is the lateral offset from the axis toward this side):
  *   qC, qO       the straight curb beside the island's body (half the island plus the width) and the curve's
- *                centre; sO the station of the centre and of T1
- *   O, T1, T2    the curve's centre and its ends on the straight curb and on the circle; alpha the angle of T2
+ *                center; sO the station of the center and of T1
+ *   O, T1, T2    the curve's center and its ends on the straight curb and on the circle of radius Rt; alpha the
+ *                angle of T2
  *   S, sS, qS    where the island meets the circle, the point the width is measured from
  *   kind, J, sJ  the island's edge: 'arc' (the body line down to J at the station where the curve begins, then
  *                the concentric arc, tangent to it there, to S) or 'body' (the body line reaches the circle
  *                before the curve begins, so S is on it and J is S: the island meets the circle at its body
  *                width and the curb is straight beside it there).
  */
-function buildSide(L, exit, R, Ri) {
+function buildSide(L, exit, R, Ri, Rt = Ri) {
   const sg = exit ? -1 : 1;
   const W = exit ? L.exitWidth : L.entryWidth;
   const lane = exit ? L.departWidth : L.approachWidth;
   const hw = L.hw;
   const qC = hw + W, qO = qC + R;
-  const s2 = (Ri + R) ** 2 - (sg * qO - L.offset) ** 2;
+  const s2 = (Rt + R) ** 2 - (sg * qO - L.offset) ** 2;
   if (!(s2 > 0)) return { ok: false };
   const sO = Math.sqrt(s2);
   const O = L.P(sO, sg * qO);
   const T1 = L.P(sO, sg * qC);
-  const f = Ri / (Ri + R);
+  const f = Rt / (Rt + R);
   const T2 = { x: O.x * f, y: O.y * f };
   const alpha = L.alpha(T2);
-  const side = { ok: true, exit, sg, R, W, lane, hw, qC, qO, sO, O, T1, T2, alpha, K: null };
+  const side = { ok: true, exit, sg, R, Rt, W, lane, hw, qC, qO, sO, O, T1, T2, alpha, K: null };
   const J = L.P(sO, sg * hw);
   if (dist(J, ORIGIN) > Ri) {
     // The concentric arc at the width asked for leaves the body line at J and meets the circle at two points
@@ -254,23 +261,50 @@ function buildSide(L, exit, R, Ri) {
  * Shorten A's entry radius and B's exit radius by one common factor k until the two curves meet on the
  * circle. Each radius stops at its smallest allowed value; below that the other one goes on alone. The
  * circle between the curves grows as k falls, so k is found by a bracketed root find, which keeps the
- * built radii moving smoothly as a leg is turned. Returns { ok: true, entry, exit } (the two sides) or
- * { ok: false, short } with short the circle (radians) still missing at the smallest radii.
+ * built radii moving smoothly as a leg is turned.
+ *
+ * Legs closer together than the smallest radii allow keep those radii, and their curves meet outside the
+ * circle: both tangent there to a larger circle about the same center, found the same way, so nothing jumps
+ * when the one case turns into the other. OUT_MOST limits how far out that may be, since the lanes still have
+ * to cross the circle.
+ *
+ * Returns { ok: true, entry, exit (the two sides), out (ft outside the circle where they meet) } or { ok: false,
+ * short (the angle, radians, still missing between the legs), icd (the smallest circle that would do, ft) }.
  */
 function fitCorner(A, B, gap, Ri, minEntry, minExit) {
   const Re = A.entryRadius, Rx = B.exitRadius;
   const kFloor = Math.min(1, Math.min(minEntry / Re, minExit / Rx));
-  const at = (k) => {
-    const entry = buildSide(A, false, Math.max(k * Re, Math.min(minEntry, Re)), Ri);
-    const exit = buildSide(B, true, Math.max(k * Rx, Math.min(minExit, Rx)), Ri);
+  const at = (k, Rt = Ri) => {
+    const entry = buildSide(A, false, Math.max(k * Re, Math.min(minEntry, Re)), Ri, Rt);
+    const exit = buildSide(B, true, Math.max(k * Rx, Math.min(minExit, Rx)), Ri, Rt);
     return { entry, exit, sweep: entry.ok && exit.ok ? gap + exit.alpha - entry.alpha : -Infinity };
   };
-  const low = at(kFloor);
-  if (!(low.sweep >= 0)) return { ok: false, short: Number.isFinite(low.sweep) ? -low.sweep : 0 };
-  const r = bracketRoot((k) => -at(k).sweep, kFloor, 1, 1e-13, 1e-12);
-  let best = at(r.x);
-  if (!(best.sweep >= -1e-12)) best = at(r.lo);
-  return { ok: true, entry: best.entry, exit: best.exit };
+  if (at(kFloor).sweep >= 0) {
+    const r = bracketRoot((k) => -at(k).sweep, kFloor, 1, 1e-13, 1e-12);
+    let best = at(r.x);
+    if (!(best.sweep >= -1e-12)) best = at(r.lo);
+    return { ok: true, entry: best.entry, exit: best.exit, out: 0 };
+  }
+  const most = OUT_MOST * Math.min(A.entryWidth, B.exitWidth);
+  const far = at(kFloor, Ri + most);
+  if (far.sweep >= 0) {
+    const r = bracketRoot((Rt) => at(kFloor, Rt).sweep, Ri, Ri + most, 1e-11, 1e-12);
+    const best = at(kFloor, r.x);
+    return { ok: true, entry: best.entry, exit: best.exit, out: r.x - Ri };
+  }
+  // How large a circle would do: where the curves meet does not depend on the circle, only on the legs.
+  const Rn = Math.min(minEntry, Re), Rf = Math.min(minExit, Rx);
+  const sweep = (Rt) => gap + meetsAt(B, true, Rf, Rt) - meetsAt(A, false, Rn, Rt);
+  const biggest = paramFor('icd').max;
+  const short = -sweep(Ri + most);
+  const at0 = sweep(biggest / 2 + most) >= 0 ? bracketRoot(sweep, Ri + most, biggest / 2 + most, 1e-3, 1e-9).hi : null;
+  return { ok: false, short: short > 0 ? short : 0, icd: at0 === null ? null : Math.ceil(2 * (at0 - most)) };
+}
+
+/** The angle from the leg's axis at which a curb curve of radius R meets the circle of radius Rt it is tangent to. */
+function meetsAt(L, exit, R, Rt) {
+  const q = exit ? -(L.hw + L.exitWidth + R) - L.offset : L.hw + L.entryWidth + R - L.offset;
+  return Math.asin(Math.max(-1, Math.min(1, q / (Rt + R))));
 }
 
 /** The leg's island, nose, curbs, chains and widths from its two sides. */
@@ -351,8 +385,9 @@ function finishLeg(L, Ri, lead, noseMargin, noseTaper, problems, notes) {
   }
 
   L.centerline = [line(L.nose, L.farCl, 'centerline')];
-  L.entrance = arc(L.Se, L.T2, ORIGIN, Ri, true, 'entrance');
-  L.exitLine = arc(L.T2x, L.Sx, ORIGIN, Ri, true, 'exit');
+  // Along the circle, to the point on it beside the curb: the curb itself, unless two curbs meet outside the circle.
+  L.entrance = arc(L.Se, toward(ORIGIN, L.T2, Ri), ORIGIN, Ri, true, 'entrance');
+  L.exitLine = arc(toward(ORIGIN, L.T2x, Ri), L.Sx, ORIGIN, Ri, true, 'exit');
   const midAng = (a, b) => L.theta + (a + b) / 2;
   L.entranceMid = { x: Ri * Math.cos(midAng(L.alphaSe, L.alphaT2)), y: Ri * Math.sin(midAng(L.alphaSe, L.alphaT2)) };
   L.exitMid = { x: Ri * Math.cos(midAng(L.alphaSx, L.alphaT2x)), y: Ri * Math.sin(midAng(L.alphaSx, L.alphaT2x)) };
@@ -369,6 +404,7 @@ function finishLeg(L, Ri, lead, noseMargin, noseTaper, problems, notes) {
   L.entryCurbQ = (s) => curbQ(L, e, s);
   L.exitIslandQ = (s) => islandQ(L, x, s);
   L.exitCurbQ = (s) => curbQ(L, x, s);
+  L.crosswalk = crosswalkOf(L);
 }
 
 /** Lateral offset of the island's edge on one side, toward that side, at station s. */

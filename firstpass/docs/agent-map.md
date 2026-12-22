@@ -195,19 +195,23 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/draw3d/pick3.js: The 3D view's picking and grip dragging, pure maths on a scene3 scene and a camera3 camera (tests/page/pick3.test.mjs).
 - public/js/draw3d/scene3.js: The 3D view's scene: from the drawing's objects (each with its kind's shape) and the roundabout's curbs draped on the
 - public/js/draw3d/wire.js: The 3D view drawn as lines on Canvas 2D, for when WebGL2 is missing or the graphics card was lost: the same face as
+- public/js/engine/checks/crosswalks.js: Crosswalks and splitter islands: how far back each crosswalk is, the length walked across each lane, the room to wait
+- public/js/engine/checks/entry-angle.js: Entry angle (phi): how sharply entering traffic meets the traffic it has to give way to. Worked out in
 - public/js/engine/checks/entry-speed.js: Entry speed: the fastest path speed on entry (V1, from the entry curve R1) and on the right turn (V5, from
 - public/js/engine/checks/exit-speed.js: Exit speed (for information): the fastest speed of cars leaving by each leg (V3), which matters for people
 - public/js/engine/checks/geometry.js: The shape can be built: every curb meets the circle as drawn, and a car can follow every movement with the
 - public/js/engine/checks/index.js: The checks registry. Each check is one file that default-exports { id, title, order, run(ctx) }; adding a
 - public/js/engine/checks/land-take.js: Land take (for information): the area inside the outer curbs, closed across each leg at its splitter
+- public/js/engine/checks/right-of-way.js: Right of way: the room between the outer curbs and the lines drawn as right of way, and how much of the design lies
 - public/js/engine/checks/sight-intersection.js: Intersection sight distance (for information): at each entry, the two triangles a waiting driver must be
 - public/js/engine/checks/sight-stopping.js: Stopping sight distance (for information): the distance a driver needs to see ahead to stop, on each
 - public/js/engine/checks/speed-consistency.js: Speed consistency: on each leg, the entry speed V1 against the leg's own circulating speed (V2, or V4 when
-- public/js/engine/checks/truck-turns.js: Truck turns: the swept path of a design truck through each movement. Built in a later part of First Pass;
+- public/js/engine/checks/truck-turns.js: Truck turns: each design vehicle the project checks, through every movement, on the best line a careful driver could
+- public/js/engine/checks/view-angle.js: View angle: how far to the left a driver at the yield line has to turn to see the cars coming from the next leg upstream
 - public/js/engine/crs.js: State plane coordinates for California: latitude and longitude to and from the California Coordinate System of 1983
 - public/js/engine/curves.js: Arcs of drawn objects: a polyline's bulged segments, arcs and circles, as plain numbers. Shared by the kinds
 - public/js/engine/edit.js: The geometry behind the editing commands and the object snaps: where lines and arcs cross, the nearest and the
-- public/js/engine/evaluate.js: evaluate(roundabout, rules) -> { ok, problems, geometry, movements, legs, checks, headline }
+- public/js/engine/evaluate.js: evaluate(roundabout, rules, { objects, trucks }) -> { ok, problems, geometry, movements, legs, rightOfWay, trucks, checks, headline }
 - public/js/engine/export/dxf.js: DXF export: an evaluate() result as an ASCII DXF drawing, version R2000 (AC1015), to open in her CAD program.
 - public/js/engine/export/index.js: The exports registry (docs/design.md, Modular rule). Each export is one file in this folder that default-exports
 - public/js/engine/export/landxml.js: LandXML export: the project's surfaces as a LandXML 1.2 file, to bring them into her CAD program as TIN surfaces.
@@ -227,16 +231,24 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/engine/layers.js: The drawing's layers: the ones every drawing has (the roundabout's parts, and where each kind of object goes unless
 - public/js/engine/objects.js: What every object shares, whatever its kind (docs/design.md, Phase 2: any object, and 3D): the kinds registry, an object
 - public/js/engine/qp.js: Box-constrained quadratic programme with a pentadiagonal symmetric positive definite matrix:
+- public/js/engine/roundabout/angles.js: The two angles an entry is judged by, worked out as the guides measure them on the drawing.
 - public/js/engine/roundabout/corridor.js: The corridor a fastest path must stay inside, for one movement from leg i to leg j.
+- public/js/engine/roundabout/crosswalk.js: The crosswalk of one leg: two stages square to the leg, across the entry lane and the exit lane, with the refuge cut
+- public/js/engine/roundabout/curbs.js: The outer curbs of a roundabout piece by piece, each with the words it is known by in an answer: the entry curb or the
 - public/js/engine/roundabout/derive.js: Derived geometry of a single-lane roundabout, from the parameters to true lines and arcs.
 - public/js/engine/roundabout/fastest-path.js: Fastest paths (NCHRP Report 672 section 6.7.1): the smoothest, flattest path of one car through the
 - public/js/engine/roundabout/model.js: Roundabout data: defaults, validation and clamping against the parameters table, and path access.
 - public/js/engine/roundabout/params.js: The single table of every roundabout parameter. The Properties palette, the command line, validation
-- public/js/engine/roundabout/speeds.js: Fastest path speeds (NCHRP Report 672 section 6.7.1, Equations 6-1 to 6-4).
+- public/js/engine/roundabout/right-of-way.js: How a design sits against the lines drawn as right of way.
+- public/js/engine/roundabout/speeds.js: Fastest path speeds (NCHRP Research Report 1043 section 9.4.3, after NCHRP Report 672 section 6.7.1).
+- public/js/engine/roundabout/truck-fit.js: How a truck driven along a line fits a roundabout: the tracks of its tires, the ground its whole body sweeps, and the
+- public/js/engine/roundabout/truck-turns.js: Every truck turn of an option: each vehicle the project checks, through each movement, on the best line a driver could
+- public/js/engine/roundabout/trucks.js: Truck turns: the best line a careful driver could steer through each movement, and how it fits.
 - public/js/engine/rules.js: Design limits and constants. Every number the engine uses to judge or build a design lives here,
 - public/js/engine/sight.js: Sight distance.
 - public/js/engine/tin.js: The triangulated ground surface (TIN) maths (docs/design.md, Phase 2): a Delaunay triangulation of points in plan, the
 - public/js/engine/transform.js: Moving, turning, scaling and mirroring drawn objects: each maker gives a T that a kind's transform (kinds/<kind>.js)
+- public/js/engine/vehicles.js: The design vehicles whose turns First Pass can draw and check, with the sizes AASHTO gives them, and the way one
 - public/js/shared/report-prompt.js: The line Report a problem's Copy for Claude puts on her clipboard (report-sheet.js), kept pure so it can be tested. It
 - public/js/shared/report-sheet.js: Report a problem: the sheet, loaded only when opened (ported from practice-hub). One text box, Add a screenshot, and
 - public/js/shared/report.js: Report a problem, loaded by the page (ported from practice-hub; report-sheet.js explains). Kept small: breadcrumbs, the

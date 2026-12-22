@@ -11,7 +11,7 @@ import { primBox, arcSweep, distToPrim } from '../draw/hit.js';
 import { boxOf } from '../draw/camera.js';
 import { DESIGN_LAYERS } from '../engine/layers.js';
 
-const LEG_LAYERS = ['splitter', 'centerline', 'entrance', 'exit', 'curb', 'edge'];
+const LEG_LAYERS = ['splitter', 'crossing', 'centerline', 'entrance', 'exit', 'curb', 'edge'];
 const ROUND_LAYERS = ['island', 'apron', 'inscribed'];
 const NO_SNAP = new Set(['far', 'farIn', 'farOut']);   // the ends of the lead-in lines, far out on the road
 export const FIRST_VIEW_MARGIN = 40;   // ft round the roundabout in the first view (the leg names sit inside it)
@@ -149,7 +149,7 @@ export function roughExtents(round) {
   return { x0: c.x - r, y0: c.y - r, x1: c.x + r, y1: c.y + r };
 }
 
-/** The world box of a check's `where` ({legs, movements, points, polygons}) in a result, or null. */
+/** The world box of a check's `where` ({legs, movements, points, polygons, lines}) in a result, or null. */
 export function whereBox(result, where) {
   const ix = indexOf(result);
   if (!ix || !where) return null;
@@ -162,5 +162,6 @@ export function whereBox(result, where) {
   }
   for (const p of where.points || []) pts.push(p);
   for (const poly of where.polygons || []) for (const p of poly) pts.push(p);
+  for (const l of where.lines || []) pts.push(l.a, l.b);
   return boxOf(pts, 25);
 }

@@ -19,6 +19,7 @@ export function initialState() {
     layersOff: OFF_AT_FIRST,   // the names of the layers she turned off in this drawing (draw/layer-view.js)
     layer: null,               // the layer new lines, arcs, circles and texts go on; null: each kind's own
     mark: null,             // the place of a polyline's vertex that Properties is on
+    turns: null,            // the truck turns on show, by key (app/truck-shapes.js turnKey); null: the tightest of each truck
     toggles: { grid: false, snap: false, ortho: false, polar: true, osnap: true, dyn: true },
     net: { state: 'local', text: 'Not saved: there is no key.' },
     photo: { state: 'off', text: '' },

@@ -2,7 +2,7 @@
 // If the engine's file names or exports change, only this file changes.
 export {
   evaluate, CHECKS, RULES, ruleById, resolveRules, PARAMS, LEG_PARAMS, ROUND_PARAMS, LEG_COUNT, paramFor, legField,
-  defaultRoundabout, defaultLeg, validate,
+  defaultRoundabout, defaultLeg, validate, VEHICLES, vehicleById,
   KINDS, kindOf, kindList, validateObject, shapeOf, measuresOf, gripsOf, boundsOf, nextId, pathInfo, getPath, setPath,
   objectsOf, segmentsOf, typeNameOf, objectWith, layersOf, layerOf, layerNamed, colorName, LINETYPES,
   moveBy, rotateAbout, scaleAbout, mirrorAcross, transformed, triangulate, sample, contours, surfaceMeasures, volumeAbove,

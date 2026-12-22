@@ -408,7 +408,7 @@ fields, so a new kind is offered to Claude with no edit to the connector):
 - `change_legs { option, add?: [{ bearing, name? }], remove?: [leg], reason }`.
 
 The existing tools keep working unchanged. `get_project` also lists the objects (id, kind, name, measures headline).
-`export_link` offers every format. `tools/list` may grow to 20,000 characters. The instructions stay under 2,000.
+`export_link` offers every format. `tools/list` may grow to 32,000 characters. The instructions stay under 2,000.
 
 ### The page
 

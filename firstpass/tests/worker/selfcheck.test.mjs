@@ -16,7 +16,7 @@ test('every line ok', async () => {
   assert.equal(r.json.ok, true);
   assert.deepEqual(r.json.lines.map(l => [l.id, l.ok]), [['database', true], ['users', true], ['engine', true], ['tiles', true], ['connector', true]]);
   assert.match(r.json.lines[0].text, /^The database answers\. You have 1 project\.$/);
-  assert.match(r.json.lines[2].text, /^The maths engine works out the default roundabout: 8 checks/);
+  assert.match(r.json.lines[2].text, /^The maths engine works out the default roundabout: 12 checks/);
   assert.equal((await t.call('GET', '/api/selfcheck', { key: null })).status, 401);
 });
 

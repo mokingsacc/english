@@ -2,30 +2,40 @@
 
 import { defaultRoundabout, defaultLeg } from '../../public/js/engine/roundabout/model.js';
 
-export function shapes() {
-  const def = defaultRoundabout();
+// The sizes the engine tests were worked out on. They are held here, apart from the ones a new design starts from
+// (roundabout/params.js), so that their numbers stay put when that starting design is improved.
+const PLAIN = { entryWidth: 16, entryRadius: 60, exitWidth: 17, exitRadius: 80, splitterLength: 110, splitterWidth: 14 };
+export const plainLeg = (...of) => ({ ...defaultLeg(...of), ...PLAIN });
+export function plainRound() {
+  const r = defaultRoundabout();
+  r.legs.forEach((l) => Object.assign(l, PLAIN));
+  return r;
+}
 
-  const t = defaultRoundabout();
-  t.legs = [0, 90, 270].map((b) => defaultLeg(b));
+export function shapes() {
+  const def = plainRound();
+
+  const t = plainRound();
+  t.legs = [0, 90, 270].map((b) => plainLeg(b));
 
   // The literal skew from the first brief, at the default sizes. Its legs 75 and 105 degrees apart leave too
   // little circle at the two close corners, so those corners are built with shorter curb radii (a warning).
-  const skew = defaultRoundabout();
-  skew.legs = [0, 75, 180, 255].map((b) => defaultLeg(b));
+  const skew = plainRound();
+  skew.legs = [0, 75, 180, 255].map((b) => plainLeg(b));
 
   // The default with the North leg turned 15 degrees: the corner it closes up is built with shorter radii.
-  const turned = defaultRoundabout();
+  const turned = plainRound();
   turned.legs[0].bearing = 15;
 
-  const big = defaultRoundabout();
+  const big = plainRound();
   big.icd = 300; big.circWidth = 24; big.apronWidth = 16;
   big.legs.forEach((l) => { Object.assign(l, { entryRadius: 120, exitRadius: 200, splitterLength: 150, splitterWidth: 20, entryWidth: 20, exitWidth: 22 }); });
 
-  const small = defaultRoundabout();
+  const small = plainRound();
   small.icd = 90; small.circWidth = 20; small.apronWidth = 10;
   small.legs.forEach((l) => { Object.assign(l, { entryRadius: 35, exitRadius: 45, splitterWidth: 6, entryWidth: 14.5, exitWidth: 15.5, splitterLength: 45 }); });
 
-  const offset = defaultRoundabout();
+  const offset = plainRound();
   offset.icd = 150;
   offset.legs.forEach((l) => { Object.assign(l, { entryWidth: 20, exitWidth: 21 }); });
   Object.assign(offset.legs[0], { offsetLeft: 12 });
@@ -33,10 +43,10 @@ export function shapes() {
   Object.assign(offset.legs[2], { approachSpeed: 30, entryRadius: 100, entryWidth: 22.5 });
   Object.assign(offset.legs[3], { entryWidth: 20, splitterWidth: 20 });
 
-  const six = defaultRoundabout();
+  const six = plainRound();
   six.icd = 200; six.circWidth = 20;
   six.legs = [0, 60, 120, 180, 240, 300].map((b, i) => ({
-    ...defaultLeg(b, `L${i + 1}`, `Leg ${i + 1}`), entryRadius: 50, exitRadius: 80, splitterWidth: 10, entryWidth: 19, exitWidth: 21.5,
+    ...plainLeg(b, `L${i + 1}`, `Leg ${i + 1}`), entryRadius: 50, exitRadius: 80, splitterWidth: 10, entryWidth: 19, exitWidth: 21.5,
   }));
 
   return { default: def, t, skew, turned, big, small, offset, six };

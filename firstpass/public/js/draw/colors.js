@@ -16,6 +16,9 @@ export const LAYERS = {
   inscribed:  { label: 'Inscribed circle', color: '#8a96a3', width: 1, dash: [6, 5] },
   entrance:   { label: 'Yield lines', color: '#ffffff', width: 1.4, dash: [5, 3] },
   exit:       { label: 'Exit lines', color: '#8a96a3', width: 1, dash: [2, 4] },
+  crossing:   { label: 'Crosswalks', color: '#f2f5f8', width: 1, bar: 'rgba(242,245,248,0.82)' },
+  truck:      { label: 'Truck turns', color: '#ffbf00', width: 1.2, tint: 0.13 },
+  beyond:     { label: 'Beyond the right of way', fill: 'rgba(255,59,48,0.30)' },
   landtake:   { label: 'Land take', color: '#ff00ff', width: 1, dash: [12, 6], fill: 'rgba(255,0,255,0.05)' },
   sightEntering:    { label: 'Sight triangle, entering', color: '#b08cff', width: 1, fill: 'rgba(176,140,255,0.13)' },
   sightCirculating: { label: 'Sight triangle, circulating', color: '#ffb35c', width: 1, fill: 'rgba(255,179,92,0.13)' },
@@ -39,6 +42,11 @@ export const LAYERS = {
   contourLabel: { label: 'Contour elevations', color: '#f3c891', halo: 'rgba(16,20,26,0.88)' },
   sketch:     { label: 'What a command is drawing', color: '#ffffff', width: 1.2 },
   ghost:      { label: 'What a command is moving', width: 1.2, alpha: 0.75 },
+};
+
+// Each design vehicle's own color, so two trucks drawn through the same turn can be told apart.
+export const TRUCKS = {
+  'SU-30': '#8fd6ff', 'SU-40': '#5fb4ff', 'BUS-40': '#7cf0c0', 'WB-40': '#ffbf00', 'WB-50': '#ff7ad1', 'WB-62': '#ff9a4d', 'WB-67': '#c79bff',
 };
 
 // Grips as the CAD original colors them: unselected (blue), under the cursor (pink), selected (dark red).

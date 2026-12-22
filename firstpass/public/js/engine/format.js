@@ -14,7 +14,7 @@ export function num(v, places = 1) {
   const f = 10 ** places;
   const r = Math.round(v * f) / f;
   if (Math.abs(r) >= 1000) return whole(r);
-  return String(r);
+  return String(r === 0 ? 0 : r);
 }
 
 /** A speed in whole miles per hour (limits and figures that are not compared). */
@@ -36,6 +36,11 @@ export function mph1(v, against = null) {
 
 export function ft(v) {
   return `${whole(v)} ft`;
+}
+
+/** An angle in degrees: "22.6°". */
+export function degrees(v, places = 1) {
+  return `${num(v, places)}\u00b0`;
 }
 
 /** A radius in ft, or "straight" when there is no curve. */

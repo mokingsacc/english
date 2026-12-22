@@ -12,6 +12,9 @@ export { CHECKS, checkById, runChecks } from './checks/index.js';
 export { derive } from './roundabout/derive.js';
 export { listMovements, solveMovement, pathRadii } from './roundabout/fastest-path.js';
 export { speedFromRadius, speedAfter, movementSpeeds, speedProfile } from './roundabout/speeds.js';
+export { VEHICLES, vehicleById, vehicleLength, axlesAt, bodiesAt, steerDegrees } from './vehicles.js';
+export { tireTracks, sweptEdges } from './roundabout/truck-fit.js';
+export { beyondRings } from './roundabout/right-of-way.js';
 export { stoppingSightDistance, stoppingSightDistanceRaw, intersectionSightLength } from './sight.js';
 export { solveBoxQP, kktResidual } from './qp.js';
 export {

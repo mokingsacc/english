@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { evaluate, defaultRoundabout, defaultLeg, CHECKS, RULES } from '../../public/js/engine/index.js';
-import { shapes } from './helpers.mjs';
+import { evaluate, CHECKS, RULES } from '../../public/js/engine/index.js';
+import { shapes, plainRound, plainLeg } from './helpers.mjs';
 
 const STATUS = new Set(['pass', 'warn', 'fail', 'info']);
 
@@ -21,10 +21,11 @@ function assertCheckShape(c) {
 }
 
 test('evaluate returns the design shape for the default roundabout', () => {
-  const e = evaluate(defaultRoundabout(), {});
+  const e = evaluate(plainRound(), {});
   assert.equal(e.ok, true);
   assert.deepEqual(e.problems, []);
-  assert.deepEqual(Object.keys(e).sort(), ['checks', 'geometry', 'headline', 'legs', 'movements', 'ok', 'problems']);
+  assert.deepEqual(Object.keys(e).sort(), ['checks', 'geometry', 'headline', 'legs', 'movements', 'ok', 'problems', 'rightOfWay', 'trucks']);
+  assert.deepEqual([e.rightOfWay, e.trucks], [null, null]);
   // Geometry is in state plane coordinates, about the centre.
   assert.deepEqual(e.geometry.center, { x: 6000000, y: 2000000 });
   for (const layer of ['curb', 'edge', 'centerline', 'splitter', 'island', 'apron', 'entrance', 'exit', 'landtake']) {
@@ -62,7 +63,7 @@ test('evaluate returns the design shape for the default roundabout', () => {
   assert.equal(byId['entry-speed'].limit, 25);
   assert.equal(byId['speed-consistency'].status, 'pass');
   assert.equal(byId['truck-turns'].status, 'info');
-  assert.match(byId['truck-turns'].explain, /not built yet/);
+  assert.match(byId['truck-turns'].explain, /not part of this answer/);
   assert.equal(byId['sight-intersection'].where.polygons.length, 8);
   // Headline.
   const h = e.headline;
@@ -76,10 +77,10 @@ test('evaluate returns the design shape for the default roundabout', () => {
 });
 
 test('evaluate is deterministic, whatever ran before it', () => {
-  const a = JSON.stringify(evaluate(defaultRoundabout(), {}));
+  const a = JSON.stringify(evaluate(plainRound(), {}));
   evaluate(shapes().six, {});
   evaluate(shapes().big, {});
-  const b = JSON.stringify(evaluate(defaultRoundabout(), {}));
+  const b = JSON.stringify(evaluate(plainRound(), {}));
   assert.equal(a, b);
 });
 
@@ -95,8 +96,8 @@ test('a T shape and the literal skew evaluate; corners that close up warn; legs 
 
   // The literal skew from the first brief (bearings 0, 75, 180, 255 at the default sizes) now builds, and
   // every movement fits, the right turns between the close legs included.
-  const literal = defaultRoundabout();
-  literal.legs = [0, 75, 180, 255].map((b) => defaultLeg(b));
+  const literal = plainRound();
+  literal.legs = [0, 75, 180, 255].map((b) => plainLeg(b));
   const skew = evaluate(literal, {});
   assert.ok(skew.ok, String(skew.problems));
   assert.equal(skew.movements.length, 12);
@@ -113,18 +114,18 @@ test('a T shape and the literal skew evaluate; corners that close up warn; legs 
   assert.equal(warn.length, 1);
   assert.match(warn[0].text, /^The East leg's entry curve and the North leg's exit curve meet with no circle between them, so they are built at \d+ ft and \d+ ft, not 60 ft and 80 ft\.$/);
   assert.ok(geo.fix && geo.fix.length);
-  assert.equal(turned.headline.warns, 1);
+  assert.equal(turned.headline.warns, turned.checks.filter((c) => c.status === 'warn').length);
   assert.ok(turned.movements.every((m) => m.ok));
   const E = turned.geometry.legs.find((L) => L.id === 'E'), N = turned.geometry.legs.find((L) => L.id === 'N');
   assert.ok(E.entryRadiusBuilt < 60 && N.exitRadiusBuilt < 80);
   assert.equal(turned.legs.find((L) => L.id === 'E').entryRadiusBuilt, E.entryRadiusBuilt);
 
   // Too close for even the smallest radii: ok false, the two legs named and how far apart they need to be.
-  const close = defaultRoundabout();
+  const close = plainRound();
   close.legs[0].bearing = 30;
   const bad = evaluate(close, {});
   assert.equal(bad.ok, false);
-  assert.match(bad.problems[0], /^The East leg and the North leg are too close together\. .* Spread the two legs about 12 degrees further apart, or make that entry or exit narrower\.$/);
+  assert.match(bad.problems[0], /^The East leg and the North leg are too close together for a 130 ft circle\. .* Make the circle at least \d+ ft across, spread the two legs about \d+ degrees further apart, or make that entry or exit narrower\.$/);
   assert.equal(bad.geometry, null);
   assert.equal(bad.checks.length, CHECKS.length);
   bad.checks.forEach(assertCheckShape);
@@ -132,13 +133,16 @@ test('a T shape and the literal skew evaluate; corners that close up warn; legs 
   for (const c of bad.checks.slice(1)) assert.equal(c.status, 'info');
   assert.equal(bad.headline.fails, 1);
   assert.match(bad.headline.text, /cannot be built/);
-  // The 12 degrees is right: 12 degrees back, it builds.
-  close.legs[0].bearing = 18;
+  // The angle it gives is right: that far back, it builds, and 2 degrees less does not.
+  const more = Number(/spread the two legs about (\d+) degrees/.exec(bad.problems[0])[1]);
+  close.legs[0].bearing = 30 - more;
   assert.ok(evaluate(close, {}).ok);
+  close.legs[0].bearing = 32 - more;
+  assert.equal(evaluate(close, {}).ok, false);
 });
 
 test('checks read the rules through the project settings', () => {
-  const strict = evaluate(defaultRoundabout(), { 'speed.entry.max': 20 });
+  const strict = evaluate(plainRound(), { 'speed.entry.max': 20 });
   assert.ok(strict.ok);
   const es = strict.checks.find((c) => c.id === 'entry-speed');
   assert.equal(es.status, 'fail');
@@ -146,18 +150,18 @@ test('checks read the rules through the project settings', () => {
   assert.deepEqual(es.where.legs, ['N', 'E', 'S', 'W']);
   assert.ok(es.fix && es.fix.length);
 
-  const warn = evaluate(defaultRoundabout(), { 'speed.consistency.warn': 5 });
+  const warn = evaluate(plainRound(), { 'speed.consistency.warn': 5 });
   assert.equal(warn.checks.find((c) => c.id === 'speed-consistency').status, 'warn');
-  assert.equal(warn.headline.warns, 1);
+  assert.equal(warn.headline.warns, evaluate(plainRound(), {}).headline.warns + 1);
 
   // A bigger curb clearance pulls the left turn further off the island. (At 6 ft a 12 ft approach lane no
   // longer fits past the splitter island nose: 6 ft from the nose and 6 ft from the outer curb.)
-  const wide = evaluate(defaultRoundabout(), { 'fp.offset.curb': 5.5 });
+  const wide = evaluate(plainRound(), { 'fp.offset.curb': 5.5 });
   assert.ok(Math.abs(wide.legs[0].R.R4 - 52.5) < 0.5, String(wide.legs[0].R.R4));
-  const tooWide = evaluate(defaultRoundabout(), { 'fp.offset.curb': 6 });
+  const tooWide = evaluate(plainRound(), { 'fp.offset.curb': 6 });
   assert.equal(tooWide.checks.find((c) => c.id === 'geometry').status, 'fail');
 
-  const bad = evaluate(defaultRoundabout(), { 'speed.entry.max': 'fast' });
+  const bad = evaluate(plainRound(), { 'speed.entry.max': 'fast' });
   assert.equal(bad.ok, false);
   assert.match(bad.problems[0], /project setting/);
 });
@@ -174,7 +178,7 @@ test('every rule the engine reads is in the rules table', () => {
 });
 
 test('sight triangles start at the eye in the entry lane and run back along the conflicting paths', () => {
-  const e = evaluate(defaultRoundabout(), {});
+  const e = evaluate(plainRound(), {});
   const C = e.geometry.center;
   for (const L of e.legs) {
     // The north leg's eye is west of the axis (the entry side) and about 50 ft beyond the circle.
@@ -203,7 +207,7 @@ test('ordinary curb radii evaluate: every movement fits and the shape check does
   for (const icd of [110, 130, 160, 200]) {
     for (const er of [30, 65, 100, 150]) {
       for (const xr of [40, 100, 200, 400]) {
-        const r = defaultRoundabout();
+        const r = plainRound();
         r.icd = icd;
         r.legs.forEach((l) => Object.assign(l, { entryRadius: er, exitRadius: xr }));
         const e = evaluate(r, {});
