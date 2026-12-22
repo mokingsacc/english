@@ -1,5 +1,6 @@
 // The geometry behind the editing commands and the object snaps: where lines and arcs cross, the nearest and the
-// perpendicular point on them, and the offset, trim, extend, fillet, explode, join and stretch of drawn objects. Pure:
+// perpendicular point on them, and the offset, trim, extend, break, explode, join, reverse and stretch of drawn objects
+// (the rounding of corners is in fillet.js). Pure:
 // each function takes objects as they are stored and answers the fields of the new ones, so a command only asks and the
 // change goes through the usual ops. Everything is plan geometry in feet; an elevation is kept where a point was and
 // shared out along a piece where a new point falls on it.
@@ -11,9 +12,10 @@
 //     (left of the way it runs, or outwards) and -dist
 //   trimObject(obj, edges, at) -> { parts: [{ kind, fields }] } | { error }      edges: segments that cut it
 //   extendObject(obj, edges, at) -> { fields } | { error }
-//   filletLines(a, atA, b, atB, r) -> { a, b, arc } | { error }    filletCorner(obj, i, r)  filletAll(obj, r)
 //   explodeObject(obj) -> [{ kind, fields }]              joinObjects([obj]) -> { fields, used: [id], left: [id] } | { error }
-//   stretchObject(obj, box, dx, dy) -> fields | null      the points inside the box moved
+//   breakObject(obj, p, q) -> { parts } | { error }       the part between two places taken out; one place twice cuts it there
+//   reverseObject(obj) -> { fields } | null               a polyline that runs the other way
+//   stretchObject(obj, area, dx, dy) -> fields | null      the points inside an area moved; area.holds(x, y) says which
 import { arcAt, arcParam, arcBulge, segLength, segmentsOf as piecesOf } from './curves.js';
 import { segmentsOf } from './objects.js';
 import { arcFields, arcOf } from './kinds/arc.js';
@@ -115,8 +117,8 @@ export function nearestPiece(obj, p, segs = segmentsOf(obj)) {
 // ---------------------------------------------------------------- parts of an object
 
 const samePlace = (a, b, tol = 5e-4) => hyp(a.x - b.x, a.y - b.y) <= tol;
-const elevationAt = (a, b, t) => (fin(a.z) && fin(b.z) ? r3(a.z + (b.z - a.z) * t) : null);
-const vertex = (p, z, bulge = 0) => ({ x: r3(p.x), y: r3(p.y), z: fin(z) ? r3(z) : null, ...(bulge ? { bulge: r7(bulge) } : {}) });
+export const elevationAt = (a, b, t) => (fin(a.z) && fin(b.z) ? r3(a.z + (b.z - a.z) * t) : null);
+export const vertex = (p, z, bulge = 0) => ({ x: r3(p.x), y: r3(p.y), z: fin(z) ? r3(z) : null, ...(bulge ? { bulge: r7(bulge) } : {}) });
 
 /** A polyline's vertices from place s0 to place s1, where a place is its piece's number and how far along that it is. */
 function between(obj, s0, s1) {
@@ -320,76 +322,7 @@ function leftOf(obj, segs, near, p) {
   return turnsLeft ? left(first, at) && left(second, at) : left(first, at) || left(second, at);
 }
 
-// ---------------------------------------------------------------- fillet, explode, join, stretch
-
-/** The arc of radius r tangent to two straight ways that meet at c, going out along u and v: its ends, or null. */
-function cornerArc(c, u, v, r) {
-  const cos = u.x * v.x + u.y * v.y, half = Math.acos(Math.max(-1, Math.min(1, cos))) / 2;
-  if (half < 1e-6 || Math.PI / 2 - half < 1e-9) return null;
-  const back = r / Math.tan(half);
-  const a = { x: c.x + u.x * back, y: c.y + u.y * back }, b = { x: c.x + v.x * back, y: c.y + v.y * back };
-  // From a to b the arc turns by 180 degrees less the corner's angle, to the side the corner lies on.
-  const turn = Math.PI - 2 * half, left = u.x * v.y - u.y * v.x < 0;
-  return { a, b, back, bulge: Math.tan(turn / 4) * (left ? 1 : -1) };
-}
-
-const straight = (o) => o.kind === 'line' && o.points.length === 2 && !o.points[0].bulge;
-
-/** Two lines rounded together (r 0: brought to a corner), each keeping the part she picked. */
-export function filletLines(A, atA, B, atB, r) {
-  if (!straight(A) || !straight(B)) return { error: 'FILLET takes two lines, or two neighbouring sides of one polyline.' };
-  const [s] = segmentsOf(A), [t] = segmentsOf(B);
-  const X = s && t ? crossings(s, t, { extS: true, extT: true })[0] : null;
-  if (!X) return { error: 'The lines are parallel, so they cannot be filleted.' };
-  const keep = (obj, seg, at) => {
-    // The end on the picked side of the corner stays; the other comes to it.
-    const q = nearestOn(seg, at), far = (p) => (p.x - X.x) * (q.x - X.x) + (p.y - X.y) * (q.y - X.y) > 0;
-    const i = far(obj.points[0]) && (!far(obj.points[1]) || hyp(obj.points[0].x - X.x, obj.points[0].y - X.y) >= hyp(obj.points[1].x - X.x, obj.points[1].y - X.y)) ? 0 : 1;
-    const p = obj.points[i], d = hyp(p.x - X.x, p.y - X.y);
-    return d > 1e-6 ? { i, d, u: { x: (p.x - X.x) / d, y: (p.y - X.y) / d } } : null;
-  };
-  const ka = keep(A, s, atA), kb = keep(B, t, atB);
-  if (!ka || !kb) return { error: 'The lines are parallel, so they cannot be filleted.' };
-  const arc = r > 0 ? cornerArc(X, ka.u, kb.u, r) : null;
-  if (r > 0 && (!arc || arc.back > ka.d + 1e-9 || arc.back > kb.d + 1e-9)) return { error: 'Radius is too large.' };
-  const cut = (obj, k, seg, to) => {
-    const t1 = seg.type === 'line' ? ((to.x - seg.a.x) * (seg.b.x - seg.a.x) + (to.y - seg.a.y) * (seg.b.y - seg.a.y)) / segLength(seg) ** 2 : 0;
-    const points = obj.points.map((p) => ({ ...p }));
-    points[1 - k.i] = vertex(to, elevationAt(obj.points[0], obj.points[1], t1));
-    return { points };
-  };
-  const a = cut(A, ka, s, arc ? arc.a : X), b = cut(B, kb, t, arc ? arc.b : X);
-  if (!arc) return { a, b, arc: null };
-  const [seg] = piecesOf([{ ...arc.a, bulge: arc.bulge }, arc.b]);
-  const za = a.points[1 - ka.i].z, zb = b.points[1 - kb.i].z;
-  return { a, b, arc: { kind: 'arc', fields: arcFields(seg, fin(za) && za === zb ? za : null) } };
-}
-
-/** A polyline with the corner at point i rounded (r 0 leaves it). */
-export function filletCorner(obj, i, r) {
-  const P = obj.points, n = P.length;
-  if (obj.kind !== 'line' || (!obj.closed && (i <= 0 || i >= n - 1))) return { error: 'FILLET takes two lines, or two neighbouring sides of one polyline.' };
-  const p = P[(i - 1 + n) % n], c = P[i], q = P[(i + 1) % n];
-  if (p.bulge || c.bulge) return { error: 'Only a corner between two straight sides can be filleted.' };
-  const dp = hyp(p.x - c.x, p.y - c.y), dq = hyp(q.x - c.x, q.y - c.y);
-  const arc = r > 0 && dp > 0 && dq > 0 ? cornerArc(c, { x: (p.x - c.x) / dp, y: (p.y - c.y) / dp }, { x: (q.x - c.x) / dq, y: (q.y - c.y) / dq }, r) : null;
-  if (!arc) return { error: r > 0 ? 'Those sides are in one line, so there is no corner to round.' : 'Enter a radius above 0 first.' };
-  if (arc.back > dp + 1e-9 || arc.back > dq + 1e-9) return { error: 'Radius is too large.' };
-  const points = P.map((v) => ({ ...v }));
-  points.splice(i, 1, vertex(arc.a, elevationAt(c, p, arc.back / dp), arc.bulge), vertex(arc.b, elevationAt(c, q, arc.back / dq)));
-  return { fields: { points } };
-}
-
-/** Every corner of a polyline rounded that can be: { fields, done, left } where left counts the corners too tight for r. */
-export function filletAll(obj, r) {
-  let o = { ...obj, points: obj.points.map((p) => ({ ...p })) }, done = 0, left = 0;
-  for (let i = o.closed ? 0 : 1; i < o.points.length - (o.closed ? 0 : 1); i++) {
-    const got = filletCorner(o, i, r);
-    if (got.error) { if (got.error === 'Radius is too large.') left++; continue; }
-    o = { ...o, points: got.fields.points }; done++; i++;
-  }
-  return { fields: { points: o.points }, done, left };
-}
+// ---------------------------------------------------------------- explode, join, break, reverse, stretch
 
 export function explodeObject(obj) {
   if (obj.kind !== 'line' || (obj.points.length === 2 && !obj.points[0].bulge && !obj.closed)) return [];
@@ -404,12 +337,50 @@ function chainOf(o) {
   if (o.kind === 'arc') { const a = arcOf(o); return [vertex(arcAt(a, 0), o.center.z, arcBulge(a)), vertex(arcAt(a, 1), o.center.z)]; }
   return null;
 }
+/** A polyline's points the other way round, each arc still bending the way it lies. */
 function turned(pts) {
-  return pts.map((p, i) => { const { bulge, ...q } = pts[pts.length - 1 - i]; void bulge; const b = i < pts.length - 1 ? pts[pts.length - 2 - i].bulge : 0; return b ? { ...q, bulge: -b } : q; });
+  const n = pts.length;
+  return pts.map((_, i) => { const { bulge, ...q } = pts[n - 1 - i]; void bulge; const b = pts[(2 * n - 2 - i) % n].bulge || 0; return b ? { ...q, bulge: -b } : q; });
+}
+export const reverseObject = (obj) => (obj.kind === 'line' ? { fields: { points: turned(obj.points) } } : null);
+
+/** An object with the part between two places on it taken out (a circle's and a closed shape's from p on to q), or cut in two at one place. */
+export function breakObject(obj, p, q = p) {
+  if (!EDITABLE.has(obj.kind)) return { error: 'Cannot BREAK this object.' };
+  const place = (w) => { const near = nearestPiece(obj, w); return near ? (near.seg.i ?? 0) + near.t : null; };
+  const a = place(p), b = place(q);
+  if (a === null || b === null) return { error: 'Cannot BREAK this object.' };
+  const total = obj.kind === 'line' ? (obj.closed ? obj.points.length : obj.points.length - 1) : 1;
+  const one = Math.abs(a - b) < 1e-7;
+  if (obj.kind === 'circle' || obj.closed) {
+    if (one && obj.kind === 'circle') return { error: 'A circle cannot be cut at one place. Give two places.' };
+    return { parts: partsOf(obj, [[b, one ? a + total : a + (a <= b ? total : 0)]]) };
+  }
+  const lo = Math.min(a, b), hi = Math.max(a, b);
+  const parts = partsOf(obj, [[0, lo], [hi, total]]);
+  if (one && parts.length < 2) return { error: 'That is the end of the object, so there is nothing to cut.' };
+  return { parts };
 }
 
-/** Objects that touch end to end as one polyline, growing from the first. */
+/** Straight lines that all lie in one line, gaps between them or not, as the one line from end to end; null when they do not. */
+function oneLine(objects, tol) {
+  if (!objects.every((o) => o.kind === 'line' && !o.closed && o.points.length === 2 && !o.points[0].bulge)) return null;
+  const [a, b] = objects[0].points, dx = b.x - a.x, dy = b.y - a.y, L = hyp(dx, dy);
+  if (!(L > 0)) return null;
+  let lo = null, hi = null;
+  for (const p of objects.flatMap((o) => o.points)) {
+    if (Math.abs(dx * (p.y - a.y) - dy * (p.x - a.x)) / L > tol) return null;
+    const t = dx * (p.x - a.x) + dy * (p.y - a.y);
+    if (!lo || t < lo.t) lo = { t, p };
+    if (!hi || t > hi.t) hi = { t, p };
+  }
+  return { fields: { points: [{ ...lo.p }, { ...hi.p }], closed: false }, used: objects.map((o) => o.id), left: [] };
+}
+
+/** Objects that touch end to end as one polyline, growing from the first; lines in one line become one line. */
 export function joinObjects(objects, tol = 0.01) {
+  const straight = objects.length > 1 ? oneLine(objects, tol) : null;
+  if (straight) return straight;
   const chains = objects.map((o) => ({ id: o.id, pts: chainOf(o) }));
   if (!chains.length || !chains[0].pts) return { error: 'Lines, arcs and open polylines can be joined.' };
   let pts = chains[0].pts;
@@ -440,9 +411,9 @@ export function joinObjects(objects, tol = 0.01) {
   return { fields: { points: closed ? pts.slice(0, -1) : pts, closed }, used, left: objects.map((o) => o.id).filter((id) => !used.includes(id)) };
 }
 
-/** The points of an object inside a box moved: its new fields, or null when none is. */
-export function stretchObject(obj, box, dx, dy) {
-  const inside = (p) => p.x >= box.x0 && p.x <= box.x1 && p.y >= box.y0 && p.y <= box.y1;
+/** The points of an object inside an area (a window or a lasso) moved: its new fields, or null when none is. */
+export function stretchObject(obj, area, dx, dy) {
+  const inside = (p) => area.holds(p.x, p.y);
   const move = (p) => (inside(p) ? { ...p, x: r3(p.x + dx), y: r3(p.y + dy) } : p);
   if (obj.kind === 'line' || obj.kind === 'surface') return obj.points.some(inside) ? { points: obj.points.map(move) } : null;
   if (obj.kind === 'arc') {

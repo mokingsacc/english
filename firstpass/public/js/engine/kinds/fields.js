@@ -124,6 +124,14 @@ export function cleanTextField(raw, field, whose) {
   return { value: s, problems: [] };
 }
 
+/**
+ * A point's three rows for the property sheet (kind.props, objects.js propsOf): "Center X", "Center Y", "Center Z", each
+ * with the path that changes it (none when path is null: a figure, not a field).
+ */
+export function pointProps(cat, word, path, p, { names = ['X', 'Y', 'Z'], needZ = false } = {}) {
+  return ['x', 'y', 'z'].map((c, i) => ({ cat, label: `${word ? `${word} ` : ''}${names[i]}`, value: p[c] ?? null, type: c === 'z' && !needZ ? 'elevation' : 'number', ...(path ? { path: `${path}.${c}` } : {}) }));
+}
+
 /** The fields raw has that the kind does not: a sentence naming the first and listing the kind's fields, or null. */
 export function unknownFields(raw, kind) {
   const known = new Set([...COMMON, ...kind.fields.map((f) => f.path)]);

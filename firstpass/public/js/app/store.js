@@ -4,6 +4,7 @@
 //   const store = createStore(initial); store.set({ selection: [...] }, 'selection'); store.on((state, why) => ...)
 // A new piece of state: add it to initialState() with its default.
 import { defaultDisplay } from '../draw/colors.js';
+import { OFF_AT_FIRST } from '../draw/layer-view.js';
 
 export function initialState() {
   return {
@@ -15,7 +16,10 @@ export function initialState() {
     objectDraft: null,      // one object's point being dragged: { id, path, at, base } (app/object-drag.js)
     focusCheck: null,       // the check chosen in the Checks window ({ id, option })
     display: defaultDisplay(),
-    toggles: { grid: false, polar: true, osnap: true, dyn: true },
+    layersOff: OFF_AT_FIRST,   // the names of the layers she turned off in this drawing (draw/layer-view.js)
+    layer: null,               // the layer new lines, arcs, circles and texts go on; null: each kind's own
+    mark: null,             // the place of a polyline's vertex that Properties is on
+    toggles: { grid: false, snap: false, ortho: false, polar: true, osnap: true, dyn: true },
     net: { state: 'local', text: 'Not saved: there is no key.' },
     photo: { state: 'off', text: '' },
   };

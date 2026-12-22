@@ -1,19 +1,24 @@
 // Paints the objects in the plan view (docs/design.md Phase 2, The page): surfaces as faint triangle edges with their
-// border and contour lines, the major contours stronger and labelled with their level; lines and closed shapes; points
-// with their level beside them. Each object's lines are built once into canvas paths, in feet from the object's own
+// border and contour lines, the major contours stronger and labeled with their elevation; lines, arcs and circles in
+// their layer's color and linetype; texts at their height and angle; points with their number, elevation and description
+// beside them. An object on a layer that is off is not in the scene (app/object-scene.js).
+// Each object's lines are built once into canvas paths, in feet from the object's own
 // middle (object-paint.js), and drawn through a transform, so a pan or a zoom only strokes them again; they are built
 // again only when that object changes (app/shapes.js). The model layer draws every object but the one being dragged;
 // the overlay draws that one each frame, a surface from its kept paths with only the triangles round the moved point
 // worked out again (object-paint.js starPreview), so a drag frame never triangulates 5,000 points.
 //   paintObjectsUnder(ctx, cam, scene)  surfaces, under the roundabout    paintObjectsOver  lines, points, labels
 //   paintObjectDrag(ctx, cam, scene)    the object under her hand          paintObjectMarks  selection and rollover
-//   paintSketch(ctx, cam, scene)        the line a command is drawing (LINE), with its points
-// A new kind needs nothing here: it is drawn from its shape (paths, points, mesh, contours).
+//   paintSketch(ctx, cam, scene)        what a command is drawing (LINE) or moving (MOVE, ROTATE), under the cursor
+// A new kind needs nothing here: it is drawn from its shape (paths, points, mesh, contours, texts).
 import { LAYERS } from './colors.js';
 import { haloText } from './prims.js';
+import { LINE_SPACING } from '../engine/kinds/text.js';
+import { layerOf } from '../engine/layers.js';
 import { meshList, pathList, pointList, contourLabels, pointLabels } from './object-paint.js';
 
 const FONT = '11px "Segoe UI", system-ui, sans-serif';
+const LABEL_LINE_PX = 13;  // from one line of a point's label to the next
 const DENSE_PX = 3;        // triangle edges shorter than this on screen, on average, are not drawn (a grey blur)
 const CLIP_GROW_PX = 1.5;  // the kept drawing is left out a little beyond the moved triangles, so no old line shows
 
@@ -88,18 +93,48 @@ function paintSurface(ctx, cam, e, scene) {
   });
 }
 
-/** Lines and closed shapes of one object, from kept paths. */
+const styleOf = (scene, obj) => (scene.layers ? scene.layers.style(layerOf(obj)) : { color: LAYERS.objLine.color, dash: null });
+
+/** The lines of one object, from kept paths, in its layer's color and linetype. */
 function paintPaths(ctx, cam, e, scene) {
   const L = pathsOf(e), P = pathPaths(e);
   if (!L || !P) return;
+  const s = styleOf(scene, e.obj);
   inFeet(ctx, cam, scene.dpr || 1, L.origin, (px) => {
     ctx.lineJoin = 'round';
-    for (const { path, closed } of P) {
-      const st = closed ? LAYERS.objShape : LAYERS.objLine;
-      if (closed && st.fill) { ctx.fillStyle = st.fill; ctx.fill(path); }
-      strokeFeet(ctx, path, st, px);
-    }
+    for (const { path } of P) strokeFeet(ctx, path, { color: s.color, width: LAYERS.objLine.width }, px, s.dash);
   });
+}
+
+const CAP = 0.716;          // a capital letter's height in the drawing's letter, of the size asked for
+const SMALL_TEXT_PX = 2.5;  // text lower than this on screen is drawn as a line, as the CAD original does
+const TEXT_FONT = 'Arial, "Helvetica Neue", "Liberation Sans", sans-serif';
+
+/** Texts at their height and angle; one too small to read is a line along its foot. */
+export function paintTexts(ctx, cam, texts, color) {
+  for (const t of texts || []) {
+    const px = t.height * cam.k;
+    ctx.save();
+    ctx.translate(cam.sx(t.x), cam.sy(t.y));
+    ctx.rotate((-t.rotation * Math.PI) / 180);
+    ctx.fillStyle = ctx.strokeStyle = color;
+    ctx.setLineDash([]);
+    if (px < SMALL_TEXT_PX) {
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      t.lines.forEach((l, i) => { const y = i * LINE_SPACING * px - px / 2; ctx.moveTo(0, y); ctx.lineTo(l.length * 0.6 * px, y); });
+      ctx.stroke();
+    } else {
+      // One size of letter, scaled to its height, so any zoom draws the same shapes.
+      const k = px / CAP / 100;
+      ctx.scale(k, k);
+      ctx.font = `100px ${TEXT_FONT}`;
+      ctx.textBaseline = 'alphabetic';
+      ctx.textAlign = 'left';
+      t.lines.forEach((l, i) => ctx.fillText(l, 0, i * LINE_SPACING * 100 * CAP));
+    }
+    ctx.restore();
+  }
 }
 
 /** A point's mark: a small circle with a cross through it (the CAD node). */
@@ -110,19 +145,27 @@ function pointMark(ctx, x, y) {
   ctx.moveTo(x, y - 6); ctx.lineTo(x, y + 6);
 }
 
+/** Points in their layers' colors: one stroke for each color. */
 function paintPoints(ctx, cam, list) {
-  if (!list.length) return;
-  ctx.beginPath();
+  const byColor = new Map();
   for (const p of list) {
     const x = cam.sx(p.x), y = cam.sy(p.y);
     if (x < -10 || y < -10 || x > cam.w + 10 || y > cam.h + 10) continue;
-    pointMark(ctx, x, y);
+    const c = p.color || LAYERS.objPoint.color;
+    if (!byColor.has(c)) byColor.set(c, []);
+    byColor.get(c).push(x, y);
   }
-  ctx.strokeStyle = LAYERS.objPoint.color;
   ctx.lineWidth = LAYERS.objPoint.width;
   ctx.setLineDash([]);
-  ctx.stroke();
+  for (const [c, xy] of byColor) {
+    ctx.beginPath();
+    for (let i = 0; i < xy.length; i += 2) pointMark(ctx, xy[i], xy[i + 1]);
+    ctx.strokeStyle = c;
+    ctx.stroke();
+  }
 }
+/** A shape's points with the color of the object's layer. */
+const colored = (list, color) => list.map((p) => ({ ...p, color }));
 
 function paintContourLabels(ctx, labels) {
   if (!labels.length) return;
@@ -144,12 +187,12 @@ function paintPointLabels(ctx, labels) {
   ctx.font = FONT;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  for (const l of labels) haloText(ctx, l.text, l.x, l.y, LAYERS.levelLabel.color, LAYERS.levelLabel.halo);
+  for (const l of labels) l.lines.forEach((t, i) => haloText(ctx, t, l.x, l.y + i * LABEL_LINE_PX, l.color || LAYERS.objPoint.color, LAYERS.pointLabel.halo));
 }
 
 const listOf = (scene) => (scene.objects && scene.objects.list) || [];
 
-// The level labels written at the last paint of the model, for the browser tests and for looking in from the console.
+// The elevation labels written at the last paint of the model, for the browser tests and for looking in from the console.
 let drawn = { contours: [], points: [] };
 export const drawnLabels = () => drawn;
 
@@ -172,7 +215,8 @@ export function paintObjectsOver(ctx, cam, scene) {
   for (const e of O.list) {
     if (e.id === O.dragId || !onScreen(cam, e.bounds)) continue;
     if (!e.shape.mesh) paintPaths(ctx, cam, e, scene);
-    for (const p of pointsOf(e)) pts.push(p);
+    if (e.shape.points.length) pts.push(...colored(pointsOf(e), styleOf(scene, e.obj).color));
+    if (e.shape.texts && e.shape.texts.length) paintTexts(ctx, cam, e.shape.texts, styleOf(scene, e.obj).color);
   }
   paintPoints(ctx, cam, pts);
   const taken = [];
@@ -230,64 +274,79 @@ export function paintObjectDrag(ctx, cam, scene) {
     const L = meshOf(e);
     if (L && D.contours !== false) paintContourLabels(ctx, contourLabels(L.majors, cam, []));
   } else if (d.shape) {
-    const shape = d.shape;
-    for (const p of shape.paths || []) {
-      if (!p.pts || p.pts.length < 2) continue;
-      ctx.beginPath();
-      p.pts.forEach((q, i) => { const x = cam.sx(q.x), y = cam.sy(q.y); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
-      if (p.closed) ctx.closePath();
-      const st = p.closed ? LAYERS.objShape : LAYERS.objLine;
-      if (p.closed && st.fill) { ctx.fillStyle = st.fill; ctx.fill(); }
-      ctx.strokeStyle = st.color; ctx.lineWidth = st.width; ctx.setLineDash([]); ctx.stroke();
-    }
-    const pts = pointList(shape);
+    const s = styleOf(scene, d.obj);
+    paintShape(ctx, cam, d.shape, s, LAYERS.objLine.width);
+    const pts = colored(pointList(d.shape), s.color);
     paintPoints(ctx, cam, pts);
     paintPointLabels(ctx, pointLabels(pts, cam, []));
   }
   ctx.restore();
 }
 
-/** Selected objects in the selection's dashed blue, the one under the cursor in the lighter rollover colour. */
+/** A shape's lines and texts traced afresh (what moves with the cursor, so it is not worth keeping paths for). */
+function paintShape(ctx, cam, shape, style, width) {
+  for (const p of shape.paths || []) {
+    if (!p.pts || p.pts.length < 2) continue;
+    ctx.beginPath();
+    tracePts(ctx, cam, p.pts, p.closed);
+    ctx.strokeStyle = style.color; ctx.lineWidth = width; ctx.setLineDash(style.dash || []); ctx.stroke();
+  }
+  if (shape.texts && shape.texts.length) paintTexts(ctx, cam, shape.texts, style.color);
+}
+function tracePts(ctx, cam, pts, closed) {
+  pts.forEach((q, i) => { const x = cam.sx(q.x), y = cam.sy(q.y); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
+  if (closed) ctx.closePath();
+}
+
+/** Selected objects with a blue glow under their own color, the one under the cursor with a fainter one. */
 export function paintObjectMarks(ctx, cam, scene) {
   const O = scene.objects;
   if (!O || (!O.selected.size && !O.hover)) return;
   ctx.save();
   ctx.lineJoin = 'round';
-  for (const [ids, st, alpha] of [[O.hover && !O.selected.has(O.hover) ? new Set([O.hover]) : null, LAYERS.hover, 0.55], [O.selected, LAYERS.selection, 0.9]]) {
+  for (const [ids, st] of [[O.hover && !O.selected.has(O.hover) ? new Set([O.hover]) : null, LAYERS.hover], [O.selected, LAYERS.selection]]) {
     if (!ids || !ids.size) continue;
+    const on = listOf(scene).filter((e) => ids.has(e.id) && onScreen(cam, e.bounds));
+    const shapes = on.map((e) => (e.id === O.dragId && O.drag && O.drag.shape ? O.drag.shape : e.shape));
     ctx.beginPath();
-    for (const e of listOf(scene)) {
-      if (!ids.has(e.id) || !onScreen(cam, e.bounds)) continue;
-      const shape = e.id === O.dragId && O.drag && O.drag.shape ? O.drag.shape : e.shape;
-      for (const p of shape.paths || []) {
-        if (!p.pts || p.pts.length < 2) continue;
-        p.pts.forEach((q, i) => { const x = cam.sx(q.x), y = cam.sy(q.y); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
-        if (p.closed) ctx.closePath();
-      }
-      for (const q of shape.points || []) { const x = cam.sx(q.x), y = cam.sy(q.y); ctx.moveTo(x + 7, y); ctx.arc(x, y, 7, 0, 2 * Math.PI); }
+    for (const shape of shapes) {
+      for (const p of shape.paths || []) if (p.pts && p.pts.length > 1) tracePts(ctx, cam, p.pts, p.closed);
+      for (const q of shape.points || []) { const x = cam.sx(q.x), y = cam.sy(q.y); ctx.moveTo(x + 6, y); ctx.arc(x, y, 6, 0, 2 * Math.PI); }
+      for (const t of shape.texts || []) tracePts(ctx, cam, t.box, true);
     }
     ctx.strokeStyle = st.color;
     ctx.lineWidth = st.width;
-    ctx.globalAlpha = alpha;
-    ctx.setLineDash(st.dash || []);
+    ctx.globalAlpha = st.alpha;
+    ctx.setLineDash([]);
     ctx.stroke();
+    ctx.globalAlpha = 1;
+    on.forEach((e, i) => { if (!shapes[i].mesh) paintShape(ctx, cam, { paths: shapes[i].paths }, styleOf(scene, e.obj), LAYERS.objLine.width + 0.4); });
   }
   ctx.restore();
 }
 
-/** The points a command has taken so far (LINE): the line through them, and a small square at each. */
+/** What a running command is drawing (LINE's pieces so far) and what it is moving, where the cursor would put it. */
 export function paintSketch(ctx, cam, scene) {
-  const s = scene.sketch;
-  if (!s || !Array.isArray(s.pts) || !s.pts.length) return;
+  const s = scene.sketch, g = scene.ghost;
+  if (!s && !g) return;
   ctx.save();
-  ctx.setLineDash([]);
-  ctx.beginPath();
-  s.pts.forEach((q, i) => { const x = cam.sx(q.x), y = cam.sy(q.y); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
-  if (s.closed) ctx.closePath();
-  ctx.strokeStyle = LAYERS.sketch.color;
-  ctx.lineWidth = LAYERS.sketch.width;
-  ctx.stroke();
-  ctx.fillStyle = LAYERS.sketch.color;
-  for (const q of s.pts) ctx.fillRect(Math.round(cam.sx(q.x)) - 2, Math.round(cam.sy(q.y)) - 2, 4, 4);
+  ctx.lineJoin = 'round';
+  if (g) {
+    ctx.globalAlpha = LAYERS.ghost.alpha;
+    for (const o of g) {
+      const st = styleOf(scene, o.obj);
+      paintShape(ctx, cam, o.shape, st, LAYERS.ghost.width);
+      if (o.shape.points.length) paintPoints(ctx, cam, colored(pointList(o.shape), st.color));
+    }
+    ctx.globalAlpha = 1;
+  }
+  if (s && Array.isArray(s.pts) && s.pts.length > 1) {
+    ctx.beginPath();
+    tracePts(ctx, cam, s.pts, s.closed);
+    ctx.strokeStyle = s.color || LAYERS.sketch.color;
+    ctx.lineWidth = LAYERS.sketch.width;
+    ctx.setLineDash([]);
+    ctx.stroke();
+  }
   ctx.restore();
 }

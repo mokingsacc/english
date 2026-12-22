@@ -1,4 +1,4 @@
-/* What floats over the workspace: shortcut and flyout menus, the two-stage tooltips, the small windows and the Layers palette. */
+/* What floats over the workspace: shortcut and flyout menus, the two-stage tooltips, the small windows and the Layer Properties Manager. */
 
 /* ---- menus */
 .menu { position: fixed; z-index: 1000; min-width: 190px; padding: 3px 0; background: #2f3641; border: 1px solid #5b6778; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5); user-select: none; }
@@ -46,13 +46,56 @@ dialog.dlg::backdrop { background: rgba(10, 14, 18, 0.45); }
 .proj b { display: block; }
 .proj small { color: var(--c-ink-dim); }
 
-/* ---- floating Layers palette */
+/* what a small window holds (ui/modal.js) */
+.dlg-field { display: grid; grid-template-columns: minmax(110px, 36%) minmax(0, 1fr); align-items: center; gap: 4px 10px; min-height: 30px; }
+.dlg-label { color: var(--c-ink); }
+.dlg-help { grid-column: 2; color: var(--c-ink-dim); font-size: 11.5px; padding-bottom: 6px; }
+.dlg-field input[type="text"], .dlg-field input[type="number"], .dlg-field select { width: 100%; height: 24px; }
+.dlg-problem { min-height: 16px; margin: 8px 0 0 !important; color: #ff8b7f; }
+.dlg-group { margin: 0 0 10px; padding: 6px 12px 10px; border: 1px solid var(--c-line); border-radius: 2px; }
+.dlg-group legend { padding: 0 6px; color: var(--c-ink-dim); }
+.dlg-check { display: flex; align-items: center; gap: 8px; min-height: 24px; }
+.dlg-check input { margin: 0; accent-color: var(--c-accent); }
+.dlg-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; padding: 4px 0 6px 22px; }
+.dlg-row { display: flex; gap: 8px; }
+dialog.drafting { width: min(460px, calc(100vw - 32px)); }
+dialog.quick, dialog.colors, dialog.text { width: min(430px, calc(100vw - 32px)); }
+dialog.text textarea { display: block; width: 100%; margin: 0 0 8px; padding: 6px 8px; resize: vertical; border: 1px solid var(--c-line); border-radius: 2px; background: var(--c-field); color: var(--c-ink); font: inherit; line-height: 1.45; }
+
+/* Select Color (ui/color-dialog.js) */
+.cl-grid { display: grid; grid-template-columns: repeat(24, 1fr); gap: 1px; margin: 0 0 10px; }
+.cl-grid.nine { grid-template-columns: repeat(9, 22px); gap: 4px; }
+.cl-cell { height: 15px; padding: 0; border: 1px solid transparent; }
+.nine .cl-cell { height: 20px; }
+.cl-cell:hover { border-color: #fff; }
+.cl-cell.on { border-color: #fff; box-shadow: 0 0 0 1px #000 inset; }
+.cl-pick { display: flex; align-items: center; gap: 8px; }
+
+/* ---- the Layer Properties Manager (ui/layer-manager.js) */
 .floating { position: fixed; z-index: 900; background: var(--c-palette); border: 1px solid #5b6778; box-shadow: 0 8px 26px rgba(0, 0, 0, 0.5); }
-.fl-head { display: flex; align-items: center; justify-content: space-between; height: 26px; padding: 0 2px 0 10px; background: var(--c-frame); border-bottom: 1px solid #1f252d; font-weight: 600; }
-.layers-pal { width: 280px; }
-.ly-row { display: grid; grid-template-columns: 36px 48px minmax(0, 1fr); align-items: center; height: 24px; padding: 0 6px; border-bottom: 1px solid #2d343e; background: var(--c-row); }
+.fl-head { display: flex; align-items: center; justify-content: space-between; height: 26px; padding: 0 2px 0 10px; background: var(--c-frame); border-bottom: 1px solid #1f252d; font-weight: 600; user-select: none; }
+.layers-pal { width: min(680px, calc(100vw - 16px)); height: min(420px, calc(100vh - 60px)); min-width: 380px; min-height: 160px; display: flex; flex-direction: column; resize: both; overflow: hidden; }
+.ly-bar { flex: none; display: flex; align-items: center; gap: 3px; height: 32px; padding: 0 6px; border-bottom: 1px solid #262c35; }
+.ly-current { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.ly-gap { flex: 1; }
+.ly-tool { flex: none; width: 26px; height: 24px; padding: 0; border: 1px solid transparent; border-radius: 2px; background: transparent; display: grid; place-items: center; }
+.ly-tool:hover { background: var(--c-hover); border-color: #607086; }
+.ly-search { width: 170px; height: 22px; margin-left: 6px; padding: 0 6px; border: 1px solid var(--c-line); border-radius: 2px; background: var(--c-field); color: var(--c-ink); }
+.ly-rows { flex: 1; min-height: 0; overflow: auto; outline: none; }
+.ly-row { display: grid; grid-template-columns: 44px minmax(110px, 1.2fr) 34px 96px 92px minmax(90px, 1.4fr); align-items: center; height: 22px; padding: 0 6px; border-bottom: 1px solid #2d343e; background: var(--c-row); white-space: nowrap; user-select: none; }
+.ly-row > * { overflow: hidden; text-overflow: ellipsis; }
+.ly-row:hover { background: #424b59; }
+.ly-row.on { background: var(--c-select); }
 .ly-row.off { color: var(--c-ink-dim); }
-.ly-headrow { background: var(--c-cat); color: var(--c-ink-dim); font-weight: 600; }
-.ly-bulb { width: 26px; height: 20px; padding: 0; border: 0; border-radius: 2px; background: transparent; display: grid; place-items: center; }
-.ly-bulb:hover { background: var(--c-hover); }
-.ly-swatch { width: 16px; height: 12px; border: 1px solid #1c2229; }
+.ly-headrow, .ly-headrow:hover { flex: none; background: var(--c-cat); color: var(--c-ink-dim); font-weight: 600; }
+.ly-status { display: grid; place-items: center; }
+.ly-row.current .ly-name { font-weight: 600; }
+.ly-name input { width: 100%; height: 19px; }
+.ly-bulb, .ly-color, .ly-type { height: 20px; padding: 0 4px; border: 0; border-radius: 2px; background: transparent; color: inherit; text-align: left; }
+.ly-bulb { width: 26px; padding: 0; display: grid; place-items: center; }
+.ly-color { display: flex; align-items: center; gap: 6px; }
+.ly-bulb:hover, .ly-color:hover, .ly-type:hover { background: var(--c-hover); }
+.ly-what { color: var(--c-ink-dim); }
+.ly-foot { flex: none; height: 22px; line-height: 22px; padding: 0 8px; border-top: 1px solid #262c35; color: var(--c-ink-dim); background: #2f3641; }
+.ly-swatch { flex: none; display: inline-block; width: 14px; height: 12px; border: 1px solid #1c2229; }
+.ly-swatch.big { width: 34px; height: 24px; }

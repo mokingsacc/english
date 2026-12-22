@@ -1,10 +1,12 @@
-// Dynamic input: the small box by the cursor while a grip is dragged, showing the value being changed (its label from
-// the parameters table) in a field she can type into. Enter takes the typed value, Tab moves to the next field (the
-// centre grip has easting and northing; an object's point has easting, northing and level, the level left empty for
-// none), Esc puts the value back. A radius shows as it is built; when the radius asked
-// for and the one built differ, a line under the field says both ("asked 250.00 ft, built 132.00 ft"). The box stays
-// inside the drawing: near an edge it goes to the other side of the cursor (its size is measured when it opens and when
-// the note shows or goes, never on every move).
+// Dynamic input: what is asked and its values beside the cursor, as in the CAD original (F12).
+// While a grip is dragged: the value being changed (its label from the parameters table) in a field she can type into.
+// Enter takes the typed value, Tab moves to the next field (the center grip has easting and northing; an object's point
+// has easting, northing and elevation, the elevation left empty for none), Esc puts the value back. A radius shows as it
+// is built; when the radius asked for and the one built differ, a line under the field says both ("asked 250.00 ft,
+// built 132.00 ft"). The box stays inside the drawing: near an edge it goes to the other side of the cursor (its size is
+// measured when it opens and when the note shows or goes, never on every move).
+// While a command asks (prompt()): its words and, at a point prompt, the place under the cursor: X and Y for a first
+// point, a distance and an angle after it. What she types goes to the command line and shows here as she types it.
 import { h, setText } from './dom.js';
 
 export function createDynInput(app, host) {
@@ -14,6 +16,44 @@ export function createDynInput(app, host) {
   let bw = 0, bh = 0;   // the box's size, measured when it opens and when the note shows or goes
   const measure = () => { bw = box.offsetWidth; bh = box.offsetHeight; };
   const EDGE = 8;
+
+  // ---- the prompt by the cursor
+  const pWords = h('span', { class: 'dynp-words' }), pA = h('span', { class: 'dynp-val on' }), pB = h('span', { class: 'dynp-val' }), pMore = h('span', { class: 'dynp-more', text: '\u25be' });
+  const pbox = h('div', { class: 'dynp', hidden: true, 'aria-hidden': 'true' }, pWords, pA, pB, pMore);
+  host.append(pbox);
+  let pw = 0, ph = 0, pKey = '';
+
+  /** The place under the cursor as a point prompt's two fields show it: X and Y, or a distance and an angle. */
+  function placeWords(s, p) {
+    const b = s.base;
+    if (!b) return [p.x.toFixed(4), p.y.toFixed(4)];
+    const dx = p.x - b.x, dy = p.y - b.y;
+    // The angle as the CAD original shows it: from east, 0 to 180 either way.
+    return [Math.hypot(dx, dy).toFixed(4), `< ${Math.round(Math.abs((Math.atan2(dy, dx) * 180) / Math.PI))}\u00b0`];
+  }
+
+  function prompt(s, c) {
+    const show = !!s && !!c && box.hidden;
+    if (pbox.hidden !== !show) { pbox.hidden = !show; pKey = ''; }
+    if (!show) return;
+    const typedNow = app.cmdline.value();
+    setText(pWords, `${String(s.text).replace(/:$/, '')}:`);
+    const two = typedNow ? [typedNow, ''] : s.type === 'point' ? placeWords(s, c) : ['', ''];
+    setText(pA, two[0]);
+    setText(pB, two[1]);
+    if (pA.hidden !== !two[0]) pA.hidden = !two[0];
+    if (pB.hidden !== !two[1]) pB.hidden = !two[1];
+    const more = !(s.keywords && s.keywords.length);
+    if (pMore.hidden !== more) pMore.hidden = more;
+    // Measured only when what it holds changes its width, so a move writes one transform.
+    const key = `${s.text}|${two[0].length}|${two[1].length}|${more}`;
+    if (key !== pKey) { pKey = key; pw = pbox.offsetWidth; ph = pbox.offsetHeight; }
+    const W = app.camera.w, H = app.camera.h;
+    let x = c.sx + 20, y = c.sy + 24;
+    if (x + pw > W - EDGE) x = c.sx - 20 - pw;
+    if (y + ph > H - EDGE) y = c.sy - 24 - ph;
+    pbox.style.transform = `translate(${Math.round(Math.max(EDGE, x))}px, ${Math.round(Math.max(EDGE, y))}px)`;
+  }
 
   function open(s) {
     spec = s;
@@ -42,7 +82,7 @@ export function createDynInput(app, host) {
   }
 
   function commit() {
-    // A field marked optional (an object point's Level) may be left empty: its value is then null.
+    // A field marked optional (an object point's elevation) may be left empty: its value is then null.
     const vals = fields.map(({ input, f }) => {
       const t = String(input.value).replace(/\s*(ft|mph|degrees?|deg)\s*$/i, '').trim();
       return f.optional && t === '' ? null : Number(t);
@@ -52,7 +92,7 @@ export function createDynInput(app, host) {
   }
 
   return {
-    open,
+    open, prompt,
     close() { box.hidden = true; spec = null; fields = []; if (box.contains(document.activeElement)) document.activeElement.blur(); },
     isOpen: () => !box.hidden,
     /** A key typed during the drag goes into the box: the first key replaces the value, as in the CAD original. */

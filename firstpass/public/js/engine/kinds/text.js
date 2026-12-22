@@ -1,14 +1,15 @@
 // The text kind: words in the drawing, at a place, a height in feet and an angle, one or more lines.
 //   text = { id: 'T1', kind: 'text', name: 'Text 1', at: { x, y, z }, text: 'R = 120 ft', height: 3, rotation: 0 }
 // at is the left end of the first line's foot; rotation is in degrees counterclockwise from east.
-import { cleanPoint, cleanNumber, cleanTextField, unknownFields, nearOf, objectOf, r3 } from './fields.js';
+import { cleanPoint, cleanNumber, cleanTextField, unknownFields, nearOf, objectOf, pointProps, r3 } from './fields.js';
 import { DEG } from '../geom.js';
 
 const AT = {
   path: 'at', label: 'Position', unit: 'ft', type: 'point', min: null, max: null,
   help: 'Where the text starts: easting, northing and elevation in feet. The elevation may be left empty.',
 };
-const TEXT = { path: 'text', label: 'Contents', unit: null, type: 'text', min: null, max: 1000, help: 'The words. More than one line is fine.' };
+export const TEXT_MAX = 1000;   // letters
+const TEXT = { path: 'text', label: 'Contents', unit: null, type: 'text', min: null, max: TEXT_MAX, help: 'The words. More than one line is fine.' };
 export const HEIGHT = { path: 'height', label: 'Text height', unit: 'ft', type: 'number', min: 0.1, max: 500, default: 4, help: 'The height of a capital letter, in feet on the ground.' };
 const ROTATION = { path: 'rotation', label: 'Rotation', unit: 'degrees', type: 'number', min: -360, max: 360, default: 0, help: 'Degrees counterclockwise from east.' };
 export const LINE_SPACING = 5 / 3;   // from one line's foot to the next, in text heights
@@ -69,6 +70,12 @@ const kind = {
   /** Text stays readable in a mirror, as the CAD original keeps it. */
   transform: (obj, T) => ({ at: T.point(obj.at), height: r3(obj.height * T.scale), rotation: T.flip ? obj.rotation : turn(T.angle(obj.rotation)) }),
 
+  props: (obj) => [
+    { cat: 'Text', label: 'Contents', value: obj.text, path: 'text', type: 'lines' },
+    { cat: 'Text', label: obj.text.includes('\n') ? 'Text height' : 'Height', value: obj.height, path: 'height', type: 'number', min: 0 },
+    { cat: 'Text', label: 'Rotation', value: obj.rotation, path: 'rotation', type: 'number', unit: 'degrees' },
+    ...pointProps('Geometry', 'Position', 'at', obj.at),
+  ],
   measures(obj) {
     return [
       { id: 'height', label: 'Text height', value: obj.height, unit: 'ft' },

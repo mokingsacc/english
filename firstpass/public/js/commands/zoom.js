@@ -5,7 +5,7 @@ export default {
   aliases: ['Z'],
   description: 'Zooms to the whole drawing, a window, the selection, or by a factor.',
   ribbon: [
-    { tab: 'home', panel: 'View', label: 'Extents', icon: 'zoomExtents', size: 'large', args: ['E'],
+    { tab: 'view', panel: 'Navigate', label: 'Extents', icon: 'zoomExtents', size: 'large', args: ['E'],
       flyout: [{ label: 'Extents', icon: 'zoomExtents', args: ['E'] }, { label: 'Window', icon: 'zoomWindow', args: ['W'] },
         { label: 'Object', icon: 'zoomObject', args: ['O'] }, { label: 'Previous', icon: 'zoomPrevious', args: ['P'] }] },
     { tab: 'ctx-round', panel: 'General', label: 'Zoom to', icon: 'zoomObject', args: ['O'] },

@@ -4,10 +4,13 @@
 // batch. Undo applies a change's stored inverse as a new change, so an undo can itself be undone (a redo).
 //
 //   applyChange(db, project, {ops, actor, summary?, base_seq?, batch_id?})
-//   undoChange(db, project, {seq?, actor, only_actor?, batch_id?})
+//   undoChange(db, project, {seq?, group?, actor, only_actor?, batch_id?})
 //     -> {ok: true, seq, change, doc} | {ok: true, nothing: true, seq, summary, doc} | {ok: false, status, error, conflict?, seq?}
-//        undoChange's answer also names the change it undid: undone: {seq, actor, summary}
+//        undoChange's answer also names the change it undid: undone: {seq, actor, summary, count?, more?}
 //   changesSince(db, userId, projectId, since)   the poll: one indexed read; an empty list when nothing is new
+//
+// One command on the page can make several changes (TRIM makes one at each click). Their ids say which command and which
+// step of it they came from, g_<command>-<step>-<part>, and undo takes the whole command back as one change.
 //
 // project is {id, user_id} (a loaded row works). Two writers at the same moment cannot both win: the change row's key
 // (project, seq) is taken first in the batch, so the slower one fails, rolls back, re-reads and tries again.
@@ -26,6 +29,8 @@ export const CHANGE_TOO_LARGE = 'That change is too large to keep in one step. M
 const enc = new TextEncoder();
 const TRIES = 4;
 const BATCH_ID = /^[A-Za-z0-9_-]{6,64}$/;
+/** The command a change came from ("g_ab12" of "g_ab12-3-1"), or null for a change that stands alone. */
+export const commandOf = id => { const m = /^(g_[A-Za-z0-9]+)-\d+-\d+$/.exec(String(id || '')); return m ? m[1] : null; };
 
 const refuse = (status, error, extra = {}) => ({ ok: false, status, error, ...(status === 409 ? { conflict: true } : {}), ...extra });
 const isUnique = e => /UNIQUE constraint failed/i.test(String(e && e.message));
@@ -54,7 +59,7 @@ async function byBatch(db, projectId, batchId) {
 }
 
 /** One write: the change row first (its key is the lock), then the project, then the undo marks. */
-async function commit(db, row, { doc, ops, inverse, actor, summary, batchId, undoOf = null, redoOf = null, now = Date.now() }) {
+async function commit(db, row, { doc, ops, inverse, actor, summary, batchId, undoOf = null, undoes = [], marks = [], now = Date.now() }) {
   const text = JSON.stringify(doc);
   if (text.length > DOC_MAX) return refuse(400, TOO_LARGE);
   const opsText = JSON.stringify(ops), inverseText = JSON.stringify(inverse);
@@ -68,9 +73,8 @@ async function commit(db, row, { doc, ops, inverse, actor, summary, batchId, und
       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, NULL, ?9)`).bind(row.id, seq, batch_id, now, actor, summary, opsText, inverseText, undoOf),
     db.prepare('UPDATE projects SET doc = ?1, seq = ?2, updated_at = ?3 WHERE id = ?4 AND seq = ?5').bind(text, seq, now, row.id, row.seq),
   ];
-  if (undoOf != null) stmts.push(db.prepare('UPDATE changes SET undone = ?1 WHERE project_id = ?2 AND seq = ?3 AND undone IS NULL').bind(seq, row.id, undoOf));
-  // A redo (undoing an undo): the change the undo had undone counts as live again, so "undo" can reach it once more.
-  if (redoOf != null) stmts.push(db.prepare('UPDATE changes SET undone = NULL WHERE project_id = ?1 AND seq = ?2 AND undone = ?3').bind(row.id, redoOf, undoOf));
+  if (undoes.length) stmts.push(db.prepare('UPDATE changes SET undone = ?1 WHERE project_id = ?2 AND seq IN (SELECT value FROM json_each(?3)) AND undone IS NULL').bind(seq, row.id, JSON.stringify(undoes)));
+  stmts.push(...marks);
   await db.batch(stmts);
   return { ok: true, seq, doc, change: { seq, batch_id, at: new Date(now).toISOString(), actor, summary, ops, undone: null, undo_of: undoOf } };
 }
@@ -120,15 +124,38 @@ export async function applyChange(db, project, req) {
 
 /** The change an undo took back, as its answer names it: {seq, actor, summary}. */
 const undoneOf = c => ({ seq: c.seq, actor: c.actor, summary: c.summary });
+// A group's own id, and every id that goes on from it with a dash ('.' is the character after '-'), by the index on ids.
+const IN_GROUP = "(batch_id = ?2 OR (batch_id > ?2 || '-' AND batch_id < ?2 || '.'))";
+const LIVE = 'undone IS NULL AND undo_of IS NULL';
+
+/** The newest live changes of a group, newest first, as many as one change can hold; more: whether some are left. */
+async function membersOf(db, projectId, group) {
+  const rows = (await db.prepare(`SELECT seq, length(CAST(ops AS BLOB)) + length(CAST(inverse AS BLOB)) AS bytes FROM changes
+    WHERE project_id = ?1 AND ${IN_GROUP} AND ${LIVE} ORDER BY seq DESC`).bind(projectId, group).all()).results || [];
+  const take = [];
+  let bytes = 0;
+  for (const r of rows) {
+    if (take.length && bytes + r.bytes > CHANGE_MAX * 0.95) break;
+    take.push(r.seq);
+    bytes += r.bytes;
+  }
+  const list = !take.length ? [] : (await db.prepare('SELECT * FROM changes WHERE project_id = ?1 AND seq IN (SELECT value FROM json_each(?2)) ORDER BY seq DESC').bind(projectId, JSON.stringify(take)).all()).results || [];
+  return { list, more: take.length < rows.length };
+}
 
 /**
- * Undoes one change by applying its stored inverse as a new change. seq: that change; without it, the newest change
- * that is neither undone nor an undo (only_actor: only that actor's, as the connector's undo does for Claude's own).
+ * Undoes changes by applying their stored inverses as one new change.
+ *   seq: that change alone.
+ *   group: the live changes of a command, or of one step of it, or the one change with that id.
+ *   neither: the newest change that is neither undone nor an undo (only_actor: only that actor's, as the connector's undo
+ *     does for Claude's own), with the rest of its command.
+ * undone.more names the group when it was too large to take back in one change: ask again with it.
  */
 export async function undoChange(db, project, req = {}) {
   const bad = checkReq(req, { undo: true });
   if (bad) return refuse(400, bad);
   if (req.seq != null && (!Number.isInteger(req.seq) || req.seq < 1)) return refuse(400, 'seq is the number of a change in the history.');
+  if (req.group != null && (typeof req.group !== 'string' || !/^[A-Za-z0-9_-]{4,64}$/.test(req.group))) return refuse(400, 'group is the start of the ids of a command\'s changes.');
   for (let attempt = 0; attempt < TRIES; attempt++) {
     const row = await loadRow(db, project.user_id, project.id);
     if (!row) return refuse(404, 'There is no project with that id.');
@@ -139,19 +166,29 @@ export async function undoChange(db, project, req = {}) {
         return { ok: true, replay: true, seq: row.seq, change: changeOut(prev), doc: parseDoc(row), ...(was ? { undone: undoneOf(was) } : {}) };
       }
     }
-    let target;
+    let targets, more = null;
     if (req.seq != null) {
-      target = await db.prepare('SELECT * FROM changes WHERE project_id = ?1 AND seq = ?2').bind(row.id, req.seq).first();
-      if (!target) return refuse(404, 'No change has that number.');
+      const one = await db.prepare('SELECT * FROM changes WHERE project_id = ?1 AND seq = ?2').bind(row.id, req.seq).first();
+      if (!one) return refuse(404, 'No change has that number.');
+      if (one.undone != null) return refuse(409, `"${one.summary}" was already undone.`, { seq: row.seq });
+      targets = [one];
     } else {
       const who = ACTORS.includes(req.only_actor) ? req.only_actor : null;
-      target = await db.prepare(`SELECT * FROM changes WHERE project_id = ?1 AND undone IS NULL AND undo_of IS NULL
-        AND (?2 IS NULL OR actor = ?2) ORDER BY seq DESC LIMIT 1`).bind(row.id, who).first();
-      if (!target) return refuse(400, who === 'claude' ? 'There is no change of Claude\'s left to undo.' : 'There is nothing to undo.');
+      let group = req.group || null;
+      if (!group) {
+        const newest = await db.prepare(`SELECT * FROM changes WHERE project_id = ?1 AND ${LIVE} AND (?2 IS NULL OR actor = ?2) ORDER BY seq DESC LIMIT 1`).bind(row.id, who).first();
+        targets = newest ? [newest] : [];
+        group = newest ? commandOf(newest.batch_id) : null;
+      }
+      if (group) { const m = await membersOf(db, row.id, group); targets = m.list; more = m.more ? group : null; }
+      if (!targets.length) return refuse(400, who === 'claude' ? 'There is no change of Claude\'s left to undo.' : 'There is nothing to undo.');
     }
-    if (target.undone != null) return refuse(409, `"${target.summary}" was already undone.`, { seq: row.seq });
-    const ops = parse(target.inverse, null);
-    if (!Array.isArray(ops)) throw new Error(`change ${target.seq} of ${row.id} has no inverse`);
+    const target = targets[0], n = targets.length;     // the newest first: each inverse fits what the one before it left
+    const ops = targets.flatMap(c => {
+      const list = parse(c.inverse, null);
+      if (!Array.isArray(list)) throw new Error(`change ${c.seq} of ${row.id} has no inverse`);
+      return list;
+    });
     let doc;
     try { doc = applyResolved(parseDoc(row), ops); } catch (e) {
       if (e instanceof OpError) return refuse(409, CHANGED_AGAIN, { seq: row.seq });
@@ -160,17 +197,30 @@ export async function undoChange(db, project, req = {}) {
     const redo = target.undo_of != null;
     // Undoing an undo puts the change back (Redo); undoing a redo takes it away again (Undo).
     const base = target.summary.replace(/^(Undo|Redo): /, '');
-    const summary = (redo && target.summary.startsWith('Undo: ') ? `Redo: ${base}` : `Undo: ${base}`).slice(0, 300);
+    const summary = `${redo && target.summary.startsWith('Undo: ') ? 'Redo' : 'Undo'}: ${n > 1 ? `${base.slice(0, 240)}, and ${n - 1} more with it` : base}`.slice(0, 300);
     try {
-      const r = await commit(db, row, { doc, ops, inverse: parse(target.ops, []), actor: req.actor, summary, batchId: req.batch_id,
-        undoOf: target.seq, redoOf: redo ? target.undo_of : null });
-      return r.ok ? { ...r, undone: undoneOf(target) } : r;
+      const r = await commit(db, row, { doc, ops, inverse: targets.slice().reverse().flatMap(c => parse(c.ops, [])), actor: req.actor, summary, batchId: req.batch_id,
+        undoOf: target.seq, undoes: targets.map(c => c.seq), marks: redo ? await liveAgain(db, row.id, target) : [] });
+      return r.ok ? { ...r, undone: { ...undoneOf(target), ...(n > 1 ? { count: n } : {}), ...(more ? { more } : {}) } } : r;
     } catch (e) {
       if (isUnique(e)) continue;
       throw e;
     }
   }
   return refuse(409, 'Several changes arrived at the same moment. Send it once more.');
+}
+
+/**
+ * What else is marked when an undo (or a redo) is itself undone: everything it had taken back counts as live again, so
+ * undo can reach it once more; and when it was a redo, what that had brought back is gone once more with it.
+ */
+async function liveAgain(db, projectId, target) {
+  const out = [db.prepare('UPDATE changes SET undone = NULL WHERE project_id = ?1 AND undone = ?2').bind(projectId, target.seq)];
+  const under = await db.prepare('SELECT seq, undo_of FROM changes WHERE project_id = ?1 AND seq = ?2').bind(projectId, target.undo_of).first();
+  if (!under || under.undo_of == null) return out;
+  const first = await db.prepare('SELECT seq, batch_id FROM changes WHERE project_id = ?1 AND seq = ?2').bind(projectId, under.undo_of).first();
+  if (first) out.push(db.prepare(`UPDATE changes SET undone = ?3 WHERE project_id = ?1 AND ${IN_GROUP} AND ${LIVE} AND seq < ?3`).bind(projectId, commandOf(first.batch_id) || first.batch_id, under.seq));
+  return out;
 }
 
 /**

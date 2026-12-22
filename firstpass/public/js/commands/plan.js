@@ -6,7 +6,7 @@ export default {
   description: 'Shows the drawing from above, north up, in place of the 3D view.',
   transparent: true,
   noRepeat: true,
-  ribbon: [{ tab: 'home', panel: 'Draw', label: 'Plan view', icon: 'plan' }],
+  ribbon: [{ tab: 'view', panel: 'Views', label: 'Plan', icon: 'plan', size: 'large' }],
   async run(ctx) {
     ctx.app.setView('plan');
   },

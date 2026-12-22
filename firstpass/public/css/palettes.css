@@ -39,6 +39,8 @@
 .pr-pick { flex: 1; min-width: 0; height: 22px; }
 .pr-tool { width: 24px; height: 22px; border: 1px solid var(--c-line); border-radius: 2px; background: #3d4553; display: grid; place-items: center; }
 .pr-tool:hover { background: var(--c-hover); }
+.pr-tool[aria-pressed="true"] { background: #2b4a6f; border-color: #3f6fa5; }
+.pr-tools { flex: none; display: flex; gap: 2px; }
 .pr-table { flex: 1; min-height: 0; overflow: auto; background: var(--c-palette); }
 .pr-cat { display: flex; align-items: center; gap: 2px; width: 100%; height: 21px; padding: 0 4px; border: 0; border-top: 1px solid #262c35; background: var(--c-cat); color: var(--c-ink); font-weight: 600; text-align: left; }
 .pr-cat .ico { width: 11px; height: 11px; }
@@ -52,6 +54,12 @@
 .pr-row.varies .pr-val { color: var(--c-ink-dim); font-style: italic; }
 .pr-val:focus { outline: 1px solid var(--c-accent); outline-offset: -1px; }
 .pr-input { width: 100%; height: 18px; margin: -1px 0; padding: 0 4px; border: 1px solid var(--c-accent); border-radius: 0; background: var(--c-field); }
+.pr-val.step { display: flex; align-items: center; gap: 2px; padding-right: 2px; }
+.pr-step-n { flex: 1; }
+.pr-step { width: 18px; height: 18px; padding: 0; border: 0; border-radius: 2px; background: transparent; display: grid; place-items: center; }
+.pr-step:hover { background: var(--c-hover); }
+.pr-step .ico { width: 12px; height: 12px; }
+.pr-lines { display: block; width: 100%; min-height: 56px; padding: 2px 4px; border: 1px solid var(--c-accent); border-radius: 0; background: var(--c-field); color: var(--c-ink); font: inherit; resize: vertical; }
 .pr-help { flex: none; min-height: 52px; max-height: 90px; overflow: auto; padding: 6px 8px; border-top: 1px solid #262c35; color: var(--c-ink-dim); background: #2f3641; }
 
 /* ---- Settings (design limits) */

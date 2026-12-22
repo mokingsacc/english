@@ -66,7 +66,10 @@ export default {
   name: 'SITE',
   aliases: ['LOCATE'],
   description: 'Places the roundabout at a place in California, from the latitude and longitude Google Maps gives.',
-  ribbon: [{ tab: 'home', panel: 'Modify', label: 'Site', icon: 'grid' }],
+  ribbon: [
+    { tab: 'insert', panel: 'Location', label: 'Set Location', icon: 'grid', size: 'large' },
+    { tab: 'roundabout', panel: 'Circle', label: 'Location', icon: 'grid' },
+  ],
   async run(ctx) {
     const p = ctx.project();
     const here = p && p.site ? `${p.site.lat}, ${p.site.lon}` : null;

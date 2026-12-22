@@ -8,18 +8,24 @@
 // the drawing, or 0 when nothing has a level. (Level 0 off the ground, as first designed, drew curbs 1,480 ft tall at a
 // real site and framed an empty column: the review of 2 Dec 2026.)
 //
-// Built again only when the drawing, the selection, the display layers or the roundabout change. While she drags a grip
+// Built again only when the drawing, the selection, the layers or the roundabout change. While she drags a grip
 // (the store's objectDraft) the drawing is built once without the moving piece and only that piece is built each frame,
 // as scene.extra (draw3d/gl.js draws both): for a surface the triangles round the moved point, their contour lines and
 // the edge lines through it (the rest of the surface stays on the graphics card); for any other kind the whole object.
+// What a running command draws at the cursor (its prompt's sketch and ghost, app/frame.js) is a scene.extra too.
+//
+// What sits on a layer that is off is left out; lines, arcs, circles, points and texts take their layer's color
+// (draw/layer-view.js), as in the plan view.
 //
 //   const feeder = createScene3Feeder(shapes);
-//   feeder.build({ project, selection, draft, result, display, sketch }) -> scene (scene.extra while dragging)
+//   feeder.build({ project, selection, draft, result, display, layers, sketch, ghost }) -> scene (scene.extra as above)
 //   feeder.stats  { builds, extras, lastBuildMs, lastExtraMs }
 import { buildScene3 } from '../draw3d/scene3.js';
 import { sampler, boundary } from '../engine/tin.js';
 import { objectsOf, pathInfo, shapeOf, gripsOf } from '../engine/objects.js';
-import { ft } from '../engine/kinds/fields.js';
+import { layerOf } from '../engine/layers.js';
+import { layerView } from '../draw/layer-view.js';
+import { LAYERS } from '../draw/colors.js';
 import { indexOf } from './model-index.js';
 import { selectedObjectIds } from './selection.js';
 import { draftObject } from './object-drag.js';
@@ -28,14 +34,11 @@ import { starOf } from '../draw/object-paint.js';
 const fin = Number.isFinite;
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
-/** A kind's path tags as the drawing's layers name them (draw/colors.js LAYERS), so 3D colours match the plan view. */
-export const TAG3 = { line: 'objLine', shape: 'objShape', boundary: 'surfBorder' };
+/** A surface's outer edge as draw/colors.js LAYERS names it; every other path takes its object's own color. */
+export const TAG3 = { boundary: 'surfBorder' };
 
-/** The roundabout's layers in 3D, each with the display layer that turns it on and off (as the plan view draws them). */
-export const DRAPE_LAYERS = {
-  curb: 'curbs', splitter: 'islands', island: 'islands', apron: 'islands',
-  edge: 'edges', centerline: 'edges', inscribed: 'edges', entrance: 'edges', exit: 'edges',
-};
+/** The roundabout's parts draped on the ground in 3D (the land take, sight triangles and paths are plan things). */
+export const DRAPE_PARTS = new Set(['curb', 'splitter', 'island', 'apron', 'edge', 'centerline', 'inscribed', 'entrance', 'exit']);
 
 const ARC_FT = 2.5;   // ft along an arc between two of its points in 3D
 
@@ -60,25 +63,24 @@ export function primPoints(p) {
 }
 
 /**
- * The roundabout of an evaluate result as lines to drape: [{ pts, tag, id, selected }], one per run of joined pieces of
- * one layer and one owner ('round' or 'leg:<id>'), only the layers whose display layer is on.
+ * The roundabout of an evaluate result as lines to drape: [{ pts, tag, id, selected, color }], one per run of joined
+ * pieces of one layer and one owner ('round' or 'leg:<id>'), only the parts whose layer is on (layers: layerView).
  */
-export function roundDrapes(result, display = {}, selection = []) {
+export function roundDrapes(result, layers = layerView(null), selection = []) {
   const ix = indexOf(result);
   if (!ix) return [];
   const sel = new Set(selection || []);
   const out = [];
   let cur = null;
   for (const it of ix.items) {
-    const flag = DRAPE_LAYERS[it.layer];
-    if (!flag || display[flag] === false) { cur = null; continue; }
+    if (!DRAPE_PARTS.has(it.layer) || !layers.partOn(it.layer)) { cur = null; continue; }
     const pts = primPoints(it.prim);
     if (pts.length < 2) continue;
     const last = cur && cur.pts[cur.pts.length - 1];
     if (cur && cur.id === it.key && cur.tag === it.layer && Math.abs(last.x - pts[0].x) < 1e-6 && Math.abs(last.y - pts[0].y) < 1e-6) {
       for (let i = 1; i < pts.length; i++) cur.pts.push(pts[i]);
     } else {
-      cur = { pts, tag: it.layer, id: it.key, selected: sel.has(it.key) };
+      cur = { pts, tag: it.layer, id: it.key, selected: sel.has(it.key), color: layers.part(it.layer, LAYERS[it.layer]).color };
       out.push(cur);
     }
   }
@@ -182,17 +184,14 @@ export function baseLevel(entries) {
   return fin(lo) ? lo : 0;
 }
 
-/** The kind's shape as the 3D scene takes it: its tags as layers, a point's label its object's name (the level is added
- * by the scene), and its contours left out when the Contours layer is off. */
+/** The kind's shape as the 3D scene takes it: a surface's edge by its own color, a point's label its number and
+ * description (the elevation is added by the scene), and its contours left out when Contours is off. */
 export function shape3(entry, contours = true) {
   const s = entry.shape;
-  const one = (s.points || []).length === 1;
   return {
     paths: (s.paths || []).map((p) => ({ ...p, tag: TAG3[p.tag] || p.tag })),
-    points: (s.points || []).map((p) => {
-      const repeat = p.label === undefined || p.label === null || p.label === '' || (fin(p.z) && String(p.label) === ft(p.z));
-      return { ...p, label: repeat ? (one ? entry.obj.name : '') : p.label };
-    }),
+    points: (s.points || []).map((p) => ({ ...p, label: [p.number, p.description].filter(Boolean).join(' ') })),
+    texts: s.texts || [],
     mesh: s.mesh || null,
     contours: contours ? s.contours || [] : [],
   };
@@ -287,7 +286,7 @@ export function splitSurface(s3, v, interval) {
   return { rest, piece, star: star.length };
 }
 
-const EMPTY_SHAPE = () => ({ paths: [], points: [], mesh: null, contours: [] });
+const EMPTY_SHAPE = () => ({ paths: [], points: [], texts: [], mesh: null, contours: [] });
 
 export function createScene3Feeder(shapes) {
   const ids = new WeakMap();
@@ -296,20 +295,21 @@ export function createScene3Feeder(shapes) {
   const stats = { builds: 0, extras: 0, lastBuildMs: 0, lastExtraMs: 0 };
   let mainKey = '', main = null, split = null, extraKey = '', extra = null;
 
-  function build({ project, selection = [], draft = null, result = null, display = {}, sketch = null } = {}) {
-    const entries = shapes.entries(objectsOf(project));
+  function build({ project, selection = [], draft = null, result = null, display = {}, layers = layerView(project), sketch = null, ghost = null } = {}) {
+    const all = shapes.entries(objectsOf(project)), entries = all.filter((e) => layers.shows(e.obj));
+    const colorOf = (obj) => layers.style(layerOf(obj)).color;
     const selIds = new Set(selectedObjectIds(selection));
     const byId = new Map(entries.map((e) => [e.id, e]));
     const d = draft && byId.has(draft.id) ? draft : null;
     const contoursOn = display.contours !== false;
-    const key = [shapes.version, selection.join(','), idOf(result), contoursOn, display.curbs !== false, display.edges !== false,
-      display.islands !== false, idOf(sketch), d ? `${d.id}|${d.path}|${idOf(d.base)}` : ''].join('|');
+    const key = [shapes.version, selection.join(','), idOf(result), contoursOn, layers.key, d ? `${d.id}|${d.path}|${idOf(d.base)}` : ''].join('|');
     if (key !== mainKey || !main) {
       const t0 = now();
       mainKey = key;
       split = null;
-      const ground = groundOf(entries, shapes);
-      const base = baseLevel(entries);
+      // The ground is every surface's, its layer on or off: turning a layer off moves nothing.
+      const ground = groundOf(all, shapes);
+      const base = baseLevel(all);
       const items = [];
       for (const e of entries) {
         const selected = selIds.has(e.id);
@@ -322,16 +322,13 @@ export function createScene3Feeder(shapes) {
           const v = info.ok && Number.isInteger(info.index) ? info.index : -1;
           if (b3.mesh && v >= 0 && v < b3.mesh.pts.length) {
             split = { id: e.id, kind: e.kind, selected, ...splitSurface(b3, v, contoursOn ? base.shape.interval || 0 : 0), path: d.path };
-            items.push({ id: e.id, kind: e.kind, shape: split.rest, selected, grips: selected ? base.grips.filter((g) => g.path !== d.path) : null });
+            items.push({ id: e.id, kind: e.kind, shape: split.rest, selected, color: colorOf(e.obj), grips: selected ? base.grips.filter((g) => g.path !== d.path) : null });
           } else split = { id: e.id, kind: e.kind, selected, whole: true, path: d.path };
           continue;
         }
-        items.push({ id: e.id, kind: e.kind, shape: s3, selected, grips: selected ? e.grips : null });
+        items.push({ id: e.id, kind: e.kind, shape: s3, selected, color: colorOf(e.obj), grips: selected ? e.grips : null });
       }
-      if (sketch && Array.isArray(sketch.pts) && sketch.pts.length) {
-        items.push({ id: null, kind: 'sketch', shape: { ...EMPTY_SHAPE(), paths: [{ pts: sketch.pts, closed: !!sketch.closed, tag: 'sketch' }] }, selected: false });
-      }
-      main = buildScene3(items, { drapes: roundDrapes(result, display, selection), ground, base });
+      main = buildScene3(items, { drapes: roundDrapes(result, layers, selection), ground, base });
       main.groundAt = ground;
       extraKey = ''; extra = null;
       stats.builds++;
@@ -348,7 +345,7 @@ export function createScene3Feeder(shapes) {
           const obj = draftObject(d.base, d.path, d.at);
           const s = shapeOf(obj);
           const entryLike = { obj, shape: s };
-          item = { id: split.id, kind: split.kind, shape: shape3(entryLike, contoursOn), selected: true, grips: gripsOf(obj) };
+          item = { id: split.id, kind: split.kind, shape: shape3(entryLike, contoursOn), selected: true, color: colorOf(obj), grips: gripsOf(obj) };
         } else {
           item = { id: split.id, kind: split.kind, shape: split.piece(d.at), selected: split.selected, outline: false,
             grips: [{ path: d.path, x: d.at.x, y: d.at.y, z: fin(d.at.z) ? d.at.z : null }] };
@@ -363,6 +360,10 @@ export function createScene3Feeder(shapes) {
       }
       main.extra = extra;
       main.marks.hot = -1;
+    } else if ((sketch && Array.isArray(sketch.pts) && sketch.pts.length) || (ghost && ghost.length)) {
+      const items = (ghost || []).map((g) => ({ id: null, kind: g.obj.kind, shape: shape3(g, false), selected: false, color: colorOf(g.obj) }));
+      if (sketch) items.push({ id: null, kind: 'sketch', shape: { ...EMPTY_SHAPE(), paths: [{ pts: sketch.pts, closed: !!sketch.closed, tag: 'sketch' }] }, selected: false });
+      main.extra = buildScene3(items, { span: main.span, ground: main.groundAt, base: main.base, drapeStep: main.drapeStep, grid: false });
     }
     return main;
   }

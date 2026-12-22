@@ -3,7 +3,6 @@ export default {
   name: 'U',
   aliases: ['UNDO'],
   description: 'Undoes the last change.',
-  ribbon: [{ tab: 'home', panel: 'Modify', label: 'Undo', icon: 'undo' }],
   qat: 4,
   noRepeat: false,
   async run(ctx) {

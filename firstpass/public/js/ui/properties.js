@@ -1,32 +1,42 @@
-// The Properties palette: a dropdown naming the selection ("Roundabout", "Leg (1)", "No selection"), then category rows
-// (General, Geometry, Approach, Entry, Exit, Splitter island, Results) with name and value columns. The rows come from
+// The Properties palette: a dropdown naming the selection ("Roundabout", "Leg (1)", "Line (3)", "All (5)" with each kind to
+// choose from, "No selection"), three buttons beside it (whether a click adds to the selection, Select Objects, Quick
+// Select), then category rows (General, Geometry, Approach, Entry, Exit, Splitter island, Results) with name and value
+// columns. The rows come from
 // the engine's parameters table (label, unit, min, max, step; help is the tooltip); values are edited in place and
 // change the drawing through the change ops. Read-only rows: Results (R1 to R5, V1 to V5), and under each asked value
 // an "As built" row with the value the engine built, shown only when the two differ. Rows rebuild only when the selection changes; otherwise only
 // the values that changed are written. A new parameter appears here by itself; a new group maps in CATEGORY.
-// Selected objects (a point, a line, a surface) show their own rows, from their kind's tables (ui/object-rows.js).
+// Selected objects (lines, arcs, points, surfaces) show their own rows, from their kind's sheet (ui/object-rows.js): a
+// choice such as Layer opens as a list, a text's Contents as a box of lines, and a polyline's Current Vertex steps from
+// one to the next with a cross on it in the drawing. Several kinds at once share the General rows.
 import { PARAMS, LEG_PARAMS, ROUND_PARAMS, legField } from '../engine/index.js';
 import { h, ico, setText, setAttr, setClass, showValue, whole } from './dom.js';
 import { zoneText } from '../app/sample.js';
 import { prefs } from '../app/prefs.js';
 import { selectedObjects } from '../app/selection.js';
-import { kindOf } from '../engine/objects.js';
+import { typeNameOf } from '../engine/objects.js';
+import { layersOf } from '../engine/layers.js';
 import { objectRows } from './object-rows.js';
 
 export const CATEGORY = { Location: 'Geometry', Circle: 'Geometry', 'Leg position': 'Geometry', 'Leg approach': 'Approach', 'Leg entry': 'Entry', 'Leg exit': 'Exit', 'Leg splitter island': 'Splitter island' };
-const ORDER = ['General', 'Geometry', 'Approach', 'Entry', 'Exit', 'Splitter island', 'Results', 'Point', 'Line', 'Surface', 'Points', 'Measures'];
+const ORDER = ['General', 'Information', 'Text', 'Surface style', 'Statistics', 'Geometry', 'Approach', 'Entry', 'Exit', 'Splitter island', 'Misc', 'Design', 'Results'];
 const categoryOf = (p) => CATEGORY[p.group] || p.group.replace(/^Leg /, '').replace(/^./, (c) => c.toUpperCase());
 const VARIES = '*VARIES*';
 const placesOf = (p) => (p.step && p.step < 1 ? 2 : 2);
 
 export function createProperties(app, body) {
   const pick = h('select', { class: 'pr-pick', 'aria-label': 'Selection' });
-  const quick = h('button', { type: 'button', class: 'pr-tool', 'data-tip': 'Select objects', 'data-tip-text': 'Click objects in the drawing to select them; Esc clears.', 'aria-label': 'Select objects' }, ico('select', 16));
-  quick.addEventListener('click', () => app.focusDrawing());
+  const tool = (icon, tip, text, run) => { const b = h('button', { type: 'button', class: 'pr-tool', 'data-tip': tip, 'data-tip-text': text, 'aria-label': tip }, ico(icon, 16)); b.addEventListener('click', run); return b; };
+  const addBtn = tool('pickAdd', 'Toggle value of PICKADD', 'On, each click adds to what is selected. Off, a click selects that object alone and Shift adds.', () => { app.setPickAdd(!app.pickAdd()); showPickAdd(); });
+  const showPickAdd = () => addBtn.setAttribute('aria-pressed', String(app.pickAdd()));
+  showPickAdd();
+  const tools = h('div', { class: 'pr-tools' }, addBtn,
+    tool('select', 'Select Objects', 'Pick objects in the drawing, then press Enter.', () => app.runCommand('SELECT')),
+    tool('quickSelect', 'Quick Select', 'Selects every object of one kind, on one layer.', () => app.runCommand('QSELECT')));
   const table = h('div', { class: 'pr-table', role: 'grid' });
   const help = h('div', { class: 'pr-help' });
-  body.append(h('div', { class: 'pr-head' }, pick, quick), table, help);
-  let structureKey = '', filter = 'all';
+  body.append(h('div', { class: 'pr-head' }, pick, tools), table, help);
+  let structureKey = '', filter = 'all', vertex = 0, vertexOf = '', stepped = false;
   const collapsed = new Set(prefs.get('properties.collapsed', []));
   let rows = [];
 
@@ -35,15 +45,24 @@ export function createProperties(app, body) {
   function rowsFor(st, option, legs) {
     const out = [];
     const hasRound = st.selection.includes('round');
-    const objects = selectedObjects(st);
-    const kind = filter === 'obj' ? 'obj' : filter === 'round' || (filter === 'all' && hasRound && !legs.length) ? 'round' : (filter === 'leg' || legs.length) ? 'leg' : objects.length ? 'obj' : 'none';
+    const all = selectedObjects(st);
+    const objects = filter.startsWith('t:') ? all.filter((o) => typeNameOf(o) === filter.slice(2)) : all;
+    const groups = (hasRound ? 1 : 0) + (legs.length ? 1 : 0) + (all.length ? 1 : 0);
+    const kind = filter === 'round' || filter === 'leg' ? filter : objects.length && (filter !== 'all' || groups === 1) ? 'obj'
+      : groups > 1 ? (legs.length && !all.length ? 'leg' : 'mixed') : hasRound ? 'round' : legs.length ? 'leg' : 'none';
+    if (kind === 'mixed') {
+      out.push({ cat: 'General', key: 'x-n', label: 'Selected', get: () => String((hasRound ? 1 : 0) + legs.length + all.length) });
+      return { kind, rows: out };
+    }
     if (kind === 'obj') {
       const spec = objectRows(objects, {
         op: app.op,
         // One set_object per selected object, in as few changes as the server takes (more than 60 objects take several).
         change: (ops) => app.changeAll(ops),
         current: () => app.objects(),
-        measures: (o) => app.shapes.measures(app.shapes.entry(o)),
+        layers: layersOf(st.project).map((l) => l.name),
+        shapeOf: (o) => app.shapes.entry(o).shape,
+        vertex, epsg: st.project.epsg,
       });
       return { kind, rows: spec.rows, key: spec.key };
     }
@@ -123,6 +142,11 @@ export function createProperties(app, body) {
         const name = h('div', { class: `pr-name${r.sub ? ' sub' : ''}`, text: r.label, title: r.help || r.full || r.label });
         const val = h('div', { class: `pr-val${r.set ? ' edit' : ''}${r.res ? ' ro' : ''}`, tabindex: r.set ? '0' : null, 'data-key': r.key });
         const el = h('div', { class: 'pr-row', role: 'row', 'data-key': r.key }, name, val);
+        if (r.type === 'vertex') {
+          const go = (d) => { vertex = (vertex + d + r.of) % r.of; stepped = true; app.request(); };
+          val.classList.add('step');
+          val.append(h('span', { class: 'pr-step-n' }), h('button', { type: 'button', class: 'pr-step', 'aria-label': 'Previous vertex', onclick: () => go(-1) }, ico('caretLeft', 16)), h('button', { type: 'button', class: 'pr-step', 'aria-label': 'Next vertex', onclick: () => go(1) }, ico('caretRight', 16)));
+        }
         if (r.help) { el.dataset.tip = r.label; el.dataset.tipText = r.help; if (r.param) el.dataset.tipMore = `From ${r.param.min} to ${r.param.max} ${r.param.unit}.`; }
         if (r.set) {
           const start = () => edit(r, val);
@@ -137,12 +161,43 @@ export function createProperties(app, body) {
     void st;
   }
 
+  /** A value chosen from a list: Layer, Closed, Use as. */
+  function choose(r, val) {
+    const cur = r.raw();
+    const sel = h('select', { class: 'pr-input', 'aria-label': r.label });
+    if (cur === VARIES) sel.append(h('option', { value: '', text: VARIES }));
+    r.options.forEach((o, i) => sel.append(h('option', { value: String(i), text: o.label })));
+    const at = r.options.findIndex((o) => (o.value ?? null) === (cur ?? null));
+    if (at >= 0) sel.value = String(at);
+    val.textContent = '';
+    val.__t = undefined;
+    val.append(sel);
+    sel.focus();
+    if (sel.showPicker) { try { sel.showPicker(); } catch { /* the list opens on the next click */ } }
+    let done = false;
+    const finish = (save) => {
+      if (done) return;
+      done = true;
+      const o = sel.value === '' ? null : r.options[Number(sel.value)];
+      sel.remove();
+      val.__t = undefined;
+      if (save && o && Number(sel.value) !== at) { const res = r.set(o.value); if (res && !res.ok) app.echo(res.error, 'error'); }
+      app.request();
+    };
+    sel.addEventListener('change', () => finish(true));
+    sel.addEventListener('blur', () => finish(false));
+    sel.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); finish(false); } });
+  }
+
+  const editing = (val) => !!val.querySelector('input, select, textarea');
+
   function edit(r, val) {
-    if (val.querySelector('input')) return;
+    if (editing(val)) return;
+    if (r.options) { choose(r, val); return; }
     const cur = r.raw ? r.raw() : r.get(app.store.get());
     // An object's coordinates and levels are shown in full (to the thousandth of a foot), so Enter on them changes nothing.
     const first = cur === VARIES || cur == null ? '' : r.text || r.exact ? String(cur) : String(Math.round(cur * 100) / 100);
-    const input = h('input', { class: 'pr-input', type: 'text', value: first, 'aria-label': r.label });
+    const input = r.lines ? h('textarea', { class: 'pr-input pr-lines', rows: '3', 'aria-label': r.label }, first) : h('input', { class: 'pr-input', type: 'text', value: first, 'aria-label': r.label });
     val.textContent = '';
     val.__t = undefined;
     val.append(input);
@@ -155,7 +210,7 @@ export function createProperties(app, body) {
       const text = input.value.trim();
       input.remove();
       val.__t = undefined;
-      if (save && text !== '' && text !== first) {
+      if (save && text !== first && (text !== '' || (r.parse && r.parse('').ok))) {
         let v = text;
         if (r.parse) {
           const got = r.parse(text);
@@ -172,7 +227,7 @@ export function createProperties(app, body) {
     };
     input.addEventListener('keydown', (e) => {
       e.stopPropagation();
-      if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+      if (e.key === 'Enter' && !(r.lines && e.shiftKey)) { e.preventDefault(); finish(true); }
       else if (e.key === 'Escape') { e.preventDefault(); finish(false); }
       else if (e.key === 'Tab') { finish(true); }
     });
@@ -187,11 +242,13 @@ export function createProperties(app, body) {
       const types = [];
       if (hasRound) types.push(['round', 'Roundabout (1)']);
       if (legs.length) types.push(['leg', `Leg (${legs.length})`]);
-      if (objects.length) {
-        const kinds = [...new Set(objects.map((o) => o.kind))];
-        const title = kinds.length === 1 && kindOf(kinds[0]) ? kindOf(kinds[0]).title : 'Object';
-        types.push(['obj', `${title} (${objects.length})`]);
-      }
+      const counts = new Map();
+      for (const o of objects) { const t = typeNameOf(o); counts.set(t, (counts.get(t) || 0) + 1); }
+      for (const [t, n] of counts) types.push([`t:${t}`, `${t} (${n})`]);
+      // The stepper starts at the first vertex of whatever is selected next.
+      const only = objects.length === 1 ? objects[0] : null;
+      if (vertexOf !== (only ? only.id : '')) { vertexOf = only ? only.id : ''; vertex = 0; stepped = false; }
+      if (only && Array.isArray(only.points) && vertex >= only.points.length) vertex = 0;
       const total = (hasRound ? 1 : 0) + legs.length + objects.length;
       const opts = !types.length ? [['none', 'No selection']] : types.length > 1 ? [['all', `All (${total})`], ...types] : [['all', types[0][1]]];
       const optKey = opts.map((o) => o.join(':')).join('|');
@@ -206,15 +263,17 @@ export function createProperties(app, body) {
       const spec = rowsFor(st, option, legs);
       const key = `${spec.kind}|${st.selection.join(',')}|${option.id}|${filter}|${[...collapsed].join(',')}|${spec.key || ''}`;
       if (key !== structureKey) { structureKey = key; build(spec, st); }
+      let mark = null;
       for (const { r, val, el } of rows) {
-        if (val.querySelector('input')) continue;
+        if (editing(val)) continue;
         let text;
         if (r.res) text = result ? r.res(result) : '-';
         else text = r.get(st);
-        setText(val, text);
+        if (r.type === 'vertex') { setText(val.firstChild, text); if (stepped) mark = r.at; } else setText(val, text);
         setClass(el, 'varies', text === VARIES);
         if (r.built) setAttr(el, 'hidden', text === null || text === '' ? true : null);
       }
+      app.setMark(mark);
     },
   };
 }

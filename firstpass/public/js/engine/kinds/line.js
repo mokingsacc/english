@@ -3,7 +3,7 @@
 //   line = { id: 'L1', kind: 'line', name: 'Line 1', points: [{ x, y, z, bulge? }], closed: false, use?: 'right_of_way' }
 // use says what a line means to the design beyond being drawn: the right of way the design has to stay inside
 // (engine/checks/right-of-way.js), or the path a truck is steered along (engine/truck.js).
-import { cleanPoints, cleanBool, cleanChoice, unknownFields, nearOf, objectOf, r3, r7 } from './fields.js';
+import { cleanPoints, cleanBool, cleanChoice, unknownFields, nearOf, objectOf, pointProps, r3, r7 } from './fields.js';
 import { whole } from '../format.js';
 import { flatten, segmentsOf, segLength, arcMid, bulgeArc, bulgeThrough } from '../curves.js';
 
@@ -32,6 +32,8 @@ const xyz = (p) => (Array.isArray(p) ? { x: p[0], y: p[1], z: p[2] ?? null } : p
 const r2 = (v) => Math.round(v * 100) / 100;
 const xyzOf = (p) => ({ x: p.x, y: p.y, z: p.z });
 const sameLevel = (pts) => pts.every((p) => p.z === pts[0].z);
+/** One straight piece: the CAD original's Line, whatever its ends' elevations. */
+const isPlain = (obj) => obj.points.length === 2 && !obj.closed && !obj.points[0].bulge;
 
 const kind = {
   kind: 'line',
@@ -44,10 +46,7 @@ const kind = {
     + 'feet; z may be null. A fourth number of a point is the bulge of an arc from it to the next: the tangent of a quarter '
     + 'of the arc\'s angle, positive to the left. Set closed to true for a closed shape. use may be right_of_way (the '
     + 'design is checked against it) or truck_path.',
-  typeName(obj) {
-    if (!sameLevel(obj.points)) return '3D Polyline';
-    return obj.points.length === 2 && !obj.closed && !obj.points[0].bulge ? 'Line' : 'Polyline';
-  },
+  typeName: (obj) => (isPlain(obj) ? 'Line' : sameLevel(obj.points) ? 'Polyline' : '3D Polyline'),
 
   create(partial = {}, ctx = {}) {
     const p = objectOf(partial);
@@ -123,6 +122,33 @@ const kind = {
   },
   transform: (obj, T) => ({ points: obj.points.map((p) => ({ ...T.point(p), ...(p.bulge ? { bulge: T.flip ? -p.bulge : p.bulge } : {}) })) }),
 
+  /** vertex: which point the palette's Current Vertex is on, from 0. */
+  props(obj, { vertex = 0 } = {}) {
+    const g = 'Geometry', pts = obj.points;
+    const use = { cat: 'Design', label: 'Use as', value: obj.use ?? null, path: 'use', type: 'choice', options: USES };
+    if (isPlain(obj)) {
+      const [a, b] = pts, dx = b.x - a.x, dy = b.y - a.y, both = a.z !== null && b.z !== null;
+      return [
+        ...pointProps(g, 'Start', 'points.0', a), ...pointProps(g, 'End', 'points.1', b),
+        { cat: g, label: 'Delta X', value: dx }, { cat: g, label: 'Delta Y', value: dy }, { cat: g, label: 'Delta Z', value: both ? b.z - a.z : null },
+        { cat: g, label: 'Length', value: both ? Math.hypot(dx, dy, b.z - a.z) : Math.hypot(dx, dy) },
+        { cat: g, label: 'Angle', value: ((Math.atan2(dy, dx) * 180) / Math.PI + 360) % 360, unit: 'degrees' },
+        use,
+      ];
+    }
+    const m = Object.fromEntries(kind.measures(obj).map((x) => [x.id, x.value]));
+    const flat = sameLevel(pts), i = Math.max(0, Math.min(pts.length - 1, vertex));
+    return [
+      { cat: g, label: 'Current Vertex', value: i + 1, type: 'vertex', of: pts.length, at: { x: pts[i].x, y: pts[i].y } },
+      ...pointProps(g, 'Vertex', `points.${i}`, pts[i]).slice(0, flat ? 2 : 3),
+      ...(flat ? [{ cat: g, label: 'Elevation', value: pts[0].z, type: 'elevation', to: (z) => ({ points: pts.map((p) => ({ ...p, z })) }) }] : []),
+      ...(obj.closed ? [{ cat: g, label: 'Area', value: m.area }] : []),
+      { cat: g, label: 'Length', value: flat || m.length3d === undefined ? m.length : m.length3d },
+      ...(flat ? [] : [{ cat: g, label: 'Steepest grade', value: m.steepest, unit: 'percent' }]),
+      { cat: 'Misc', label: 'Closed', value: obj.closed, path: 'closed', type: 'yesno' },
+      use,
+    ];
+  },
   measures(obj) {
     const pts = obj.points;
     const n = pts.length;

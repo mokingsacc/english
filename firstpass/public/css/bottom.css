@@ -105,15 +105,26 @@
 .dyn-note { color: #ffe08a; font-size: 11.5px; white-space: nowrap; }
 .dyn-note[hidden] { display: none; }
 
+/* What a command asks, beside the cursor (ui/dyninput.js prompt). It never takes the mouse. */
+.dynp { position: absolute; left: 0; top: 0; z-index: 5; display: flex; align-items: center; gap: 4px; height: 20px; padding: 0 5px; background: #434d5c; border: 1px solid #6b7889; color: #f2f5f8; font-size: 12px; white-space: nowrap; pointer-events: none; }
+.dynp-val { min-width: 34px; padding: 0 4px; line-height: 15px; background: #20262e; border: 1px solid #7c8999; font-variant-numeric: tabular-nums; text-align: right; }
+.dynp-val.on { background: #2f6fb3; border-color: #8fc0f2; }
+.dynp-more { font-size: 9px; opacity: 0.8; }
+
 /* ---- Status bar */
 .statusbar { display: flex; align-items: center; gap: 2px; height: 28px; padding: 0 6px; background: var(--c-frame); border-top: 1px solid #1a2027; white-space: nowrap; user-select: none; overflow: hidden; }
-.sb-coords { flex: none; min-width: 268px; padding: 0 8px; font-variant-numeric: tabular-nums; color: var(--c-ink); }
+.sb-tab { flex: none; height: 22px; padding: 0 14px; border: 1px solid #56616f; border-top: 0; border-radius: 0 0 3px 3px; background: var(--c-model); color: #fff; }
+/* Wide enough for two state plane numbers and an elevation with four decimals each, so nothing moves as they change. */
+.sb-coords { flex: none; width: 262px; padding: 0 8px; text-align: right; font-variant-numeric: tabular-nums; color: var(--c-ink); overflow: hidden; }
 .sb-model { flex: none; height: 22px; padding: 0 8px; border: 1px solid #56616f; border-radius: 2px; background: #3a4350; font-weight: 600; letter-spacing: 0.03em; }
 .sb-toggles { flex: none; display: flex; gap: 1px; margin-left: 4px; }
 .sb-tog { width: 26px; height: 22px; padding: 0; border: 1px solid transparent; border-radius: 2px; background: transparent; display: grid; place-items: center; opacity: 0.55; }
 .sb-tog:hover { background: var(--c-hover); opacity: 1; }
 .sb-tog:not([aria-pressed]) { opacity: 1; }
 .sb-tog.on { opacity: 1; background: #2b4a6f; border-color: #3f6fa5; }
+.sb-caret { width: 12px; height: 22px; margin-left: -2px; padding: 0; border: 0; border-radius: 2px; background: transparent; display: grid; place-items: center; opacity: 0.7; }
+.sb-caret:hover { background: var(--c-hover); opacity: 1; }
+.sb-caret .ico { width: 10px; height: 10px; }
 .sb-sep { width: 1px; height: 18px; margin: 0 6px; background: var(--c-line); }
 .sb-zone { color: var(--c-ink-dim); padding: 0 6px; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .sb-photo { color: var(--c-ink-faint); padding: 0 6px; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
@@ -129,7 +140,7 @@
 .sb-self:hover { background: var(--c-hover); border-color: #5b6778; }
 /* A narrow window (an iPad upright): the coordinates and the zone give way first, so Check myself always shows. */
 @media (max-width: 1100px) {
-  .sb-coords { flex: 0 1 268px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .sb-coords { flex: 0 1 262px; min-width: 0; text-overflow: ellipsis; }
   .sb-photo { display: none; }
 }
 @media (max-width: 860px) {

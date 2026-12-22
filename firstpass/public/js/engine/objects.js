@@ -8,6 +8,10 @@
 //   gripsOf(obj) -> [{ path, x, y, z, virtual? }]       boundsOf(obj or [obj]) -> { minX, minY, maxX, maxY, minZ, maxZ } | null
 //   snapsOf(obj) -> [{ x, y, z, kind }]                 segmentsOf(obj) -> its lines and arcs (curves.js), [] when it has none
 //   typeNameOf(obj) -> what the CAD original calls it: 'Line', 'Polyline', 'COGO Point', 'TIN Surface'
+//   propsOf(obj, { vertex, shape }) -> its property sheet, as the Properties palette and LIST show it, in order:
+//     [{ cat, label, value, type?, path?, to?, unit?, min?, options?, of?, count?, empty? }]   type 'number' | 'elevation' (may
+//     be none) | 'text' | 'lines' | 'yesno' | 'choice' (options) | 'vertex' (of: how many). path: what set_object changes;
+//     to(v): the fields a new value gives instead (put_object); neither: a figure. count: a whole number.
 //   nextId(objects, kind, taken?) -> 'S3'  the prefix and one more than the highest number of that kind in use or taken
 //   pathInfo(obj, path) -> { ok, path, part, field?, index?, coord? } | { ok: false, error }
 //     path: name; layer; a field (points, closed, interval, at); one point (points.<i>, counting from 0, or at); one
@@ -140,6 +144,13 @@ export function measuresOf(obj, shape = null) {
   const kind = kindOf(obj);
   if (!kind) return [];
   try { return kind.measures(obj, shape); } catch { return []; }
+}
+
+/** The object's property sheet, from its kind (see the head of this file). shape: one already made. */
+export function propsOf(obj, opts = {}) {
+  const kind = kindOf(obj);
+  if (!kind || typeof kind.props !== 'function') return [];
+  try { return kind.props(obj, opts); } catch { return []; }
 }
 
 /** The object's grips: each a path whose value is a point. */

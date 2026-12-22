@@ -4,10 +4,12 @@
 //
 // A primitive belongs to a leg when its ends are that leg's named points (every point-valued field of geometry.legs[i],
 // so points the engine adds later count by themselves); arcs on the circle between two legs belong to the roundabout.
+// A part on a layer that is off is neither picked nor caught (pickable, segmentsIn, with draw/layer-view.js).
 // A new pickable layer: add its name to LEG_LAYERS or ROUND_LAYERS.
 
-import { primBox } from '../draw/hit.js';
+import { primBox, arcSweep, distToPrim } from '../draw/hit.js';
 import { boxOf } from '../draw/camera.js';
+import { DESIGN_LAYERS } from '../engine/layers.js';
 
 const LEG_LAYERS = ['splitter', 'centerline', 'entrance', 'exit', 'curb', 'edge'];
 const ROUND_LAYERS = ['island', 'apron', 'inscribed'];
@@ -19,8 +21,37 @@ export function namedPoints(L) {
 }
 const snapKind = (n) => (/cent(er|re)/i.test(n) ? 'center' : /Mid$/.test(n) ? 'mid' : 'end');
 const cache = new WeakMap();
+const LAYER_NAMES = Object.fromEntries(DESIGN_LAYERS.map((l) => [l.id, l.name]));
 
 const keyOf = (p) => `${Math.round(p.x * 100)},${Math.round(p.y * 100)}`;
+
+/** The parts of a result that show, for picking: the index's items whose layer is on. */
+export function pickable(result, lv) {
+  const ix = indexOf(result);
+  if (!ix) return [];
+  if (ix.pickFor !== lv.key) { ix.pickFor = lv.key; ix.pickItems = ix.items.filter((it) => lv.partOn(it.layer)); }
+  return ix.pickItems;
+}
+
+/** The roundabout's lines and arcs that show, as pieces (engine/curves.js), each with the key of what owns it and its layer's name. */
+export function segmentsIn(result, lv) {
+  const ix = indexOf(result);
+  if (!ix) return [];
+  if (ix.segsFor !== lv.key) {
+    ix.segsFor = lv.key;
+    ix.segs = pickable(result, lv).map(({ prim: p, key, layer }) => (p.type === 'arc'
+      ? { type: 'arc', a: p.a, b: p.b, c: p.c, r: p.r, a0: Math.atan2(p.a.y - p.c.y, p.a.x - p.c.x), sweep: (p.ccw ? 1 : -1) * arcSweep(p), key, layer: LAYER_NAMES[layer] }
+      : { type: 'line', a: p.a, b: p.b, key, layer: LAYER_NAMES[layer] })).filter((s) => s.type === 'arc' || s.a.x !== s.b.x || s.a.y !== s.b.y);
+  }
+  return ix.segs;
+}
+
+/** The name of the layer that the roundabout's line nearest a place is drawn on ("FP-CURB"), or null when there is none. */
+export function partLayerAt(result, lv, p) {
+  let best = null, bd = Infinity;
+  for (const it of pickable(result, lv)) { const d = distToPrim(p.x, p.y, it.prim); if (d < bd) { bd = d; best = it.layer; } }
+  return LAYER_NAMES[best] || null;
+}
 
 export function legKey(id) { return `leg:${id}`; }
 export function legIdOf(key) { return typeof key === 'string' && key.startsWith('leg:') ? key.slice(4) : null; }

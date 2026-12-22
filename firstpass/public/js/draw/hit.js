@@ -1,9 +1,11 @@
 // Hit testing against the true lines and arcs of the drawing (never against pixels): the distance from a point to a
-// line segment and to a circular arc, the nearest primitive within a tolerance, and whether a primitive lies inside or
-// crosses a selection window. Pure maths in world feet; tests/page/hit.test.mjs checks it.
+// line segment and to a circular arc, the nearest primitive within a tolerance, and which of them a selection window or
+// a lasso takes (region.js). Pure maths in world feet; tests/page/hit.test.mjs checks it.
 //
 // A primitive is the engine's { type: 'line', a, b } or { type: 'arc', a, b, c, r, ccw }. To make a new kind of object
 // pickable, give it primitives with an owner key and pass them to nearest() (app/model-index.js builds the list).
+
+import { taken } from './region.js';
 
 const TAU = Math.PI * 2;
 
@@ -28,7 +30,7 @@ export function arcSweep(p) {
   return s;
 }
 
-/** True when the direction from the centre to (px, py) lies within the arc's span. */
+/** True when the direction from the center to (px, py) lies within the arc's span. */
 export function onArcSpan(p, px, py) {
   const a0 = Math.atan2(p.a.y - p.c.y, p.a.x - p.c.x);
   const ang = Math.atan2(py - p.c.y, px - p.c.x);
@@ -90,34 +92,14 @@ export function primBox(p) {
   return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
 }
 
-export function boxInside(inner, outer) {
-  return inner.x0 >= outer.x0 && inner.x1 <= outer.x1 && inner.y0 >= outer.y0 && inner.y1 <= outer.y1;
+/** What a selection region needs of a primitive (region.js taken): its box and its straight pieces, an arc cut fine. */
+export function primPick(p, step = 1) {
+  const pts = primPoints(p, step), segs = [];
+  for (let i = 1; i < pts.length; i++) segs.push(pts[i - 1].x, pts[i - 1].y, pts[i].x, pts[i].y);
+  return { box: primBox(p), segs };
 }
 
-function inBox(q, box) {
-  return q.x >= box.x0 && q.x <= box.x1 && q.y >= box.y0 && q.y <= box.y1;
-}
-
-function segCrossesBox(a, b, box) {
-  if (inBox(a, box) || inBox(b, box)) return true;
-  const c = [{ x: box.x0, y: box.y0 }, { x: box.x1, y: box.y0 }, { x: box.x1, y: box.y1 }, { x: box.x0, y: box.y1 }];
-  for (let i = 0; i < 4; i++) if (segsCross(a, b, c[i], c[(i + 1) % 4])) return true;
-  return false;
-}
-
-function segsCross(a, b, c, d) {
-  const o = (p, q, r) => Math.sign((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x));
-  return o(a, b, c) !== o(a, b, d) && o(c, d, a) !== o(c, d, b);
-}
-
-/** A crossing window takes a primitive that lies inside it or crosses its edge. */
-export function primCrossesBox(p, box) {
-  const pts = primPoints(p, Math.max(0.5, (box.x1 - box.x0 + box.y1 - box.y0) / 200));
-  for (let i = 1; i < pts.length; i++) if (segCrossesBox(pts[i - 1], pts[i], box)) return true;
-  return false;
-}
-
-/** A selection window from two corners: {box, crossing}. Dragged right to left it is a crossing window. */
+/** A selection window from two corners: { box, crossing }. Dragged right to left it is a crossing window. */
 export function selectionWindow(w0, w1, sx0, sx1) {
   return {
     box: { x0: Math.min(w0.x, w1.x), y0: Math.min(w0.y, w1.y), x1: Math.max(w0.x, w1.x), y1: Math.max(w0.y, w1.y) },
@@ -126,19 +108,20 @@ export function selectionWindow(w0, w1, sx0, sx1) {
 }
 
 /**
- * The owner keys a window selects from `items` ([{ prim, key }]): a window takes an owner whose primitives all lie
- * inside it; a crossing window takes an owner with any primitive inside or crossing it.
+ * The owner keys a region (region.js) takes from `items` ([{ prim, key }]): a window takes an owner whose primitives all
+ * lie inside it; a crossing window takes an owner with any primitive inside or crossing it.
  */
-export function windowSelect(items, box, crossing) {
+export function windowSelect(items, region, crossing) {
   const all = new Map();
+  const step = Math.max(0.5, (region.box.x1 - region.box.x0 + region.box.y1 - region.box.y0) / 200);
   for (const it of items) {
     if (!all.has(it.key)) all.set(it.key, []);
     all.get(it.key).push(it.prim);
   }
   const out = [];
   for (const [key, prims] of all) {
-    const hit = crossing ? prims.some((p) => primCrossesBox(p, box)) : prims.every((p) => boxInside(primBox(p), box));
-    if (hit) out.push(key);
+    const takes = (p) => taken(region, crossing, primPick(p, step));
+    if (crossing ? prims.some(takes) : prims.every(takes)) out.push(key);
   }
   return out;
 }

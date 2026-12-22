@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { op, applyOps, OpRefused, nextOptionId, freeBearing, sameDrawing, describe, MAX_OPTIONS, inCalifornia, placeSite } from '../../public/js/app/ops.js';
 import { fromLatLon } from '../../public/js/engine/crs.js';
-import { sampleProject, SAMPLE_SITE, zoneText } from '../../public/js/app/sample.js';
+import { sampleProject, SAMPLE_SITE, zoneText, zoneCode } from '../../public/js/app/sample.js';
 import { paramFor, ruleById, RULES } from '../../public/js/engine/index.js';
 import { resolveAndApply, canonicalDoc, LIMITS, summarize } from '../../src/worker/store/ops.js';
 import { SAMPLE } from '../../src/worker/store/projects.js';
@@ -134,7 +134,8 @@ test('the page sample is the server sample', () => {
   assert.deepEqual(SAMPLE_SITE.center, SAMPLE.center);
   const p = sampleProject();
   assert.deepEqual(p.options[0].round.center, SAMPLE.center);
-  assert.equal(zoneText(2226), 'CCS83 Zone 2, US survey feet');
+  assert.equal(zoneText(2226), 'NAD83 California State Planes, Zone II, US Foot');
+  assert.equal(zoneCode(2229), 'CA83-VF');
 });
 
 test('a site in California places the drawing in its zone on the page as on the server: Los Angeles zone 5, San Francisco zone 3', () => {

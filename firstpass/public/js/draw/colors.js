@@ -1,7 +1,7 @@
-// The drawing's colours in one table, after the CAD colour index habit on a dark model space: white curbs, grey edge
-// lines, yellow dashed centre lines, green splitter islands, cyan central island, and so on. Change a layer's colour
-// here and every part of the drawing follows. A new display layer is one row in LAYERS (and one line in DISPLAY when
-// she should be able to turn it on and off with LAYER).
+// The drawing's colors in one table, after the CAD color index habit on a dark model space: white curbs, gray edge
+// lines, yellow dashed center lines, green splitter islands, cyan central island, and so on. These are how the
+// roundabout's parts look on screen; a layer she gave another color or linetype uses hers instead (layer-view.js), and
+// an object takes its layer's. DISPLAY has what is shown or not and is no layer: the photo, contours and triangles.
 
 export const MODEL_BG = '#212830';
 
@@ -9,7 +9,7 @@ export const MODEL_BG = '#212830';
 export const LAYERS = {
   curb:       { label: 'Curbs', color: '#ffffff', width: 1.6 },
   edge:       { label: 'Edge lines', color: '#a7b0ba', width: 1, dash: [10, 4] },
-  centerline: { label: 'Centre lines', color: '#ffff00', width: 1, dash: [18, 4, 3, 4] },
+  centerline: { label: 'Center lines', color: '#ffff00', width: 1, dash: [18, 4, 3, 4] },
   splitter:   { label: 'Splitter islands', color: '#00ff00', width: 1.4, fill: 'rgba(0,255,0,0.10)', hatch: 7 },
   island:     { label: 'Central island', color: '#00ffff', width: 1.4, fill: 'rgba(0,255,255,0.08)', hatch: 9 },
   apron:      { label: 'Truck apron', color: '#ff9f40', width: 1.2, fill: 'rgba(255,159,64,0.10)', hatch: 4 },
@@ -24,46 +24,42 @@ export const LAYERS = {
   fail:       { label: 'Failed check', color: '#ff3b30', width: 3 },
   warn:       { label: 'Warning', color: '#ffcc00', width: 2.5 },
   focus:      { label: 'Chosen check', color: '#4fc3ff', width: 2.5 },
-  selection:  { label: 'Selected', color: '#4fa8ff', width: 2.6, dash: [6, 4] },
-  hover:      { label: 'Under the cursor', color: '#9fd0ff', width: 2.6 },
+  // What is selected keeps its own color with a glow this wide behind it; the one under the cursor a fainter one.
+  selection:  { label: 'Selected', color: '#2f8bff', width: 7, alpha: 0.55 },
+  hover:      { label: 'Under the cursor', color: '#7fb8ff', width: 6, alpha: 0.38 },
   grid:       { label: 'Grid', color: 'rgba(120,136,154,0.16)', major: 'rgba(120,136,154,0.30)' },
-  // Objects (docs/design.md Phase 2): lines, closed shapes, points with their levels, surfaces.
-  objLine:    { label: 'Lines', color: '#ffc845', width: 1.5 },
-  objShape:   { label: 'Closed shapes', color: '#ff9ad5', width: 1.5, fill: 'rgba(255,154,213,0.06)' },
-  objPoint:   { label: 'Points', color: '#ffd54a', width: 1.4 },
-  levelLabel: { label: 'Point levels', color: '#e8edf2', halo: 'rgba(16,20,26,0.85)' },
+  // Objects (docs/design.md Phase 2): lines, arcs, circles, points and texts take their layer's color, surfaces these.
+  objLine:    { label: 'Lines', color: '#00bfff', width: 1.3 },
+  objPoint:   { label: 'Points', color: '#ffbf00', width: 1.4 },
+  pointLabel: { label: 'Point labels', halo: 'rgba(16,20,26,0.85)' },
   surfEdge:   { label: 'Surface triangles', color: 'rgba(150,172,194,0.24)', width: 1 },
   surfBorder: { label: 'Surface border', color: '#86b4d8', width: 1.3 },
   contour:    { label: 'Minor contours', color: 'rgba(196,146,98,0.62)', width: 1 },
   contourMajor: { label: 'Major contours', color: '#e9a95f', width: 1.9 },
-  contourLabel: { label: 'Contour levels', color: '#f3c891', halo: 'rgba(16,20,26,0.88)' },
-  sketch:     { label: 'Line being drawn', color: '#ffc845', width: 1.5 },
+  contourLabel: { label: 'Contour elevations', color: '#f3c891', halo: 'rgba(16,20,26,0.88)' },
+  sketch:     { label: 'What a command is drawing', color: '#ffffff', width: 1.2 },
+  ghost:      { label: 'What a command is moving', width: 1.2, alpha: 0.75 },
 };
 
-// Grips as the CAD habit colours them: cool (blue), hover (warmer), hot (red).
+// Grips as the CAD original colors them: unselected (blue), under the cursor (pink), selected (dark red).
 // room: the screen px an object's grip needs round it to show; closer grips wait until she zooms in (object-paint.js).
-export const GRIP = { cool: '#1e7bff', hover: '#ff8a3d', hot: '#ff1a1a', edge: '#0b0f14', size: 8, room: 20 };
+export const GRIP = { cool: '#007fff', hover: '#ff7f7f', hot: '#cc0000', edge: '#0b0f14', size: 10, room: 22 };
 
-export const CURSOR = { color: '#e6ebf0', pick: 9, arm: 46 };
+export const CURSOR = { color: '#ffffff', pick: 10, arm: 46 };
+// Object snap's marker and its tooltip, and the line of polar tracking.
+export const SNAP = { color: '#00ff00', track: '#7fff7f', tip: '#2b323a', tipEdge: '#5b6672', tipText: '#e8edf2' };
 export const WINDOW = { stroke: '#4fa8ff', fill: 'rgba(60,140,255,0.16)' };
 export const CROSSING = { stroke: '#4cd964', fill: 'rgba(60,200,90,0.16)' };
 
-// Display layers she turns on and off (LAYER, the Layers panel, the status bar). key: the scene's view flag.
+// What she shows or hides that is no layer: the aerial photo, and what a surface shows. key: the scene's flag.
 export const DISPLAY = [
-  { key: 'curbs', label: 'Curbs', kw: 'Curbs' },
-  { key: 'edges', label: 'Edge lines', kw: 'Edge' },
-  { key: 'islands', label: 'Islands', kw: 'Islands' },
-  { key: 'paths', label: 'Fastest paths', kw: 'Paths' },
-  { key: 'speeds', label: 'Speed labels', kw: 'Speeds' },
-  { key: 'sight', label: 'Sight triangles', kw: 'Triangles' },
-  { key: 'landtake', label: 'Land take', kw: 'Landtake' },
-  { key: 'photo', label: 'Aerial photo', kw: 'pHoto' },
-  { key: 'contours', label: 'Contours', kw: 'cOntours' },
-  { key: 'mesh', label: 'Surface triangles', kw: 'Mesh' },
+  { key: 'photo', label: 'Aerial photo', kw: 'Photo' },
+  { key: 'contours', label: 'Contours', kw: 'Contours' },
+  { key: 'mesh', label: 'Surface triangles', kw: 'Triangles' },
 ];
 
 export function defaultDisplay() {
-  return { curbs: true, edges: true, islands: true, paths: true, speeds: true, sight: false, landtake: false, photo: true, contours: true, mesh: true };
+  return { photo: true, contours: true, mesh: true };
 }
 
 // Speed along the fastest paths: blue slow, green about right, yellow near the limit, red fast (mph).

@@ -1,7 +1,7 @@
-// The ribbon: tabs Home, Roundabout, Analyze, Output, Manage, each with panels titled in a strip along their bottom
-// edge; large buttons (32 px icon, label under) and small ones (16 px icon, label beside) in rows of three; flyout
+// The ribbon: tabs Home, Insert, Annotate, Modify, Analyze, View, Manage, Output and Roundabout, each with panels titled
+// in a strip along their bottom edge; large buttons (32 px icon, label under) and small ones (16 px icon, label beside) in rows of three; flyout
 // arrows where a button has variants. Selecting the roundabout, a leg or an object adds a contextual tab at the right end
-// in a contrasting colour ("Roundabout: Option A", "Leg: North leg", "Surface: Ground") and opens it. Every button comes from the commands
+// in a contrasting color ("Roundabout: Option A", "Leg: North leg", "Surface: Ground") and opens it. Every button comes from the commands
 // registry (commands/index.js ribbonEntries); pressing one runs its command, which echoes on the command line.
 // A new tab or panel: one row in TABS (a panel a command names that is not listed is added at the end of its tab).
 // A short window (under SHORT_PX high, as a laptop at 150 per cent scaling) folds the ribbon to its tab row so the drawing
@@ -19,11 +19,15 @@ import { kindOf } from '../engine/objects.js';
 export const SHORT_PX = 700;
 
 export const TABS = [
-  { id: 'home', label: 'Home', panels: ['Create', 'Draw', 'Modify', 'Layers', 'View', 'Palettes'] },
-  { id: 'roundabout', label: 'Roundabout', panels: ['Circle', 'Legs', 'Options'] },
-  { id: 'analyze', label: 'Analyze', panels: ['Checks', 'Show', 'Tool'] },
-  { id: 'output', label: 'Output', panels: ['Export', 'Reports'] },
+  { id: 'home', label: 'Home', panels: ['Palettes', 'Create Ground Data', 'Create Design', 'Draw', 'Modify', 'Layers', 'Clipboard', 'Utilities'] },
+  { id: 'insert', label: 'Insert', panels: ['Import', 'Location'] },
+  { id: 'annotate', label: 'Annotate', panels: ['Text'] },
+  { id: 'modify', label: 'Modify', panels: ['Modify', 'Ground Data', 'Clipboard'] },
+  { id: 'analyze', label: 'Analyze', panels: ['Design Checks', 'Show', 'Inquiry'] },
+  { id: 'view', label: 'View', panels: ['Views', 'Navigate', 'Show', 'Palettes'] },
   { id: 'manage', label: 'Manage', panels: ['Project', 'Settings', 'Help'] },
+  { id: 'output', label: 'Output', panels: ['Export', 'Reports'] },
+  { id: 'roundabout', label: 'Roundabout', panels: ['Circle', 'Legs', 'Options'] },
   { id: 'ctx-round', contextual: 'round', panels: ['Modify', 'General', 'Analyze'] },
   { id: 'ctx-leg', contextual: 'leg', panels: ['Modify', 'General'] },
   { id: 'ctx-obj', contextual: 'object', panels: ['Modify', 'General'] },
@@ -100,7 +104,7 @@ export function createRibbon(app, root, entries) {
       const b = button(e, e.size === 'large' ? 'large' : 'small');
       const main = b.matches('.rb-split') ? b.firstChild : b;
       items.push(e.flyout
-        ? { label: e.label, sub: [{ label: e.label, run: () => main.click() }, ...e.flyout.map((f) => ({ label: f.label, run: () => app.runCommand(e.command, f.args || []) }))] }
+        ? { label: e.label, sub: [{ label: e.label, run: () => main.click() }, ...e.flyout.map((f) => ({ label: f.label, run: () => app.runCommand(f.command || e.command, f.args || [], f.data) }))] }
         : { label: e.label, run: () => main.click() });
       if (e.size === 'large') { row.append(b); col = null; continue; }
       if (!col || col.children.length >= 3) { col = h('div', { class: 'rb-col' }); row.append(col); }
@@ -140,7 +144,7 @@ export function createRibbon(app, root, entries) {
     const arrow = h('button', { type: 'button', class: `rb-fly ${size}`, 'data-tip': `${e.label} options`, 'data-tip-text': 'Shows the other ways this button can work.', 'aria-label': `${e.label} options` }, ico('caretDown', 16));
     arrow.addEventListener('click', () => {
       const r = arrow.getBoundingClientRect();
-      openMenu(e.flyout.map((f) => ({ label: f.label, run: () => app.runCommand(e.command, f.args || []) })), r.left, r.bottom + 2, { className: 'flyout' });
+      openMenu(e.flyout.map((f) => ({ label: f.label, run: () => app.runCommand(f.command || e.command, f.args || [], f.data) })), r.left, r.bottom + 2, { className: 'flyout' });
     });
     return h('div', { class: `rb-split ${size}` }, b, arrow);
   }

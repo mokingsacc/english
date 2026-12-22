@@ -7,7 +7,7 @@ export default {
   description: 'Sets the inscribed circle diameter of the roundabout.',
   ribbon: [
     { tab: 'roundabout', panel: 'Circle', label: 'Circle Size', icon: 'icd', size: 'large' },
-    { tab: 'home', panel: 'Modify', label: 'Circle Size', icon: 'icd' },
+    { tab: 'home', panel: 'Create Design', label: 'Circle Size', icon: 'icd' },
     { tab: 'ctx-round', panel: 'Modify', label: 'Circle Size', icon: 'icd', size: 'large' },
   ],
   menu: { when: 'round', label: 'Circle size (ICD)' },

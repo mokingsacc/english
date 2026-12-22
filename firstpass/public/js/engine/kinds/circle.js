@@ -1,6 +1,6 @@
 // The circle kind: a center with an optional elevation, and a radius.
 //   circle = { id: 'C1', kind: 'circle', name: 'Circle 1', center: { x, y, z }, radius: 65 }
-import { cleanPoint, cleanNumber, unknownFields, nearOf, objectOf, r3 } from './fields.js';
+import { cleanPoint, cleanNumber, unknownFields, nearOf, objectOf, pointProps, r3 } from './fields.js';
 import { flattenArc } from '../curves.js';
 import { TAU } from '../geom.js';
 
@@ -64,6 +64,13 @@ const kind = {
   bounds: (obj) => QUADS.map(([dx, dy]) => ({ x: obj.center.x + dx * obj.radius, y: obj.center.y + dy * obj.radius, z: obj.center.z })),
   transform: (obj, T) => ({ center: T.point(obj.center), radius: r3(obj.radius * T.scale) }),
 
+  props: (obj) => [
+    ...pointProps('Geometry', 'Center', 'center', obj.center),
+    { cat: 'Geometry', label: 'Radius', value: obj.radius, path: 'radius', type: 'number', min: 0 },
+    { cat: 'Geometry', label: 'Diameter', value: 2 * obj.radius, type: 'number', min: 0, to: (v) => ({ radius: r3(v / 2) }) },
+    { cat: 'Geometry', label: 'Circumference', value: TAU * obj.radius, type: 'number', min: 0, to: (v) => ({ radius: r3(v / TAU) }) },
+    { cat: 'Geometry', label: 'Area', value: Math.PI * obj.radius * obj.radius, type: 'number', min: 0, to: (v) => ({ radius: r3(Math.sqrt(v / Math.PI)) }) },
+  ],
   measures(obj) {
     return [
       { id: 'radius', label: 'Radius', value: obj.radius, unit: 'ft' },

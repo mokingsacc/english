@@ -163,7 +163,7 @@ export function createProspector(app, body) {
       }
       if (r.object) {
         items.push({ label: 'Rename...', run: () => { choose(r); app.runCommand('RENAME'); } });
-        items.push({ label: 'Set level...', run: () => { choose(r); app.runCommand('LEVEL'); } });
+        items.push({ label: 'Edit Elevations...', run: () => { choose(r); app.runCommand('EDITELEVATIONS'); } });
         items.push({ sep: true });
         items.push({ label: 'Delete', run: () => { choose(r); app.runCommand('ERASE'); } });
       }

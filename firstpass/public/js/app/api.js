@@ -88,9 +88,25 @@ async function errorOf(res) {
   return `The server answered ${res.status}.`;
 }
 
-/** A fresh change id (the server's batch id: a resend of the same change is answered, not applied twice). */
-export function newChangeId() {
+function freshId() {
   const c = globalThis.crypto;
-  if (c && c.randomUUID) return `pg_${c.randomUUID().replace(/-/g, '').slice(0, 20)}`;
-  return `pg_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
+  if (c && c.randomUUID) return c.randomUUID().replace(/-/g, '').slice(0, 20);
+  return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
 }
+let parts = 0;
+
+/** What the ids of one command's changes begin with; `${newGroup()}-<n>` is step n of it (see newChangeId). */
+export const newGroup = () => `g_${freshId()}`;
+
+/**
+ * A fresh change id (the server's batch id: a resend of the same change is answered, not applied twice). step: the
+ * command and step it belongs to, "g_ab12-3": the server takes a command's changes back together (store/change.js).
+ */
+export const newChangeId = (step = null) => (step ? `${step}-${++parts}` : `pg_${freshId()}`);
+
+/** The command a change came from ("g_ab12" of "g_ab12-3-1"), or null for a change that stands alone. */
+export const commandOf = (id) => { const m = /^(g_[A-Za-z0-9]+)-\d+-\d+$/.exec(String(id || '')); return m ? m[1] : null; };
+/** The step of a command a change came from ("g_ab12-3" of "g_ab12-3-1"), or null. */
+export const stepOf = (id) => { const m = /^(g_[A-Za-z0-9]+-\d+)-\d+$/.exec(String(id || '')); return m ? m[1] : null; };
+/** Whether a change id is the group itself or goes on from it. */
+export const inGroup = (id, group) => id === group || String(id).startsWith(`${group}-`);

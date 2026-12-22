@@ -11,6 +11,9 @@ const C = {
 const sheet = (fill = C.paper) => `<path d="M7 3h13l6 6v20H7z" fill="${fill}" stroke="${C.mid}" stroke-width="1.5"/><path d="M20 3v6h6" fill="#cfd6de" stroke="${C.mid}" stroke-width="1.5"/>`;
 const glass = (x = 13, y = 13) => `<circle cx="${x}" cy="${y}" r="8" fill="#cfe5ff" fill-opacity=".35" stroke="${C.grey}" stroke-width="2.6"/><path d="M${x + 6} ${y + 6}l7 7" stroke="${C.orange}" stroke-width="4" stroke-linecap="round"/>`;
 const roundabout = (sw = 2.4) => `<path d="M16 1v8M16 23v8M1 16h8M23 16h8" stroke="${C.grey}" stroke-width="${sw + 1.4}"/><circle cx="16" cy="16" r="8.5" fill="none" stroke="${C.white}" stroke-width="${sw}"/><circle cx="16" cy="16" r="4" fill="${C.green}"/>`;
+const node = (x, y) => `<rect x="${x - 2.5}" y="${y - 2.5}" width="5" height="5" fill="${C.blue}" stroke="${C.sky}"/>`;
+const stack = `<path d="M13 9l10 4.6-10 4.6-10-4.6z" fill="${C.yellow}" stroke="#b9902a" stroke-width="1.2"/><path d="M3 18.5l10 4.6 10-4.6" fill="none" stroke="${C.sky}" stroke-width="2.2"/><path d="M3 23.5l10 4.6 10-4.6" fill="none" stroke="${C.green}" stroke-width="2.2"/>`;
+const bulb = (fill) => `<circle cx="24" cy="8" r="5.5" fill="${fill}" stroke="${C.dark}" stroke-width="1.2"/><path d="M22 15h4" stroke="${C.grey}" stroke-width="2.4"/>`;
 
 export const ICONS = {
   fp: `<rect x="1" y="1" width="30" height="30" rx="3" fill="${C.navy}"/><rect x="1" y="1" width="30" height="30" rx="3" fill="none" stroke="${C.sky}" stroke-opacity=".5"/>`
@@ -56,11 +59,59 @@ export const ICONS = {
   settings: `<path d="M16 9.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13z" fill="none" stroke="${C.grey}" stroke-width="6" stroke-dasharray="3.4 1.7"/><circle cx="16" cy="16" r="8" fill="none" stroke="${C.grey}" stroke-width="2.6"/><circle cx="16" cy="16" r="3" fill="${C.blue}"/>`,
   deleteOption: `${sheet()}<path d="M12 14l9 9M21 14l-9 9" stroke="${C.red}" stroke-width="3" stroke-linecap="round"/>`,
   roundabout: roundabout(),
+  // ---- the Draw commands
+  line2: `<path d="M6 26L26 6" stroke="${C.white}" stroke-width="2.6"/>${node(6, 26)}${node(26, 6)}`,
+  poly3d: `<path d="M5 24V14M14 27V10M22 25V13M28 23V5" stroke="${C.mid}" stroke-width="1.4" stroke-dasharray="2 2"/><path d="M5 14l9-4 8 3 6-8" fill="none" stroke="${C.sky}" stroke-width="2.6" stroke-linejoin="round"/>${node(5, 14)}${node(14, 10)}${node(22, 13)}${node(28, 5)}`,
+  featureLine: `<path d="M2 28l8-6 9 2 11-8v12z" fill="${C.green}" fill-opacity=".35"/><path d="M2 22c5-9 9 1 14-6s8-6 14-11" fill="none" stroke="${C.green}" stroke-width="3" stroke-linecap="round"/>${node(16, 16)}`,
+  rect: `<rect x="5" y="8" width="22" height="16" fill="none" stroke="${C.white}" stroke-width="2.4"/>${node(5, 24)}${node(27, 8)}`,
+  polygon: `<path d="M16 4l11.4 8.3-4.3 13.4H8.9L4.6 12.3z" fill="none" stroke="${C.white}" stroke-width="2.4" stroke-linejoin="round"/><circle cx="16" cy="16" r="2" fill="${C.blue}"/>`,
+  arc: `<path d="M4 25C5 12 14 5 27 6" fill="none" stroke="${C.white}" stroke-width="2.6"/>${node(4, 25)}${node(11.5, 11)}${node(27, 6)}`,
+  circle: `<circle cx="16" cy="16" r="11.5" fill="none" stroke="${C.white}" stroke-width="2.4"/><path d="M16 16l8-8" stroke="${C.sky}" stroke-width="1.8"/>${node(16, 16)}`,
+  text: `<path d="M5 27L14.5 5h3L27 27h-4.6l-2-5h-8.9l-2 5zM13 18h6l-3-7.8z" fill="${C.white}"/>`,
+  divide: `<path d="M3 24L29 8" stroke="${C.white}" stroke-width="2.4"/><path d="M7 16.5l5 5M12 16.5l-5 5M13.5 12.5l5 5M18.5 12.5l-5 5M20 8.5l5 5M25 8.5l-5 5" stroke="${C.yellow}" stroke-width="2"/>`,
+
+  // ---- the Modify commands: what is there in white, what the command makes in blue, what goes in red
+  copy: `<circle cx="11" cy="20" r="7.5" fill="none" stroke="${C.white}" stroke-width="2.4"/><circle cx="21" cy="12" r="7.5" fill="none" stroke="${C.sky}" stroke-width="2.4"/>`,
+  scale: `<rect x="4" y="16" width="12" height="12" fill="none" stroke="${C.white}" stroke-width="2.4"/><path d="M4 12V4h24v24h-8" fill="none" stroke="${C.sky}" stroke-width="2.4"/><path d="M15 17l8-8M23 9v6M23 9h-6" stroke="${C.yellow}" stroke-width="2" fill="none"/>`,
+  mirror: `<path d="M16 3v26" stroke="${C.yellow}" stroke-width="1.8" stroke-dasharray="4 2.5"/><path d="M12 7v18H3z" fill="none" stroke="${C.white}" stroke-width="2.2" stroke-linejoin="round"/><path d="M20 7v18h9z" fill="${C.blue}" fill-opacity=".45" stroke="${C.sky}" stroke-width="2.2" stroke-linejoin="round"/>`,
+  stretch: `<path d="M16 9H4v14h12" fill="none" stroke="${C.white}" stroke-width="2.4"/><path d="M16 9h8v14h-8" fill="none" stroke="${C.sky}" stroke-width="2.4" stroke-dasharray="3 2.4"/><path d="M13 16h15M23.5 11.5L28.5 16l-5 4.5" fill="none" stroke="${C.yellow}" stroke-width="2.2"/>`,
+  offset: `<path d="M4 28C5 14 13 6 28 5" fill="none" stroke="${C.white}" stroke-width="2.6"/><path d="M13 28c1-8 6-13 15-14" fill="none" stroke="${C.sky}" stroke-width="2.6"/><path d="M10 12.5l5.5 5.5M15.5 13.5V18H11" stroke="${C.yellow}" stroke-width="1.8" fill="none"/>`,
+  trim: `<path d="M20 2v28" stroke="${C.sky}" stroke-width="2.4"/><path d="M2 19h18" stroke="${C.white}" stroke-width="2.6"/><path d="M22 19h8" stroke="${C.red}" stroke-width="2.4" stroke-dasharray="3 2"/><path d="M23.5 9l5 5M28.5 9l-5 5" stroke="${C.red}" stroke-width="2"/>`,
+  extend: `<path d="M27 2v28" stroke="${C.sky}" stroke-width="2.4"/><path d="M2 16h11" stroke="${C.white}" stroke-width="2.6"/><path d="M13 16h11M19.5 11.5L24.5 16l-5 4.5" fill="none" stroke="${C.yellow}" stroke-width="2.2"/>`,
+  fillet: `<path d="M4 6h10M27 29V18" stroke="${C.white}" stroke-width="2.6"/><path d="M14 6a13 12 0 0 1 13 12" fill="none" stroke="${C.sky}" stroke-width="2.8"/><path d="M17 6h10v9" fill="none" stroke="${C.mid}" stroke-width="1.4" stroke-dasharray="2.5 2"/>`,
+  break: `<path d="M3 25L12 18M20 12l9-7" stroke="${C.white}" stroke-width="2.8"/><path d="M10 13l5 7M17 9l5 7" stroke="${C.yellow}" stroke-width="2"/>`,
+  explode: `<path d="M12 4H4v8M20 4h8v8M12 28H4v-8M20 28h8v-8" fill="none" stroke="${C.white}" stroke-width="2.4"/><path d="M16 9l1.8 4.4L22.5 12l-2.2 4 3.7 2.6-4.6.4.4 4.6-3.8-3-3.8 3 .4-4.6-4.6-.4 3.7-2.6-2.2-4 4.7 1.4z" fill="${C.orange}"/>`,
+  join: `<path d="M3 23l9-9" stroke="${C.white}" stroke-width="2.8"/><path d="M29 23l-9-9" stroke="${C.white}" stroke-width="2.8"/><path d="M12 14l4-4 4 4" fill="none" stroke="${C.sky}" stroke-width="2.8"/><circle cx="16" cy="10" r="4" fill="none" stroke="${C.yellow}" stroke-width="2"/>`,
+  pedit: `<path d="M3 25l7-12 8 6 5-9" fill="none" stroke="${C.white}" stroke-width="2.4" stroke-linejoin="round"/>${node(10, 13)}${node(18, 19)}<path d="M20 25l8-8 3 3-8 8-4 1z" fill="${C.yellow}" stroke="#b9902a"/>`,
+  reverse: `<path d="M4 10h20M19 5l5.5 5-5.5 5" fill="none" stroke="${C.mid}" stroke-width="2.4"/><path d="M28 22H8M13 17l-5.5 5 5.5 5" fill="none" stroke="${C.sky}" stroke-width="2.6"/>`,
+
+  // ---- the clipboard
+  paste: `<rect x="4" y="5" width="19" height="24" rx="1.5" fill="${C.brown}" stroke="#7d5530" stroke-width="1.3"/><rect x="9" y="2.5" width="9" height="5.5" rx="1" fill="${C.grey}" stroke="${C.mid}"/><path d="M12 12h11l5 5v12H12z" fill="${C.white}" stroke="${C.mid}" stroke-width="1.3"/><path d="M15 19h8M15 22h10M15 25h7" stroke="${C.mid}" stroke-width="1.5"/>`,
+  cutclip: `<path d="M9 3l10 17M23 3L13 20" stroke="${C.grey}" stroke-width="2.6" stroke-linecap="round"/><circle cx="9.5" cy="24" r="4.2" fill="none" stroke="${C.red}" stroke-width="2.6"/><circle cx="22.5" cy="24" r="4.2" fill="none" stroke="${C.red}" stroke-width="2.6"/>`,
+  copyclip: `<path d="M4 3h11l5 5v14H4z" fill="${C.paper}" stroke="${C.mid}" stroke-width="1.3"/><path d="M12 10h11l5 5v14H12z" fill="${C.white}" stroke="${C.mid}" stroke-width="1.3"/><path d="M15 18h9M15 21.5h9M15 25h6" stroke="${C.blue}" stroke-width="1.6"/>`,
+  matchProp: `<path d="M19 3l9 9-6 4-7-7z" fill="${C.brown}" stroke="#7d5530" stroke-width="1.2"/><path d="M14.5 9.5l7 7-3 4-8-8z" fill="${C.grey}" stroke="${C.mid}" stroke-width="1.2"/><path d="M10 13l8 8c-3 5-9 8-15 8 3-3 2-6 3-9s2-5 4-7z" fill="${C.yellow}" stroke="#b9902a" stroke-width="1.2"/>`,
+
+  // ---- Inquiry
+  dist: `<path d="M4 6v20M28 6v20" stroke="${C.white}" stroke-width="2"/><path d="M5 16h22" stroke="${C.yellow}" stroke-width="2.2"/><path d="M5 16l6-3.5v7zM27 16l-6-3.5v7z" fill="${C.yellow}"/>`,
+  area: `<path d="M4 24L9 6l14 2 5 15z" fill="${C.blue}" fill-opacity=".45" stroke="${C.sky}" stroke-width="2.2" stroke-linejoin="round"/><path d="M8 28h18M8 28l4-2.4v4.8zM26 28l-4-2.4v4.8z" stroke="${C.yellow}" stroke-width="1.4" fill="${C.yellow}"/>`,
+  list: `${sheet()}<path d="M11 13h11M11 17h11M11 21h11M11 25h7" stroke="${C.blue}" stroke-width="1.8"/>`,
+  id: `<path d="M12 3v26M3 20h26" stroke="${C.mid}" stroke-width="1.6"/><circle cx="12" cy="20" r="4" fill="none" stroke="${C.red}" stroke-width="2.2"/><path d="M18 6h11v8H18z" fill="${C.paper}" stroke="${C.mid}"/><path d="M20 9h7M20 11.5h5" stroke="${C.dark}" stroke-width="1.3"/>`,
+
+  // ---- layers: the stack, and what is done to it
+  layerOff: `${stack}${bulb('#5a6470')}`,
+  layerOn: `${stack}${bulb(C.yellow)}`,
+  layerIso: `<path d="M13 5l10 4.6-10 4.6L3 9.6z" fill="none" stroke="${C.mid}" stroke-width="1.5" stroke-dasharray="2.5 2"/><path d="M13 13l10 4.6-10 4.6-10-4.6z" fill="${C.yellow}" stroke="#b9902a" stroke-width="1.2"/><path d="M3 24l10 4.6L23 24" fill="none" stroke="${C.mid}" stroke-width="1.5" stroke-dasharray="2.5 2"/>`,
+  layerUniso: `${stack}<path d="M29 8a6 6 0 1 0 1 6" fill="none" stroke="${C.green}" stroke-width="2.4"/><path d="M31 5v7h-6z" fill="${C.green}"/>`,
+  layerCurrent: `${stack}<path d="M18 10l4 4 8-9" fill="none" stroke="${C.green}" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>`,
+  layerMatch: `${stack}<path d="M18 7h12M18 12h12" stroke="${C.white}" stroke-width="2.6"/>`,
+
   project: `<path d="M3 7h10l3 3h13v17H3z" fill="${C.yellow}" stroke="#b9902a" stroke-width="1.3"/><circle cx="16" cy="19" r="5" fill="none" stroke="${C.dark}" stroke-width="2"/>`,
   folder: `<path d="M3 8h10l3 3h13v16H3z" fill="${C.yellow}" stroke="#b9902a" stroke-width="1.3"/>`,
   path: `<path d="M3 27C10 18 8 9 29 5" fill="none" stroke="${C.green}" stroke-width="3.2" stroke-linecap="round"/><circle cx="3.5" cy="26.5" r="2.5" fill="${C.yellow}"/>`,
   truck: `<rect x="2" y="9" width="17" height="13" fill="${C.sky}" stroke="${C.navy}" stroke-width="1.3"/><path d="M19 13h6l4 5v4H19z" fill="${C.blue}" stroke="${C.navy}" stroke-width="1.3"/><rect x="21" y="14.5" width="4" height="3" fill="${C.white}"/><circle cx="8" cy="24" r="3" fill="${C.dark}" stroke="${C.grey}" stroke-width="1.4"/><circle cx="24" cy="24" r="3" fill="${C.dark}" stroke="${C.grey}" stroke-width="1.4"/>`,
   grid: `<path d="M4 8h24M4 16h24M4 24h24M8 4v24M16 4v24M24 4v24" stroke="${C.grey}" stroke-width="1.6"/>`,
+  snap: `<path d="M8 8h0M16 8h0M24 8h0M8 16h0M24 16h0M8 24h0M16 24h0M24 24h0" stroke="${C.grey}" stroke-width="3.4" stroke-linecap="round"/><path d="M16 10v12M10 16h12" stroke="${C.sky}" stroke-width="2.4"/>`,
+  ortho: `<path d="M8 4v20h20" fill="none" stroke="${C.grey}" stroke-width="3"/><path d="M8 17h7v7" fill="none" stroke="${C.green}" stroke-width="2"/>`,
   polar: `<circle cx="16" cy="16" r="12" fill="none" stroke="${C.grey}" stroke-width="1.6" stroke-dasharray="2.5 2.5"/><path d="M16 16L28 9" stroke="${C.green}" stroke-width="2.4"/><path d="M16 16h12" stroke="${C.grey}" stroke-width="1.6"/><circle cx="16" cy="16" r="2.2" fill="${C.white}"/>`,
   osnap: `<rect x="9" y="9" width="14" height="14" fill="none" stroke="${C.yellow}" stroke-width="2.6"/><path d="M16 3v6M16 23v6M3 16h6M23 16h6" stroke="${C.grey}" stroke-width="1.6"/>`,
   dyn: `<path d="M5 27V5l17 13-8 1z" fill="${C.white}" stroke="${C.dark}" stroke-width="1.3" stroke-linejoin="round"/><rect x="16" y="20" width="14" height="9" fill="${C.blue}" stroke="${C.sky}"/><path d="M19 24.5h8" stroke="${C.white}" stroke-width="1.6"/>`,
@@ -73,6 +124,13 @@ export const ICONS = {
   verify: `<path d="M16 3l14 25H2z" fill="none" stroke="#f2c200" stroke-width="2.4" stroke-linejoin="round"/><path d="M16 11v8" stroke="#f2c200" stroke-width="3" stroke-linecap="round"/><circle cx="16" cy="23.5" r="1.8" fill="#f2c200"/>`,
   close: `<path d="M8 8l16 16M24 8L8 24" stroke="${C.grey}" stroke-width="3" stroke-linecap="round"/>`,
   caretDown: `<path d="M8 12h16l-8 9z" fill="${C.grey}"/>`,
+  caretUp: `<path d="M8 21h16l-8-9z" fill="${C.grey}"/>`,
+  caretLeft: `<path d="M20 8v16l-9-8z" fill="${C.grey}"/>`,
+  tick: `<path d="M6 17l7 7L26 8" fill="none" stroke="${C.green}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`,
+  layerNew: `<path d="M3 13l12-6 12 6-12 6z" fill="${C.paper}" stroke="${C.mid}" stroke-width="1.4" stroke-linejoin="round"/><path d="M3 18l12 6 5-2.5" fill="none" stroke="${C.grey}" stroke-width="2" stroke-linejoin="round"/><path d="M25 18v10M20 23h10" stroke="${C.green}" stroke-width="3.2" stroke-linecap="round"/>`,
+  layerDelete: `<path d="M3 13l12-6 12 6-12 6z" fill="${C.paper}" stroke="${C.mid}" stroke-width="1.4" stroke-linejoin="round"/><path d="M3 18l12 6 4-2" fill="none" stroke="${C.grey}" stroke-width="2" stroke-linejoin="round"/><path d="M21 19l8 8M29 19l-8 8" stroke="${C.red}" stroke-width="3.2" stroke-linecap="round"/>`,
+  quickSelect: `<path d="M4 3v18l5-5 3 7 3.4-1.5-3.2-7H19z" fill="${C.white}" stroke="${C.dark}" stroke-width="1.2" stroke-linejoin="round"/><path d="M17 20h12l-4.5 5v5l-3-2v-3z" fill="${C.yellow}" stroke="#b9902a" stroke-width="1.2" stroke-linejoin="round"/>`,
+  pickAdd: `<path d="M4 3v18l5-5 3 7 3.4-1.5-3.2-7H19z" fill="${C.white}" stroke="${C.dark}" stroke-width="1.2" stroke-linejoin="round"/><path d="M24 18v11M18.5 23.5h11" stroke="${C.green}" stroke-width="3" stroke-linecap="round"/>`,
   caretRight: `<path d="M12 8v16l9-8z" fill="${C.grey}"/>`,
   plus: `<path d="M16 6v20M6 16h20" stroke="${C.grey}" stroke-width="3.2" stroke-linecap="round"/>`,
   select: `<path d="M7 4v22l6-6 4 9 4-2-4-9h8z" fill="${C.white}" stroke="${C.dark}" stroke-width="1.4" stroke-linejoin="round"/>`,

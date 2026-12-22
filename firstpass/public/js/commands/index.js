@@ -1,14 +1,23 @@
-// The commands registry. Each command is one file that default-exports { name, aliases, description, ribbon, menu?,
-// qat?, transparent?, noRepeat?, run(ctx) }; the ribbon, the quick access toolbar, the command line (and its autocomplete), HELP and the
-// right-click menus are all made from this list. A new command is one file plus one line here.
-//   ribbon: { tab, panel, label, icon, size: 'large' | 'small', args?, flyout? } or a list of them; tabs home, roundabout,
-//   analyze, output, manage, and the contextual ctx-round, ctx-leg and ctx-obj. menu: { when: 'any' | 'round' | 'leg' |
-//   'object', label, args? } or a list of them (one entry for each kind of selection it acts on).
+// The commands registry. Each command is { name, aliases, description, ribbon, menu?, qat?, transparent?, noRepeat?,
+// follow?, hidden?, run(ctx) }; the ribbon, the quick access toolbar, the command line (and its autocomplete), HELP and
+// the right-click menus are all made from this list. A file default-exports one command, or a list of small ones that
+// belong together. A new command is one entry in such a list, or one file plus one line here.
+//   ribbon: { tab, panel, label, icon, size: 'large' | 'small', args?, data?, flyout? } or a list of them; the tabs and
+//   their panels are in ui/ribbon.js TABS. flyout: [{ label, icon, args?, data?, command? }]; command: another one's name.
+//   menu: { when: 'any' | 'round' | 'leg' | 'object', label, args?, kinds?, group? } or a list (ui/context-menu.js).
+import drawLines from './draw-lines.js';
+import drawCurves from './draw-curves.js';
+import text from './text.js';
+import point from './point.js';
+import modify from './modify.js';
+import editLines from './edit-lines.js';
+import clipboard from './clipboard.js';
+import inquiry from './inquiry.js';
+import select from './select.js';
+import layer from './layer.js';
 import icd from './icd.js';
-import move from './move.js';
-import rotate from './rotate.js';
+import site from './site.js';
 import leg from './leg.js';
-import erase from './erase.js';
 import zoom from './zoom.js';
 import pan from './pan.js';
 import u from './u.js';
@@ -18,8 +27,7 @@ import rename from './rename.js';
 import properties from './properties.js';
 import check from './check.js';
 import compare from './compare.js';
-import exportDxf from './export.js';
-import layer from './layer.js';
+import exportFile from './export.js';
 import regen from './regen.js';
 import help from './help.js';
 import newProject from './new.js';
@@ -31,19 +39,17 @@ import toolspace from './toolspace.js';
 import settings from './settings.js';
 import panorama from './panorama.js';
 import deleteoption from './deleteoption.js';
-import site from './site.js';
-import point from './point.js';
-import line from './line.js';
 import surface from './surface.js';
-import level from './level.js';
+import elevation from './elevation.js';
 import view3d from './view3d.js';
 import plan from './plan.js';
 
+/** In the order the ribbon's panels and the menus list them. */
 export const COMMANDS = [
-  icd, move, site, rotate, leg, erase, zoom, pan, u, redo, option, rename, properties, check, compare, exportDxf, layer, regen,
-  help, newProject, open, qsave, checkmyself, report, toolspace, settings, panorama, deleteoption, point, line, surface, level,
-  view3d, plan,
-];
+  toolspace, properties, panorama, point, surface, leg, icd, option, site, drawLines, drawCurves, text, modify, editLines, layer,
+  clipboard, select, inquiry, zoom, pan, view3d, plan, regen, elevation, rename, deleteoption, check, compare, exportFile,
+  u, redo, newProject, open, qsave, settings, help, checkmyself, report,
+].flat();
 
 /** Every ribbon entry of every command, as a flat list: [{ command, tab, panel, label, icon, size, args, flyout }]. */
 export function ribbonEntries(commands = COMMANDS) {

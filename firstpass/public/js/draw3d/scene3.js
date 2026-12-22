@@ -5,12 +5,13 @@
 // state plane feet near 6.6 million keep their inches in 32-bit floats. Build it again only when the drawing or the
 // selection changes; a camera move reuses it. Hover and hot grips are scene.marks, set by the page without a rebuild.
 //
-//   const scene = buildScene3([{ id, kind, shape, selected, grips?, outline? }], { drapes: [{ pts, tag, id? }], ground?, span?, grid? })
+//   const scene = buildScene3([{ id, kind, shape, selected, color?, grips?, outline? }], { drapes: [{ pts, tag, id?, color? }], ground?, span?, grid? })
 //   scene.surf {pos, nrm, col, idx}  scene.lines.<group> {seg, col, wid, n}  scene.points  scene.grips  scene.labels
 //   scene.pick (what pick3.js reads)  scene.bounds (true feet, for camera fit)  scene.origin  scene.span (tint levels)
 // A level that is null (on a path, a point or a grip) is the ground under it: opts.ground there, else the highest surface
 // there, else opts.base (0 when not given). scene.levelAt(x, y) answers that level, the one such a thing is drawn at.
-// A new line group is one name in LINE_GROUPS (drawn in that order) and its colours below.
+// A new line group is one name in LINE_GROUPS (drawn in that order) and its colors below. color, when given, is what an
+// item's lines and points (or a drape) are drawn in: its layer's. A text is one label at its place, its lines joined.
 // A mesh's triangles may be a flat list of point indices, three per triangle (as engine/tin.js gives them), or a list of
 // [i, j, k] triples.
 
@@ -251,6 +252,7 @@ export function buildScene3(items, opts = {}) {
   for (const it of list) {
     for (const path of it.shape.paths || []) for (const p of (path && path.pts) || []) if (p) grow(p.x, p.y, zAt(p));
     for (const p of it.shape.points || []) if (p) grow(p.x, p.y, zAt(p));
+    for (const t of it.shape.texts || []) if (t) grow(t.x, t.y, zAt(t));
   }
   for (const d of drapes) for (const p of (d && d.pts) || []) if (p) grow(p.x, p.y, groundAt(p.x, p.y));
   if (B.x0 === Infinity) Object.assign(B, { x0: -50, y0: -50, x1: 50, y1: 50 });
@@ -356,9 +358,9 @@ export function buildScene3(items, opts = {}) {
   const step = opts.drapeStep > 0 ? opts.drapeStep : drapeStepFor(meshes, B);
   const hasGround = meshes.length > 0 || typeof opts.ground === 'function';
   const pickLines = [];
-  const addPath = (id, pts, closed, tag, selected, drape) => {
+  const addPath = (id, pts, closed, tag, selected, drape, color = null) => {
     const layer = LAYERS[tag];
-    const c = rgba((layer && layer.color) || COLORS3.path), w = (layer && layer.width) || WIDTHS.path;
+    const c = rgba(color || (layer && layer.color) || COLORS3.path), w = (layer && layer.width) || WIDTHS.path;
     const own = segList();
     const ring = closed && pts.length > 2 ? [...pts, pts[0]] : pts;
     let budget = MAX_DRAPE_PTS;
@@ -386,8 +388,8 @@ export function buildScene3(items, opts = {}) {
     }
     if (id != null && done.n) pickLines.push({ id, seg: done.seg });
   };
-  for (const it of list) for (const p of it.shape.paths || []) if (p && Array.isArray(p.pts)) addPath(it.id, p.pts, !!p.closed, p.tag, !!it.selected, false);
-  for (const d of drapes) if (d && Array.isArray(d.pts)) addPath(d.id ?? null, d.pts, !!d.closed, d.tag, !!d.selected, true);
+  for (const it of list) for (const p of it.shape.paths || []) if (p && Array.isArray(p.pts)) addPath(it.id, p.pts, !!p.closed, p.tag, !!it.selected, false, LAYERS[p.tag] ? null : it.color);
+  for (const d of drapes) if (d && Array.isArray(d.pts)) addPath(d.id ?? null, d.pts, !!d.closed, d.tag, !!d.selected, true, d.color);
 
   // Points, their labels, and grips.
   const points = markList(), labels = [], pickPoints = [];
@@ -397,10 +399,17 @@ export function buildScene3(items, opts = {}) {
     for (const p of it.shape.points || []) {
       if (!p || !fin(p.x) || !fin(p.y)) continue;
       const q = L(p.x, p.y, zAt(p));
-      points.push(q[0], q[1], q[2], it.selected ? selC : ptC, it.selected ? SIZES.pointSelected : SIZES.point);
+      points.push(q[0], q[1], q[2], it.selected ? selC : it.color ? rgba(it.color) : ptC, it.selected ? SIZES.pointSelected : SIZES.point);
       own.push(q[0], q[1], q[2]);
       const text = [p.label, fin(p.z) ? p.z.toFixed(2) : ''].filter(Boolean).join(' ');
       if (text && labels.length < MAX_LABELS) labels.push({ x: q[0], y: q[1], z: q[2], text });
+    }
+    // Words stand at their place as a label, and a click on that place takes them.
+    for (const t of it.shape.texts || []) {
+      if (!t || !fin(t.x) || !fin(t.y)) continue;
+      const q = L(t.x, t.y, zAt(t));
+      own.push(q[0], q[1], q[2]);
+      if (labels.length < MAX_LABELS) labels.push({ x: q[0], y: q[1], z: q[2], text: (t.lines || []).join(' '), color: it.selected ? COLORS3.selection : it.color || undefined });
     }
     if (own.length) pickPoints.push({ id: it.id, pos: new Float32Array(own) });
   }

@@ -15,7 +15,9 @@
 // towards the cursor), an object snap for the next pick (END, MID, CEN ...) and a transparent point word ('BD, a bearing
 // and a distance; point-words.js), which asks its own questions and hands its point to the prompt that waits.
 // "Select objects:" (ctx.pickSet, pick-set.js) is a prompt of type 'set': clicks, windows and words add to the set or
-// take away from it until Enter. A single pick that needs its place (TRIM, FILLET) is ctx.entity.
+// take away from it until Enter. A single pick that needs its place (TRIM, FILLET) is ctx.entity; with fence: true a line
+// drawn across several objects answers it too. A point prompt with vector: true asks how far (a displacement): what she
+// types is east, north and up from nothing, whatever was picked before.
 //   const runner = createRunner({ commands, io, context });  runner.submit('ICD 110');  runner.run('ZOOM', ['E'])
 // io = { echo(text, kind), prompt(spec | null), cursor?() -> the point under the cursor, as Ortho and Polar hold it, or
 // null, relative?() -> whether a plain x,y is a step from the last point (Dynamic Input), snapOnce?(word) -> takes an
@@ -23,14 +25,15 @@
 
 import { findCommand, words, formatPrompt, matchKeyword, parseNumber, parsePoint, parseAngle, nameWords } from './parser.js';
 import { POINT_WORDS } from './point-words.js';
+import { SNAP_MODES } from '../app/snaps.js';
 
 export class Cancel extends Error {
   constructor() { super('*Cancel*'); }
 }
 
 /** The object snaps she can type at a point prompt for the next pick, by the words the CAD original takes. */
-export const SNAP_WORDS = { END: 'end', ENDP: 'end', MID: 'mid', CEN: 'center', NOD: 'node', NODE: 'node', QUA: 'quadrant', INT: 'intersection', PER: 'perpendicular', NEA: 'nearest', NON: 'none' };
-const SNAP_ECHO = { end: 'endp of', mid: 'mid of', center: 'cen of', node: 'nod of', quadrant: 'qua of', intersection: 'int of', perpendicular: 'per to', nearest: 'nea to', none: 'non of' };
+export const SNAP_WORDS = { ...Object.fromEntries(SNAP_MODES.map((m) => [m.word, m.id])), ENDP: 'end', NODE: 'node', NON: 'none' };
+const SNAP_ECHO = { ...Object.fromEntries(SNAP_MODES.map((m) => [m.id, m.echo])), none: 'non of' };
 /** What "Select objects:" takes besides names and clicks. */
 export const SET_WORDS = ['Window', 'Crossing', 'Last', 'Previous', 'ALL', 'Remove', 'Add', 'Undo'];
 const NAMED = { object: 'findObject', leg: 'findLeg', set: 'find', entity: 'find' };
@@ -86,7 +89,7 @@ export function createRunner({ commands, io, context = (c) => c }) {
 
   /** The value of a prompt, remembered when it is a point. */
   function keep(spec, v) {
-    if (spec.type === 'point' && v && typeof v === 'object' && Number.isFinite(v.x)) lastPoint = { x: v.x, y: v.y, z: v.z };
+    if (spec.type === 'point' && !spec.vector && v && typeof v === 'object' && Number.isFinite(v.x)) lastPoint = { x: v.x, y: v.y, z: v.z };
     return v;
   }
 
@@ -109,7 +112,7 @@ export function createRunner({ commands, io, context = (c) => c }) {
       const sc = spec.scale ? /^(\d*\.?\d+)\s*xp?$/i.exec(s) : null;
       if (sc && Number(sc[1]) > 0) return { ok: true, value: { scale: Number(sc[1]) } };
       if (spec.angle) { const a = parseAngle(s); if (a !== null) return { ok: true, value: a }; }
-      const p = parsePoint(s, spec.base || lastPoint, { relative: !!spec.base && !!(io.relative && io.relative()) });
+      const p = spec.vector ? parsePoint(s, { x: 0, y: 0, z: 0 }) : parsePoint(s, spec.base || lastPoint, { relative: !!spec.base && !!(io.relative && io.relative()) });
       if (p) return { ok: true, value: p };
       const v = parseNumber(s);
       if (v !== null && spec.allowNumber) return { ok: true, value: v };
@@ -145,9 +148,9 @@ export function createRunner({ commands, io, context = (c) => c }) {
   function snapWord(spec, s) {
     const mode = SNAP_WORDS[String(s || '').trim().replace(/^_/, '').toUpperCase()];
     if (!mode || spec.type !== 'point' || !io.snapOnce || matchKeyword(spec.keywords || [], s)) return false;
-    io.snapOnce(mode);
     io.echo(`${lineOf(spec)} _${SNAP_ECHO[mode]}`, 'prompt');
     io.prompt({ ...spec, command: running.cmd.name, line: `${lineOf(spec)} _${SNAP_ECHO[mode]}` });
+    io.snapOnce(mode);   // after the prompt, which starts every pick afresh
     return true;
   }
 
@@ -200,9 +203,14 @@ export function createRunner({ commands, io, context = (c) => c }) {
     return true;
   }
 
-  async function run(word, args = []) {
+  /**
+   * Runs a command by its name or an alias. word may also be a command object that is on no list (the grips' STRETCH):
+   * it runs without its name on the command line and is not what Enter repeats. data: handed to it as ctx.data.
+   */
+  async function run(word, args = [], data = null) {
     follow = null;
-    const cmd = findCommand(commands, word);
+    const own = word && typeof word === 'object';
+    const cmd = own ? word : findCommand(commands, word);
     if (!cmd) {
       io.echo(`Unknown command "${String(word).toUpperCase()}". Press F1 for help.`, 'error');
       return false;
@@ -219,12 +227,13 @@ export function createRunner({ commands, io, context = (c) => c }) {
       if (me.cancelled) return false;
       args = [...args, ...me.words];
     }
-    io.echo(`Command: ${cmd.name}`, 'command');
-    if (!cmd.noRepeat) last = cmd.name;
+    if (!own) io.echo(`Command: ${cmd.name}`, 'command');
+    if (!own && !cmd.noRepeat) last = cmd.name;
     queue = args.slice();
     const base = {
       name: cmd.name,
       args: args.slice(),
+      data,
       echo: (t, kind) => io.echo(t, kind),
       number: (spec) => ask({ ...spec, type: 'number' }),
       point: (spec) => ask({ ...spec, type: 'point' }),
@@ -334,7 +343,7 @@ export function createRunner({ commands, io, context = (c) => c }) {
     if (waiting) {
       if (waiting.spec.type === 'point' && ws.length) {
         const def = POINT_WORDS[ws[0].replace(/^['_]+/, '').toUpperCase()];
-        if (def && ws[0].startsWith("'")) { pointWord(def, ws.slice(1)); return true; }
+        if (def && (def.plain || ws[0].startsWith("'"))) { pointWord(def, ws.slice(1)); return true; }
         if (ws.length === 1 && snapWord(waiting.spec, ws[0])) return true;
       }
       const beside = besideOf(waiting.spec, ws);
@@ -360,21 +369,27 @@ export function createRunner({ commands, io, context = (c) => c }) {
     run, submit, cancel, answer,
     /**
      * A point picked in the drawing answers a point prompt. As in the CAD original its coordinates are not written after
-     * the prompt; a snapped point keeps its place and its elevation as they are ({ x, y, z }).
+     * the prompt; a snapped point keeps its place and its elevation as they are ({ x, y, z }). picked tells it from a
+     * typed one, whose elevation she gave herself.
      */
     pick(point) {
       if (!waiting || waiting.spec.type !== 'point') return false;
-      return settle('', { x: point.x, y: point.y, ...(Number.isFinite(point.z) ? { z: point.z } : {}) });
+      return settle('', { x: point.x, y: point.y, ...(Number.isFinite(point.z) ? { z: point.z } : {}), picked: true });
     },
     /** What she clicked, or caught in a window, at "Select objects:" ({ keys, remove, how }); pick-set.js says what was found. */
-    pickSet(keys, { remove = false, box = null } = {}) {
+    pickSet(keys, { remove = false, region = null } = {}) {
       if (!waiting || waiting.spec.type !== 'set') return false;
-      return settle(null, { [remove ? 'remove' : 'add']: keys, picked: true, ...(box ? { box } : {}) });
+      return settle(null, { [remove ? 'remove' : 'add']: keys, picked: true, ...(region ? { region } : {}) });
     },
     /** One object clicked where a command needs the place too. */
     pickEntity(key, at, shift = false) {
       if (!waiting || waiting.spec.type !== 'entity') return false;
       return settle('', { key, at, shift });
+    },
+    /** A line drawn across the objects a command works on one at a time (TRIM, EXTEND): the path, in drawing coordinates. */
+    pickFence(path, shift = false) {
+      if (!waiting || waiting.spec.type !== 'entity' || !waiting.spec.fence) return false;
+      return settle('', { fence: path, shift });
     },
     /** A leg clicked in the drawing answers a leg prompt. */
     pickLeg(id, name) {

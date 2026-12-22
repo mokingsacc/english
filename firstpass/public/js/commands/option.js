@@ -6,7 +6,7 @@ export default {
   aliases: ['OPT', 'COPYOPTION'],
   description: 'Copies the option on screen to a new option with the next letter.',
   ribbon: [
-    { tab: 'home', panel: 'Create', label: 'Copy Option', icon: 'option', size: 'large' },
+    { tab: 'home', panel: 'Create Design', label: 'Copy Option', icon: 'option' },
     { tab: 'roundabout', panel: 'Options', label: 'Copy Option', icon: 'option', size: 'large' },
   ],
   async run(ctx) {

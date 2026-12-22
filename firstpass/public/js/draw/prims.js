@@ -16,6 +16,16 @@ export function tracePrim(ctx, cam, p, move) {
   ctx.lineTo(cam.sx(p.b.x), cam.sy(p.b.y));
 }
 
+/** One primitive drawn as a row of colors.js LAYERS says: its color, width and dashes. */
+export function strokePrim(ctx, cam, p, st) {
+  ctx.beginPath();
+  tracePrim(ctx, cam, p, true);
+  ctx.strokeStyle = st.color;
+  ctx.lineWidth = st.width;
+  ctx.setLineDash(st.dash || []);
+  ctx.stroke();
+}
+
 /** A chain of primitives as one path; a gap between two primitives starts a new piece. */
 export function traceChain(ctx, cam, chain) {
   let at = null;
@@ -52,7 +62,7 @@ export function tracePolygon(ctx, cam, pts) {
 }
 
 const hatches = new Map();
-/** A diagonal hatch (the ANSI31 look) in a colour and spacing, made once. */
+/** A diagonal hatch (the ANSI31 look) in a color and spacing, made once. */
 export function hatchPattern(ctx, color, spacing, dpr = 1) {
   const key = `${color}|${spacing}|${dpr}`;
   let pat = hatches.get(key);

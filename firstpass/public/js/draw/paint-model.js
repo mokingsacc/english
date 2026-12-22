@@ -1,7 +1,9 @@
 // Paints the roundabout itself from an evaluate result: land take, sight triangles, islands with their hatch, edge and
-// centre lines, yield lines, curbs, the fastest paths coloured by speed with R and V labels at each fitted arc, the leg
-// names, the speed legend, and the checks that fail (their `where` in red). Colours and line styles come from
-// colors.js LAYERS. Text keeps one screen size at every zoom. A new layer: a few lines here and a row in LAYERS.
+// center lines, yield lines, curbs, the fastest paths colored by speed with R and V labels at each fitted arc, the leg
+// names, the speed legend, and the checks that fail (their `where` in red). Each part is on one of the drawing's layers
+// (engine/layers.js DESIGN_LAYERS): it is drawn while that layer is on, in the style of colors.js LAYERS or in the color
+// and linetype she gave the layer (layer-view.js). Text keeps one screen size at every zoom. A new part: a few lines
+// here, a row in LAYERS and one in DESIGN_LAYERS.
 
 import { LAYERS, BUCKET_COLORS, SPEED_BUCKETS, speedBucket, speedColor, SPEED_STOPS, STATUS_COLOR } from './colors.js';
 import { traceChain, tracePolygon, closedRuns, hatchPattern, haloText, tracePrim } from './prims.js';
@@ -19,65 +21,64 @@ function stroke(ctx, st, k = 1) {
 export function paintModel(ctx, cam, scene) {
   const res = scene.shown;
   if (!res || !res.ok) return;
-  const G = res.geometry, D = scene.display, L = G.layers;
+  const G = res.geometry, V = scene.layers, L = G.layers;
+  const on = V.partOn, part = (id) => V.part(id, LAYERS[id]);
   ctx.save();
   ctx.globalAlpha = scene.dim ? 0.32 : 1;
   ctx.lineJoin = 'round';
 
-  if (D.landtake && L.landtake.length) {
+  if (on('landtake') && L.landtake.length) {
+    const st = part('landtake');
     ctx.beginPath(); traceChain(ctx, cam, L.landtake); ctx.closePath();
-    ctx.fillStyle = LAYERS.landtake.fill; ctx.fill();
-    stroke(ctx, LAYERS.landtake);
+    ctx.fillStyle = st.fill; ctx.fill();
+    stroke(ctx, st);
   }
-  if (D.sight) {
+  if (on('sight')) {
     for (const t of G.sightTriangles) {
-      const st = t.stream === 'entering' ? LAYERS.sightEntering : LAYERS.sightCirculating;
+      const st = V.part('sight', t.stream === 'entering' ? LAYERS.sightEntering : LAYERS.sightCirculating);
       ctx.beginPath(); tracePolygon(ctx, cam, t.polygon);
       ctx.fillStyle = st.fill; ctx.fill(); stroke(ctx, st);
     }
   }
-  if (D.islands) paintIslands(ctx, cam, L, scene.dpr);
-  if (D.edges) {
-    ctx.beginPath(); for (const p of L.edge) tracePrim(ctx, cam, p, true); stroke(ctx, LAYERS.edge);
-    ctx.beginPath(); for (const p of L.centerline) tracePrim(ctx, cam, p, true); stroke(ctx, LAYERS.centerline);
-    ctx.beginPath(); traceChain(ctx, cam, L.inscribed); stroke(ctx, LAYERS.inscribed);
-    ctx.beginPath(); for (const p of L.entrance) tracePrim(ctx, cam, p, true); stroke(ctx, LAYERS.entrance);
-    ctx.beginPath(); for (const p of L.exit) tracePrim(ctx, cam, p, true); stroke(ctx, LAYERS.exit);
+  paintIslands(ctx, cam, L, scene.dpr, V);
+  for (const id of ['edge', 'centerline', 'inscribed', 'entrance', 'exit', 'curb']) {
+    if (!on(id)) continue;
+    ctx.beginPath();
+    if (id === 'inscribed' || id === 'curb') traceChain(ctx, cam, L[id]); else for (const p of L[id]) tracePrim(ctx, cam, p, true);
+    stroke(ctx, part(id));
   }
-  if (D.curbs) { ctx.beginPath(); traceChain(ctx, cam, L.curb); stroke(ctx, LAYERS.curb); }
   ctx.setLineDash([]);
   paintFailures(ctx, cam, scene);
-  if (D.paths) paintPaths(ctx, cam, res);
+  if (on('path')) paintPaths(ctx, cam, res);
   const names = legNamePlaces(ctx, cam, G);
   // Speed labels keep clear of the leg names, the grips of what is selected and the legend.
   const taken = names.map((p) => p.box);
   for (const g of scene.grips || []) if (!g.obj) taken.push([cam.sx(g.x) - 7, cam.sy(g.y) - 7, 14, 14]);   // the roundabout's own grips
-  if (D.paths) taken.push(legendBox(cam));
-  if (D.speeds && D.paths) paintSpeedLabels(ctx, cam, res, taken);
+  if (on('path')) taken.push(legendBox(cam));
+  if (on('pathText') && on('path')) paintSpeedLabels(ctx, cam, res, taken);
   paintLegNames(ctx, names);
   ctx.restore();
 }
 
-function paintIslands(ctx, cam, L, dpr) {
+function paintIslands(ctx, cam, L, dpr, V) {
+  const island = V.part('island', LAYERS.island), apron = V.part('apron', LAYERS.apron), splitter = V.part('splitter', LAYERS.splitter);
+  const shade = (st, rule) => { ctx.fillStyle = st.fill; ctx.fill(rule); ctx.fillStyle = hatchPattern(ctx, st.color, st.hatch, dpr); ctx.fill(rule); };
   // The apron is the ring between the central island edge and the raised island; the raised island is inside it.
-  if (L.island.length) {
-    ctx.beginPath(); traceChain(ctx, cam, L.island); ctx.closePath();
-    if (L.apron.length) { traceChain(ctx, cam, L.apron); ctx.closePath(); }
-    ctx.fillStyle = LAYERS.apron.fill; ctx.fill('evenodd');
-    ctx.fillStyle = hatchPattern(ctx, LAYERS.apron.color, LAYERS.apron.hatch, dpr); ctx.fill('evenodd');
-    ctx.beginPath(); traceChain(ctx, cam, L.island); stroke(ctx, LAYERS.island);
+  if (V.partOn('apron') && L.apron.length && L.island.length) {
+    ctx.beginPath(); traceChain(ctx, cam, L.island); ctx.closePath(); traceChain(ctx, cam, L.apron); ctx.closePath();
+    shade(apron, 'evenodd');
   }
-  if (L.apron.length) {
-    ctx.beginPath(); traceChain(ctx, cam, L.apron); ctx.closePath();
-    ctx.fillStyle = LAYERS.island.fill; ctx.fill();
-    ctx.fillStyle = hatchPattern(ctx, LAYERS.island.color, LAYERS.island.hatch, dpr); ctx.fill();
-    stroke(ctx, LAYERS.apron);
+  if (V.partOn('island')) {
+    const inner = L.apron.length ? L.apron : L.island;
+    if (inner.length) { ctx.beginPath(); traceChain(ctx, cam, inner); ctx.closePath(); shade(island, 'nonzero'); }
+    if (L.island.length) { ctx.beginPath(); traceChain(ctx, cam, L.island); stroke(ctx, island); }
   }
+  if (V.partOn('apron') && L.apron.length) { ctx.beginPath(); traceChain(ctx, cam, L.apron); stroke(ctx, apron); }
+  if (!V.partOn('splitter')) return;
   for (const run of closedRuns(L.splitter)) {
     ctx.beginPath(); traceChain(ctx, cam, run); ctx.closePath();
-    ctx.fillStyle = LAYERS.splitter.fill; ctx.fill();
-    ctx.fillStyle = hatchPattern(ctx, LAYERS.splitter.color, LAYERS.splitter.hatch, dpr); ctx.fill();
-    stroke(ctx, LAYERS.splitter);
+    shade(splitter, 'nonzero');
+    stroke(ctx, splitter);
   }
 }
 
@@ -201,7 +202,7 @@ function paintLegNames(ctx, places) {
   ctx.textAlign = 'left';
 }
 
-/** The `where` of every failing check (and of the check chosen in the Checks window) drawn in its status colour. */
+/** The `where` of every failing check (and of the check chosen in the Checks window) drawn in its status color. */
 function paintFailures(ctx, cam, scene) {
   const res = scene.shown;
   const marks = [];
@@ -242,7 +243,7 @@ function paintFailures(ctx, cam, scene) {
   ctx.restore();
 }
 
-/** The speed legend, bottom right of the drawing: what the colours of the fastest paths mean. */
+/** The speed legend, bottom right of the drawing: what the colors of the fastest paths mean. */
 const LEGEND_W = 190, LEGEND_H = 34;
 /** The screen box the legend takes: [x, y, w, h]. */
 function legendBox(cam) {
@@ -251,7 +252,7 @@ function legendBox(cam) {
 }
 
 export function paintLegend(ctx, cam, scene) {
-  if (!scene.display.paths) return;
+  if (!scene.layers.partOn('path') || !scene.shown) return;
   const W = LEGEND_W, H = LEGEND_H, x0 = cam.w - W - 12, y0 = cam.h - H - 30;
   ctx.save();
   ctx.fillStyle = 'rgba(22,27,34,0.82)';

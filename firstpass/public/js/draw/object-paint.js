@@ -3,9 +3,9 @@
 // Pure, so tests/page/objects-view.test.mjs checks what would be drawn.
 //
 //   meshList(shape)  a surface: its triangle edges, border, minor and major contours, in feet from origin
-//   pathList(shape)  lines and closed shapes, in feet from origin        pointList(shape) points with their level labels
-//   contourLabels(majors, cam, taken) where the level labels of the major contours go on screen, along each line
-//   pointLabels(points, cam, taken)   where each point's level goes, beside it, none on top of another
+//   pathList(shape)  lines and closed shapes, in feet from origin        pointList(shape) points with their labels
+//   contourLabels(majors, cam, taken) where the elevation labels of the major contours go on screen, along each line
+//   pointLabels(points, cam, taken)   where each point's label goes, beside it, none on top of another
 //   starOf(mesh, v), starPreview(mesh, star, v, at, every, majorEvery)   the cheap drawing of a surface while one of its
 //     points is dragged: only the triangles round that point are worked out again, with their pieces of contour
 //   thinGrips(grips, cam, room, first)  the grips with room round them on screen; the rest wait until she zooms in
@@ -77,10 +77,10 @@ export function pathList(shape) {
   return { origin: o, paths: paths.map((p) => ({ pts: localLine(p.pts, o), closed: !!p.closed, tag: p.tag || 'line' })) };
 }
 
-/** Points with their level labels (world feet): [{ x, y, z, text }]. */
+/** Points with their labels (world feet): [{ x, y, z, lines }], the lines its number, its elevation and its description. */
 export function pointList(shape) {
   return ((shape && shape.points) || []).filter((p) => p && fin(p.x) && fin(p.y))
-    .map((p) => ({ x: p.x, y: p.y, z: fin(p.z) ? p.z : null, text: typeof p.label === 'string' ? p.label : levelText(p.z) }));
+    .map((p) => ({ x: p.x, y: p.y, z: fin(p.z) ? p.z : null, lines: [p.number, typeof p.label === 'string' ? p.label : levelText(p.z), p.description].filter(Boolean) }));
 }
 
 const overlaps = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
@@ -125,18 +125,22 @@ export function contourLabels(majors, cam, taken = [], { spacing = LABEL_SPACING
   return out;
 }
 
-/** Each point's level beside it on screen (right and a little up), left out where it would cover another: [{ x, y, text }]. */
+/**
+ * Each point's label beside it on screen (to the right, its lines one under another), left out where it would cover
+ * another: [{ x, y, lines, color? }], y the middle of the first line.
+ */
 export function pointLabels(points, cam, taken = [], { max = 2000 } = {}) {
   const out = [];
   for (const p of points || []) {
-    if (!p.text || out.length >= max) continue;
+    const lines = p.lines || [];
+    if (!lines.length || out.length >= max) continue;
     const sx = cam.sx(p.x), sy = cam.sy(p.y);
     if (sx < -40 || sy < -20 || sx > cam.w + 4 || sy > cam.h + 20) continue;
-    const w = p.text.length * LABEL_CHAR_PX + 4;
-    const box = [sx + 6, sy - 15, w, 13];
+    const w = Math.max(...lines.map((l) => l.length)) * LABEL_CHAR_PX + 4, h = lines.length * 13;
+    const box = [sx + 6, sy - 15, w, h];
     if (!free(box, taken)) continue;
     taken.push(box);
-    out.push({ x: sx + 7, y: sy - 8, text: p.text });
+    out.push({ x: sx + 8, y: sy - 8, lines, ...(p.color ? { color: p.color } : {}) });
   }
   return out;
 }

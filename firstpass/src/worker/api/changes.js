@@ -2,8 +2,9 @@
 //   POST /api/projects/:id/changes {ops, summary?, base_seq?, id?}  -> {ok, seq, change, project} | {ok, nothing, seq, summary}
 //                                   400 {error} bad value, 404 {error}, 409 {error, conflict, seq} changed meanwhile
 //   GET  /api/projects/:id/changes?since=<seq>  -> {seq, changes: []} | {seq, changes: [...], project} | {seq, reset, changes: [], project}
-//   POST /api/projects/:id/undo {seq?, id?}     -> as POST changes, plus undone: {seq, actor, summary} (the change it took
-//                                                back); without seq, the newest change by anyone not yet undone
+//   POST /api/projects/:id/undo {seq?, group?, id?} -> as POST changes, plus undone: {seq, actor, summary, count?, more?}
+//                                                (what it took back); without seq or group, the newest change by anyone
+//                                                not yet undone, with the rest of the command that made it
 import { json, readJson, HttpError } from '../http.js';
 import { applyChange, undoChange, changesSince } from '../store/change.js';
 
@@ -35,7 +36,7 @@ async function poll(request, env, ctx, params, url, user) {
 
 async function undo(request, env, ctx, params, url, user) {
   const body = await readJson(request, 10_000);
-  const r = await undoChange(env.DB, { id: params.id, user_id: user.id }, { seq: body.seq, actor: 'user', batch_id: body.id ?? body.batch_id });
+  const r = await undoChange(env.DB, { id: params.id, user_id: user.id }, { seq: body.seq, group: body.group, actor: 'user', batch_id: body.id ?? body.batch_id });
   return changeAnswer(r, params.id);
 }
 

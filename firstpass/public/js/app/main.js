@@ -4,24 +4,31 @@
 // app is the one object every part is handed; each method here is named for what a part asks of it.
 import { evaluate } from '../engine/index.js';
 import { createStore, initialState, currentOption, selectedLegs } from './store.js';
-import { createApi, linkFor, parseLink } from './api.js';
+import { createApi, linkFor, parseLink, newGroup } from './api.js';
 import { createSync } from './sync.js';
-import { op, changeParts } from './ops.js';
+import { op, changeParts, describe } from './ops.js';
 import { createEvaluator, percentiles } from './evaluator.js';
 import { createFrameMeter } from './frame-meter.js';
 import { createFrames } from './frame.js';
 import { prefs } from './prefs.js';
-import { indexOf, roughExtents, whereBox } from './model-index.js';
+import { indexOf, roughExtents, whereBox, pickable } from './model-index.js';
+import { commandContext } from './context.js';
+import { SNAPS_AT_FIRST, SNAP_MODES } from './snaps.js';
 import { objectsOf } from '../engine/objects.js';
 import { createShapeCache } from './shapes.js';
 import { createObjectDrag } from './object-drag.js';
-import { boxWithObjects } from './object-scene.js';
+import { boxWithObjects, pickItems } from './object-scene.js';
+import { windowObjects } from '../draw/object-hit.js';
+import { windowSelect } from '../draw/hit.js';
 import { selectedObjects, objKey, objIdOf, isObjKey } from './selection.js';
 import { createNewerWatch } from './newer.js';
 import { createOffer } from '../ui/offer.js';
 import { createCamera, boxOf } from '../draw/camera.js';
 import { createLayers } from '../draw/layers.js';
 import { drawnLabels } from '../draw/paint-objects.js';
+import { layerView, OFF_AT_FIRST } from '../draw/layer-view.js';
+import { boxRegion } from '../draw/region.js';
+import { layerNamed, sameName } from '../engine/layers.js';
 import { createUnderlay } from '../draw/underlay.js';
 import { defaultDisplay, DISPLAY } from '../draw/colors.js';
 import { COMMANDS, ribbonEntries } from '../commands/index.js';
@@ -43,14 +50,16 @@ import { createPanorama } from '../ui/panorama.js';
 import { createCmdline } from '../ui/cmdline.js';
 import { createStatusbar } from '../ui/statusbar.js';
 import { createDialogs } from '../ui/dialogs.js';
+import { createLayerManager } from '../ui/layer-manager.js';
 import { createTooltips } from '../ui/tooltip.js';
 import { installKeys } from '../ui/keys.js';
+import { installClipboard } from '../ui/clipboard.js';
 import { closeMenu } from '../ui/menu.js';
 
 const $ = (id) => document.getElementById(id);
 const POLAR_STEP = 15, POLAR_NEAR = 4;
-const TOGGLE_WORDS = { grid: 'Grid', polar: 'Polar tracking', osnap: 'Object snap', dyn: 'Dynamic input' };
-const legWords = (leg) => (leg ? (/\bleg$/i.test(leg.name) ? `the ${leg.name}` : `the ${leg.name} leg`) : 'the leg');
+// What the command line says when an aid goes on or off, as the CAD original does: "<Osnap on>".
+const TOGGLE_WORDS = { grid: 'Grid', snap: 'Snap', ortho: 'Ortho', polar: 'Polar', osnap: 'Osnap', dyn: 'Dynamic Input' };
 
 export function boot() {
   const api = createApi();
@@ -77,6 +86,8 @@ export function boot() {
   const app = {
     store, api, camera, evaluator, meter, op, commands: COMMANDS, stats: { lastFrameMs: 0 }, ui: {}, lastSelfCheck: null,
     _lastShown: null,
+    /** The end of the last line or arc drawn, and the way it ran there: LINE and ARC go on from it (commands/drawing.js). */
+    drawn: null,
     // Each object's shape, worked out once until it changes; shared by every view (app/shapes.js).
     shapes: createShapeCache(),
 
@@ -86,6 +97,9 @@ export function boot() {
     project: () => store.get().project,
     selectedLegs: () => selectedLegs(store.get()),
     objects: () => objectsOf(store.get().project),
+    selection: () => store.get().selection,
+    /** The result on screen: the last shape that could be built. */
+    shown: () => app.frameInfo().shown || null,
     selectedObjects: () => selectedObjects(store.get()),
     /**
      * The id of the object she named: its id or its name (any case), or the one name starting so, never cut inside a
@@ -100,28 +114,75 @@ export function boot() {
       if (st.draft && o.id === st.optionId && frames) { const f = frames.info(); if (f.result) return f.result; }
       return evaluator.run(o.round, (st.project || {}).rules);
     },
+    // ---- layers (engine/layers.js): which show, on this browser for each project, and the one new objects go on
+    layerView: () => layerView(store.get().project, store.get().layersOff),
+    /** Turns layers on or off by name; what is selected on a layer that goes off is let go. */
+    showLayers(names, on) {
+      const off = store.get().layersOff.filter((n) => !names.some((m) => sameName(m, n)));
+      app.setLayersOff(on ? off : [...off, ...names]);
+    },
+    setLayersOff(names) {
+      const p = store.get().project;
+      prefs.set(`layers.off.${p.id || 'sample'}`, names);
+      store.set({ layersOff: names }, 'layers');
+      const lv = app.layerView();
+      const keep = store.get().selection.filter((k) => { const o = app.objects().find((x) => objKey(x.id) === k); return !o || lv.shows(o); });
+      app.select(keep);
+    },
+    /** The layer new lines, arcs, circles and texts go on, or null for each kind's own. */
+    currentLayer: () => { const l = store.get().layer; return l && layerNamed(store.get().project, l) ? l : null; },
+    setCurrentLayer(name) {
+      const p = store.get().project;
+      prefs.set(`layer.now.${p.id || 'sample'}`, name || null);
+      store.set({ layer: name || null }, 'layers');
+    },
+
+    /** Whether a click adds to the selection, or takes its place (the button on Properties). */
+    pickAdd: () => prefs.get('pickadd', true) !== false,
+    setPickAdd(on) { prefs.set('pickadd', on); },
+    /** The cross on a polyline's current vertex (Properties), or null for none. */
+    setMark(p) { const m = store.get().mark; if ((m && m.x) !== (p && p.x) || (m && m.y) !== (p && p.y)) store.set({ mark: p }, 'cursor'); },
+
+    // ---- picking: what a window takes, and the last selection a command used
+    picks: {
+      previous: [],
+      /** The keys a window (or a crossing window) between two world corners takes, on the layers that show. */
+      window(a, b, crossing) {
+        const region = boxRegion({ x0: Math.min(a.x, b.x), y0: Math.min(a.y, b.y), x1: Math.max(a.x, b.x), y1: Math.max(a.y, b.y) });
+        return app.picks.region(region, crossing);
+      },
+      region(region, crossing) {
+        const lv = app.layerView();
+        const items = pickItems(app.shapes, app.objects(), lv);
+        return [...windowSelect(pickable(app.shown(), lv), region, crossing), ...windowObjects(items, region, crossing).map(objKey)];
+      },
+    },
+    /** The object snaps that are on for every pick (their ids, app/snaps.js); OSNAP and the status bar change them. */
+    snapModes: () => { const m = prefs.get('osnap.modes', null); return Array.isArray(m) ? m.filter((id) => SNAP_MODES.some((s) => s.id === id)) : SNAPS_AT_FIRST; },
+    setSnapModes(ids) { prefs.set('osnap.modes', ids); app.request('toggle'); },
+
     photoVersion: () => photoV,
     viewportRect: () => canvas.getBoundingClientRect(),
 
     // ---- changes
-    change: (ops, summary) => sync.change(ops, summary),
+    /** step: the command and the step of it that makes the change (app/api.js), so one U takes back all of it. */
+    change: (ops, summary, opts) => sync.change(ops, summary, opts),
     /**
-     * Many ops as few changes as the server takes (app/ops.js changeParts: at most 60 ops, and small enough to keep in
-     * one step), each its own step in the history, in order; an item that is a list of ops stays in one change. each(r)
-     * hears every change's answer. Says so when it took more than one. Answers the last change's answer, or the first
-     * one that failed (the changes after it are not made).
+     * Many ops as few changes as the server takes (app/ops.js changeParts: at most so many ops, and small enough to keep
+     * in one step), in order; an item that is a list of ops stays in one change. All of them are one step for U. Answers
+     * { ok, summary, nothing? } for the whole, or the first change that failed (the ones after it are not made).
      */
-    changeAll(items, summary, each = () => {}) {
-      const parts = changeParts(store.get().project, items);
-      let r = { ok: true, nothing: true }, n = 0;
-      for (const ops of parts) {
-        r = sync.change(ops, parts.length === 1 ? summary : undefined);
-        each(r);
+    changeAll(items, summary, { step = `${newGroup()}-1` } = {}) {
+      const project = store.get().project, parts = changeParts(project, items);
+      if (parts.length === 1) return sync.change(parts[0], summary, { step });
+      const words = summary || (parts.length ? describe(project, parts.flat()) : '');
+      let nothing = true;
+      for (const [i, ops] of parts.entries()) {
+        const r = sync.change(ops, `${words} (part ${i + 1} of ${parts.length})`, { step });
         if (!r.ok) return r;
-        if (!r.nothing) n++;
+        if (!r.nothing) nothing = false;
       }
-      if (n > 1) app.echo(`That took ${n} changes, since one change can hold only so much. U takes them back one at a time.`, 'note');
-      return r;
+      return nothing ? { ok: true, nothing } : { ok: true, summary: words };
     },
     setDraft(round) { store.set({ draft: round }, 'draft'); },
     select(keys) {
@@ -129,7 +190,7 @@ export function boot() {
       if (keys.length === cur.length && keys.every((k, i) => k === cur[i])) return;
       store.set({ selection: keys }, 'selection');
     },
-    selectAll() { const r = app.round(); if (r) app.select(['round', ...r.legs.map((l) => `leg:${l.id}`), ...app.objects().map((o) => objKey(o.id))]); },
+    selectAll() { const r = app.round(), lv = app.layerView(); if (r) app.select(['round', ...r.legs.map((l) => `leg:${l.id}`), ...app.objects().filter((o) => lv.shows(o)).map((o) => objKey(o.id))]); },
     setOption(id) {
       const st = store.get();
       if (!st.project || !st.project.options.some((o) => o.id === id) || st.optionId === id) return;
@@ -151,9 +212,13 @@ export function boot() {
     // ---- drawing aids
     toggle(key) {
       const t = { ...store.get().toggles, [key]: !store.get().toggles[key] };
+      // Ortho and Polar hold the cursor to different ways, so one on turns the other off, as in the CAD original.
+      const other = { ortho: 'polar', polar: 'ortho' }[key];
+      const both = other && t[key] && t[other];
+      if (both) t[other] = false;
       prefs.set('toggles', t);
       store.set({ toggles: t }, 'toggle');
-      app.echo(`${TOGGLE_WORDS[key] || key} ${t[key] ? 'on' : 'off'}.`, 'note');
+      app.echo(`<${TOGGLE_WORDS[key] || key} ${t[key] ? 'on' : 'off'}>${both ? ` <${TOGGLE_WORDS[other]} off>` : ''}`, 'note');
       return t[key];
     },
     toggleDisplay(key) {
@@ -176,6 +241,19 @@ export function boot() {
     },
 
     // ---- the view
+    /** The place a point prompt would take under the cursor, held by snap, Ortho or Polar; null when there is none. */
+    aimed: () => (in3d() ? app.view3.aimed() : viewport ? viewport.aimed() : null),
+    viewCenter: () => (in3d() ? app.view3.center() : camera.toWorld(camera.w / 2, camera.h / 2)),
+    /** Shows a world box, and remembers the view before it for ZOOM Previous. */
+    zoomBox(box, pad = 8) { if (in3d()) { app.view3.fitBox(box); return; } pushView(); fitBox(box, pad); },
+    zoomBy(f) { if (in3d()) { app.view3.zoomBy(f); return; } pushView(); camera.zoomAt(camera.w / 2, camera.h / 2, f); app.request('view'); app.saveView(); },
+    /** The view centered on a place, height feet from top to bottom (as it is when none is given). */
+    zoomCenter(p, height = null) {
+      const v = camera.visible(), h = height > 0 ? height : v.y1 - v.y0, w = (h * camera.w) / camera.h;
+      app.zoomBox({ x0: p.x - w / 2, y0: p.y - h / 2, x1: p.x + w / 2, y1: p.y + h / 2 }, 0);
+    },
+    zoomPrevious() { if (in3d()) return app.view3.previous(); const v = views.pop(); if (!v) return false; camera.restore(v); app.request('view'); app.saveView(); return true; },
+    panMode: (on) => viewport.panMode(on),
     zoomExtents() {
       if (in3d()) { app.view3.fit(); return; }
       pushView();
@@ -261,12 +339,12 @@ export function boot() {
     dragging: () => !!((viewport && viewport.dragging()) || (app.view3 && app.view3.dragging())),
 
     // ---- commands and the command line
-    runCommand(name, args = []) {
+    runCommand(name, args = [], data = null) {
       // A transparent command (3D, PLAN) leaves a drag to the command itself (setView says what happened to it).
       const cmd = findCommand(COMMANDS, name);
-      if (!(cmd && cmd.transparent) && app.dragging()) app.cancelDrag();
+      if (!(cmd && cmd.transparent)) app.cancelDrag(!app.dragging());   // a grip goes back with a word, a window just goes
       closeMenu();
-      return runner.run(name, args);
+      return runner.run(name, args, data);
     },
     echoCommand(name) { cmdline.echo(`Command: ${name}`, 'command'); },
     echo(text, kind = 'note') { if (cmdline && text) cmdline.echo(text, kind); },
@@ -360,7 +438,7 @@ export function boot() {
   cmdline = ui.cmdline = app.cmdline = createCmdline(app, $('cmdline'));
   ui.statusbar = createStatusbar(app, $('statusbar'));
   ui.dialogs = createDialogs(app);
-  ui.layers = ui.dialogs.layers;
+  ui.layers = createLayerManager(app);
   app.dyn = createDynInput(app, $('viewport'));
   ui.findMe = createFindMe(app, $('viewport'));
   viewport = app.viewport = createViewport(app, canvas);
@@ -373,74 +451,25 @@ export function boot() {
     commands: COMMANDS,
     io: {
       echo: (t, kind) => app.echo(t, kind),
-      prompt: (s) => { lastPrompt = s; cmdline.prompt(s); app.request('prompt'); },
+      prompt: (s) => { lastPrompt = s; cmdline.prompt(s); if (viewport) viewport.prompted(s); app.request('prompt'); },
+      cursor: () => app.aimed(),
+      relative: () => store.get().toggles.dyn,
+      snapOnce: (mode) => viewport.snapOnce(mode),
     },
-    context: (base) => commandContext(base),
+    context: (base) => commandContext(app, base),
   });
-
-  function commandContext(base) {
-    const say = (r, quiet = false) => {
-      if (!r.ok) base.echo(r.error, 'error');
-      else if (r.nothing) { if (!quiet) base.echo('Nothing changed: the drawing already has that value.'); }
-      else if (!quiet) base.echo(r.summary, 'done');
-    };
-    const ctx = {
-      ...base,
-      app, ui, op,
-      option: app.option,
-      round: app.round,
-      project: app.project,
-      selection: () => store.get().selection,
-      selectedLegs: app.selectedLegs,
-      objects: app.objects,
-      selectedObjects: app.selectedObjects,
-      findObject: app.findObject,
-      object: (spec) => base.object({ findObject: app.findObject, ...spec }),
-      /** The point in the middle of the view: where a new object goes when she gives no place. */
-      viewCentre: () => (in3d() ? app.view3.centre() : camera.toWorld(camera.w / 2, camera.h / 2)),
-      select: app.select,
-      findLeg: app.findLeg,
-      bearingTo: app.bearingTo,
-      legWords,
-      toggleDisplay: app.toggleDisplay,
-      leg: (spec) => base.leg({ findLeg: app.findLeg, ...spec }),
-      /** Changes the drawing and says so on the command line (or why not). */
-      change(ops, summary, { quiet = false } = {}) {
-        const r = app.change(ops, summary);
-        say(r, quiet);
-        return r;
-      },
-      set: (path, value) => ctx.change([op.set(app.option().id, path, value)]),
-      /**
-       * Many ops as few changes as the server takes (app.changeAll), each its own step in the history and each said;
-       * an item that is a list of ops (a centre's easting and northing) stays in one change.
-       */
-      changeAll: (items, summary) => app.changeAll(items, summary, (r) => say(r)),
-      /** The one selected leg, or the leg she picks or names. */
-      async oneLeg(text) {
-        const legs = app.selectedLegs();
-        if (legs.length === 1) return legs[0];
-        const id = await ctx.leg({ text });
-        return id ? app.round().legs.find((l) => l.id === id) || null : null;
-      },
-      view: {
-        extents: () => app.zoomExtents(),
-        object: (keys) => app.zoomToKeys(keys),
-        window: (a, b) => { if (in3d()) { app.view3.fitBox(boxOf([a, b])); return; } pushView(); fitBox(boxOf([a, b]), 8); },
-        scale: (f) => { if (in3d()) { app.view3.zoomBy(f); return; } pushView(); camera.zoomAt(camera.w / 2, camera.h / 2, f); app.request('view'); app.saveView(); },
-        previous: () => { if (in3d()) return app.view3.previous(); const v = views.pop(); if (!v) return false; camera.restore(v); app.request('view'); app.saveView(); return true; },
-        panMode: (on) => viewport.panMode(on),
-      },
-    };
-    return ctx;
-  }
 
   // ---- the server
   const sync = app.sync = createSync({
     api, store,
     echo: (t, kind) => app.echo(t, kind),
     onProject: (project, why) => {
-      if (why === 'load') { frames.forget(); views.length = 0; app.view3.forget(); restoreView(project); writeHash(); evaluator.warm(project.options[0].round, project.rules); }
+      if (why === 'load') {
+        const id = project.id || 'sample';
+        store.set({ layersOff: prefs.get(`layers.off.${id}`, OFF_AT_FIRST), layer: prefs.get(`layer.now.${id}`, null) }, 'layers');
+        app.picks.previous = [];
+        frames.forget(); views.length = 0; app.view3.forget(); restoreView(project); writeHash(); evaluator.warm(project.options[0].round, project.rules);
+      }
       objectsArrived(project, why);
     },
   });
@@ -488,6 +517,7 @@ export function boot() {
 
   store.on((s, why) => frames.request(why));
   installKeys(app);
+  installClipboard(app);
   window.addEventListener('resize', () => layers.resize());
   window.addEventListener('beforeunload', (e) => { if (sync.waiting()) { e.preventDefault(); e.returnValue = ''; } });
 

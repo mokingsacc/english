@@ -10,12 +10,15 @@
 // redo waits for its answer the poll waits too, and its id is counted as hers before it is sent, so her own undo never
 // shows early or comes back named as another window's change.
 //
+// One U takes back a whole command, however many changes it made (their ids say which command and which step of it,
+// api.js newChangeId): undo() the newest command, undo({ step }) one step of the one that runs. REDO puts it back whole.
+//
 // With no key, or no server when the page opened, everything stays on the page: change and undo work on a local
 // history, and the status bar says the changes are not being saved.
-//   const sync = createSync({ api, store, echo });  await sync.start();  sync.change(ops, summary);  sync.undo()
+//   const sync = createSync({ api, store, echo });  await sync.start();  sync.change(ops, summary, { step });  sync.undo()
 //   sync.active() on her input; sync.wake() when the window gets focus or shows again
 import { applyOps, sameDrawing, describe, OpRefused, OPS_PER_CHANGE } from './ops.js';
-import { newChangeId, NOT_FIRST_PASS } from './api.js';
+import { newChangeId, commandOf, stepOf, inGroup, NOT_FIRST_PASS } from './api.js';
 import { sampleProject } from './sample.js';
 import { currentOption } from './store.js';
 import { keepSelection } from './selection.js';
@@ -24,6 +27,8 @@ export const POLL_MS = 1500, POLL_QUIET_MS = 5000, POLL_AWAY_MS = 15000;
 export const QUIET_AFTER_MS = 2 * 60 * 1000, AWAY_AFTER_MS = 10 * 60 * 1000;
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const BROKEN = 'The server\'s answer was not complete. Try again.';
+const NONE = 'There is nothing to undo.';
+const UNREACHED = 'Undo needs the server, and it cannot be reached just now.';
 // An answer that came from something else on the network (api.js NOT_FIRST_PASS): her status bar says what it may be.
 const SIGN_IN = 'A sign-in page on this network may be in the way.';
 const notOurs = (r) => !!r && r.error === NOT_FIRST_PASS;
@@ -39,10 +44,10 @@ export function createSync({ api, store, echo = () => {}, onProject = () => {}, 
   let mode = 'local';
   let confirmed = null;            // the server's copy, as last answered
   let seen = 0;                    // the newest change seq the history has shown
-  const outbox = [];               // [{ id, ops, summary, before }] not yet answered
+  const outbox = [];               // [{ id, ops, summary, words }] not yet answered; { id, words, takeBack } see undo()
   const mine = new Set();          // change ids sent from this page
-  let localUndo = [], localRedo = [];
-  let redoSeqs = [];
+  let localUndo = [];              // with no server: [{ id, before, after, words }]
+  let redos = [];                  // what REDO puts back, the newest last: { changes: [...] } never saved, or { seqs: [...] } the server's undos
   let flushing = null, timer = 0, dueAt = 0, stopped = false, polling = false;
   let undoing = 0;                 // undos and redos waiting for their answer
   let lastActive = clock.now();    // her last input, or the last change made by anyone
@@ -112,9 +117,10 @@ export function createSync({ api, store, echo = () => {}, onProject = () => {}, 
   /**
    * Applies ops on the page now and sends them. Answers { ok, nothing?, error? } at once; saving goes on behind. More
    * ops than the server takes in one change are refused here, before anything shows (callers with many use
-   * app.changeAll, which cuts them into changes the server takes).
+   * app.changeAll, which cuts them into changes the server takes). step: the command and the step of it that made the
+   * change (api.js newGroup), so one undo takes back all of them.
    */
-  function change(ops, summary) {
+  function change(ops, summary, { step = null } = {}) {
     if (Array.isArray(ops) && ops.length > OPS_PER_CHANGE) return { ok: false, error: `Nothing was changed: that is ${ops.length} changes in one step, and one step holds at most ${OPS_PER_CHANGE}.` };
     const before = store.get().project;
     let after;
@@ -123,17 +129,15 @@ export function createSync({ api, store, echo = () => {}, onProject = () => {}, 
       throw e;
     }
     if (sameDrawing(before, after)) return { ok: true, nothing: true };
-    const words = summary || describe(before, ops);
+    const words = summary || describe(before, ops), id = newChangeId(step);
+    redos = [];
     if (mode === 'local') {
-      localUndo.push({ before, after, summary: words });
-      if (localUndo.length > 200) localUndo.shift();
-      localRedo = [];
+      localUndo.push({ id, before, after, words });
+      if (localUndo.length > 500) localUndo.shift();
       setProject(after, 'change');
       return { ok: true, summary: words };
     }
-    outbox.push({ id: newChangeId(), ops, summary: summary || null, words, before });
-    redoSeqs = [];
-    localRedo = [];
+    outbox.push({ id, ops, summary: summary || null, words });
     lastActive = clock.now();
     setProject(after, 'change');
     flush();
@@ -144,6 +148,7 @@ export function createSync({ api, store, echo = () => {}, onProject = () => {}, 
   function rebase() {
     let doc = confirmed;
     for (let i = 0; i < outbox.length; i++) {
+      if (outbox[i].takeBack) continue;
       try { doc = { ...applyOps(doc, outbox[i].ops), id: confirmed.id, seq: confirmed.seq }; } catch (e) {
         echo(`Not saved: ${outbox[i].words}. ${e.message}`, 'error');
         outbox.splice(i--, 1);
@@ -159,13 +164,15 @@ export function createSync({ api, store, echo = () => {}, onProject = () => {}, 
         while (outbox.length && !stopped) {
           const e = outbox[0];
           net('saving', `Saving ${plural(outbox.length, 'change')}...`);
-          const r = await api.postChange(pid(), { ops: e.ops, ...(e.summary ? { summary: e.summary } : {}), base_seq: confirmed.seq, id: e.id });
+          mine.add(e.id);
+          const r = e.takeBack ? await api.undo(pid(), { group: e.takeBack, id: e.id })
+            : await api.postChange(pid(), { ops: e.ops, ...(e.summary ? { summary: e.summary } : {}), base_seq: confirmed.seq, id: e.id });
+          e.tried = true;
           if (r.offline) {
             net('offline', `Offline: ${plural(outbox.length, 'change')} not saved yet. ${notOurs(r) ? SIGN_IN : 'They are sent when the server answers.'}`);
             break;
           }
           outbox.shift();
-          mine.add(e.id);
           if (r.ok) {
             const d = r.data;
             const p = projectOf(r);
@@ -173,7 +180,7 @@ export function createSync({ api, store, echo = () => {}, onProject = () => {}, 
               if (d.seq === seen + 1) seen = d.seq;
               confirmed = p;
             }
-          } else {
+          } else if (!e.takeBack) {
             echo(`Not saved: ${r.error}`, 'error');
             if (r.status === 409) await refetch();
           }
@@ -278,38 +285,79 @@ export function createSync({ api, store, echo = () => {}, onProject = () => {}, 
     return o ? o.name : `Option ${ids[0]}`;
   }
 
-  async function undo() {
+  /** Takes the newest changes off the end of a list: a step's when one is given, else those of the newest change's command. */
+  function takeLast(list, step) {
+    const last = list[list.length - 1], group = step || (last && commandOf(last.id));
+    if (!last || last.takeBack || (step && !inGroup(last.id, step))) return [];
+    let i = list.length - 1;
+    while (i > 0 && group && inGroup(list[i - 1].id, group)) i--;
+    return list.splice(i);
+  }
+
+  /** Takes back the newest change, hers or Claude's, with the rest of the command that made it; step: only that step of a command. */
+  async function undo({ step = null } = {}) {
     if (mode === 'local') {
-      const e = localUndo.pop();
-      if (!e) return { ok: false, error: 'There is nothing to undo.' };
-      localRedo.push(e);
-      setProject(e.before, 'undo');
-      return { ok: true, summary: undidWords('user', e.summary) };
+      const gone = takeLast(localUndo, step);
+      if (!gone.length) return { ok: false, error: NONE };
+      redos.push({ changes: gone });
+      setProject(gone[0].before, 'undo');
+      return { ok: true, summary: undidWords('user', gone[gone.length - 1].words, gone.length) };
     }
     if (outbox.length && store.get().net.state === 'offline') {
-      const e = outbox.pop();
-      localRedo.push(e);
+      const gone = takeLast(outbox, step);
+      if (!gone.length) return { ok: false, error: UNREACHED };
+      redos.push({ changes: gone });
+      // One that was sent with no answer may have arrived all the same: it is taken back there too, when the server answers.
+      for (const e of gone) if (e.tried) outbox.push({ id: newChangeId(), words: `Undo: ${e.words}`, takeBack: e.id });
       rebase();
-      return { ok: true, summary: `${undidWords('user', e.words)} (it had not been saved yet)` };
+      return { ok: true, summary: `${undidWords('user', gone[gone.length - 1].words, gone.length)} (it had not been saved yet)` };
     }
     if (flushing) await flushing;
-    return afterUndo(await sendUndo({}), true);
+    const seqs = [];
+    let first = null, count = 0, ask = step ? { group: step } : {};
+    for (;;) {
+      const r = await sendUndo(ask), got = afterUndo(r, 'undo');
+      if (!got.ok) { if (!first) return got; echo(got.error, 'error'); break; }
+      const u = r.data && r.data.undone;
+      first = first || { ...got, words: u && typeof u.summary === 'string' ? u.summary : '' };
+      if (got.seq) seqs.push(got.seq);
+      count += (u && u.count) || 1;
+      if (!u || !u.more) break;
+      ask = { group: u.more };       // too large to take back in one change: the rest of it
+    }
+    if (seqs.length) redos.push({ seqs });
+    // The answer names the change that went (undone: {seq, actor, summary}); an older server leaves it out.
+    return first.words ? { ok: true, summary: undidWords(first.actor, first.words, count), actor: first.actor } : { ok: true, summary: first.summary };
   }
 
   async function redo() {
-    if (mode === 'local' || (localRedo.length && !redoSeqs.length)) {
-      const e = localRedo.pop();
-      if (!e) return { ok: false, error: 'There is nothing to redo.' };
-      if (mode === 'local') { localUndo.push(e); setProject(e.after, 'redo'); return { ok: true, summary: `Redo: ${e.summary}` }; }
-      outbox.push(e);
+    const back = redos.pop();
+    if (!back) return { ok: false, error: 'There is nothing to redo.' };
+    if (back.changes) {
+      const last = back.changes[back.changes.length - 1], words = `Redo: ${last.words}${alsoWords(back.changes.length)}`;
+      if (mode === 'local') { localUndo.push(...back.changes); setProject(last.after, 'redo'); return { ok: true, summary: words }; }
+      // New ids: the server may know the old ones as changes it has taken back.
+      for (const e of back.changes) outbox.push({ id: newChangeId(stepOf(e.id)), ops: e.ops, summary: e.summary, words: e.words });
       rebase();
       flush();
-      return { ok: true, summary: `Redo: ${e.words}` };
+      return { ok: true, summary: words };
     }
-    const seq = redoSeqs.pop();
-    if (seq == null) return { ok: false, error: 'There is nothing to redo.' };
     if (flushing) await flushing;
-    return afterUndo(await sendUndo({ seq }), false);
+    let got = null;
+    while (back.seqs.length) {
+      const r = await sendUndo({ seq: back.seqs[back.seqs.length - 1] });
+      got = afterUndo(r, 'redo');
+      if (!got.ok) { if (r.offline) redos.push(back); return got; }
+      back.seqs.pop();
+    }
+    return { ok: true, summary: got.summary };
+  }
+
+  /** Waits until every change has been sent, or the server cannot be reached. */
+  async function settle() {
+    if (mode !== 'server') return;
+    if (outbox.length && !flushing) flush();
+    if (flushing) await flushing;
   }
 
   /** Sends an undo or redo, counted as hers before it goes; the poll waits until its answer is in. */
@@ -320,8 +368,9 @@ export function createSync({ api, store, echo = () => {}, onProject = () => {}, 
     try { return await api.undo(pid(), { ...body, id }); } finally { undoing--; }
   }
 
-  function afterUndo(r, isUndo) {
-    if (r.offline) { net('offline', 'Offline: undo needs the server. Try again when it answers.'); return { ok: false, error: 'Undo needs the server, and it cannot be reached just now.' }; }
+  /** Takes in the server's answer to an undo or a redo (why): { ok, seq, summary, actor } or { ok: false, error }. */
+  function afterUndo(r, why) {
+    if (r.offline) { net('offline', `Offline: ${why} needs the server. Try again when it answers.`); return { ok: false, error: why === 'undo' ? UNREACHED : 'Redo needs the server, and it cannot be reached just now.' }; }
     if (!r.ok) return { ok: false, error: r.error };
     const d = r.data;
     if (d && d.nothing) return { ok: true, summary: d.summary };
@@ -330,25 +379,30 @@ export function createSync({ api, store, echo = () => {}, onProject = () => {}, 
     mine.add(d.change.batch_id);
     if (d.seq === seen + 1) seen = d.seq;
     confirmed = p;
-    if (isUndo) redoSeqs.push(d.seq);
     lastActive = clock.now();
-    setProject(confirmed, isUndo ? 'undo' : 'redo');
+    setProject(confirmed, why);
     schedule(50);
-    // The answer names the change that went (undone: {seq, actor, summary}); an older server leaves it out.
-    const u = d.undone;
-    if (isUndo && u && typeof u === 'object' && typeof u.summary === 'string' && u.summary) return { ok: true, summary: undidWords(u.actor, u.summary), actor: u.actor };
-    return { ok: true, summary: d.change.summary };
+    return { ok: true, seq: d.seq, summary: d.change.summary, actor: d.undone ? d.undone.actor : 'user' };
   }
 
-  /** Opens another of her projects (OPEN, NEW). */
+  /** Why this project cannot be left now: changes that are not saved yet would be lost. Null when it can. */
+  function holds() {
+    if (!outbox.length) return null;
+    const one = outbox.length === 1;
+    return `${plural(outbox.length, 'change')} to this project ${one ? 'is' : 'are'} not saved yet, and opening another would lose ${one ? 'it' : 'them'}. Try again when the status bar says "${savedText()}"`;
+  }
+
+  /** Opens another of her projects (OPEN, NEW). Never while a change here is still waiting to be saved. */
   async function open(id) {
     if (mode !== 'server') return { ok: false, error: 'Opening projects needs the server. Open First Pass from your link.' };
-    if (flushing) await flushing;
+    await settle();
+    if (holds()) return { ok: false, error: holds() };
     const got = await api.getProject(id);
     if (!got.ok || !projectOf(got)) return { ok: false, error: got.error || BROKEN };
+    if (holds()) return { ok: false, error: holds() };   // made while the other project was on its way
     confirmed = got.data.project;
     seen = confirmed.seq;
-    redoSeqs = []; localRedo = []; outbox.length = 0;
+    redos = [];
     store.set({ selection: [], optionId: confirmed.options[0].id }, 'option');
     setProject(confirmed, 'load');
     net('saved', savedText());
@@ -358,14 +412,14 @@ export function createSync({ api, store, echo = () => {}, onProject = () => {}, 
 
   /** Back to a fresh sample on the page (NEW with no server). */
   function resetLocal() {
-    localUndo = []; localRedo = [];
+    localUndo = []; redos = [];
     setProject(sampleProject(), 'load');
   }
 
   if (doc && doc.addEventListener) doc.addEventListener('visibilitychange', () => { if (doc.visibilityState === 'visible') wake(); });
 
   return {
-    start, change, undo, redo, poll, flush, open, resetLocal, active, wake,
+    start, change, undo, redo, poll, flush, open, settle, holds, resetLocal, active, wake,
     mode: () => mode,
     waiting: () => outbox.length,
     projectId: pid,
@@ -376,8 +430,9 @@ export function createSync({ api, store, echo = () => {}, onProject = () => {}, 
   };
 }
 
-/** The line for an undo: whose change went, and what it was. */
-export function undidWords(actor, summary) {
+const alsoWords = (n) => (n > 1 ? `, and ${n - 1} more with it` : '');
+/** The line for an undo: whose change went, what it was, and how many others of its command went with it. */
+export function undidWords(actor, summary, n = 1) {
   const what = String(summary || '').replace(/^(Undo|Redo): /, '');
-  return `${actor === 'claude' ? 'Undid Claude\'s change' : 'Undid your change'}: ${what}`;
+  return `${actor === 'claude' ? 'Undid Claude\'s change' : 'Undid your change'}: ${what}${alsoWords(n)}`;
 }

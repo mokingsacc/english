@@ -1,9 +1,9 @@
-// SURFACE (SURF): makes a surface (ground from points with levels, docs/design.md Phase 2) in one of two ways:
-//   Selection  from the selected points, lines and surfaces: every point of theirs that has a level (points with no level
-//              are left out, and she is told how many); the objects she picked stay as they are.
-//   Grid       a square grid of points at one level: its centre (the middle of the view by default), its size, the
-//              spacing between points and the level, at most 5,000 points.
-// Then the contour interval, and the surface is one change. The default is Selection when something is selected.
+// CREATESURFACE (SURF): makes a TIN surface (ground from points with elevations) in one of two ways:
+//   Objects    from the selected points, lines and surfaces: every point of theirs that has an elevation (points with
+//              none are left out, and she is told how many); the objects she picked stay as they are.
+//   Grid       a square grid of points at one elevation: its center (the middle of the view by default), its size, the
+//              spacing between points and the elevation, at most 5,000 points.
+// Then the contour interval, and the surface is one change. The default is Objects when something is selected.
 import { kindOf } from '../engine/objects.js';
 import { LEVEL, COORD } from '../engine/kinds/fields.js';
 
@@ -14,7 +14,7 @@ const INTERVAL = kindOf('surface').fields.find((f) => f.path === 'interval');
 const MAX = POINTS.max;
 const whole = (n) => n.toLocaleString('en-US');
 
-/** Every point with a level of these objects, in order, each place once: { points, noLevel }. */
+/** Every point with an elevation of these objects, in order, each place once: { points, noLevel }. */
 export function levelPoints(objects) {
   const points = [], seen = new Set();
   let noLevel = 0;
@@ -36,7 +36,7 @@ export function levelPoints(objects) {
   return { points, noLevel };
 }
 
-/** The points of a square grid: n by n points, spacing apart, centred on c, all at level z. */
+/** The points of a square grid: n by n points, spacing apart, centered on c, all at elevation z. */
 export function gridPoints(c, size, spacing, z) {
   const n = Math.floor(size / spacing + 1e-9) + 1;
   const start = { x: c.x - ((n - 1) * spacing) / 2, y: c.y - ((n - 1) * spacing) / 2 };
@@ -49,45 +49,45 @@ export function gridPoints(c, size, spacing, z) {
 export const gridCount = (size, spacing) => (Math.floor(size / spacing + 1e-9) + 1) ** 2;
 
 export default {
-  name: 'SURFACE',
-  aliases: ['SURF', 'TIN'],
-  description: 'Makes a surface from the selected points and lines, or a grid of points at one level.',
+  name: 'CREATESURFACE',
+  aliases: ['SURF', 'SURFACE'],
+  description: 'Makes a TIN surface from points and lines that have elevations, or a level grid.',
   ribbon: [
-    { tab: 'home', panel: 'Draw', label: 'Surface', icon: 'surface', size: 'large', flyout: [{ label: 'From the selection', icon: 'surface', args: ['S'] }, { label: 'Grid', icon: 'surface', args: ['G'] }] },
+    { tab: 'home', panel: 'Create Ground Data', label: 'Surfaces', icon: 'surface', size: 'large', flyout: [{ label: 'Create Surface from Objects', icon: 'surface', args: ['O'] }, { label: 'Create Surface from Grid', icon: 'surface', args: ['G'] }] },
   ],
-  menu: { when: 'object', label: 'Surface from these' },
+  menu: { when: 'object', label: 'Create Surface from These' },
   async run(ctx) {
-    const picked = ctx.selectedObjects();
-    const how = await ctx.keyword({ text: 'Make the surface from', join: ' ', keywords: ['Selection', 'Grid'], def: picked.length ? 'Selection' : 'Grid' });
+    const how = await ctx.keyword({ text: 'Create surface from', join: ' ', keywords: ['Objects', 'Grid'], def: ctx.selectedObjects().length ? 'Objects' : 'Grid' });
     if (how === null) return;
     let points;
-    if (how === 'Selection') {
-      if (!picked.length) { ctx.echo('Nothing is selected. Select the points and lines first (click them, or drag a window), then SURFACE.'); return; }
-      const got = levelPoints(picked);
-      if (got.noLevel) ctx.echo(`${whole(got.noLevel)} ${got.noLevel === 1 ? 'point has' : 'points have'} no level, so ${got.noLevel === 1 ? 'it was' : 'they were'} left out.`);
-      if (got.points.length < POINTS.min) { ctx.echo(`A surface needs at least ${POINTS.min} points with a level; the selection has ${got.points.length}.`, 'error'); return; }
+    if (how === 'Objects') {
+      const set = await ctx.pickSet();
+      if (!set) return;
+      const got = levelPoints(set.objects);
+      if (got.noLevel) ctx.echo(`${whole(got.noLevel)} ${got.noLevel === 1 ? 'point has' : 'points have'} no elevation, so ${got.noLevel === 1 ? 'it was' : 'they were'} left out.`);
+      if (got.points.length < POINTS.min) { ctx.echo(`A surface needs at least ${POINTS.min} points with an elevation; the selection has ${got.points.length}.`, 'error'); return; }
       if (got.points.length > MAX) { ctx.echo(`A surface takes at most ${whole(MAX)} points; the selection has ${whole(got.points.length)}.`, 'error'); return; }
       points = got.points;
     } else {
-      const mid = ctx.viewCentre();
-      const c = await ctx.point({ text: 'Specify the centre of the grid', def: 'middle of the view', defValue: { x: r3(mid.x), y: r3(mid.y) } });
+      const mid = ctx.viewCenter();
+      const c = await ctx.point({ text: 'Specify center of grid', def: 'middle of the view', defValue: { x: r3(mid.x), y: r3(mid.y) } });
       if (!c || typeof c !== 'object') return;
-      const size = await ctx.number({ text: 'Specify the size of the grid (ft)', def: 200, min: 1, max: COORD.max - COORD.min, unit: 'ft' });
+      const size = await ctx.number({ text: 'Specify size of grid', def: 200, min: 1, max: COORD.max - COORD.min, unit: 'ft' });
       if (size === null) return;
       let spacing;
       for (;;) {
         const least = size / (Math.floor(Math.sqrt(MAX)) - 1);
-        spacing = await ctx.number({ text: 'Specify the spacing between points (ft)', def: Math.max(least, Math.min(10, size)), min: 0.1, max: size, unit: 'ft' });
+        spacing = await ctx.number({ text: 'Specify grid spacing', def: Math.max(least, Math.min(10, size)), min: 0.1, max: size, unit: 'ft' });
         if (spacing === null) return;
         const n = gridCount(size, spacing);
         if (n <= MAX) break;
         ctx.echo(`That makes ${whole(n)} points; a surface takes at most ${whole(MAX)}. Make the spacing at least ${least.toFixed(2)} ft.`, 'error');
       }
-      const z = await ctx.number({ text: 'Specify the level (ft)', def: fin(c.z) ? c.z : 0, min: LEVEL.min, max: LEVEL.max, unit: 'ft' });
+      const z = await ctx.number({ text: 'Specify elevation', def: fin(c.z) ? c.z : 0, min: LEVEL.min, max: LEVEL.max, unit: 'ft' });
       if (z === null) return;
       points = gridPoints(c, size, spacing, z);
     }
-    const interval = await ctx.number({ text: 'Specify the contour interval (ft)', def: INTERVAL.default, min: INTERVAL.min, max: INTERVAL.max, unit: 'ft' });
+    const interval = await ctx.number({ text: 'Specify contour interval', def: INTERVAL.default, min: INTERVAL.min, max: INTERVAL.max, unit: 'ft' });
     if (interval === null) return;
     ctx.change([ctx.op.addObject({ kind: 'surface', points, interval })]);
   },

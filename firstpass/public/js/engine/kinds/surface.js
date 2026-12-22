@@ -88,6 +88,21 @@ const kind = {
   snaps: (obj) => obj.points.map((p) => ({ x: p.x, y: p.y, z: p.z, kind: 'node' })),
   transform: (obj, T) => ({ points: obj.points.map((p) => T.point(p)) }),
 
+  props(obj, { shape = null } = {}) {
+    const m = Object.fromEntries(kind.measures(obj, shape).map((x) => [x.id, x.value]));
+    return [
+      { cat: 'Surface style', label: 'Contour interval', value: obj.interval, path: 'interval', type: 'number', min: 0 },
+      { cat: 'Statistics', label: 'Number of points', value: m.points, count: true },
+      { cat: 'Statistics', label: 'Number of triangles', value: m.triangles, count: true },
+      { cat: 'Statistics', label: 'Minimum elevation', value: m.lowest },
+      { cat: 'Statistics', label: 'Maximum elevation', value: m.highest },
+      { cat: 'Statistics', label: '2D surface area', value: m.planArea, unit: 'sq ft' },
+      { cat: 'Statistics', label: '3D surface area', value: m.surfaceArea, unit: 'sq ft' },
+      { cat: 'Statistics', label: 'Maximum grade/slope', value: m.steepest, unit: 'percent' },
+      { cat: 'Statistics', label: 'Volume above its minimum elevation', value: m.volume, unit: 'cu yd' },
+      ...(m.unused ? [{ cat: 'Statistics', label: 'Points on top of another', value: m.unused, count: true }] : []),
+    ];
+  },
   /** shape: the shape already made for this object, so the triangles are not worked out twice. */
   measures(obj, shape = null) {
     const mesh = shape && shape.mesh ? shape.mesh : triangulate(obj.points);

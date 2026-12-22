@@ -6,7 +6,7 @@ export default {
   aliases: ['ADDLEG'],
   description: 'Adds a leg at a bearing you type or pick.',
   ribbon: [
-    { tab: 'home', panel: 'Create', label: 'Add Leg', icon: 'leg', size: 'large' },
+    { tab: 'home', panel: 'Create Design', label: 'Add Leg', icon: 'leg', size: 'large' },
     { tab: 'roundabout', panel: 'Legs', label: 'Add Leg', icon: 'leg', size: 'large' },
     { tab: 'ctx-round', panel: 'Modify', label: 'Add Leg', icon: 'leg' },
   ],

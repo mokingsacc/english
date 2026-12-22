@@ -23,6 +23,9 @@ export default {
       ctx.echo(`A fresh sample is open${place ? ` in ${zoneWords(ctx.project().epsg)}` : ''}. It is not saved: open First Pass from your link to keep projects.`);
       return;
     }
+    await ctx.app.sync.settle();
+    const why = ctx.app.sync.holds();
+    if (why) { ctx.echo(why, 'error'); return; }
     const name = await ctx.text({ text: 'Enter a name for the new project', def: 'New roundabout' });
     if (name === null) return;
     const place = await askSite(ctx, { def: KEEP });
@@ -30,6 +33,7 @@ export default {
     if (!r.ok) { ctx.echo(r.error, 'error'); return; }
     const made = r.data.project;
     const o = await ctx.app.openProject(made.id);
-    if (o.ok) ctx.echo(`Made and opened the project "${made.name}"${place ? ` at ${made.site.lat}, ${made.site.lon} in ${zoneWords(made.epsg)}` : ''}.`, 'done');
+    if (!o.ok) { ctx.echo(o.error, 'error'); return; }
+    ctx.echo(`Made and opened the project "${made.name}"${place ? ` at ${made.site.lat}, ${made.site.lon} in ${zoneWords(made.epsg)}` : ''}.`, 'done');
   },
 };

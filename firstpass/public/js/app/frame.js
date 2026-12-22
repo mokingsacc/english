@@ -7,6 +7,8 @@ import { currentOption, selectedLegs } from './store.js';
 import { gripPoints } from './grips/index.js';
 import { indexOf } from './model-index.js';
 import { createObjectScene } from './object-scene.js';
+import { shapeOf } from '../engine/objects.js';
+import { flatten } from '../engine/curves.js';
 
 // These redraw the canvas but leave the panels alone ('objdraft': an object's point under her hand, app/object-drag.js).
 const QUIET = new Set(['cursor', 'view', 'objdraft']);
@@ -34,9 +36,12 @@ export function createFrames(app) {
     } else result = app.evaluator.run(round, rules);
     if (result.ok) lastGood.set(option.id, result);
     const shown = result.ok ? result : lastGood.get(option.id) || null;
-    const objects = objectScene.build(st, app.camera, app.viewport ? app.viewport.state().hover : null);
-    const grips = gripPoints(round, result.ok ? result : shown, st.selection).concat(objects.grips);
-    return { st, option, round, result, fresh, shown, dim: !result.ok, grips, objects, index: indexOf(shown), problem: result.ok ? null : result.problems[0] };
+    // Grips show while nothing else is going on: a running command takes the clicks, as in the CAD original.
+    const withGrips = !(app.runner && app.runner.running());
+    const layers = app.layerView();
+    const objects = objectScene.build(st, app.camera, app.viewport ? app.viewport.state().hover : null, layers, withGrips);
+    const grips = (withGrips || st.draft ? gripPoints(round, result.ok ? result : shown, st.selection) : []).concat(objects.grips);
+    return { st, option, round, result, fresh, shown, dim: !result.ok, grips, objects, layers, index: indexOf(shown), problem: result.ok ? null : result.problems[0] };
   }
 
   function focusOf(st, shown) {
@@ -56,28 +61,30 @@ export function createFrames(app) {
     const vs = app.viewport.state();
     const focus = focusOf(st, F.shown);
     // The photo is not in this key: the layers keep it in its own bitmap and paint it again when it changes.
-    const key = [st.display.photo, st.display.curbs, st.display.edges, st.display.islands, st.display.paths, st.display.speeds, st.display.sight,
-      st.display.landtake, st.toggles.grid, st.focusCheck && st.focusCheck.id, F.dim,
+    const key = [st.display.photo, F.layers.key, st.toggles.grid, st.focusCheck && st.focusCheck.id, F.dim,
       st.selection.join(','),   // the selection's grips are kept clear of the speed labels
       // The objects: a changed one, and the one being dragged (drawn over the model each frame instead).
       st.display.contours, st.display.mesh, app.shapes.version, F.objects.dragId || ''].join('|');
     if (key !== modelKey || F.shown !== app._lastShown) { modelVersion++; modelKey = key; app._lastShown = F.shown; }
     const cursor = vs.cursor ? { ...vs.cursor, mode: app.viewport.cursorMode() } : null;
     const scene = {
-      modelVersion, shown: F.shown, dim: F.dim, display: st.display, toggles: st.toggles, index: F.index,
+      modelVersion, shown: F.shown, dim: F.dim, display: st.display, layers: F.layers, toggles: st.toggles, index: F.index,
       selection: st.selection, hover: vs.hover, grips: F.grips, hotGrip: vs.hotGrip, hoverGrip: vs.hoverGrip,
       band: vs.band, cursor, problem: F.dim && cursor && cursor.visible ? F.problem : null, focus,
-      underlay: app.underlayFace, objects: F.objects, gripsHidden: F.objects.gripsHidden, sketch: sketchOf(),
+      underlay: app.underlayFace, objects: F.objects, gripsHidden: F.objects.gripsHidden, sketch: sketchOf(), ghost: ghostOf(), mark: st.mark,
     };
     if (app.view3 && app.view3.active()) {
       // The 3D view draws in place of the plan view (ui/view3.js); the panels below are the same in both.
-      app.view3.frame(F, scene.sketch);
-      app.ui.statusbar.update(st, app.view3.cursor());
+      app.view3.frame(F, scene);
+      const c3 = app.view3.cursor();
+      app.ui.statusbar.update(st, c3);
+      app.dyn.prompt(st.toggles.dyn && !app.view3.dragging() && app.runner ? app.runner.waiting() : null, c3);
     } else {
       app.layers.draw(scene, app.camera);
       if (app.ui.findMe) app.ui.findMe.update(app.camera, F.index);
       app.ui.statusbar.update(st, vs.cursor && vs.cursor.visible ? vs.cursor : null);
       if (app.viewport.dragging() && vs.cursor) app.dyn.place(vs.cursor.sx, vs.cursor.sy, dragShown());
+      app.dyn.prompt(st.toggles.dyn && !app.viewport.dragging() && app.runner ? app.runner.waiting() : null, vs.cursor && vs.cursor.visible ? vs.cursor : null);
     }
     if (panelsDirty) {
       panelsDirty = false;
@@ -91,6 +98,7 @@ export function createFrames(app) {
       }
       if (app.ui.properties.state() === 'open') app.ui.propertiesView.update(st, F.option, legs, F.result);
       app.ui.panorama.update(st, F.option, F.result);
+      app.ui.layers.update();
     }
     // The frame's work as the meter counts it: evaluate, then everything else (drawing and the panels).
     app.stats.lastFrameMs = performance.now() - t0;
@@ -122,11 +130,22 @@ export function createFrames(app) {
     return { values, note };
   }
 
-  /** The points the running command has taken so far, drawn as a line (LINE gives them in its prompt's sketch). */
+  /** What the running command has drawn so far, as a line (its prompt's sketch: { pts, closed }, or a function of the cursor). */
   function sketchOf() {
     const spec = app.runner && app.runner.waiting();
-    const s = spec && spec.sketch;
-    return s && Array.isArray(s.pts) && s.pts.length ? s : null;
+    let s = spec && spec.sketch;
+    if (typeof s === 'function') { const c = app.aimed(); s = c ? s(c) : null; }
+    if (!s || !Array.isArray(s.pts) || !s.pts.length) return null;
+    return s.pts.some((p) => p.bulge) ? { ...s, pts: flatten(s.pts, s.closed).pts } : s;
+  }
+
+  /** What the running command would leave at the cursor (its prompt's ghost(p) -> [object]), as shapes to draw. */
+  function ghostOf() {
+    const spec = app.runner && app.runner.waiting();
+    const c = spec && spec.ghost ? app.aimed() : null;
+    if (!c) return null;
+    const list = spec.ghost(c);
+    return list && list.length ? list.map((obj) => ({ obj, shape: shapeOf(obj) })) : null;
   }
 
   return {

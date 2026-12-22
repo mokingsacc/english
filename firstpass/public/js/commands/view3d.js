@@ -13,7 +13,7 @@ export default {
   transparent: true,
   noRepeat: true,
   follow: VIEW_WORDS,
-  ribbon: [{ tab: 'home', panel: 'Draw', label: '3D view', icon: 'view3d' }],
+  ribbon: [{ tab: 'view', panel: 'Views', label: '3D', icon: 'view3d', size: 'large' }],
   async run(ctx) {
     const word = (ctx.args || [])[0];
     const v = word ? matchKeyword(VIEW_WORDS, word) : null;

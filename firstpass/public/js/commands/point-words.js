@@ -2,7 +2,9 @@
 // point ("LINE", then 'BD): each asks its own questions and answers the waiting prompt with the point it works out.
 //   'NE  a northing and an easting        'PN  a COGO point's number
 //   'BD  a bearing and a distance         'ZD  an azimuth (clockwise from north) and a distance
-// A new word: one entry here. run(ask) has number, text, point, echo, base (the last point, or null) and points.
+// Two are typed plain, as the CAD original takes them:   M2P  the middle of two points   FROM  an offset from a base point
+// A new word: one entry here. run(ask) has number, text, point, echo, base (the last point, or null) and points;
+// plain: true, it needs no apostrophe.
 import { parseAngle } from './parser.js';
 
 const fin = Number.isFinite;
@@ -72,4 +74,23 @@ export const POINT_WORDS = {
       return { x: p.at.x, y: p.at.y, ...(fin(p.at.z) ? { z: p.at.z } : {}) };
     },
   },
+  M2P: {
+    label: 'Mid Between 2 Points', plain: true,
+    async run(ask) {
+      const a = await ask.point({ text: 'First point of mid' });
+      const b = a && typeof a === 'object' ? await ask.point({ text: 'Second point of mid', base: a, band: 'line' }) : null;
+      if (!b || typeof b !== 'object') return null;
+      return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, ...(fin(a.z) && fin(b.z) ? { z: (a.z + b.z) / 2 } : {}) };
+    },
+  },
+  FROM: {
+    label: 'From', plain: true,
+    async run(ask) {
+      const a = await ask.point({ text: 'Base point' });
+      const p = a && typeof a === 'object' ? await ask.point({ text: '<Offset>', base: a, band: 'line' }) : null;
+      return p && typeof p === 'object' ? p : null;
+    },
+  },
 };
+POINT_WORDS.MTP = POINT_WORDS.M2P;
+POINT_WORDS.FRO = POINT_WORDS.FROM;

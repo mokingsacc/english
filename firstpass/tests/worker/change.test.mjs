@@ -170,10 +170,68 @@ test('undo: the newest live change by default, its own actor for Claude, and an 
   const again = await undoChange(t.DB, ref, { actor: 'user', seq: redo.seq });
   assert.equal(again.change.summary, 'Undo: Bigger circle');
   assert.equal(docText(t, ref.id), base);
+  // The change the redo had brought back counts as undone again, so nothing takes it back twice.
+  assert.equal(t.row('SELECT undone FROM changes WHERE project_id = ? AND seq = 1', ref.id).undone, 3);
+  assert.match((await undoChange(t.DB, ref, { actor: 'user' })).error, /nothing to undo/);
   // An undone change cannot be undone twice.
   const twice = await undoChange(t.DB, ref, { actor: 'user', seq: 2 });
   assert.equal(twice.status, 409);
   assert.match(twice.error, /already undone/);
+});
+
+test("one command's changes are undone and put back as one, a step of it alone when asked, and a lone change by its id", async () => {
+  const { t, ref } = await fresh();
+  const set = (path, value, batch_id, actor = 'user') => applyChange(t.DB, ref, { ops: [{ op: 'set', option: 'A', path, value }], actor, batch_id });
+  const live = () => t.rows('SELECT seq FROM changes WHERE project_id = ? AND undone IS NULL AND undo_of IS NULL ORDER BY seq', ref.id).map((r) => r.seq);
+  await set('icd', 140, 'pg_alone01');
+  const before = docText(t, ref.id);
+  await set('circWidth', 20, 'g_ab12-1-1');
+  await set('apronWidth', 12, 'g_ab12-2-1');
+  await set('legs.N.entryRadius', 71, 'g_ab12-2-2');
+  await set('legs.S.entryRadius', 72, 'g_ab123-1-1');   // another command whose id starts the same way
+  const all = docText(t, ref.id);
+  // Its last step alone, both parts of it.
+  await undoChange(t.DB, ref, { actor: 'user', seq: 5 });
+  const step = await undoChange(t.DB, ref, { actor: 'user', group: 'g_ab12-2' });
+  assert.deepEqual([step.ok, step.undone.seq, step.undone.count, step.undone.more], [true, 4, 2, undefined]);
+  assert.match(step.change.summary, /^Undo: .*, and 1 more with it$/);
+  assert.deepEqual(live(), [1, 2]);
+  assert.equal(JSON.parse(docText(t, ref.id)).options[0].round.circWidth, 20);
+  // Put back (a redo), then the whole command at once, with no group named.
+  const redo = await undoChange(t.DB, ref, { actor: 'user', seq: step.seq });
+  assert.match(redo.change.summary, /^Redo: .*, and 1 more with it$/);
+  assert.deepEqual(live(), [1, 2, 3, 4]);
+  const u = await undoChange(t.DB, ref, { actor: 'user' });
+  assert.equal(u.undone.count, 3);
+  assert.equal(docText(t, ref.id), before);
+  assert.deepEqual(live(), [1]);
+  // Redone and undone once more, by the redo's own number: the whole command is gone with it.
+  const again = await undoChange(t.DB, ref, { actor: 'user', seq: u.seq });
+  assert.deepEqual(live(), [1, 2, 3, 4]);
+  await undoChange(t.DB, ref, { actor: 'user', seq: again.seq });
+  assert.equal(docText(t, ref.id), before);
+  assert.deepEqual(live(), [1]);
+  // One change by its id, which takes no other with it; then there is nothing with that id left.
+  assert.equal((await undoChange(t.DB, ref, { actor: 'user', group: 'pg_alone01' })).undone.count, undefined);
+  assert.match((await undoChange(t.DB, ref, { actor: 'user', group: 'pg_alone01' })).error, /nothing to undo/);
+  assert.match((await undoChange(t.DB, ref, { actor: 'user', group: 'no spaces' })).error, /^group is /);
+  assert.notEqual(all, before);
+});
+
+test('a command too large to take back in one change goes in parts, and the answer says there is more', async () => {
+  const { t, ref } = await fresh();
+  const before = docText(t, ref.id);
+  const points = (dz) => Array.from({ length: 5000 }, (_, i) => ({ x: 6000000 + (i % 100) + 0.123, y: 2000000 + Math.floor(i / 100) + 0.456, z: dz + (i % 7) + 0.789 }));
+  await applyChange(t.DB, ref, { ops: [{ op: 'add_object', object: { kind: 'surface', points: points(100), interval: 1 } }], actor: 'user', batch_id: 'g_big1-1-1' });
+  const id = JSON.parse(docText(t, ref.id)).objects[0].id;
+  for (const n of [2, 3]) {
+    const r = await applyChange(t.DB, ref, { ops: [{ op: 'set_object', object: id, path: 'points', value: points(100 * n) }], actor: 'user', batch_id: `g_big1-${n}-1` });
+    assert.equal(r.ok, true, r.error);
+  }
+  let r = await undoChange(t.DB, ref, { actor: 'user' }), parts = 1;
+  while (r.undone.more) { assert.equal(r.undone.more, 'g_big1'); r = await undoChange(t.DB, ref, { actor: 'user', group: r.undone.more }); assert.equal(r.ok, true, r.error); parts++; }
+  assert.ok(parts > 1, 'it all fitted in one change');
+  assert.equal(docText(t, ref.id), before);
 });
 
 test('undoing an older change that a later one changed again is refused, and nothing is written', async () => {

@@ -1,9 +1,10 @@
 // The geometry of the editing commands (public/js/engine/edit.js): crossings, nearest and square points, offset, trim,
-// extend, fillet, explode, join and stretch, each checked against geometry worked out by hand or a second way, at state
+// extend, explode, join, break, reverse and stretch, each checked against geometry worked out by hand or a second way, at state
 // plane coordinates, and with random shapes for what must always hold.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { crossings, nearestOn, footOf, nearestPiece, offsetObject, trimObject, extendObject, filletLines, filletCorner, filletAll, explodeObject, joinObjects, stretchObject, segAt } from '../../public/js/engine/edit.js';
+import { crossings, nearestOn, footOf, nearestPiece, offsetObject, trimObject, extendObject, explodeObject, joinObjects, stretchObject, breakObject, reverseObject, segAt } from '../../public/js/engine/edit.js';
+import { boxRegion } from '../../public/js/draw/region.js';
 import { segmentsOf as piecesOf, segLength, flatten } from '../../public/js/engine/curves.js';
 import { validateObject, segmentsOf, measuresOf } from '../../public/js/engine/objects.js';
 import { rng } from './helpers.mjs';
@@ -142,37 +143,6 @@ test('extend: to the nearest edge from the end nearer the click; an arc grows; a
   near(was.r, now.r, 0.02, 'the same circle'); near(was.c.x, now.c.x, 0.02); near(was.c.y, now.c.y, 0.02);
 });
 
-test('fillet: two lines with a radius and to a corner, a polyline corner, every corner, and a radius too large', () => {
-  const A = line([[0, 0], [100, 0]]), B = line([[60, -40], [60, 100]]);
-  const f = filletLines(A, at(20, 0), B, at(60, 60), 10);
-  assert.deepEqual(f.a.points.map(local), [[0, 0], [50, 0]]);
-  assert.deepEqual(f.b.points.map(local), [[60, 10], [60, 100]]);
-  const arc = obj('arc', f.arc.fields);
-  assert.deepEqual([local(arc.center), arc.radius], [[50, 10], 10]);
-  near(len(arc), 5 * Math.PI, 0.01);
-  const corner = filletLines(A, at(90, 0), B, at(60, -30), 0);
-  assert.equal(corner.arc, null);
-  assert.deepEqual([corner.a.points.map(local), corner.b.points.map(local)], [[[60, 0], [100, 0]], [[60, -40], [60, 0]]]);
-  assert.equal(filletLines(A, at(20, 0), B, at(60, 60), 500).error, 'Radius is too large.');
-  assert.match(filletLines(A, at(1, 0), line([[0, 5], [100, 5]]), at(1, 5), 5).error, /parallel/);
-  const P = line([[0, 0], [100, 0], [100, 80], [40, 120]]);
-  const one = as(P, filletCorner(P, 1, 20).fields);
-  assert.deepEqual(one.points.map(local), [[0, 0], [80, 0], [100, 20], [100, 80], [40, 120]]);
-  near(one.points[1].bulge, Math.tan(Math.PI / 8), 1e-6);
-  const s = segmentsOf(one)[1];
-  assert.deepEqual([local(s.c), Math.round(s.r * 1000) / 1000], [[80, 20], 20]);
-  const all = filletAll(P, 20);
-  assert.equal(all.done, 2);
-  assert.equal(segmentsOf(as(P, all.fields)).filter((q) => q.type === 'arc').length, 2);
-  const sq = line([[0, 0], [40, 0], [40, 40], [0, 40]], true);
-  assert.equal(filletAll(sq, 10).done, 4);
-  const pill = as(sq, filletAll(sq, 10).fields);
-  near(Object.fromEntries(measuresOf(pill).map((m) => [m.id, m.value])).area, 1600 - (4 - Math.PI) * 100, 0.05);
-  const tight = filletAll(sq, 30);
-  assert.deepEqual([tight.done, tight.left], [2, 2], 'the corners with no room left stay square');
-  assert.equal(filletAll(sq, 50).left, 4);
-});
-
 test('explode and join undo each other; objects that do not touch are left', () => {
   const P = line([[0, 0, 5], [100, 0, 5, 0.41421356], [130, 30, 5], [130, 120, 5]]);
   const parts = explodeObject(P).map((p) => obj(p.kind, p.fields));
@@ -188,11 +158,14 @@ test('explode and join undo each other; objects that do not touch are left', () 
   const ring = [[0, 0, 40, 0], [40, 0, 40, 40], [40, 40, 0, 0]].map(([a, b, c, d]) => line([[a, b], [c, d]]));
   assert.equal(joinObjects(ring).fields.closed, true);
   assert.equal(joinObjects(ring).fields.points.length, 3);
-  assert.equal(joinObjects([ring[0], far]).error, 'No ends touch, so nothing was joined.');
+  assert.equal(joinObjects([ring[0], line([[500, 9], [600, 0]])]).error, 'No ends touch, so nothing was joined.');
+  // Lines in one line become one line, across a gap and whichever way each runs.
+  const gapped = joinObjects([line([[0, 0, 1], [10, 0, 2]]), line([[30, 0, 4], [20, 0, 3]])]);
+  assert.deepEqual([gapped.fields.points.map((p) => [...local(p), p.z]), gapped.fields.closed, gapped.left], [[[0, 0, 1], [30, 0, 4]], false, []]);
 });
 
 test('stretch: the points inside the window go, the rest stay', () => {
-  const box = { x0: X + 50, y0: Y - 10, x1: X + 150, y1: Y + 10 };
+  const box = boxRegion({ x0: X + 50, y0: Y - 10, x1: X + 150, y1: Y + 10 });
   const P = line([[0, 0], [100, 0], [100, 80]]);
   assert.deepEqual(stretchObject(P, box, 20, 5).points.map(local), [[0, 0], [120, 5], [100, 80]]);
   assert.equal(stretchObject(line([[0, 50], [10, 50]]), box, 20, 5), null);
@@ -201,4 +174,38 @@ test('stretch: the points inside the window go, the rest stay', () => {
   const A = obj('arc', { center: { x: X, y: Y }, radius: 100, start: 0, end: 90 });
   const B = as(A, stretchObject(A, box, 30, 0));
   assert.ok(piecesOf && nearestPiece(B, at(130, 0)).d < 0.01 && nearestPiece(B, at(0, 100)).d < 0.01, 'one end moved, the other stayed');
+});
+
+test('break: a gap between two places, a cut at one, a circle and a closed shape; what is left adds up', () => {
+  const L = line([[0, 0, 10], [100, 0, 20]]);
+  const two = breakObject(L, at(30, 2), at(60, -1)).parts;
+  assert.deepEqual(two.map((p) => p.fields.points.map((q) => [...local(q), q.z])), [[[0, 0, 10], [30, 0, 13]], [[60, 0, 16], [100, 0, 20]]]);
+  assert.deepEqual(breakObject(L, at(60, 0), at(30, 0)).parts.length, 2, 'either order');
+  assert.deepEqual(breakObject(L, at(40, 0)).parts.map((p) => p.fields.points.map(local)), [[[0, 0], [40, 0]], [[40, 0], [100, 0]]]);
+  assert.deepEqual(breakObject(L, at(40, 0), at(130, 0)).parts.map((p) => p.fields.points.map(local)), [[[0, 0], [40, 0]]], 'past the end takes the end off');
+  assert.match(breakObject(L, at(-5, 0)).error, /nothing to cut/);
+  // A circle loses the part from the first place counterclockwise to the second.
+  const C = obj('circle', { center: [X, Y, 3], radius: 10 });
+  const [arc] = breakObject(C, at(10, 0), at(0, 10)).parts;
+  const A = obj('arc', arc.fields);
+  near(A.start, 90); near(A.end, 0); near(len(A), 15 * Math.PI, 0.01);
+  assert.match(breakObject(C, at(10, 0)).error, /two places/);
+  const sq = line([[0, 0], [40, 0], [40, 40], [0, 40]], true);
+  assert.deepEqual(breakObject(sq, at(10, 0), at(40, 10)).parts.map((p) => p.fields.points.map(local)), [[[40, 10], [40, 40], [0, 40], [0, 0], [10, 0]]]);
+  const open = breakObject(sq, at(20, 0)).parts;
+  assert.deepEqual(open.map((p) => [p.fields.closed, p.fields.points.map(local)]), [[false, [[20, 0], [40, 0], [40, 40], [0, 40], [0, 0], [20, 0]]]]);
+  assert.match(breakObject(obj('text', { at: { x: X, y: Y }, text: 'a', height: 4, rotation: 0 }), at(0, 0)).error, /Cannot BREAK/);
+});
+
+test('reverse: the same line run the other way, open and closed, and twice is the same again', () => {
+  for (const closed of [false, true]) {
+    const P = line([[0, 0, 1], [100, 0, 2, 0.4], [130, 30, 3], [130, 120, 4, closed ? -0.3 : 0]], closed);
+    const Q = as(P, reverseObject(P).fields);
+    assert.deepEqual(Q.points.map((p) => p.z), [4, 3, 2, 1]);
+    near(len(Q), len(P), 0.001);
+    for (const p of flatten(Q.points, closed).pts) assert.ok(nearestPiece(P, p).d < 0.01, 'on the same line');
+    for (const p of flatten(P.points, closed).pts) assert.ok(nearestPiece(Q, p).d < 0.01);
+    assert.deepEqual(as(Q, reverseObject(Q).fields), P);
+  }
+  assert.equal(reverseObject(obj('circle', { center: [X, Y, 3], radius: 10 })), null);
 });

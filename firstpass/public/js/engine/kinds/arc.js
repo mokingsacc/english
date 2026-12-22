@@ -1,7 +1,7 @@
 // The arc kind: a center, a radius and two directions from the center, in degrees counterclockwise from east, as the CAD
 // original gives them; the arc runs counterclockwise from start to end.
 //   arc = { id: 'A1', kind: 'arc', name: 'Arc 1', center: { x, y, z }, radius: 120, start: 30, end: 95 }
-import { cleanPoint, cleanNumber, unknownFields, nearOf, objectOf, r3 } from './fields.js';
+import { cleanPoint, cleanNumber, unknownFields, nearOf, objectOf, pointProps, r3 } from './fields.js';
 import { RADIUS } from './circle.js';
 import { arcAt, arcThrough, flattenArc } from '../curves.js';
 import { DEG, TAU, wrap2Pi } from '../geom.js';
@@ -93,6 +93,20 @@ const kind = {
     return { center: T.point(obj.center), radius: r3(obj.radius * T.scale), start: turn(T.flip ? e : s), end: turn(T.flip ? s : e) };
   },
 
+  props(obj) {
+    const a = arcOf(obj), z = obj.center.z, g = 'Geometry';
+    return [
+      ...pointProps(g, 'Start', null, { ...arcAt(a, 0), z }),
+      ...pointProps(g, 'Center', 'center', obj.center),
+      ...pointProps(g, 'End', null, { ...arcAt(a, 1), z }),
+      { cat: g, label: 'Radius', value: obj.radius, path: 'radius', type: 'number', min: 0 },
+      { cat: g, label: 'Start angle', value: obj.start, path: 'start', type: 'number', unit: 'degrees' },
+      { cat: g, label: 'End angle', value: obj.end, path: 'end', type: 'number', unit: 'degrees' },
+      { cat: g, label: 'Total angle', value: a.sweep / DEG, unit: 'degrees' },
+      { cat: g, label: 'Arc length', value: a.r * a.sweep },
+      { cat: g, label: 'Area', value: (a.r * a.r * (a.sweep - Math.sin(a.sweep))) / 2 },
+    ];
+  },
   measures(obj) {
     const a = arcOf(obj);
     return [

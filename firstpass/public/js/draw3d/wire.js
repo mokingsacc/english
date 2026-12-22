@@ -152,14 +152,13 @@ export function paintLabels(ctx, scene, camera) {
   for (const l of scene.labels) {
     if (!pr.project(l.x, l.y, l.z, out)) continue;
     if (out.x < -50 || out.y < -20 || out.x > pr.cx * 2 + 50 || out.y > pr.cy * 2 + 20) continue;
-    shown.push({ x: out.x + 7, y: out.y - 7, depth: out.depth, text: l.text });
+    shown.push({ x: out.x + 7, y: out.y - 7, depth: out.depth, text: l.text, color: l.color || COLORS3.label });
   }
   shown.sort((a, b) => a.depth - b.depth);
   ctx.font = '11px system-ui, sans-serif';
   ctx.textBaseline = 'bottom';
   ctx.lineWidth = 3;
   ctx.strokeStyle = COLORS3.halo;
-  ctx.fillStyle = COLORS3.label;
   const boxes = [];
   for (const s of shown) {
     const tw = ctx.measureText(s.text).width;
@@ -167,6 +166,7 @@ export function paintLabels(ctx, scene, camera) {
     if (boxes.some((o) => o.x0 < b.x1 && b.x0 < o.x1 && o.y0 < b.y1 && b.y0 < o.y1)) continue;
     boxes.push(b);
     ctx.strokeText(s.text, s.x, s.y);
+    ctx.fillStyle = s.color;
     ctx.fillText(s.text, s.x, s.y);
   }
 }

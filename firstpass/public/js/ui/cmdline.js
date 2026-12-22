@@ -1,11 +1,13 @@
 // The command line: a history scrollback above one input line with the >_ marker and "Type a command"; the running
 // command's prompt sits before the input ("ICD Specify inscribed circle diameter <130.00>:") with its options in square
 // brackets, each one clickable. As she types a command an autocomplete list opens above the line. Up and Down recall
-// earlier input; F2 shows the history larger; Space ends a word as Enter does (except when typing a name: at a text
-// prompt, and at an object or leg prompt while what she typed is the start of a longer name, such as "Point" of "Point 1").
+// earlier input; at a prompt with options, Down on an empty line lists them; at a point prompt Tab goes from the first
+// value to the second (distance then angle, or X then Y). F2 shows the history larger; Space ends a word as Enter does
+// (except when typing a name: at a text prompt, and at an object or leg prompt while what she typed is the start of a
+// longer name, such as "Point" of "Point 1").
 //   const cl = createCmdline(app, root);  cl.echo('text', kind);  cl.prompt(spec | null);  cl.typeKey('I')
 import { h, ico, setText } from './dom.js';
-import { suggest, nameGoesOn } from '../commands/parser.js';
+import { suggest, nameGoesOn, parseNumber } from '../commands/parser.js';
 import { openMenu } from './menu.js';
 
 const MAX_LINES = 400;
@@ -86,15 +88,16 @@ export function createCmdline(app, root) {
   function hideList() { list.hidden = true; items = []; pick = -1; }
   function mark() { [...list.children].forEach((c, i) => c.classList.toggle('on', i === pick)); }
 
-  /** At an object or leg prompt, whether what she typed so far is the start of a longer name: a space goes on with it. */
+  const NAMING = new Set(['object', 'leg', 'set', 'entity']);
+  /** At a prompt that takes a name, whether what she typed so far is the start of a longer name: a space goes on with it. */
   function inName() {
-    if (!spec || (spec.type !== 'object' && spec.type !== 'leg')) return false;
-    const round = spec.type === 'leg' || spec.legs ? app.round() : null;
-    const names = [...(spec.type === 'object' ? app.objects().map((o) => o.name) : []), ...(round ? round.legs.map((l) => l.name) : [])];
+    if (!spec || !NAMING.has(spec.type)) return false;
+    const round = spec.type !== 'object' || spec.legs ? app.round() : null;
+    const names = [...(spec.type !== 'leg' ? app.objects().map((o) => o.name) : []), ...(round ? round.legs.map((l) => l.name) : [])];
     return nameGoesOn(names, input.value);
   }
 
-  input.addEventListener('input', () => { recall = -1; showList(); });
+  input.addEventListener('input', () => { recall = -1; showList(); app.request('cursor'); });
   input.addEventListener('blur', () => setTimeout(hideList, 120));
   input.addEventListener('keydown', (e) => {
     const k = e.key;
@@ -106,6 +109,18 @@ export function createCmdline(app, root) {
     if (k === ' ' && !(spec && spec.type === 'text') && !inName()) {
       e.preventDefault(); e.stopPropagation();
       if (pick >= 0 && items[pick]) submit(items[pick].name); else submit();
+      return;
+    }
+    if (k === 'Tab' && spec && spec.type === 'point') {
+      // Dynamic Input's two fields: a distance, then its angle; or X, then Y.
+      e.preventDefault();
+      if (parseNumber(input.value.replace(/^[@#*]/, '')) !== null) { input.value += spec.base ? '<' : ','; app.request('cursor'); }
+      return;
+    }
+    if (k === 'ArrowDown' && spec && spec.keywords && spec.keywords.length && !input.value) {
+      e.preventDefault();
+      const r = promptEl.getBoundingClientRect();
+      openMenu(spec.keywords.map((w) => ({ label: w, run: () => { app.runner.answer(w); input.focus(); } })), r.left, r.top - 8 - spec.keywords.length * 26);
       return;
     }
     if (k === 'Tab' && items.length) {
@@ -157,9 +172,28 @@ export function createCmdline(app, root) {
       input.setSelectionRange(input.value.length, input.value.length);
       recall = -1;
       showList();
+      app.request('cursor');
+    },
+    /** Text pasted while the drawing has the keyboard: it goes to the command line, to be read before Enter. */
+    typeText(text) {
+      input.focus({ preventScroll: true });
+      input.value += String(text).replace(/\s*\n\s*/g, ' ');
+      input.setSelectionRange(input.value.length, input.value.length);
+      recall = -1;
+      showList();
+      app.request('cursor');
+    },
+    /** Lines run one after another, each waiting for the command before it to be ready to hear it. */
+    async pasteLines(lines) {
+      const first = input.value;
+      input.value = '';
+      for (const [i, l] of lines.entries()) {
+        submit(i ? l : first + l);
+        await new Promise((done) => setTimeout(done, 0));
+      }
     },
     value: () => input.value,
-    clearInput() { input.value = ''; hideList(); },
+    clearInput() { input.value = ''; hideList(); app.request('cursor'); },
     recentCommands: () => usedCommands.slice(),
     lastLines(n = 5) { return [...history.children].slice(-n).map((l) => l.textContent); },
     setPromptText(t) { setText(promptEl, t); },

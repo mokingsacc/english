@@ -8,18 +8,19 @@
 // and Shift with a middle drag orbits; a left drag on empty space orbits (Space held, it pans); a click selects (Shift
 // click takes away), as in the plan view; Esc clears; a double middle click shows everything; a double click opens
 // Properties; right click is the plan view's menu. Dragging a selected object's grip moves the point level with the
-// ground (draw3d/pick3.js levelPoint); holding Alt while dragging changes its level instead (levelChange); the box by the
-// cursor takes exact numbers. View buttons Top, Front, Side, Corner and Fit, and a vertical scale of 1, 2, 5 or 10
-// (a preference for this browser, the same for every project: levels are drawn taller, the numbers shown stay true). A
-// running command's prompt takes a click here too: a point on the surface under the cursor (with its level), a grip or,
-// with object snap on, an object's point (with its own level, none when it has none), anywhere else the plan place only
-// (draw3d/pick3.js promptPoint); or an object, a leg or the roundabout.
+// ground (draw3d/pick3.js levelPoint); holding Alt while dragging changes its elevation instead (levelChange); the box by
+// the cursor takes exact numbers. View buttons Top, Front, Side, Corner and Fit, and a vertical scale of 1, 2, 5 or 10
+// (a preference for this browser, the same for every project: heights are drawn taller, the numbers shown stay true). A
+// running command's prompt takes a click here too: a point on the surface under the cursor (with its elevation), a grip
+// or, with object snap on, an object's point (with its own elevation, none when it has none), anywhere else the plan
+// place only (draw3d/pick3.js promptPoint); or an object, a leg or the roundabout, one at a time or for "Select
+// objects:". Windows and lassos are drawn in the plan view.
 //
 // The camera is fitted only the first time a project is shown in 3D, or on Fit; after that it is kept, per project on
 // this browser, so Claude's changes arriving by the poll redraw the view without moving it. The scene is built by
 // app/view3-scene.js (only when the drawing changes; a grip drag builds only the moving piece) and drawn by
 // draw3d/index.js createView3: WebGL2, or the lines-only drawer with one plain line saying why.
-//   const v3 = createView3Panel(app, viewportEl);  v3.show()  v3.hide()  v3.frame(F, sketch)  v3.active()
+//   const v3 = createView3Panel(app, viewportEl);  v3.show()  v3.hide()  v3.frame(F, { sketch, ghost })  v3.active()
 import { createView3, createCamera3, pick3, pointUnder, levelPoint, levelChange, gripSetsShown, promptPoint, levelsIn, VIEWS, VSCALES, NOTES } from '../draw3d/index.js';
 import { createScene3Feeder } from '../app/view3-scene.js';
 import { wheelFactor, pinchFactor } from '../draw/camera.js';
@@ -49,7 +50,7 @@ export function createView3Panel(app, host) {
   const viewBtns = VIEW_ORDER.map((v) => h('button', { type: 'button', class: 'vw-btn v3-only', 'data-view': v, 'data-tip': `${VIEWS[v].label} view`, 'data-tip-text': viewTip(v), text: VIEWS[v].label }));
   const fitBtn = h('button', { type: 'button', class: 'vw-btn v3-only', 'data-view': 'fit', 'data-tip': 'Fit', 'data-tip-text': 'Shows the whole drawing, keeping the angle you look from.', text: 'Fit' });
   const scaleSel = h('select', { class: 'vw-scale', 'aria-label': 'Vertical scale' }, VSCALES.map((s) => h('option', { value: String(s), text: SCALE_WORDS[s] })));
-  const scaleBox = h('label', { class: 'vw-scale-box v3-only', 'data-tip': 'Vertical scale', 'data-tip-text': 'Draws levels taller so gentle ground shows. The levels and numbers you read stay true.' }, h('span', { text: 'Vertical scale' }), scaleSel);
+  const scaleBox = h('label', { class: 'vw-scale-box v3-only', 'data-tip': 'Vertical scale', 'data-tip-text': 'Draws heights taller so gentle ground shows. The elevations and numbers you read stay true.' }, h('span', { text: 'Vertical scale' }), scaleSel);
   const bar = h('div', { class: 'vw-bar', role: 'toolbar', 'aria-label': 'View' }, ...viewBtns, fitBtn, scaleBox, h('span', { class: 'vw-switch', role: 'group' }, planBtn, btn3));
   host.append(canvas, labels, note, bar);
 
@@ -140,11 +141,11 @@ export function createView3Panel(app, host) {
   function saveSoon() { clearTimeout(saveTimer); saveTimer = setTimeout(saveCamera, 400); }
 
   /** One frame (app/frame.js calls it in place of the plan view's drawing while the 3D view is on). */
-  function frame(F, sketch) {
+  function frame(F, { sketch = null, ghost = null } = {}) {
     if (!on || !view || !F) return;
     const st = F.st;
     const t0 = performance.now();
-    scene = feeder.build({ project: st.project, selection: st.selection, draft: st.objectDraft, result: F.shown, display: st.display, sketch });
+    scene = feeder.build({ project: st.project, selection: st.selection, draft: st.objectDraft, result: F.shown, display: st.display, layers: F.layers, sketch, ghost });
     view.size(camera);
     placeCamera(scene, F);
     if (scaleSel.value !== String(camera.vscale)) scaleSel.value = String(camera.vscale);
@@ -205,32 +206,43 @@ export function createView3Panel(app, host) {
     app.select(shift ? cur.filter((k) => k !== key) : [...new Set([...cur, key])]);
   }
 
+  /** What a point prompt would take at a screen place: { x, y, z? }, or null where the ray meets nothing. */
+  function pointAt(p) {
+    if (!scene) return null;
+    // An elevation only from a surface or a point that has one; a line, a curb or empty ground give the plan place only.
+    const got = promptPoint(scene, camera, p.x, p.y, { snap: !!app.store.get().toggles.osnap, nodesOf: objectNodes });
+    if (got) return got.point;
+    const w = worldAt(p.x, p.y);
+    return w ? { x: w.x, y: w.y } : null;
+  }
+
   /** A running command's prompt answered by a click here. True when the click was taken by it. */
-  function answerPrompt(p) {
+  function answerPrompt(p, shift = false) {
     const spec = app.runner.waiting();
     if (!spec || !scene) return false;
     if (spec.type === 'point') {
-      // A level only from a surface or a point that has one; a line, a curb or empty ground give the plan place only.
-      const got = promptPoint(scene, camera, p.x, p.y, { snap: !!app.store.get().toggles.osnap, nodesOf: objectNodes });
-      if (got) {
-        const id = String(got.id);
-        const where = got.kind === 'grip' || got.kind === 'node' ? `the point of ${objName(got.id)}`
-          : id === 'round' ? 'a point on the roundabout' : id.startsWith('leg:') ? `a point on the ${legName(id.slice(4))}` : `a point on ${objName(got.id)}`;
-        app.runner.pick(got.point, where, true);
-        return true;
-      }
-      const w = worldAt(p.x, p.y);
-      if (w) app.runner.pick({ x: w.x, y: w.y });
+      const at = pointAt(p);
+      if (at) app.runner.pick(at);
+      return true;
+    }
+    const hit = pick3(scene, camera, p.x, p.y, { grips: false });
+    const key = keyOfHit(hit), id = objIdOf(key), leg = legIdOf(key);
+    if (spec.type === 'set') {
+      // Empty space turns the view, so a set is picked one at a time here; its windows are drawn in the plan view.
+      if (!key) return false;
+      app.runner.pickSet([key], { remove: shift });
+      return true;
+    }
+    if (spec.type === 'entity') {
+      if (key) app.runner.pickEntity(key, { x: hit.point.x, y: hit.point.y }, shift);
+      else app.echo('There is no object there. Click on a line, an arc or a circle.', 'error');
       return true;
     }
     if (spec.type === 'object' || spec.type === 'leg') {
-      const hit = pick3(scene, camera, p.x, p.y);
-      const key = hit && hit.type === 'object' ? keyOfHit(hit) : hit && hit.type === 'grip' ? objKey(hit.id) : null;
-      const id = objIdOf(key), leg = legIdOf(key);
       if (spec.type === 'object' && id) app.runner.pickObject(id, objName(id));
       else if (spec.type === 'object' && leg && spec.legs) app.runner.pickObject(`leg:${leg}`, legName(leg));
       else if (spec.type === 'leg' && leg) app.runner.pickLeg(leg, legName(leg));
-      else if (spec.type === 'leg') app.echo('That is not a leg. Click on a leg\'s curb, splitter island or centre line.', 'error');
+      else if (spec.type === 'leg') app.echo('That is not a leg. Click on a leg\'s curb, splitter island or center line.', 'error');
       else app.echo(`That is not ${spec.legs ? 'an object or a leg' : 'an object'}. Click a point, a line or a surface${spec.legs ? ', or a leg' : ''}.`, 'error');
       return true;
     }
@@ -253,14 +265,14 @@ export function createView3Panel(app, host) {
     if (app.store.get().toggles.dyn) {
       app.dyn.open({
         fields: app.objectDrag.fields(),
-        onEnter: (vals) => { if (!drag || drag.mode !== 'grip') return; app.objectDrag.move({ x: vals[0], y: vals[1], z: vals[2] }); commitGrip(); },
+        onEnter: (vals) => { if (!drag || drag.mode !== 'grip') return; app.objectDrag.enter(vals); commitGrip(); },
       });
     }
-    app.cmdPrompt(`** STRETCH ** Specify the new place of ${s.words}, or type easting, northing and level. Hold Alt to change its level`);
+    app.cmdPrompt(`** STRETCH ** Specify the new place of ${s.words}, or type ${app.objectDrag.fields().map((f) => f.label.toLowerCase()).join(', ')}. Hold Alt to change its elevation`);
     app.request('drag');
   }
 
-  /** The grip follows the cursor on its own level; with Alt it goes up and down instead (changing Alt starts afresh there). */
+  /** The grip follows the cursor on its own elevation; with Alt it goes up and down instead (changing Alt starts afresh there). */
   function moveGrip(p, alt) {
     if (Math.abs(p.x - drag.sx) > 2 || Math.abs(p.y - drag.sy) > 2) drag.moved = true;
     if (!drag.moved) return;
@@ -331,8 +343,8 @@ export function createView3Panel(app, host) {
       try { canvas.setPointerCapture(e.pointerId); } catch { /* up */ }
       return;
     }
-    if (answerPrompt(p)) return;
-    const g = scene ? pick3(scene, camera, p.x, p.y, { objects: false }) : null;
+    if (answerPrompt(p, e.shiftKey)) return;
+    const g = scene && !app.runner.running() ? pick3(scene, camera, p.x, p.y, { objects: false }) : null;
     if (g) { startGrip(g, p, e); return; }
     drag = { mode: 'left', start: p, last: p, shift: e.shiftKey };
     try { canvas.setPointerCapture(e.pointerId); } catch { /* up */ }
@@ -360,7 +372,7 @@ export function createView3Panel(app, host) {
       drag = null;
       const hit = scene ? pick3(scene, camera, p.x, p.y) : null;
       const key = keyOfHit(hit);
-      if (key) pickKey(key, shift);
+      if (key && !app.runner.waiting()) pickKey(key, shift);
       return;
     }
     if (drag.mode === 'grip') {
@@ -451,7 +463,7 @@ export function createView3Panel(app, host) {
   canvas.addEventListener('dblclick', (e) => {
     const p = local(e);
     const key = scene ? keyOfHit(pick3(scene, camera, p.x, p.y)) : null;
-    if (key) { app.select([key]); app.ui.properties.open(); }
+    if (key && !app.runner.waiting()) { app.select([key]); app.ui.properties.open(); }
   });
 
   // ---------------------------------------------------------------- the buttons
@@ -519,7 +531,9 @@ export function createView3Panel(app, host) {
       return false;
     },
     /** Where she is looking: new objects with no place given go there. */
-    centre: () => ({ x: camera.target.x, y: camera.target.y }),
+    center: () => ({ x: camera.target.x, y: camera.target.y }),
+    /** What a point prompt would take under the cursor, for a typed distance and what a command draws; null off the view. */
+    aimed: () => (cursor && Number.isFinite(cursor.sx) ? pointAt({ x: cursor.sx, y: cursor.sy }) : null),
     /**
      * For Check myself: how this browser draws the 3D view, { kind: 'gl' | 'wire', note }. Before the view was first
      * shown, a throwaway canvas is asked whether it can draw shaded 3D (and let go at once).
