@@ -109,9 +109,9 @@ export function createFrames(app) {
         else app.ui.settings.update(st);
       }
       // The palette keeps the last elevations and volumes until the new ones are there, so they do not blink on every change.
-      const told = F.result.grading || !F.grading ? F.result : { ...F.result, grading: F.grading.D };
-      if (app.ui.properties.state() === 'open') app.ui.propertiesView.update(st, st.preview ? { ...F.option, round: F.round } : F.option, legs, told);
-      app.ui.panorama.update(st, F.option, F.result);
+      const told = app.verdicts.told(F.option.id, F.result), figures = told.grading || !F.grading ? told : { ...told, grading: F.grading.D };
+      if (app.ui.properties.state() === 'open') app.ui.propertiesView.update(st, st.preview ? { ...F.option, round: F.round } : F.option, legs, figures);
+      app.ui.panorama.update(st, F.option, F.result, told);
       app.ui.layers.update();
     }
     // The frame's work as the meter counts it: evaluate, then everything else (drawing and the panels).

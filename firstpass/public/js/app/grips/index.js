@@ -10,8 +10,9 @@ import exitRadius from './exit-radius.js';
 import splitterTip from './splitter-tip.js';
 import entryWidth from './entry-width.js';
 import exitWidth from './exit-width.js';
+import crosswalk from './crosswalk.js';
 
-export const GRIPS = [center, quadrant, bearing, entryRadius, exitRadius, splitterTip, entryWidth, exitWidth];
+export const GRIPS = [center, quadrant, bearing, entryRadius, exitRadius, splitterTip, crosswalk, entryWidth, exitWidth];
 
 /** The concrete parameter paths a grip sets on a leg: 'legs.*.entryRadius' gives 'legs.N.entryRadius'. */
 export function gripPaths(grip, leg) {

@@ -44,6 +44,7 @@ export const START_OFF = ['FP-FG-LINE', 'FP-FG-SURFACE'];
 /** Where each kind of object goes unless a layer is named. */
 export const OBJECT_LAYERS = [
   { id: 'point', name: 'FP-POINT', color: 40, what: 'Points' },
+  { id: 'pointText', name: 'FP-POINT-TEXT', color: 40, what: 'Point labels: number, elevation and description', optional: true },
   { id: 'line', name: 'FP-LINE', color: 140, what: 'Lines, polylines, arcs and circles' },
   { id: 'surface', name: 'FP-SURFACE', color: 82, what: 'Surfaces: triangles and outer edges' },
   { id: 'text', name: 'FP-TEXT', color: 7, what: 'Text', optional: true },

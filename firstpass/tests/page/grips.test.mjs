@@ -196,6 +196,28 @@ test('the nose and bearing grips sit on the drawn leg; the nose moves the island
   close(((b.value(ctx, p, b.start(ctx)) - L.bearing + 540) % 360) - 180, 0, 1e-6, 'the grip lies on the leg axis');
 });
 
+test('the crosswalk grip sits in the middle of the crosswalk on the leg, and the crosswalk follows the hand', () => {
+  const cw = grip('crosswalk');
+  for (const leg of round.legs) {
+    const L = legG(leg.id), C = result.geometry.crosswalks.find((c) => c.leg === leg.id), ctx = { round, leg, result };
+    const [p] = cw.points(ctx), s = cw.start(ctx);
+    const mid = { x: C.corners.reduce((t, q) => t + q.x, 0) / 4, y: C.corners.reduce((t, q) => t + q.y, 0) / 4 };
+    const out = { x: L.far.x - L.nose.x, y: L.far.y - L.nose.y }, n = Math.hypot(out.x, out.y), u = { x: out.x / n, y: out.y / n };
+    close((p.x - mid.x) * u.x + (p.y - mid.y) * u.y, 0, 1e-6, 'level with the middle of its corners');
+    close((p.x - L.nose.x) * -u.y + (p.y - L.nose.y) * u.x, 0, 1e-6, 'on the line of the leg');
+    close(cw.value(ctx, p, s), leg.crosswalkSetback, 1e-9);
+    const hand = { x: p.x + 9 * u.x - 3 * u.y, y: p.y + 9 * u.y + 3 * u.x };
+    const v = cw.value(ctx, hand, s);
+    close(v, leg.crosswalkSetback + 9, 1e-9);
+    const next = { ...round, legs: round.legs.map((l) => (l.id === leg.id ? { ...l, crosswalkSetback: v } : l)) };
+    const [q] = cw.points({ round: next, leg: next.legs.find((l) => l.id === leg.id), result: evaluate(next, {}) });
+    close((q.x - hand.x) * u.x + (q.y - hand.y) * u.y, 0, 1e-6, 'the grip ends under the hand');
+    assert.equal(cw.value(ctx, { x: p.x - 500 * u.x, y: p.y - 500 * u.y }, s), 1, 'never past the circle');
+  }
+  const none = { ...round, legs: round.legs.map((l, i) => (i ? l : { ...l, crosswalkSetback: 0 })) };
+  assert.deepEqual(cw.points({ round: none, leg: none.legs[0], result: evaluate(none, {}) }), []);
+});
+
 test('the index gives every leg and the roundabout their own pickable lines, snaps and boxes', () => {
   const ix = indexOf(result);
   assert.equal(indexOf(result), ix, 'built once per result');

@@ -12,6 +12,8 @@
 // Coordinates near 6.6 million feet are kept as feet from the object's own middle (origin), so a 32 bit canvas path
 // keeps them to well under a pixel at any zoom.
 
+import { pointWords } from '../engine/objects.js';
+
 const fin = Number.isFinite;
 export const LABEL_SPACING = 300;     // px of contour between two of its level labels
 export const LABEL_CHAR_PX = 6.2;     // the width of one character of the 11 px label font, near enough for spacing
@@ -80,7 +82,7 @@ export function pathList(shape) {
 /** Points with their labels (world feet): [{ x, y, z, lines }], the lines its number, its elevation and its description. */
 export function pointList(shape) {
   return ((shape && shape.points) || []).filter((p) => p && fin(p.x) && fin(p.y))
-    .map((p) => ({ x: p.x, y: p.y, z: fin(p.z) ? p.z : null, lines: [p.number, typeof p.label === 'string' ? p.label : levelText(p.z), p.description].filter(Boolean) }));
+    .map((p) => ({ x: p.x, y: p.y, z: fin(p.z) ? p.z : null, lines: pointWords(typeof p.label === 'string' ? p : { ...p, label: levelText(p.z) }) }));
 }
 
 const overlaps = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];

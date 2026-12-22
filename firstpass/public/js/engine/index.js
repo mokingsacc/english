@@ -2,7 +2,7 @@
 // rules modules directly). Pure ES modules: no DOM and no Node APIs, so the same files run in the browser
 // and in the Worker.
 
-export { evaluate } from './evaluate.js';
+export { evaluate, headlineOf } from './evaluate.js';
 
 export { RULES, METHOD, ruleById, resolveRules, ruleWords, ruleValue } from './rules.js';
 export { PARAMS, LEG_PARAMS, ROUND_PARAMS, LEG_COUNT, paramFor, legField, paramText } from './roundabout/params.js';

@@ -17,7 +17,7 @@ export default {
       return {
         status: 'info', value: null, unit: 'percent', limit: most, items: [],
         explain: ctx.gradingLater ? 'Setting the roundabout on the ground. Its grades, cut and fill show here in a moment.' : 'The surface, its grades and its cut and fill take longer to work out, so they are not part of this answer.',
-        fix: null, where: {},
+        fix: null, where: {}, late: ctx.gradingLater,
       };
     }
     const items = [], fixes = [], lines = [], points = [];

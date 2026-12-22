@@ -269,7 +269,7 @@ export function createScene3Feeder(shapes) {
           } else split = { id: e.id, kind: e.kind, selected, whole: true, path: d.path };
           continue;
         }
-        items.push({ id: e.id, kind: e.kind, shape: s3, selected, color: colorOf(e.obj), grips: selected ? e.grips : null });
+        items.push({ id: e.id, kind: e.kind, shape: s3, selected, color: colorOf(e.obj), grips: selected ? e.grips : null, labels: layers.on('FP-POINT-TEXT') });
       }
       if (D) items.push(...roundItems(D, { layers, selected: selection.includes('round'), contoursOn, lift }));
       const trucks = truckItems(turns, { layers, level: (x, y) => { const z = ground ? ground(x, y) : null; return fin(z) ? z : base; } });

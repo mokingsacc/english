@@ -57,6 +57,7 @@ export function runChecks(ctx) {
         explain: r.explain || '',
         fix: r.fix || null,
         where: { ...emptyWhere(), ...(r.where || {}) },
+        ...(r.late ? { late: true } : {}),   // being worked out: its verdict comes with the whole answer
       };
     } catch (err) {
       return {

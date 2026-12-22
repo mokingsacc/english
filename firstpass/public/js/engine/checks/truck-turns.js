@@ -16,7 +16,7 @@ export default {
       return {
         status: 'info', value: null, unit: 'ft', limit: min, items: [],
         explain: ctx.trucksLater ? 'Steering the trucks through every turn. Their clearances show here in a moment.' : 'Truck turns take longer to work out, so they are not part of this answer.',
-        fix: null, where: {},
+        fix: null, where: {}, late: ctx.trucksLater,
       };
     }
     if (!T.vehicles.length) {

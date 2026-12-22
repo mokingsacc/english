@@ -24,7 +24,7 @@ const byId = Object.fromEntries(drawing.objects.map((o) => [o.id, o]));
 const dxf = readDxf(read('sample.dxf'));
 const plain = readDxf(read('roundabout.dxf'));
 const xml = readLandXml(read('sample.xml'));
-const OBJECT_LAYERS = ['FP-POINT', 'FP-LINE', 'FP-SURFACE'];
+const OBJECT_LAYERS = ['FP-POINT', 'FP-POINT-TEXT', 'FP-LINE', 'FP-SURFACE'];
 const isObjectEntity = (e) => OBJECT_LAYERS.includes(e.layer);
 const same = (a, b, msg) => assert.ok(a === b, `${msg}: ${a} is not ${b}`);
 const samePt = (p, q, msg) => { same(p[0], q.x, `${msg} x`); same(p[1], q.y, `${msg} y`); same(p[2], q.z, `${msg} z`); };
@@ -176,7 +176,7 @@ test('DXF read back: the layers, the handles and owners, and the note', () => {
   for (const l of OBJECT_LAYERS) assert.ok(layers.includes(l), `${l} is in the layer table`);
   for (const l of OBJECT_LAYERS) assert.ok(!plain.tables.LAYER.some((r) => r.name === l), `${l} is not added to a drawing without objects`);
   assert.equal(dxf.tableCounts.LAYER, layers.length, 'the layer table counts its records');
-  assert.equal(dxf.tableCounts.LAYER, plain.tableCounts.LAYER + 3, 'three more layers than the roundabout alone');
+  assert.equal(dxf.tableCounts.LAYER, plain.tableCounts.LAYER + OBJECT_LAYERS.length, 'the layers of the objects, and no other, more than the roundabout alone');
   for (const e of dxf.entities) assert.ok(layers.includes(e.layer), `${e.type} is on a layer of the table`);
   const all = handlesOf(dxf);
   assert.equal(new Set(all).size, all.length, 'every handle is used once');

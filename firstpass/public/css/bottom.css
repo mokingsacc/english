@@ -68,6 +68,7 @@
 .tk-row > .ck-icon { padding: 0 0 0 7px; width: 28px; }
 .tk-row > span:nth-child(2) { font-weight: 600; }
 .tk-row > span:nth-child(6), .tk-row > span:nth-child(n + 8) { text-align: right; }
+.tk-list.busy { opacity: .6; }
 .tk-list .tk-row { cursor: default; }
 .tk-list .tk-row:hover { background: #424b59; }
 .tk-list .tk-row.on { background: var(--c-select); }

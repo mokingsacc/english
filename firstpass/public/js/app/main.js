@@ -9,6 +9,7 @@ import { createCore } from './core.js';
 import { createApi, linkFor, parseLink } from './api.js';
 import { createSync } from './sync.js';
 import { createEvaluator, linesOf, percentiles } from './evaluator.js';
+import { keepVerdicts } from './last-verdict.js';
 import { createFrameMeter } from './frame-meter.js';
 import { createFrames } from './frame.js';
 import { prefs } from './prefs.js';
@@ -76,6 +77,7 @@ export function boot() {
   let frames = null, layers = null, cmdline = null, runner = null, viewport = null, lastPrompt = null, photoV = 0, viewTimer = 0, shown3d = false;
   const in3d = () => !!(app.view3 && app.view3.active());
 
+  const verdicts = keepVerdicts();
   const app = Object.assign(createCore({ store, sync: () => app.sync, shown: () => app.frameInfo().shown || null }), {
     api, camera, evaluator, meter, commands: COMMANDS, stats: { lastFrameMs: 0 }, ui: {}, lastSelfCheck: null,
     _lastShown: null,
@@ -88,6 +90,8 @@ export function boot() {
       if ((st.draft || st.preview) && o.id === st.optionId && frames) { const f = frames.info(); if (f.result) return f.result; }
       return evaluator.full(o.round, (st.project || {}).rules, linesOf(st.project));
     },
+    /** An option's answer as the panels show it, with the last verdicts of the checks still being worked out (app/last-verdict.js). */
+    toldOf: (o) => (o ? verdicts.told(o.id, app.evaluateOption(o)) : null), verdicts,
 
     photoVersion: () => photoV,
     viewportRect: () => canvas.getBoundingClientRect(),
@@ -155,7 +159,7 @@ export function boot() {
     saveViewSoon() { clearTimeout(viewTimer); viewTimer = setTimeout(app.saveView, 400); },
     layout() { if (layers) layers.resize(); },
     request(why = 'state') { if (frames && layers) frames.request(why); },
-    regen() { evaluator.clear(); if (frames) frames.forget(); photoV++; app.request('regen'); },
+    regen() { evaluator.clear(); verdicts.forget(); if (frames) frames.forget(); photoV++; app.request('regen'); },
     focusCheck(id, zoom = false) {
       const st = store.get();
       store.set({ focusCheck: id ? { id, option: st.optionId } : null }, 'focus');
@@ -326,7 +330,7 @@ export function boot() {
         const id = project.id || 'sample';
         store.set({ layersOff: prefs.get(`layers.off.${id}`, OFF_AT_FIRST), layer: prefs.get(`layer.now.${id}`, null) }, 'layers');
         app.picks.previous = [];
-        frames.forget(); views.length = 0; app.view3.forget(); restoreView(project); writeHash(); evaluator.warm(project.options[0].round, project.rules);
+        frames.forget(); verdicts.forget(); views.length = 0; app.view3.forget(); restoreView(project); writeHash(); evaluator.warm(project.options[0].round, project.rules);
       }
       objectsArrived(project, why);
     },

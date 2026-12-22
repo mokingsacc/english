@@ -34,7 +34,7 @@ export function createTrucksView(app, body) {
   const list = h('div', { class: 'tk-list', role: 'rowgroup' });
   const empty = h('div', { class: 'tk-empty', hidden: true });
   body.append(h('div', { class: 'tk-pane' }, bar, empty, h('div', { class: 'tk-table', role: 'grid', 'aria-label': 'Truck turns' }, head, list)));
-  let latest = null;
+  let latest = null, last = null;   // the answer whose turns are listed; the last one with turns: { id: the option's, result }
 
   const turnsOf = (result) => (result && result.trucks ? [...result.trucks.turns, ...result.trucks.lines] : []);
   function show(keys) {
@@ -68,8 +68,12 @@ export function createTrucksView(app, body) {
   }
 
   return {
-    update(st, option, result) {
+    update(st, option, now) {
+      // The turns take a moment after each change: the last ones stay listed, dimmed, until the new ones are there.
+      const busy = !!now && now.ok && !now.trucks, result = busy && last && last.id === option.id ? last.result : now;
+      if (now && now.trucks) last = { id: option.id, result: now };
       latest = result;
+      setClass(list, 'busy', busy);
       const rr = resolveRules(st.project.rules);
       for (const { v, box } of boxes) box.checked = rr.get(`truck.${v.id}`) >= 0.5;
       const T = result && result.trucks;
@@ -81,8 +85,8 @@ export function createTrucksView(app, body) {
       setText(empty, words);
       const off = st.layersOff.includes('FP-TRUCK');
       const on = off ? new Set() : new Set(shownTurns(result, st.turns).map(turnKey));
-      setText(note, !T || !turns.length ? '' : off ? 'Click a row to see it on the drawing.' : `${on.size} on the drawing. Ctrl+click adds another.`);
-      for (const b of [drive, tight, all]) b.disabled = !turns.length;
+      setText(note, !T || !turns.length ? '' : busy ? 'Steering the trucks through every turn...' : off ? 'Click a row to see it on the drawing.' : `${on.size} on the drawing. Ctrl+click adds another.`);
+      for (const b of [drive, tight, all]) b.disabled = !turns.length || busy;
       hide.disabled = off;
       keyed(list, turns.map((t) => ({ t, nameOf: (id) => names.get(id) || id })), ({ t }) => turnKey(t), make, update);
       for (const el of list.children) setClass(el, 'on', on.has(el.__key));

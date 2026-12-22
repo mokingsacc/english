@@ -228,7 +228,7 @@ export function paintObjectsOver(ctx, cam, scene) {
       if (L) labels.contours.push(...contourLabels(L.majors, cam, taken));
     }
   }
-  labels.points = pointLabels(pts, cam, taken);
+  if (!scene.layers || scene.layers.on('FP-POINT-TEXT')) labels.points = pointLabels(pts, cam, taken);
   paintContourLabels(ctx, labels.contours);
   paintPointLabels(ctx, labels.points);
   drawn = labels;

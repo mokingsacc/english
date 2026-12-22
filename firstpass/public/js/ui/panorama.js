@@ -1,7 +1,8 @@
 // The Panorama window docked under the drawing: its name down a strip at the left with close and collapse, its tabs
 // (Checks, Truck Turns, Impact, Compare) along its bottom edge as in the CAD original, and a grip on its top edge to resize it.
 // Height and state are remembered on this browser; CHECK, TRUCKTURNS, IMPACT, COMPARE and PANORAMA (and the ribbon) open it again.
-// A new tab is one row in TABS: its name, and the view that fills it (createView(app, body) -> { update(st, option, result) }).
+// A new tab is one row in TABS: its name, and the view that fills it (createView(app, body) -> { update(st, option, result) });
+// told: the tab shows verdicts, so it gets the answer with the last ones while new ones are worked out (app/last-verdict.js).
 import { h, ico, setClass } from './dom.js';
 import { prefs } from '../app/prefs.js';
 import { CHECKS } from '../engine/index.js';
@@ -12,11 +13,11 @@ import { createImpactView } from './impact-view.js';
 import { createSearchView } from './search-view.js';
 
 export const PANO_TABS = [
-  { id: 'checks', label: 'Checks', make: createChecksView },
+  { id: 'checks', label: 'Checks', make: createChecksView, told: true },
   { id: 'trucks', label: 'Truck Turns', make: createTrucksView },
   { id: 'impact', label: 'Impact', make: createImpactView },
   { id: 'search', label: 'Find a Design', make: createSearchView },
-  { id: 'compare', label: 'Compare', make: createCompareView },
+  { id: 'compare', label: 'Compare', make: createCompareView, told: true },
 ];
 // Column heads (22 px), three rows (23 px each) and the tab strip (25 px).
 export const FIRST_HEIGHT = 22 + 3 * 23 + 25;
@@ -88,9 +89,9 @@ export function createPanorama(app, root) {
     show,
     toggle: () => setState(state() === 'open' ? 'closed' : 'open'),
     state,
-    update(st, current, result) {
+    update(st, current, result, told = result) {
       if (state() !== 'open') return;
-      made[tab].update(st, current, result);
+      made[tab].update(st, current, PANO_TABS.find((t) => t.id === tab).told ? told : result);
     },
   };
 }

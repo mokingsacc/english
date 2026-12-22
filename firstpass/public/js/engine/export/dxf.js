@@ -34,6 +34,8 @@
 //   a shape point             POINT at its elevation, on its layer (FP-POINT)
 //   a shape point with no elevation   POINT at 0 on FP-POINT-NO-ELEV, so a surface built from FP-POINT never takes it for
 //                             ground at 0
+//   the words beside a point  a TEXT each for its number, elevation and description, at the point's elevation, on
+//                             FP-POINT-TEXT (or with the point, on a layer of hers); points are drawn as crosses ($PDMODE)
 //   a path that is a circle or an arc   CIRCLE or ARC, true ones, at its elevation
 //   a path with one elevation   LWPOLYLINE with that elevation (group 38), its arcs as bulges, on FP-LINE
 //   a path whose elevations differ   a 3D POLYLINE (flag 8): VERTEX entities (flag 32) and a SEQEND, each owned by the
@@ -59,7 +61,7 @@
 // When the finished surface lies at a real elevation (result.grading, roundabout/graded.js) it is drawn too, at its own
 // elevations: grade-entities.js says how.
 
-import { kindOf, shapeOf } from '../objects.js';
+import { kindOf, shapeOf, pointWords } from '../objects.js';
 import { DESIGN_LAYERS, OBJECT_LAYERS, NO_LEVEL_LAYERS, LINETYPE_PATTERN, START_OFF, layersOf, layerOf } from '../layers.js';
 import { LINE_SPACING } from '../kinds/text.js';
 import { exportMesh, shiftNote } from './mesh.js';
@@ -75,6 +77,7 @@ const CHAIN_ORDER = ['landtake', 'inscribed', 'apron', 'island', 'splitter', 'cr
 
 export const LABEL_HEIGHT = 2;    // ft: the radius and speed labels
 export const NOTE_HEIGHT = 3;     // ft: the note
+const POINT_SIZE = 1.5;           // ft: the cross of a point
 const JOIN = 1e-6;                // ft: chain primitives closer than this are joined
 const ZONES = { 2225: 1, 2226: 2, 2227: 3, 2228: 4, 2229: 5, 2230: 6 };
 /** The units a drawing can be marked in: the $INSUNITS code and the words for it. */
@@ -199,7 +202,7 @@ const objectName = (obj) => (obj && typeof obj.name === 'string' && obj.name ? o
  * sentence for each line drawn without its elevations (three by name, then a count) and each surface whose points
  * stayed on the grid.
  */
-export function objectEntities(objects, notes = null) {
+export function objectEntities(objects, notes = null, labelHeight = LABEL_HEIGHT) {
   const ents = [];
   const say = (t) => { if (Array.isArray(notes)) notes.push(t); };
   let partial = 0;
@@ -226,6 +229,8 @@ export function objectEntities(objects, notes = null) {
     for (const p0 of points) {
       const p = place(p0);
       ents.push({ kind: 'POINT', layer: level(p) ? own : flatLayer('pointNoLevel'), object: obj.id, x: p.x, y: p.y, z: level(p) ? p.z : 0 });
+      pointWords(p0).forEach((text, i) => ents.push({ kind: 'TEXT', layer: own === LAYER.point ? LAYER.pointText : own, object: obj.id, of: 'point',
+        x: r9(p.x + 0.75 * labelHeight), y: r9(p.y + (0.3 - i * LINE_SPACING) * labelHeight), z: level(p) ? p.z : 0, height: labelHeight, text }));
     }
     for (const path of paths) {
       const round = path && (path.circle || path.arc);
@@ -343,7 +348,7 @@ export function dxfEntities(result, { name = 'First Pass project', epsg = 2226, 
   ents.push(...finished.labels);
   ents.push(...truckEntities(trucks, new Map((result.legs || []).map((L) => [L.id, L.name])), labelHeight));
   const said = [];
-  const objEnts = objectEntities(objects, said);
+  const objEnts = objectEntities(objects, said, labelHeight);
   ents.push(...objEnts);
   if (Array.isArray(notes)) notes.push(...said);
   if (!note) return ents;
@@ -480,6 +485,8 @@ export function toDxf(result, opts = {}) {
   put(9, '$MEASUREMENT'); put(70, 0);
   // Dashes read at a scale of 1 inch to 20 ft.
   if (linetypes.length) { put(9, '$LTSCALE'); put(40, '20.0'); }
+  // A point shows as a cross this many feet across; without these it is a single dot, too small to see.
+  if (ents.some((e) => e.kind === 'POINT')) { put(9, '$PDMODE'); put(70, 3); put(9, '$PDSIZE'); put(40, num(POINT_SIZE)); }
   put(9, '$INSUNITS'); put(70, unitsOf(opts.units).insunits);
   put(9, '$HANDSEED'); put(5, seed);
   put(0, 'ENDSEC');

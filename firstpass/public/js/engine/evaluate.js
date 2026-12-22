@@ -192,7 +192,7 @@ function evaluateShape(round, rules, site) {
     trucksLater: site.trucks === 'later', gradingLater: site.grading === 'later',
   };
   const checks = runChecks(ctx);
-  return { ok: true, problems: [], geometry, movements, legs: legsOut, rightOfWay: row, trucks, grading, checks, headline: headline(legsOut, landTake, checks) };
+  return { ok: true, problems: [], geometry, movements, legs: legsOut, rightOfWay: row, trucks, grading, checks, headline: headlineOf(legsOut, landTake, checks) };
 }
 
 /** Which turns are wanted, from evaluate's trucks: true for all of them, or some legs and vehicles by id. */
@@ -248,7 +248,7 @@ function crosswalkUse(L, moves, W) {
 function failed(problems, rr, round) {
   const ctx = { ok: false, problems, round, rules: rr, rule: (id) => rr.get(id), overridden: rr.overridden, geometry: null, movements: [], legs: [], warnings: [] };
   const checks = runChecks(ctx);
-  return { ok: false, problems, geometry: null, movements: [], legs: [], rightOfWay: null, trucks: null, grading: null, checks, headline: headline([], null, checks, problems) };
+  return { ok: false, problems, geometry: null, movements: [], legs: [], rightOfWay: null, trucks: null, grading: null, checks, headline: headlineOf([], null, checks, problems) };
 }
 
 function nulls(keys) {
@@ -362,7 +362,7 @@ function publicLeg(s) {
 }
 
 /** Worst entry speed, worst speed difference, land take, and the count of fails and warns. */
-function headline(legs, landTake, checks, problems) {
+export function headlineOf(legs, landTake, checks, problems) {
   const fails = checks.filter((c) => c.status === 'fail').length;
   const warns = checks.filter((c) => c.status === 'warn').length;
   let entry = null, drop = null;

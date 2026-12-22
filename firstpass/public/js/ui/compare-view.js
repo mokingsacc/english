@@ -50,7 +50,7 @@ export function createCompareView(app, body) {
   return {
     update(st, current, currentResult) {
       const options = st.project.options;
-      const results = options.map((o) => (o.id === current.id ? currentResult : app.evaluateOption(o)));
+      const results = options.map((o) => (o.id === current.id ? currentResult : app.toldOf(o)));
       const rows = rowsFor(results);
       const key = options.map((o) => `${o.id}:${o.name}`).join('|') + '#' + rows.map((r) => r.key).join(',');
       if (key !== shapeKey) { shapeKey = key; build(options, rows); }

@@ -111,6 +111,9 @@ export function validateObject(raw) {
   }
 }
 
+/** The words beside a point of a shape, a line each: its number, elevation and description, those it has. */
+export const pointWords = (p) => [p.number, p.label, p.description].filter((s) => typeof s === 'string' && s.trim());
+
 /** The one geometry everything draws, picks and exports from. An object that cannot be drawn gives an empty shape. */
 export function shapeOf(obj) {
   const kind = kindOf(obj);

@@ -105,6 +105,7 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/app/frame.js: One animation frame of the page: work out the roundabout on screen (the draft while a grip is dragged), keep the last
 - public/js/app/grips/bearing.js: Grip: out along a leg, past its splitter island nose as drawn. Dragging it turns the leg (its bearing, clockwise from
 - public/js/app/grips/center.js: Grip: the center of the roundabout as drawn. Dragging it moves the whole roundabout (center easting and northing).
+- public/js/app/grips/crosswalk.js: Grip: a leg's crosswalk, taken by its middle on the splitter island. Moving it out along the leg sets it further back
 - public/js/app/grips/entry-radius.js: Grip: where a leg's entry curb curve starts, on the approach curb line (the curve as built runs from T1 there to T2 on the
 - public/js/app/grips/entry-width.js: Grip: the entry width where the engine measures it, at entryWidthPoint on the outer curb, square to that curb from Se
 - public/js/app/grips/exit-radius.js: Grip: where a leg's exit curb curve starts, on the departure curb line (the curve as built runs from T1x there to T2x on the
@@ -113,6 +114,7 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/app/grips/index.js: The grips registry. Each grip is one file that default-exports { id, on: 'round' | 'leg', path, points(g),
 - public/js/app/grips/quadrant.js: Grips: the four quadrant points of the inscribed circle as drawn. Dragging one in or out changes the inscribed
 - public/js/app/grips/splitter-tip.js: Grip: the nose (tip) of a leg's splitter island as built, which can be further out than the asked length when the
+- public/js/app/last-verdict.js: The truck turns and the finished surface take a moment longer than the rest of a design's answer. Until they are there
 - public/js/app/main.js: The page's start: makes the store, the server link, the drawing and every panel, joins them in one `app` object that
 - public/js/app/model-index.js: What the drawing is made of, for picking and zooming: every primitive of an evaluate result with the object that owns
 - public/js/app/moments.js: The design at the moments a change is measured from (the Impact window, the printed sheet): as the drawing was opened,

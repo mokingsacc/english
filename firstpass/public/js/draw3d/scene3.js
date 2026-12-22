@@ -5,7 +5,7 @@
 // state plane feet near 6.6 million keep their inches in 32-bit floats. Build it again only when the drawing or the
 // selection changes; a camera move reuses it. Hover and hot grips are scene.marks, set by the page without a rebuild.
 //
-//   const scene = buildScene3([{ id, kind, shape, selected, color?, tint?, grips?, outline?, edges? }], { drapes: [{ pts, tag, id?, color? }], ground?, span?, grid? })
+//   const scene = buildScene3([{ id, kind, shape, selected, color?, tint?, grips?, outline?, edges?, labels? (false: none) }], { drapes: [{ pts, tag, id?, color? }], ground?, span?, grid? })
 //   scene.surf {pos, nrm, col, idx}  scene.lines.<group> {seg, col, wid, n}  scene.points  scene.grips  scene.labels
 //   scene.pick (what pick3.js reads)  scene.bounds (true feet, for camera fit)  scene.origin  scene.span (tint levels)
 // A level that is null (on a path, a point or a grip) is the ground under it: opts.ground there, else the highest surface
@@ -407,7 +407,7 @@ export function buildScene3(items, opts = {}) {
       const q = L(p.x, p.y, zAt(p));
       points.push(q[0], q[1], q[2], it.selected ? selC : it.color ? rgba(it.color) : ptC, it.selected ? SIZES.pointSelected : SIZES.point);
       own.push(q[0], q[1], q[2]);
-      const text = [p.label, fin(p.z) ? p.z.toFixed(2) : ''].filter(Boolean).join(' ');
+      const text = it.labels === false ? '' : [p.label, fin(p.z) ? p.z.toFixed(2) : ''].filter(Boolean).join(' ');
       if (text && labels.length < MAX_LABELS) labels.push({ x: q[0], y: q[1], z: q[2], text });
     }
     // Words stand at their place as a label, and a click on that place takes them.

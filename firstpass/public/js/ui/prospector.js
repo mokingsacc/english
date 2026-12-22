@@ -36,7 +36,7 @@ export function createProspector(app, body) {
     if (!open.has('project')) return out;
     add({ key: 'options', depth: 1, icon: 'folder', label: 'Options', count: p.options.length, branch: true });
     for (const o of open.has('options') ? p.options : []) {
-      const res = app.evaluateOption(o);
+      const res = app.toldOf(o);
       const status = !res ? 'info' : !res.ok ? 'fail' : worst(res.checks.map((c) => c.status));
       add({ key: `opt:${o.id}`, depth: 2, icon: 'roundabout', label: o.name, status, branch: true, current: o.id === current.id, option: o.id });
       if (!open.has(`opt:${o.id}`)) continue;

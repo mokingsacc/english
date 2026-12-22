@@ -31,7 +31,7 @@ export function createDocTabs(app, root) {
         setText(b.querySelector('.dt-name'), o.name);
         setClass(b, 'active', o.id === current.id);
         b.setAttribute('aria-selected', o.id === current.id ? 'true' : 'false');
-        const res = app.evaluateOption(o);
+        const res = app.toldOf(o);
         const s = !res ? '' : !res.ok || res.headline.fails ? 'fail' : res.headline.warns ? 'warn' : 'pass';
         const dot = b.querySelector('.dt-st');
         if (dot.dataset.s !== s) { dot.dataset.s = s; dot.title = { fail: 'A check fails', warn: 'A check warns', pass: 'All checks pass', '': '' }[s]; }

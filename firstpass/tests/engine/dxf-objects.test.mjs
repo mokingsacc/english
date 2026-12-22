@@ -104,9 +104,31 @@ test('objects are written in their order, each on its layer, and the three layer
     obj({ id: 'P1', kind: 'point', name: 'Spot', at: { x: X + 3, y: Y + 3, z: 4 } }),
   ];
   const ents = objectEntities(objects);
-  assert.deepEqual(ents.map((e) => [e.kind, e.layer, e.object]), [['POLYLINE', 'FP-SURFACE', 'S1'], ['3DFACE', 'FP-SURFACE', 'S1'], ['POINT', 'FP-POINT', 'P1']]);
+  assert.deepEqual(ents.map((e) => [e.kind, e.layer, e.object]), [['POLYLINE', 'FP-SURFACE', 'S1'], ['3DFACE', 'FP-SURFACE', 'S1'], ['POINT', 'FP-POINT', 'P1'],
+    ['TEXT', 'FP-POINT-TEXT', 'P1'], ['TEXT', 'FP-POINT-TEXT', 'P1']]);
   const d = readDxf(dxfOf(objects));
-  for (const l of OBJECT_LAYERS) assert.equal(!l.optional, d.tables.LAYER.some((r) => r.name === l.name && Number(r.color) === l.color), l.name);
+  const used = new Set(ents.map((e) => e.layer));
+  for (const l of OBJECT_LAYERS) assert.equal(!l.optional || used.has(l.name), d.tables.LAYER.some((r) => r.name === l.name && Number(r.color) === l.color), l.name);
+});
+
+test('a point is a cross with its number, elevation and description beside it, one under the other and clear of it', () => {
+  const objects = [
+    obj({ id: 'P12', kind: 'point', name: 'Point 12', at: { x: X, y: Y, z: 104.256 }, description: 'EP, top of curb' }),
+    obj({ id: 'P13', kind: 'point', name: 'Point 13', at: { x: X + 40, y: Y, z: null } }),
+    obj({ id: 'P14', kind: 'point', name: 'Point 14', at: { x: X + 80, y: Y, z: 99 }, layer: 'C-SURVEY' }),
+  ];
+  const d = readDxf(toDxf(res, { ...OPTS, objects, layers: [{ name: 'C-SURVEY', color: 3 }] }));
+  assert.equal(Number(d.header.$PDMODE[70]), 3);
+  assert.equal(Number(d.header.$PDSIZE[40]), 1.5);
+  const words = d.entities.filter((e) => e.type === 'TEXT' && /^(FP-POINT|C-SURVEY)/.test(e.layer)).map((e) => [e.layer, e.text, e.at[0] - X, e.at[1] - Y, e.at[2]]);
+  assert.deepEqual(words.map(([l, t, , , z]) => [l, t, z]), [
+    ['FP-POINT-TEXT', '12', 104.256], ['FP-POINT-TEXT', '104.256', 104.256], ['FP-POINT-TEXT', 'EP, top of curb', 104.256],
+    ['FP-POINT-TEXT', '13', 0], ['C-SURVEY', '14', 99], ['C-SURVEY', '99', 99],
+  ]);
+  for (const [, , dx] of words) assert.ok(dx % 40 >= 0.75 && dx % 40 < 3, `right of the cross, which reaches 0.75 ft: ${dx}`);
+  assert.ok(words[0][3] - words[1][3] >= 2 && words[1][3] - words[2][3] >= 2, 'lines at least their height apart');
+  const none = readDxf(dxfOf([]));
+  assert.ok(!('$PDMODE' in none.header), 'nothing said about points in a drawing with none');
 });
 
 test('a 5,000 point surface writes and checks well within a second or two', () => {
