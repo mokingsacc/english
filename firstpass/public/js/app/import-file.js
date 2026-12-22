@@ -42,6 +42,13 @@ export function openForImport(file) {
       return ask('read', { name: file.name, bytes, ...more }, [bytes.buffer]);
     },
     take: (choice) => ask('take', choice),
+    thin: (args) => ask('thin', args),
     end() { if (worker) worker.terminate(); waiting.clear(); },
   };
+}
+
+/** A surface of points alone (x, y, z, ...) thinned to what a drawing holds, off the page (import-session.js thin). */
+export async function thinPoints(pts, most) {
+  const s = openForImport({ name: 'points' });
+  try { return await s.thin({ pts, ...(most ? { most } : {}) }); } finally { s.end(); }
 }

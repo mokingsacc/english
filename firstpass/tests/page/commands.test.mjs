@@ -428,7 +428,7 @@ test('a site is read as Google Maps copies it, and in degrees, minutes and secon
 });
 
 // SITE and NEW run on a page stand-in: the ops applied as the page applies them, the view and the server recorded.
-function page({ mode = 'local' } = {}) {
+function page({ mode = 'local', api = {} } = {}) {
   const lines = [], views = [], made = [];
   let project = { ...sampleProject(), id: mode === 'server' ? 'p_1' : null, seq: 0 };
   const context = (base) => {
@@ -446,7 +446,7 @@ function page({ mode = 'local' } = {}) {
       app: {
         sync: { mode: () => mode, settle: async () => {}, holds: () => false, resetLocal: () => { project = { ...sampleProject(), id: null, seq: 0 }; } },
         zoomFirst: () => views.push('first'),
-        api: { createProject: async (body) => { made.push(body); return { ok: true, data: { project: { id: 'p_2', name: body.name, epsg: body.site ? 2229 : 2226, site: body.site || null } } }; } },
+        api: { ...api, createProject: async (body) => { made.push(body); return { ok: true, data: { project: { id: 'p_2', name: body.name, epsg: body.site ? 2229 : 2226, site: body.site || null } } }; } },
         openProject: async () => ({ ok: true }),
       },
     };
@@ -471,7 +471,8 @@ test('SITE (LOCATE): pasted after the command, the drawing goes to Los Angeles i
 
 test('SITE says why a place cannot be used and asks again; Enter keeps the site', async () => {
   const h = page();
-  await h.runner.run('SITE', ['36.1699,-115.1398', 'nowhere', '37.7749,-122.4194']);
+  const typed = async (...lines) => { for (const t of lines) { h.runner.submit(t); await new Promise((r) => setTimeout(r, 0)); } };
+  await typed('SITE', '36.1699,-115.1398', 'nowhere', '37.7749,-122.4194');
   assert.ok(h.lines.some(([k, t]) => k === 'error' && /^36\.1699, -115\.1398 is outside California\./.test(t)));
   assert.ok(h.lines.some(([k, t]) => k === 'error' && /as Google Maps copies them/.test(t)));
   assert.equal(h.project().epsg, 2227);
@@ -480,13 +481,49 @@ test('SITE says why a place cannot be used and asks again; Enter keeps the site'
   assert.equal(JSON.stringify(h.project()), before);
 });
 
+test('SITE looks up an address or two roads that cross, says what it found, and asks which when there are two', async () => {
+  const asked = [], places = {
+    'e valley pkwy & n ash st, escondido': [{ lat: 33.130471, lon: -117.067041, name: 'E Valley Pkwy and N Ash St', city: 'Escondido' }],
+    'lake wohlford rd & valley center rd': [{ lat: 33.1536, lon: -117.0344, name: 'Lake Wohlford Rd and Valley Center Rd', city: 'Escondido' }, { lat: 33.2332, lon: -117.0131, name: 'Lake Wohlford Rd and Valley Center Rd', city: 'Valley Center' }],
+  };
+  const api = { hasKey: () => true, findPlace: async (w) => { asked.push(w); const p = places[w.toLowerCase()]; return p ? { ok: true, data: { places: p } } : { ok: false, status: 404, error: 'No place of that name was found in California.' }; } };
+  const h = page({ api });
+  const typed = async (...lines) => { for (const t of lines) { h.runner.submit(t); await new Promise((r) => setTimeout(r, 0)); } };
+  // The whole of a place typed after the command is one answer, spaces and all.
+  await typed('SITE E Valley Pkwy & N Ash St, Escondido');
+  assert.deepEqual(asked, ['E Valley Pkwy & N Ash St, Escondido']);
+  assert.deepEqual(h.project().site, { lat: 33.130471, lon: -117.067041 });
+  assert.equal(h.project().epsg, 2230);
+  assert.ok(h.lines.some(([, t]) => t === 'Found E Valley Pkwy and N Ash St, Escondido: 33.130471, -117.067041.'));
+  await typed('SITE', 'Lake Wohlford Rd & Valley Center Rd');
+  assert.ok(h.lines.some(([, t]) => /^2 {2}Lake Wohlford Rd and Valley Center Rd, Valley Center {2}\(33\.2332, -117\.0131, 5\.6 miles north of 1\)$/.test(t)));
+  await typed('2');
+  assert.deepEqual(h.project().site, { lat: 33.2332, lon: -117.0131 });
+  // Not found: it says so and asks again; Esc leaves the site as it was.
+  await typed('SITE', '12 Nowhere Rd, Escondido');
+  assert.ok(h.lines.some(([k, t]) => k === 'error' && t === 'No place of that name was found in California.'));
+  h.runner.cancel();
+  assert.deepEqual(h.project().site, { lat: 33.2332, lon: -117.0131 });
+});
+
+test('SITE without a First Pass link says a name cannot be looked up, and how to give the numbers', async () => {
+  const h = page({ api: { hasKey: () => false } });
+  h.runner.submit('SITE');
+  await new Promise((r) => setTimeout(r, 0));
+  h.runner.submit('E Valley Pkwy & N Ash St, Escondido');
+  await new Promise((r) => setTimeout(r, 0));
+  assert.ok(h.lines.some(([k, t]) => k === 'error' && /needs your First Pass link\. Enter the latitude and longitude as Google Maps copies them/.test(t)));
+  h.runner.cancel();
+});
+
 test('NEW asks for the site after the name: Enter keeps the sample, a place in California is sent to the server', async () => {
   const s = page({ mode: 'server' });
   await s.runner.run('NEW', ['Elm', '']);
   assert.deepEqual(s.made, [{ sample: true, name: 'Elm' }]);
   await s.runner.run('NEW', ['Downtown', '34.0522,-118.2437']);
   assert.deepEqual(s.made[1], { sample: true, name: 'Downtown', site: { lat: 34.0522, lon: -118.2437 } });
-  assert.match(s.lines.at(-1)[1], /^Made and opened the project "Downtown" at 34\.0522, -118\.2437 in California zone 5 \(EPSG 2229\)\.$/);
+  assert.match(s.lines.at(-2)[1], /^Made and opened the project "Downtown" at 34\.0522, -118\.2437 in California zone 5 \(EPSG 2229\)\.$/);
+  assert.equal(s.lines.at(-1)[1], 'SITEDATA brings in the ground and the roads there.');
   // With no server, the fresh sample is placed on the page.
   const l = page();
   await l.runner.run('NEW', ['37.7749, -122.4194']);

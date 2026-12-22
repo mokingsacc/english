@@ -80,6 +80,11 @@ export function createApi({ base = '', timeoutMs = 10000 } = {}) {
     undo: (id, body) => call('POST', `/api/projects/${encodeURIComponent(id)}/undo`, body),
     selfcheck: () => call('GET', '/api/selfcheck', undefined, { timeout: 15000 }),
     tileUrl: (z, x, y) => `${base}/tiles/naip/${z}/${x}/${y}`,
+    // The public maps (src/worker/api/maps.js). q: { epsg, x, y, side } in feet, and n points a side for the ground, whose
+    // data is the answer itself (its bytes are read with arrayBuffer()). The Geological Survey can take half a minute.
+    findPlace: (words) => call('GET', `/api/maps/place?q=${encodeURIComponent(words)}`, undefined, { timeout: 60000 }),
+    mapRoads: (q) => call('GET', `/api/maps/roads?${new URLSearchParams(q)}`, undefined, { timeout: 45000 }),
+    mapGround: (q) => call('GET', `/api/maps/ground?${new URLSearchParams(q)}`, undefined, { timeout: 100000, raw: true }),
   };
 }
 

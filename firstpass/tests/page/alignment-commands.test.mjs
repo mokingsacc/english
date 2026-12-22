@@ -31,6 +31,12 @@ test('CREATEALIGNMENTLAYOUT draws a center line whose corners get the least radi
   assert.equal(roads(p)[0].points[1].y, 600, 'Undo took the point before it');
   await p.type('ALIGNMENT', 'Speed', '25', '100,500', '1100,500', '1100,1500', '');
   assert.deepEqual([roads(p)[1].speed, roads(p)[1].points[1].radius], [25, 150], 'a new speed goes back to the least radius for it');
+  // An existing road has none: nothing about it is judged, and Properties says so.
+  const before = errors(p).length;
+  await p.type('ALIGNMENT', 'Speed', 'None', 'Radius', '100', '100,700', '1100,700', '1100,1500', '');
+  assert.equal(roads(p)[2].speed, 0);
+  assert.equal(errors(p).length, before, 'a tight curve on it is not an error');
+  assert.ok(p.lines.some(([, t]) => /^Design speed = none /.test(t)));
   await p.type('ALIGNMENT', 'Speed', '45', '', '');
 });
 

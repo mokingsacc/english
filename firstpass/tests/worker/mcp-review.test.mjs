@@ -159,13 +159,13 @@ test('after set_site the answer says every object moved, by how much, and an old
 
 test('export_link offers only the files that can be made, and passes on the reason for one that cannot', async () => {
   const { t, p, c } = await fresh();
-  // Every option that builds has its plan and its finished surface, so both files can be made with no object drawn.
+  // Every option that builds has its plan and its finished surface, so all three files can be made with no object drawn.
   const plain = await t.tool('export_link', { option: 'A' });
   assert.equal(plain.isError, false, plain.summary);
-  assert.deepEqual(plain.data.links.map(l => l.file), ['Sample-roundabout-A.dxf', 'Sample-roundabout-A.xml']);
+  assert.deepEqual(plain.data.links.map(l => l.file), ['Sample-roundabout-A.dxf', 'Sample-roundabout-A.xml', 'Sample-roundabout-A.txt']);
   assert.equal(plain.data.not_ready, undefined);
-  assert.equal(plain.summary, `Open this in the browser where First Pass is open: https://fp.test/#p=${p.id}&o=A&do=export-dxf . It opens Option A and downloads the DXF drawing, Sample-roundabout-A.dxf. For the LandXML file instead (Sample-roundabout-A.xml): https://fp.test/#p=${p.id}&o=A&do=export-landxml .`);
-  // A shape that cannot be built: neither, each in the words of the page's own refusal.
+  assert.equal(plain.summary, `Open this in the browser where First Pass is open: https://fp.test/#p=${p.id}&o=A&do=export-dxf . It opens Option A and downloads the DXF drawing, Sample-roundabout-A.dxf. For the LandXML file instead (Sample-roundabout-A.xml): https://fp.test/#p=${p.id}&o=A&do=export-landxml . For the point file instead (Sample-roundabout-A.txt): https://fp.test/#p=${p.id}&o=A&do=export-points .`);
+  // A shape that cannot be built: none, each in the words of the page's own refusal.
   const shrink = await t.tool('change_option', { option: 'A', changes: [{ path: 'icd', value: 70 }, { path: 'circWidth', value: 30 }], reason: 'Too small' });
   assert.equal(shrink.isError, false, shrink.summary);
   const dxf = await t.tool('export_link', { option: 'A', format: 'dxf' });
@@ -178,7 +178,7 @@ test('export_link offers only the files that can be made, and passes on the reas
   await ground(t, c);
   const some = await t.tool('export_link', { option: 'A' });
   assert.deepEqual(some.data.links.map(l => l.format), ['landxml']);
-  assert.deepEqual(some.data.not_ready.map(n => n.format), ['dxf']);
+  assert.deepEqual(some.data.not_ready.map(n => n.format), ['dxf', 'points']);
 });
 
 test('a field another kind uses, sent as null, counts as left out in add_objects and change_objects', async () => {

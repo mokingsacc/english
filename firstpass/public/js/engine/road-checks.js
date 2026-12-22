@@ -1,8 +1,9 @@
 // What the design speed of a road asks of its alignment and its profile, point by point: the radius of each curve, the
 // steepest and flattest grades, and the length of each vertical curve for stopping sight distance (road-criteria.js).
-//   roadCheck(obj, rules) -> one check in the form the roundabout's have (checks/index.js), so it is shown the same way:
+//   roadCheck(obj, rules) -> one check in the form the roundabout's have (checks/index.js), so it is shown the same way; null for a
+//     road with no design speed, which is not judged:
 //     { id: 'road:AL1', object: 'AL1', title, status, value, unit, limit, items: [{ status, text, pi? | pvi? }], explain, fix, where }
-//   roadChecks(objects, rules) -> one for each alignment of the drawing; each is kept until its road or the rules change
+//   roadChecks(objects, rules) -> one for each alignment of the drawing that has a design speed; each is kept until its road or the rules change
 //   curveJudged(pvi, speed) -> { status, need, text }   one PVI of a profile, for its row in the Profile window
 import { layoutOf, stationText } from './alignment.js';
 import { profileOf } from './profile.js';
@@ -29,6 +30,7 @@ export function curveJudged(p, speed) {
 }
 
 export function roadCheck(obj, rules) {
+  if (!obj.speed) return null;
   const rr = resolveRules(rules || {}), c = roadCriteria(rr, obj.speed), L = layoutOf(obj), P = profileOf(obj.profile), items = [], points = [], fixes = [];
   const add = (status, text, at = {}, where = null) => { items.push({ leg: null, status, value: null, text, ...at }); if (status !== 'pass' && where) points.push(where); };
   let tight = null;
@@ -78,11 +80,11 @@ export function roadCheck(obj, rules) {
 
 const kept = new WeakMap();
 export function roadChecks(objects, rules) {
-  return (objects || []).filter((o) => o.kind === 'alignment').map((o) => {
+  return (objects || []).filter((o) => o.kind === 'alignment' && o.speed).map((o) => {
     let k = kept.get(o);
     if (!k || k.rules !== rules) { k = { rules, check: roadCheck(o, rules) }; kept.set(o, k); }
     return k.check;
   });
 }
 /** What a road's check comes to, in a few words. */
-export const roadWords = (c) => (c.value ? `${whole(c.value)} to fix` : 'All pass');
+export const roadWords = (c) => (!c ? 'No design speed' : c.value ? `${whole(c.value)} to fix` : 'All pass');

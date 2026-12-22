@@ -22,7 +22,7 @@ const viewItems = (app) => [
 /** What a right click offers while a prompt waits. */
 function askingItems(app, spec) {
   if (spec.view) return viewItems(app);
-  const items = [{ label: 'Enter', run: () => app.runner.answer('') }, { label: 'Cancel', run: () => app.escape() }];
+  const items = [...(spec.type === 'wait' ? [] : [{ label: 'Enter', run: () => app.runner.answer('') }]), { label: 'Cancel', run: () => app.escape() }];
   const recent = app.runner.recent();
   if (recent.length) items.push({ label: 'Recent Input', sub: recent.map((r) => ({ label: r, run: () => app.runner.submit(r) })) });
   const words = spec.type === 'set' ? ['Window', 'Crossing', 'Last', 'Previous', 'ALL', 'Remove', 'Add', 'Undo'] : spec.keywords || [];

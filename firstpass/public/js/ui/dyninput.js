@@ -37,7 +37,7 @@ export function createDynInput(app, host) {
     if (pbox.hidden !== !show) { pbox.hidden = !show; pKey = ''; }
     if (!show) return;
     const typedNow = app.cmdline.value();
-    setText(pWords, `${String(s.text).replace(/:$/, '')}:`);
+    setText(pWords, s.type === 'wait' ? s.text : `${String(s.text).replace(/:$/, '')}:`);
     const two = typedNow ? [typedNow, ''] : s.type === 'point' ? placeWords(s, c) : ['', ''];
     setText(pA, two[0]);
     setText(pB, two[1]);

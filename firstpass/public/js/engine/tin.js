@@ -9,6 +9,7 @@
 //     tris    a flat list of point indices, three per triangle, each counterclockwise seen from above (x east, y north).
 //     unused  the indices no triangle uses: a point within MERGE_FT in plan of an earlier one (the earlier one is kept,
 //             with its level), a point without three finite numbers, or every point when they all lie on one line.
+//   spans(points) -> whether three of them plainly make a triangle, told in a fraction of the time; false may still be one
 //   sample(mesh, x, y) -> the level there, or null outside the triangles. sampler(mesh) -> (x, y) => level, for many
 //     samples (it builds a grid of the triangles once). A mesh is never changed after it is made.
 //   contours(mesh, interval) -> [{ z, pts: [{ x, y, z }], closed }]  every multiple of interval, joined into polylines,
@@ -57,6 +58,20 @@ export function triangulate(points) {
   const unused = [];
   for (let i = 0; i < n; i++) if (!used[i]) unused.push(i);
   return { pts, tris, unused };
+}
+
+/**
+ * Whether three of the points plainly make a triangle, told without triangulating: the first, the one farthest from it, and the
+ * one farthest from the line through those two. false: they may still (points nearly on one line), which triangulate() tells.
+ */
+export function spans(points) {
+  const a = points[0];
+  let b = null, far = 0.01, off = 0;
+  for (const p of points) { const d = Math.hypot(p.x - a.x, p.y - a.y); if (d > far) { far = d; b = p; } }
+  if (!b) return false;
+  const ux = (b.x - a.x) / far, uy = (b.y - a.y) / far;
+  for (const p of points) off = Math.max(off, Math.abs((p.x - a.x) * uy - (p.y - a.y) * ux));
+  return off > 0.01;
 }
 
 /**

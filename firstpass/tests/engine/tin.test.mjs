@@ -3,7 +3,7 @@
 // level, contours and measures read off them. The time budget is in tests/speed/tin.test.mjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { triangulate, sample, sampler, contours, boundary, surfaceMeasures, volumeAbove, MERGE_FT } from '../../public/js/engine/tin.js';
+import { triangulate, spans, sample, sampler, contours, boundary, surfaceMeasures, volumeAbove, MERGE_FT } from '../../public/js/engine/tin.js';
 import { rng } from './helpers.mjs';
 
 const X0 = 6638894.89, Y0 = 1987310.58;   // the sample site, zone 2 state plane feet
@@ -269,4 +269,16 @@ test('measures: plan and surface area, lowest, highest, steepest slope and volum
   assert.ok(Math.abs(volumeAbove(pyr, 0) - 60 * 60 * 30 / 3) < 1e-6);
   assert.ok(Math.abs(volumeAbove(pyr, 15) - 30 * 30 * 15 / 3) < 1e-6, 'the top half: an eighth');
   assert.ok(Math.abs(surfaceMeasures(pyr).steepest - 1) < 1e-12);
+});
+
+test('spans tells a real surface from points on one line without triangulating, and never says yes to one that has no triangle', () => {
+  const at = (...xy) => xy.map(([x, y]) => ({ x: 6300000 + x, y: 1900000 + y, z: 0 }));
+  assert.equal(spans(at([0, 0], [100, 0], [50, 40])), true);
+  assert.equal(spans(at([0, 0], [100, 0], [50, 0])), false);
+  assert.equal(spans(at([5, 5], [5, 5], [5, 5])), false);
+  const next = rng(11);
+  for (let i = 0; i < 200; i++) {
+    const thin = i % 2 ? 1 : 10 ** -(1 + next() * 4), pts = at(...Array.from({ length: 3 + Math.floor(next() * 6) }, () => { const t = next() * 500; return [t, t * 0.3 + next() * thin]; }));
+    if (spans(pts)) assert.ok(triangulate(pts).tris.length, JSON.stringify(pts));
+  }
 });

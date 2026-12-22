@@ -21,6 +21,8 @@
 // take away from it until Enter. A single pick that needs its place (TRIM, FILLET) is ctx.entity; with fence: true a line
 // drawn across several objects answers it too. A point prompt with vector: true asks how far (a displacement): what she
 // types is east, north and up from nothing, whatever was picked before.
+// ctx.wait(promise, text) waits for something slow (a map service): the words stand at the prompt until it comes, Esc cancels the
+// command there and then, and what she types meanwhile is kept for the questions after it.
 //   const runner = createRunner({ commands, io, context });  runner.submit('ICD 110');  runner.run('ZOOM', ['E'])
 // io = { echo(text, kind), prompt(spec | null), cursor?() -> the point under the cursor, as Ortho and Polar hold it, or
 // null, relative?() -> whether a plain x,y is a step from the last point (Dynamic Input), snapOnce?(word) -> takes an
@@ -75,6 +77,7 @@ export function createRunner({ commands, io, context = (c) => c }) {
    * left to answer the next prompt.
    */
   function nextTyped(spec) {
+    if (spec.rest) return queue.splice(0).join(' ');   // a place or a sentence: everything typed ahead is its answer
     const find = finderOf(spec);
     if (!find || optionOf(spec, queue[0])) return queue.shift();
     const k = nameWords(queue, find);
@@ -97,6 +100,26 @@ export function createRunner({ commands, io, context = (c) => c }) {
       waiting = { spec, resolve, reject };
       io.prompt({ ...spec, command: asking(), line: lineOf(spec) });
     });
+  }
+
+  /** Waits for a promise with words at the prompt. It may come while a transparent command asks: it is then handed over when that ends. */
+  function hold(promise, text) {
+    if (!running) return Promise.reject(new Cancel());
+    return new Promise((resolve, reject) => {
+      const me = { spec: { type: 'wait', text, keywords: [] }, resolve, reject, over: null };
+      const end = (fn) => (v) => { me.over = () => fn(v); if (waiting === me) finish(me); };
+      waiting = me;
+      io.prompt({ ...me.spec, command: asking(), line: text });
+      promise.then(end(resolve), end(reject));
+    });
+  }
+  function finish(w) { waiting = null; io.prompt(null); w.over(); }
+  /** A prompt that stood aside for a transparent command or word asks again. */
+  function resume(w) {
+    waiting = w;
+    if (w.over) { finish(w); return; }
+    io.echo(`Resuming ${asking()} command.`, 'note');
+    io.prompt({ ...w.spec, command: asking(), line: w.spec.type === 'wait' ? w.spec.text : lineOf(w.spec) });
   }
 
   /** The value of a prompt, remembered when it is a point. */
@@ -190,18 +213,13 @@ export function createRunner({ commands, io, context = (c) => c }) {
     if (!running) return;
     queue = [];
     if (me.dropped) { io.prompt(null); outer.reject(new Cancel()); return; }
-    if (!p) {
-      waiting = outer;
-      io.echo(`Resuming ${asking()} command.`, 'note');
-      io.prompt({ ...outer.spec, command: asking(), line: lineOf(outer.spec) });
-      return;
-    }
+    if (!p) { resume(outer); return; }
     io.prompt(null);
     outer.resolve(keep(outer.spec, p));
   }
 
   function answer(typed, { echoAs } = {}) {
-    if (!waiting) return false;
+    if (!waiting || waiting.spec.type === 'wait') return false;
     const w = waiting;
     const got = interpret(w.spec, typed);
     io.echo(`${lineOf(w.spec)} ${echoAs ?? typed}`.trimEnd(), 'prompt');
@@ -257,6 +275,7 @@ export function createRunner({ commands, io, context = (c) => c }) {
         return to && typeof to === 'object' ? Math.hypot(to.x - v.x, to.y - v.y) : null;
       },
       moreTyped: () => queue.length > 0,
+      wait: hold,
       /** Runs when the command ends, however it ends. */
       onEnd: (fn) => ends.push(fn),
     };
@@ -334,9 +353,7 @@ export function createRunner({ commands, io, context = (c) => c }) {
       inside = null;
       queue = [];
       if (me.dropped) { io.prompt(null); outer.reject(new Cancel()); return; }
-      waiting = outer;
-      io.echo(`Resuming ${host.cmd.name} command.`, 'note');
-      io.prompt({ ...outer.spec, command: host.cmd.name, line: lineOf(outer.spec) });
+      resume(outer);
     })();
     await me.promise;
     return true;
@@ -394,6 +411,7 @@ export function createRunner({ commands, io, context = (c) => c }) {
       }
       const other = insideOf(waiting.spec, ws);
       if (other) { runInside(other, ws.slice(1), null, ws[0]); armFollow(other, ws); return true; }
+      if (waiting.spec.type === 'wait') { queue.push(...ws); if (ws.length) io.echo(line, 'note'); return true; }
       if (waiting.spec.type === 'text') return answer(line);
       if (!ws.length) return answer('');
       queue = ws;

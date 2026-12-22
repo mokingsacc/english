@@ -10,7 +10,7 @@
 // elevation so at most MAX_LEVELS are drawn; shape(obj).interval says which.
 import { cleanPoints, cleanNumber, cleanChoice, unknownFields, nearOf, objectOf, r3, COORD } from './fields.js';
 import { whole } from '../format.js';
-import { triangulate, contours, boundary, trimLong, surfaceMeasures, volumeAbove } from '../tin.js';
+import { triangulate, contours, boundary, trimLong, spans, surfaceMeasures, volumeAbove } from '../tin.js';
 import { insideOf } from '../breaklines.js';
 
 const MAX = 5000;
@@ -103,7 +103,7 @@ const kind = {
       const longest = cleanNumber(raw.longest, LONGEST, 'the surface', null);
       const problems = [...pts.problems, ...interval.problems, ...use.problems, ...edge.problems, ...longest.problems];
       const value = { points: pts.value, interval: interval.value, ...(use.value ? { use: use.value } : {}), ...(edge.value ? { boundary: edge.value.map((p) => ({ x: p.x, y: p.y, z: null })) } : {}), ...(longest.value ? { longest: longest.value } : {}) };
-      if (!problems.length && !surfaceMesh(value).tris.length) {
+      if (!problems.length && !(!value.boundary && !value.longest && spans(value.points)) && !surfaceMesh(value).tris.length) {
         problems.push(triangulate(value.points).tris.length ? 'No ground is left inside that boundary and maximum triangle length.' : 'A surface needs at least 3 points that are not all on one line, and not on top of each other.');
       }
       return problems.length ? { ok: false, value: null, problems } : { ok: true, value, problems: [] };

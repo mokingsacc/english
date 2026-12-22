@@ -15,6 +15,9 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - `POST /api/bugs/:id/close` src/worker/debug/bugs.js (closeRoute) [key]
 - `GET /api/bugs/:id/shot` src/worker/debug/bugs.js (shotRoute) [key]
 - `GET /api/health` src/worker/api/account.js (health) [none]
+- `GET /api/maps/ground` src/worker/api/maps.js (inline) [key]
+- `GET /api/maps/place` src/worker/api/maps.js (place) [key]
+- `GET /api/maps/roads` src/worker/api/maps.js (inline) [key]
 - `GET /api/me` src/worker/api/account.js (me) [key]
 - `GET /api/projects` src/worker/api/projects.js (list) [key]
 - `POST /api/projects` src/worker/api/projects.js (create) [key]
@@ -44,6 +47,7 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - `sweep` src/worker/mcp/tools/sweep.js
 - `undo` src/worker/mcp/tools/undo.js
 - `set_site` src/worker/mcp/tools/set_site.js
+- `site_from_maps` src/worker/mcp/tools/site_from_maps.js
 - `new_project` src/worker/mcp/tools/new_project.js
 - `export_link` src/worker/mcp/tools/export_link.js
 - `bugs` src/worker/mcp/tools/bugs.js
@@ -52,6 +56,7 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 
 - src/worker/api/account.js: Small routes about the server and the person using it: health (no key), who am I, and the server settings (only
 - src/worker/api/changes.js: Change routes: the page's changes, the 1.5 s poll, and undo. Every write goes through store/change.js.
+- src/worker/api/maps.js: Public maps for a site, asked here so the page talks to First Pass alone and nothing but the place leaves it. What is asked
 - src/worker/api/projects.js: Project routes: list and create her projects, and read one with its recent history (the export is api/export.js).
 - src/worker/api/selfcheck.js: GET /api/selfcheck: the server checks itself and answers in her words, one line each: the database answers, people
 - src/worker/api/tiles.js: Aerial photo tiles: standard XYZ tiles at /tiles/naip/:z/:x/:y, kept in the Cache API for 30 days, zoom 10 to 20
@@ -84,6 +89,7 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - src/worker/mcp/tools/new_project.js: Connector tool new_project: a new project from a sentence ("a new design for Elm and 5th"), with its roundabout as
 - src/worker/mcp/tools/remove_objects.js: Connector tool remove_objects: takes objects out of the drawing as one change she can undo (undo puts each back with
 - src/worker/mcp/tools/set_site.js: Connector tool set_site: places the drawing at a place in California, as one change she can undo (the set_site op,
+- src/worker/mcp/tools/site_from_maps.js: Connector tool site_from_maps: starts a site from the public maps, as SITEDATA does on her page and with the same code
 - src/worker/mcp/tools/sweep.js: Connector tool sweep: one parameter of an option stepped over a range on a copy, with the headline numbers at each
 - src/worker/mcp/tools/undo.js: Connector tool undo: undoes Claude's own newest change (or the change with the seq given, hers too), as a new change,
 - src/worker/routes.js: The Worker's route table: every route module's routes, compiled once, plus the names the router and the tests share
@@ -104,6 +110,7 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/app/evaluator.js: evaluate() with a small cache and a stopwatch: the same roundabout, rules and lines give the same answer without working
 - public/js/app/frame-meter.js: The frame meter (the idea of practice-hub's public/js/map/frame-meter.js): while she moves the drawing (a press, a
 - public/js/app/frame.js: One animation frame of the page: work out the roundabout on screen (the draft while a grip is dragged), keep the last
+- public/js/app/from-maps.js: What a place on the public maps becomes in the drawing: the ground as a surface, the roads that meet at the roundabout as
 - public/js/app/grips/bearing.js: Grip: out along a leg, past its splitter island nose as drawn. Dragging it turns the leg (its bearing, clockwise from
 - public/js/app/grips/center.js: Grip: the center of the roundabout as drawn. Dragging it moves the whole roundabout (center easting and northing).
 - public/js/app/grips/crosswalk.js: Grip: a leg's crosswalk, taken by its middle on the splitter island. Moving it out along the leg sets it further back
@@ -169,7 +176,7 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/commands/leg.js: LEG: adds a leg at a typed bearing or toward a picked point (the default is the middle of the widest gap).
 - public/js/commands/limits.js: Her own limits and the search that keeps them:
 - public/js/commands/modify.js: The Modify commands that take a whole selection, with the CAD original's prompts:
-- public/js/commands/new.js: NEW: starts a new project with the sample roundabout and opens it. After the name it asks for the site as latitude,
+- public/js/commands/new.js: NEW: starts a new project with the sample roundabout and opens it. After the name it asks for the site (SITE's prompt: an
 - public/js/commands/open.js: OPEN: lists her projects and opens the one she picks.
 - public/js/commands/option.js: OPTION: copies the option on screen to the next letter (Option A to Option B) and shows the copy.
 - public/js/commands/pan.js: PAN (P): real-time pan. The cursor becomes a hand; drag to move the drawing; Esc or Enter ends it.
@@ -190,7 +197,8 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/commands/runner.js: Runs commands the way a CAD command line does. A line she enters is split into words (a space ends a word as Enter does): the first
 - public/js/commands/select.js: Commands that choose what the next ones work on, and what holds the cursor when a point is picked:
 - public/js/commands/settings.js: SETTINGS: opens the Settings tab of the Toolspace, the design criteria: every limit, where it comes from, editable for this
-- public/js/commands/site.js: SITE (LOCATE): places the roundabout at a place in California from its latitude and longitude, pasted as Google Maps
+- public/js/commands/site-data.js: SITEDATA (PUBLICDATA): starts a site from the public maps. For a place she types (an address, two roads that cross, or a
+- public/js/commands/site.js: SITE (LOCATE): places the roundabout at a place in California: its latitude and longitude as Google Maps copies them
 - public/js/commands/surface.js: CREATESURFACE (SURF): makes a TIN surface (ground from points with elevations) in one of two ways:
 - public/js/commands/text.js: Words in the drawing, with the CAD original's prompts:
 - public/js/commands/toolspace.js: TOOLSPACE (TS): shows or hides the Toolspace palette (Prospector and Settings) on the left.
@@ -254,6 +262,7 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/engine/export/sheet-svg.js: An attached drawing (import/sheet.js) under the printed plan: existing work printed in gray, as plan sheets show it, so the design
 - public/js/engine/export/svg.js: The plan as an SVG picture on white paper at a true scale, for the printed sheet (ui/plot.js). It is drawn from the same
 - public/js/engine/fillet.js: The rounding of corners: the geometry of FILLET, and of a circle that touches two things (CIRCLE Ttr). Pure, like
+- public/js/engine/fit-line.js: A road's center line as it is set out: straight tangents with circular curves between them, from a line of many short pieces
 - public/js/engine/format.js: Number formatting for the sentences the engine writes. Plain and the same everywhere (no locale).
 - public/js/engine/geom.js: Plane geometry on true line segments and circular arcs.
 - public/js/engine/ground.js: The ground a design is set on: the surface marked Existing ground, else the first one that is not marked Drawing only.
@@ -281,7 +290,9 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/engine/limits.js: Limits of her own: any figure of the design (engine/measures.js) held at most, or at least, at a value she gives, on
 - public/js/engine/measures.js: Every figure of a design in one list: what a change moves (engine/impact.js), what her own limits hold
 - public/js/engine/objects.js: What every object shares, whatever its kind (docs/design.md, Phase 2: any object, and 3D): the kinds registry, an object
+- public/js/engine/place-words.js: What she types for a place: a latitude and longitude as Google Maps copies them, a street address, or two roads that
 - public/js/engine/profile.js: The profile of a road center line: its grades and vertical curves, set out from points of vertical intersection
+- public/js/engine/public-maps.js: The public maps a site can start from: what is asked of each, and what its answer holds. All are free services of the US
 - public/js/engine/qp.js: Box-constrained quadratic programme with a pentadiagonal symmetric positive definite matrix:
 - public/js/engine/road-checks.js: What the design speed of a road asks of its alignment and its profile, point by point: the radius of each curve, the
 - public/js/engine/road-criteria.js: What a road's design speed asks of its center line: the least radius of a curve, the stopping sight distance, and how

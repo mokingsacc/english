@@ -7,7 +7,7 @@ import { stationText, parseStation, layoutOf, pointAt, nearestOn, beside, pisOf,
 import { profileOf, levelAt, gradeAt, cleanProfile, groundAlong, compareGround, fitProfile } from '../../public/js/engine/profile.js';
 import { minRadius, stopping, curveNeed, roadCriteria } from '../../public/js/engine/road-criteria.js';
 import { resolveRules } from '../../public/js/engine/rules.js';
-import { roadCheck, curveJudged } from '../../public/js/engine/road-checks.js';
+import { roadCheck, roadChecks, curveJudged } from '../../public/js/engine/road-checks.js';
 import { rng, median } from './helpers.mjs';
 
 const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what || ''} ${a} is not ${b} (within ${tol})`);
@@ -222,4 +222,13 @@ test('a road is judged by its design speed, line by line, in plain words', () =>
   assert.deepEqual(curveJudged(p, 45), { status: 'warn', need: 450, text: 'The crest curve is 300 ft long; at least 450 ft is usual at 45 mph.' });
   assert.equal(curveJudged({ kind: 'crest', change: -4, length: 300 }, 45).status, 'fail');
   assert.match(roadCheck(road({ points: [{ x: 0, y: 0, z: null }, { x: 1500, y: 0, z: null }, { x: 3000, y: 900, z: null }], profile: [] }), {}).items.map((i) => i.text).join(' '), /Point 2 is a corner of 31 degrees with no curve\..*no finished profile yet/);
+});
+
+test('a road with no design speed, as an existing road is, is not judged; the others still are', () => {
+  const road = (over) => ({ id: 'AL1', kind: 'alignment', name: 'Main Street', start: 0, speed: 45, labels: 6, points: [], profile: [], ...over });
+  const tight = [{ x: 0, y: 0, z: null }, { x: 1500, y: 0, z: null, radius: 100 }, { x: 3000, y: 900, z: null }];
+  assert.equal(roadCheck(road({ speed: 0, points: tight }), {}), null);
+  const list = roadChecks([road({ speed: 0, points: tight }), road({ id: 'AL2', points: tight })], {});
+  assert.deepEqual(list.map((c) => c.id), ['road:AL2']);
+  assert.equal(list[0].status, 'fail');
 });

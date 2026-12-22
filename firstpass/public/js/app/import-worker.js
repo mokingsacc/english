@@ -1,5 +1,5 @@
 // The worker a file is opened in, so a big one never holds the page up. It keeps the one file of an import-session.js.
-//   in:  { id, ask: 'read' | 'take', args }      out: { id, answer }      a drawing's numbers are handed over, not copied
+//   in:  { id, ask: 'read' | 'take' | 'thin', args }      out: { id, answer }      a drawing's numbers are handed over, not copied
 import { createImport } from './import-session.js';
 
 const session = createImport();

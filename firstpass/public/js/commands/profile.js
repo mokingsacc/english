@@ -4,7 +4,7 @@
 //   CREATEPROFILEVIEW (PROFILE)  opens the Profile window at an alignment, or at a leg of the roundabout
 import { layoutOf, stationText, parseStation } from '../engine/alignment.js';
 import { profileOf, groundAlong, compareGround, fitProfile, levelAt } from '../engine/profile.js';
-import { curveNeed } from '../engine/road-criteria.js';
+import { curveNeed, USUAL_SPEED } from '../engine/road-criteria.js';
 import { roadCheck } from '../engine/road-checks.js';
 import { resolveRules } from '../engine/rules.js';
 import { groundOf, groundAt } from '../engine/ground.js';
@@ -38,7 +38,7 @@ export function fitted(objects, road, rules) {
   // Past a gap in the ground the profile cannot follow it: the longest stretch without one is used.
   let best = [], run = [];
   for (const q of [...ground, { z: null }]) { if (q.z !== null) run.push(q); else { if (run.length > best.length) best = run; run = []; } }
-  const rr = resolveRules(rules), got = fitProfile(best, { gradeMax: rr.get('align.grade.max'), need: (a) => curveNeed(a, road.speed).length });
+  const rr = resolveRules(rules), got = fitProfile(best, { gradeMax: rr.get('align.grade.max'), need: (a) => curveNeed(a, road.speed || USUAL_SPEED).length });
   return got ? { profile: got, part: best.length < ground.length ? [best[0].s, best[best.length - 1].s] : null } : { error: `${road.name} is too short for a fitted profile.` };
 }
 
@@ -46,7 +46,8 @@ function say(ctx, id) {
   const o = ctx.objects().find((x) => x.id === id);
   if (!o || !o.profile.length) return;
   ctx.echo(`${o.name}: ${groundWords(o, groundUnder(ctx.objects(), o))}`);
-  for (const i of roadCheck(o, ctx.project().rules).items.filter((x) => x.status === 'fail' && x.pvi !== undefined).slice(0, 3)) ctx.echo(i.text, 'error');
+  const c = roadCheck(o, ctx.project().rules);
+  for (const i of (c ? c.items : []).filter((x) => x.status === 'fail' && x.pvi !== undefined).slice(0, 3)) ctx.echo(i.text, 'error');
 }
 
 /** A station typed as 10+50 or in feet, inside the alignment; null for Enter. */

@@ -38,7 +38,7 @@ test('tools/list: one file per tool, listed by the registry, small, and change_o
   const r = await t.mcp('tools/list');
   const tools = r.json.result.tools;
   assert.deepEqual(tools.map(x => x.name), ['get_project', 'get_option', 'get_objects', 'change_option', 'change_legs', 'add_option', 'add_objects',
-    'change_objects', 'move_objects', 'remove_objects', 'compare_options', 'sweep', 'undo', 'set_site', 'new_project', 'export_link', 'bugs']);
+    'change_objects', 'move_objects', 'remove_objects', 'compare_options', 'sweep', 'undo', 'set_site', 'site_from_maps', 'new_project', 'export_link', 'bugs']);
   assert.deepEqual(tools, listTools());
   // The list may grow to 20,000 characters (docs/design.md, Phase 2, Claude's tools).
   assert.equal(LIST_MAX, 32_000);

@@ -9,6 +9,8 @@
 //   roadCriteria(rr, speed)      { speed, radius, sight, gradeMax, gradeMin, kCrest, kSag } from a rules reader
 const HDM = 'Caltrans Highway Design Manual, July 1, 2020';
 
+/** The speed a new road starts with, and what one with no design speed is fitted for. */
+export const USUAL_SPEED = 45;
 /** Stopping sight distance, ft, by design speed. */
 export const STOPPING = {
   source: `${HDM}, Table 201.1 (page 200-2)`,

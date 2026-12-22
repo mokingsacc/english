@@ -195,7 +195,7 @@ function roadLines(objects, taken) {
     let run = null;
     for (const q of groundAlong(L, at)) { if (q.z === null) { run = null; continue; } if (!run) runs.push(run = []); run.push([q.s, q.z]); }
     return {
-      name, desc: `${o.id}: ${o.name}, ${o.speed} mph`, start: L.start, length: L.length,
+      name, desc: `${o.id}: ${o.name}${o.speed ? `, ${o.speed} mph` : ''}`, start: L.start, length: L.length,
       elements: L.elements.map((e) => ({ type: e.type, a: r6(e.a), b: r6(e.b), length: e.length, ...(e.type === 'arc' ? { c: r6(e.c), r: e.r, ccw: e.sweep > 0 } : {}) })),
       profiles: P ? [{ name: safeName({ name: `${name} Finished Grade` }, names, 'Profile'), pvis: P.pvis.map((p) => ({ s: p.s, z: p.z, length: p.length })) }] : [],
       ground: runs.some((r) => r.length > 1) ? [{ name: safeName({ name: `${name} ${ground.name || 'Existing Ground'}` }, names, 'Profile'), runs: runs.filter((r) => r.length > 1) }] : [],

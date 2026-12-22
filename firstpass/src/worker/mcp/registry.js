@@ -16,12 +16,13 @@ import compareOptions from './tools/compare_options.js';
 import sweep from './tools/sweep.js';
 import undo from './tools/undo.js';
 import setSite from './tools/set_site.js';
+import siteFromMaps from './tools/site_from_maps.js';
 import newProject from './tools/new_project.js';
 import exportLink from './tools/export_link.js';
 import bugs from './tools/bugs.js';
 
 export const TOOLS = [getProject, getOption, getObjects, changeOption, changeLegs, addOption, addObjects, changeObjects, moveObjects,
-  removeObjects, compareOptions, sweep, undo, setSite, newProject, exportLink, bugs];
+  removeObjects, compareOptions, sweep, undo, setSite, siteFromMaps, newProject, exportLink, bugs];
 export const LIST_MAX = 32_000;   // characters of tools/list (a test holds it under this)
 
 const BY_NAME = new Map(TOOLS.map(t => [t.name, t]));

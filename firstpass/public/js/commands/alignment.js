@@ -9,7 +9,7 @@
 import { kindOf, segmentsOf } from '../engine/objects.js';
 import { layoutOf, nearestOn, roundCorners, pisOf, stationText } from '../engine/alignment.js';
 import { profileOf, levelAt } from '../engine/profile.js';
-import { roadCriteria } from '../engine/road-criteria.js';
+import { roadCriteria, USUAL_SPEED } from '../engine/road-criteria.js';
 import { roadCheck } from '../engine/road-checks.js';
 import { resolveRules } from '../engine/rules.js';
 import { groundOf, groundAt } from '../engine/ground.js';
@@ -25,7 +25,7 @@ const isRoad = (o) => !!o && o.kind === 'alignment';
 
 /** The radius a new curve gets: hers, or the least for the design speed, up to the next 10 ft. */
 function usualRadius(ctx) {
-  return last.radius ?? Math.ceil(roadCriteria(resolveRules(ctx.project().rules), last.speed).radius / 10) * 10;
+  return last.radius ?? Math.ceil(roadCriteria(resolveRules(ctx.project().rules), last.speed || USUAL_SPEED).radius / 10) * 10;
 }
 
 /** The one selected alignment, the drawing's only one, or the one she picks; null for Enter. */
@@ -52,7 +52,7 @@ function create(ctx, points, { asked = null, more = [], words } = {}) {
   const L = layoutOf(o), small = asked ? L.curves.filter((c) => c.r < asked - 0.5) : [];
   ctx.echo(`${o.name}: ${L.length.toFixed(2)} ft, ${stationText(L.start)} to ${stationText(L.end)}, ${L.curves.length} curve${L.curves.length === 1 ? '' : 's'}.`);
   if (small.length) ctx.echo(`${small.length === 1 ? `The curve at point ${small[0].i + 1} is` : `The curves at points ${small.map((c) => c.i + 1).join(', ')} are`} smaller than ${asked} ft, since the pieces beside ${small.length === 1 ? 'it are' : 'them are'} too short for more.`);
-  const bad = roadCheck(o, ctx.project().rules).items.filter((i) => i.status === 'fail');
+  const c = roadCheck(o, ctx.project().rules), bad = (c ? c.items : []).filter((i) => i.status === 'fail');
   for (const i of bad.slice(0, 3)) ctx.echo(i.text, 'error');
 }
 
@@ -67,7 +67,8 @@ const layout = {
   ] },
   async run(ctx) {
     const pts = [];
-    ctx.echo(`Current settings: Design speed = ${last.speed} mph  Curve radius = ${usualRadius(ctx)} ft`);
+    const settings = () => `Design speed = ${last.speed ? `${last.speed} mph` : 'none'}  Curve radius = ${usualRadius(ctx)} ft`;
+    ctx.echo(`Current settings: ${settings()}`);
     /** What is drawn so far with the cursor's point after it, its corners rounded. */
     const live = (c) => {
       const list = isPt(c) && !samePlace(c, pts[pts.length - 1]) ? [...pts, { x: c.x, y: c.y }] : pts, L = layoutOf({ points: roundCorners(list.map((p) => ({ ...p })), usualRadius(ctx)), start: 0 });
@@ -78,11 +79,11 @@ const layout = {
         const r = await ctx.number({ text: 'Specify curve radius', keywords: ['Least for the speed'], def: usualRadius(ctx), min: 0, max: 1000000, unit: 'ft', decimals: 2 });
         last.radius = r === 'Least for the speed' ? null : r;
       } else {
-        const v = await ctx.number({ text: 'Specify design speed', def: last.speed, min: FIELD('speed').min, max: FIELD('speed').max, unit: 'mph' });
-        last.speed = v;
+        const v = await ctx.number({ text: 'Specify design speed', keywords: ['None'], def: last.speed || 'None', min: FIELD('speed').least, max: FIELD('speed').max, unit: 'mph' });
+        last.speed = v === 'None' ? 0 : v;
         last.radius = null;
       }
-      ctx.echo(`Design speed = ${last.speed} mph  Curve radius = ${usualRadius(ctx)} ft`);
+      ctx.echo(settings());
     };
     let from = false;
     await drawing(ctx, async () => {

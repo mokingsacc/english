@@ -3,7 +3,8 @@
 // road over the length of a leg. Pure; FITLEGS, the Import window, the public roads and the connector all use it.
 //   armsAt(center, icd, roads)      [{ bearing, offsetLeft, road, name, speed }] clockwise from north
 //     roads [{ name?, speed?, pts: [{ x, y }] }], the first the most important: at most LEG_COUNT.max arms, none within NARROW of another
-//   crossings(roads, near?)         [{ x, y, a, b }] where two of them (roads a and b) cross, or one ends at the other; nearest to near first
+//   crossings(roads, near?, only?)  [{ x, y, a, b, angle }] where two of them (roads a and b) cross, or one ends at the other, and at what angle
+//                                   (degrees, 90 square); nearest to near first. only(a, b): the pairs to look at
 //   legsFrom(round, roads, { center?, rules? })  the change to the legs: { ok, why?, set: [{ id, was, values }], add: [{ values }],
 //     remove: [id], arms, icd: null or the circle these legs take when the one there is too small to build them on, tight: true when
 //     no circle up to ROOM ft wider holds them }
@@ -80,16 +81,19 @@ function closest(P, pts) {
   for (let i = 0; i + 1 < pts.length; i++) {
     const a = pts[i], b = pts[i + 1], dx = b.x - a.x, dy = b.y - a.y, w = dx * dx + dy * dy, t = w > 0 ? Math.max(0, Math.min(1, ((P.x - a.x) * dx + (P.y - a.y) * dy) / w)) : 0;
     const x = a.x + dx * t, y = a.y + dy * t, d = Math.hypot(P.x - x, P.y - y);
-    if (!best || d < best.d) best = { x, y, d };
+    if (!best || d < best.d) best = { x, y, d, i };
   }
   return best;
 }
 
-export function crossings(roads, near = null) {
+/** The angle two segments cross at, 0 to 90 degrees. */
+const angleOf = (a, b, c, d) => { const g = Math.abs(Math.atan2((b.x - a.x) * (d.y - c.y) - (b.y - a.y) * (d.x - c.x), (b.x - a.x) * (d.x - c.x) + (b.y - a.y) * (d.y - c.y))) / DEG; return g > 90 ? 180 - g : g; };
+
+export function crossings(roads, near = null, only = null) {
   const L = (roads || []).map((r) => ({ pts: r.pts || [], box: boxOf(r.pts || []) })), out = [];
-  const add = (x, y, a, b) => { if (!out.some((c) => c.a === a && c.b === b && Math.hypot(c.x - x, c.y - y) < APART)) out.push({ x, y, a, b }); };
+  const add = (x, y, a, b, angle) => { if (!out.some((c) => c.a === a && c.b === b && Math.hypot(c.x - x, c.y - y) < APART)) out.push({ x, y, a, b, angle }); };
   for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) {
-    if (L[i].pts.length < 2 || L[j].pts.length < 2 || apart(L[i].box, L[j].box, ENDS)) continue;
+    if ((only && !only(i, j)) || L[i].pts.length < 2 || L[j].pts.length < 2 || apart(L[i].box, L[j].box, ENDS)) continue;
     const A = L[i].pts, B = L[j].pts;
     for (let p = 0; p + 1 < A.length; p++) {
       const a = A[p], b = A[p + 1], box = boxOf([a, b]);
@@ -98,10 +102,10 @@ export function crossings(roads, near = null) {
         const c = B[q], d = B[q + 1], D = (b.x - a.x) * (d.y - c.y) - (b.y - a.y) * (d.x - c.x);
         if (Math.abs(D) < 1e-9) continue;
         const t = ((c.x - a.x) * (d.y - c.y) - (c.y - a.y) * (d.x - c.x)) / D, u = ((c.x - a.x) * (b.y - a.y) - (c.y - a.y) * (b.x - a.x)) / D;
-        if (t >= 0 && t <= 1 && u >= 0 && u <= 1) add(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, i, j);
+        if (t >= 0 && t <= 1 && u >= 0 && u <= 1) add(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, i, j, angleOf(a, b, c, d));
       }
     }
-    for (const [from, to] of [[A, B], [B, A]]) for (const e of [from[0], from[from.length - 1]]) { const c = closest(e, to); if (c && c.d <= ENDS) add(c.x, c.y, i, j); }
+    for (const [from, to] of [[A, B], [B, A]]) for (const [e, on] of [[from[0], from[1]], [from[from.length - 1], from[from.length - 2]]]) { const c = closest(e, to); if (c && c.d <= ENDS) add(c.x, c.y, i, j, angleOf(e, on, to[c.i], to[c.i + 1])); }
   }
   return near ? out.sort((a, b) => Math.hypot(a.x - near.x, a.y - near.y) - Math.hypot(b.x - near.x, b.y - near.y)) : out;
 }

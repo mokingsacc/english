@@ -29,6 +29,7 @@ test('it keeps its points, stations, speed and profile, and refuses what cannot 
   says({ points: [[0, 0]] }, /at least 2 points/);
   says({ points: [[0, 0], [1, 1, null, -4]] }, /Radius at point 2 must be a number from 0 to 1,000,000 ft/);
   says({ speed: 200 }, /Design speed/i);
+  says({ speed: 5 }, /Design speed/i);
   says({ profile: [{ s: 0, z: 1 }] }, /at least 2 PVIs/);
   assert.match(kind.validate({ ...kind.create({}), color: 3 }).problems[0], /color/);
 });

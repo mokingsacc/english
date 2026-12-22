@@ -10,6 +10,8 @@
 //   s.take({ what, ... }) -> { ok: true, objects, layers, notes, sheet? } | { ok: false, error }
 //     landxml: { surfaces: [i], ground: i | null, alignments: [i], points, lines, near, reach }
 //     points:  { points, surface, surfaceName, near, reach }      dxf: { how: 'insert' | 'attach', layers: [name] | null }
+//   s.thin({ pts, most }) -> { ok: true, points, from, worst, mean } | { ok: false, error }   a surface of points alone (x, y, z, ...), no file:
+//     the elevations of the public maps, down to what a drawing's surface holds
 //   objects are what op.addObject takes ({ kind, name?, layer?, ...fields }), points with the number their file gives them (id).
 import { openFile } from '../engine/import/open.js';
 import { readPoints } from '../engine/import/points-file.js';
@@ -99,6 +101,11 @@ export function createImport() {
     return { ...base, look: sheetLook(sheet), layers: sheet.layers.map((l) => ({ name: l.name, color: inkOf(l.color), on: l.on, n: l.n })), counts: r.counts, civil: r.civil, xrefs: r.xrefs, unread: r.unread, unit, paths: pathCount(sheet), texts: sheet.texts.length, box: sheet.bounds, notes };
   }
 
+  function thin({ pts, most = KEEP }) {
+    const r = fitSurface({ pts, tris: null }, { most });
+    return r.ok ? { ok: true, points: r.points, from: r.from, worst: r.worst, mean: r.mean } : { ok: false, error: r.error };
+  }
+
   function take(c) {
     if (!file) return { ok: false, error: 'There is no file to take from.' };
     try { return { landxml: takeLandXml, points: takePoints, dxf: takeDxf }[file.got.type](c || {}); } catch (e) { return { ok: false, error: `First Pass could not turn the file into objects (${e.message}).` }; }
@@ -115,7 +122,7 @@ export function createImport() {
     for (const i of alignments) {
       const a = R.alignments[i], name = nameFrom(a.name, 'Alignment'), got = alignmentOf(a);
       if (got) {
-        objects.push({ kind: 'alignment', name, points: got.points, start: got.start, ...(got.profile.length ? { profile: got.profile } : {}) });
+        objects.push({ kind: 'alignment', name, points: got.points, start: got.start, speed: 0, ...(got.profile.length ? { profile: got.profile } : {}) });
         if (a.profiles.length > 1) notes.push(`${name} has ${a.profiles.length} profiles in the file; ${got.profileName ? `"${got.profileName}" came in` : 'none could be read'}.`);
         if (a.equations) notes.push(`${name} has a station equation in the file, which First Pass does not have: its stations run on from ${whole(a.start)}.`);
         continue;
@@ -168,5 +175,5 @@ export function createImport() {
     return objects.length ? { ok: true, objects, layers: mine, notes } : { ok: false, error: 'There is nothing on the layers chosen.' };
   }
 
-  return { read, take, end() { file = null; } };
+  return { read, take, thin, end() { file = null; } };
 }

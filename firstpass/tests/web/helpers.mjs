@@ -1,5 +1,6 @@
 // The browser tests' setup: a First Pass server of their own on a free port (the real Worker routes on an in-memory
-// database, the page from public/, photo tiles answered 404 so nothing reaches the internet), one fresh user, Chromium
+// database, the page from public/, photo tiles answered 404 and the public maps 503 so nothing reaches the internet; maps
+// stands in for their fetch, tiles: true lets the photo through), one fresh user, Chromium
 // from the Playwright already installed (found through NODE_PATH; never installed here), and helpers to drive the page.
 //   const s = await startServer();  const { browser, page, errors } = await openPage(s, await s.newProject());
 import { createRequire } from 'node:module';
@@ -21,7 +22,7 @@ export function playwright() {
   try { return { chromium: createRequire(import.meta.url)('playwright').chromium }; } catch (e) { return { chromium: null, why: e.message }; }
 }
 
-export async function startServer() {
+export async function startServer({ maps = null, tiles = false } = {}) {
   const d1 = createD1();
   const user = await makeUser('Web test');
   await insertUser(d1.DB, user);
@@ -29,14 +30,15 @@ export async function startServer() {
   const env = {
     DB: d1.DB,
     ASSETS: { fetch: (r) => staticFile(new URL(r.url).pathname) },
+    MAPS_FETCH: maps || (async () => new Response('No maps in tests', { status: 503 })),
     TILE_CACHE: { match: async (k) => cache.get(typeof k === 'string' ? k : k.url), put: async (k, v) => { cache.set(typeof k === 'string' ? k : k.url, v); } },
   };
   const server = http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url, 'http://localhost');
       let answer;
-      if (url.pathname.startsWith('/tiles/')) answer = new Response('No photos in tests', { status: 404 });
-      else if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/mcp/')) {
+      if (url.pathname.startsWith('/tiles/') && !tiles) answer = new Response('No photos in tests', { status: 404 });
+      else if (/^\/(api|mcp|tiles)\//.test(url.pathname)) {
         const headers = new Headers();
         for (const [k, v] of Object.entries(req.headers)) if (v != null) headers.set(k, Array.isArray(v) ? v.join(', ') : v);
         const chunks = [];

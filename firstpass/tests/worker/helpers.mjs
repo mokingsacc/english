@@ -18,16 +18,16 @@ export async function setup({ vars = {} } = {}) {
   const waits = [];
   const ctx = { waitUntil: p => { waits.push(p); } };
 
-  /** One request: {status, headers, json, text}. key defaults to Alice's; key: null sends none. */
+  /** One request: {status, headers, json, text, bytes}. key defaults to Alice's; key: null sends none. */
   async function call(method, path, { body, key = alice.key, headers = {} } = {}) {
     const h = { ...headers };
     if (key) h['X-Key'] = key;
     if (body !== undefined) h['Content-Type'] = 'application/json';
     const res = await worker.fetch(new Request(`${ORIGIN}${path}`, { method, headers: h, body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body) }), d1.env, ctx);
-    const text = await res.text();
+    const bytes = new Uint8Array(await res.arrayBuffer()), text = new TextDecoder().decode(bytes);
     let json = null;
     try { json = JSON.parse(text); } catch { json = null; }
-    return { status: res.status, headers: res.headers, json, text };
+    return { status: res.status, headers: res.headers, json, text, bytes };
   }
 
   /** One JSON-RPC message to the connector. */

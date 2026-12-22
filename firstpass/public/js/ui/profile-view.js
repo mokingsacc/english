@@ -9,6 +9,7 @@ import { h, ico, setText, setAttr, setClass, keyed, STATUS_WORD } from './dom.js
 import { layoutOf, pointAt, stationText, parseStation } from '../engine/alignment.js';
 import { profileOf, levelAt, gradeAt, cleanProfile } from '../engine/profile.js';
 import { curveJudged } from '../engine/road-checks.js';
+import { USUAL_SPEED } from '../engine/road-criteria.js';
 import { curveNeed } from '../engine/road-criteria.js';
 import { r3 } from '../engine/kinds/fields.js';
 import { parseNumber } from '../commands/parser.js';
@@ -58,9 +59,9 @@ export function createProfileView(app, body) {
     const o = road();
     if (!o || !o.profile.length) return;
     let list = o.profile.map((p) => ({ ...p }));
-    const P = profileOf(o.profile);
-    for (let i = 1; i < list.length - 1; i++) { const n = Math.ceil(curveNeed(P.pvis[i].change, o.speed).length / 10) * 10; list = list.map((p, k) => { if (k !== i) return p; const { length, ...q } = p; void length; return n ? { ...q, length: Math.floor(Math.min(n, curveRoom(list.map((x, j) => (j > i ? { ...x, length: 0 } : x)), i))) } : q; }); }
-    commit(o, list, `Set the vertical curves of ${o.name} for ${o.speed} mph`);
+    const P = profileOf(o.profile), speed = o.speed || USUAL_SPEED;
+    for (let i = 1; i < list.length - 1; i++) { const n = Math.ceil(curveNeed(P.pvis[i].change, speed).length / 10) * 10; list = list.map((p, k) => { if (k !== i) return p; const { length, ...q } = p; void length; return n ? { ...q, length: Math.floor(Math.min(n, curveRoom(list.map((x, j) => (j > i ? { ...x, length: 0 } : x)), i))) } : q; }); }
+    commit(o, list, `Set the vertical curves of ${o.name} for ${speed} mph`);
   });
   const add = btn('Add PVI', 'Adds a point where two grades meet, in the middle of the longest grade. A double click on the line adds one there.', () => { const o = road(); if (o && o.profile.length > 1) { const P = profileOf(o.profile); let i = 0; P.pvis.forEach((p, k) => { if (k < P.pvis.length - 1 && P.pvis[k + 1].bvc - p.evc > P.pvis[i + 1].bvc - P.pvis[i].evc) i = k; }); addAt(o, (P.pvis[i].evc + P.pvis[i + 1].bvc) / 2); } });
   const del = btn('Delete PVI', 'Takes out the chosen PVI. The Delete key does too.', () => remove());
@@ -327,7 +328,7 @@ export function createProfileView(app, body) {
         if (groundKey === null || groundKey.o !== o.points || groundKey.start !== o.start || groundKey.g !== surfacesOf(g)) { groundKey = { o: o.points, start: o.start, g: surfacesOf(g) }; ground = groundUnder(g, o) || []; }
         const L = layoutOf(o), profile = drag && drag.draft ? drag.draft : o.profile, P = profileOf(profile);
         if (sel !== null && !(profile[sel])) sel = null;
-        now = { L, P, ground, start: L.start, end: L.end, editable: true, judged: P ? P.pvis.map((p) => (p.kind ? curveJudged(p, o.speed) : null)) : [] };
+        now = { L, P, ground, start: L.start, end: L.end, editable: true, judged: P ? P.pvis.map((p) => (p.kind && o.speed ? curveJudged(p, o.speed) : null)) : [] };
       } else {
         const got = legProfile(leg);
         now = { L: null, P: got ? got.P : null, ground: got ? got.ground : [], start: 0, end: got ? Math.max(got.P.end, got.ground.length ? got.ground[got.ground.length - 1].s : 0) : 1, editable: false, placeAt: got ? got.placeAt : null,

@@ -1,7 +1,7 @@
 // The alignment kind: a road center line, set out from its points of intersection (PIs) with circular curves between
 // its straight pieces, stations along it, and, when it has one, a finished profile of grades and vertical curves.
 //   alignment = { id: 'AL1', kind: 'alignment', name: 'Main Street', points: [{ x, y, z: null, radius? }], start: 0,
-//                 speed: 45, labels: 6, profile: [{ s, z, length? }] }
+//                 speed: 45, labels: 6, profile: [{ s, z, length? }] }     speed 0: a road that is there already, not judged
 // engine/alignment.js works out where its curves and stations lie, engine/profile.js its elevations, and
 // engine/road-criteria.js what its design speed asks of both.
 import { cleanPoints, cleanNumber, unknownFields, nearOf, objectOf, r3, COORD } from './fields.js';
@@ -11,6 +11,7 @@ import { flatten, segmentsOf } from '../curves.js';
 import { quadrant } from '../format.js';
 import { placedText, LETTER } from './text.js';
 import { DEG } from '../geom.js';
+import { USUAL_SPEED } from '../road-criteria.js';
 
 const MAX = 200;
 const POINTS = {
@@ -18,7 +19,7 @@ const POINTS = {
   help: 'The points where its straight pieces would meet, in order, each with easting and northing in feet. A radius rounds the corner at that point with a curve.',
 };
 const START = { path: 'start', label: 'Start station', unit: 'ft', type: 'number', min: -1000000, max: 10000000, default: 0, help: 'The station of its first point, in feet: 1000 is 10+00.' };
-const SPEED = { path: 'speed', label: 'Design speed', unit: 'mph', type: 'number', min: 15, max: 80, default: 45, help: 'The speed its curves, grades and sight distances are judged by.' };
+const SPEED = { path: 'speed', label: 'Design speed', unit: 'mph', type: 'number', min: 0, least: 15, max: 80, default: USUAL_SPEED, help: 'The speed its curves, grades and sight distances are judged by, 15 to 80 mph. 0 for a road that is not judged, such as one that is there already.' };
 const LABELS = { path: 'labels', label: 'Label height', unit: 'ft', type: 'number', min: 0, max: 100, default: 6, help: 'The height of its station and curve labels in the drawing. 0 draws none.' };
 const PROFILE = {
   path: 'profile', label: 'Finished profile', unit: 'ft', type: 'profile', min: 0, max: PVI_MAX,
@@ -99,7 +100,7 @@ const kind = {
       const pts = cleanPoints(raw.points, { what: 'alignment', min: POINTS.min, max: POINTS.max, withRadius: true });
       const start = cleanNumber(raw.start, START, 'the alignment', START.default), speed = cleanNumber(raw.speed, SPEED, 'the alignment', SPEED.default), labels = cleanNumber(raw.labels, LABELS, 'the alignment', LABELS.default);
       const profile = cleanProfile(raw.profile);
-      const problems = [...pts.problems, ...start.problems, ...speed.problems, ...labels.problems, ...profile.problems];
+      const problems = [...pts.problems, ...start.problems, ...speed.problems, ...(speed.value > 0 && speed.value < SPEED.least ? [`Design speed of the alignment must be ${SPEED.least} to ${SPEED.max} mph, or 0 for a road that is not judged.`] : []), ...labels.problems, ...profile.problems];
       if (problems.length) return { ok: false, value: null, problems };
       const points = pts.value.map(pi);
       delete points[0].radius;
@@ -162,7 +163,7 @@ const kind = {
       { cat: 'Stations', label: 'Start Station', value: stationText(obj.start), path: 'start', type: 'station' },
       { cat: 'Stations', label: 'End Station', value: stationText(L.end) }, { cat: 'Stations', label: 'Length', value: L.length },
       { cat: 'Stations', label: 'Label Height', value: obj.labels, path: 'labels', type: 'number' },
-      { cat: 'Design', label: 'Design Speed', value: obj.speed, path: 'speed', type: 'number', count: true },
+      { cat: 'Design', label: 'Design Speed', value: obj.speed, path: 'speed', type: 'number', count: true, zero: 'None' },
       { cat: G, label: 'Current Point', value: i + 1, type: 'vertex', of: n, at: { x: p.x, y: p.y } },
       { cat: G, label: 'Point X', value: p.x, type: 'number', path: `points.${i}.x` }, { cat: G, label: 'Point Y', value: p.y, type: 'number', path: `points.${i}.y` },
       ...(ends ? [] : [{ cat: C, label: 'Radius', value: p.radius || 0, type: 'number', path: `points.${i}.radius` }]),

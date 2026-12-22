@@ -18,7 +18,7 @@ export default {
   name: 'export_link',
   title: 'Links to save the drawing as a file',
   get description() {
-    return `Links that open First Pass on an option and save a file in the browser where she uses First Pass. Files: ${list(EXPORTS.map(e => `${e.label} (${e.id})`))}. The DXF has the plan and every object; the LandXML has the finished surface, her surfaces and points, and each leg's center line with its profile. Give her the link for the file she wants; all when format is left out. For a file that cannot be made, the answer says why.`;
+    return `Links that open First Pass on an option and save a file in the browser where she uses First Pass. Files: ${list(EXPORTS.map(e => `${e.label} (${e.id})`))}. The DXF has the plan and every object; the LandXML the finished surface, her surfaces, points and alignments, and each leg's center line with its profile; the point file her points and the layout points. Give her the link for the file she wants; all when format is left out. If a file cannot be made, the answer says why.`;
   },
   get inputSchema() {
     return { type: 'object', properties: { project: PROJECT_ARG, option: OPTION_ARG, format: { type: 'string', enum: EXPORTS.map(e => e.id) } }, required: ['option'], additionalProperties: false };
