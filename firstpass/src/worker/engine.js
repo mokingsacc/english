@@ -4,5 +4,6 @@ export {
   evaluate, CHECKS, RULES, ruleById, resolveRules, PARAMS, LEG_PARAMS, ROUND_PARAMS, LEG_COUNT, paramFor, legField,
   defaultRoundabout, defaultLeg, validate,
   KINDS, kindOf, kindList, validateObject, shapeOf, measuresOf, gripsOf, boundsOf, nextId, pathInfo, getPath, setPath,
-  objectsOf, triangulate, sample, contours, surfaceMeasures, volumeAbove,
+  objectsOf, segmentsOf, typeNameOf, objectWith, layersOf, layerOf, layerNamed, colorName, LINETYPES,
+  moveBy, rotateAbout, scaleAbout, mirrorAcross, transformed, triangulate, sample, contours, surfaceMeasures, volumeAbove,
 } from '../../public/js/engine/index.js';

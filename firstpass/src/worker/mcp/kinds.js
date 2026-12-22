@@ -17,7 +17,8 @@ export function fieldText(f) {
       return `${f.path} (${label}${range}${f.default !== undefined && f.default !== null ? `, default ${f.default}` : ''})`;
     }
     case 'bool': return `${f.path} (${label}true or false)`;
-    case 'text': return `${f.path} (${label}text)`;
+    case 'text': return `${f.path} (${label}text${f.optional ? ', may be left out' : ''})`;
+    case 'choice': return `${f.path} (${list(f.options.filter(o => o.value !== null).map(o => o.value), 'or')}, may be left out)`;
     case 'point': return `${f.path} (${label}a point)`;
     case 'points': return `${f.path} (${label}${commas(f.min)} to ${commas(f.max)} points)`;
     default: return `${f.path} (${label}${unit ? `in${unit}` : 'a value'})`.replace(', )', ')');
@@ -32,7 +33,7 @@ export function kindText(k) {
 /** Every kind, one line each, in the registry's order. */
 export const kindsText = () => KINDS.map(kindText).join('\n');
 
-/** The kind names: ['point', 'line', 'surface']. */
+/** The kind names: ['point', 'line', 'arc', ...]. */
 export const kindNames = () => KINDS.map(k => k.kind);
 
 /** Every field of every kind once, by path (the first kind's field when two kinds share a path). */
@@ -50,8 +51,8 @@ export function pathsText() {
     if (f.type === 'points') { one.push(`${f.path}.N`); num.push(`${f.path}.N.z`); }
     else if (f.type === 'point') { one.push(f.path); num.push(`${f.path}.z`); }
   }
-  const parts = ['name', `a whole field (${list(fields.map(f => f.path), 'or')})`];
-  if (one.length) parts.push(`one point (${list(one, 'or')}), as {x, y, z}`, `one number of a point (${list(num, 'or')}, or .x or .y)`);
+  const parts = ['name', 'layer (null for its own)', `a whole field (${list(fields.map(f => f.path), 'or')})`];
+  if (one.length) parts.push(`one point (${list(one, 'or')}), as {x, y, z}`, `one number of a point (${list(num, 'or')}, or .x or .y; points.N.bulge in a line)`);
   return `${parts.join('; ')}. N counts from 0, so her "point 4" is points.3.`;
 }
 
@@ -61,6 +62,7 @@ function fieldSchema(f) {
     case 'number': return { type: 'number' };
     case 'bool': return { type: 'boolean' };
     case 'text': return { type: 'string' };
+    case 'choice': return { type: 'string', enum: f.options.filter(o => o.value !== null).map(o => o.value) };
     case 'point': return { type: ['object', 'array'] };
     case 'points': return { type: 'array', items: { type: ['object', 'array'] } };
     default: return {};
@@ -68,11 +70,11 @@ function fieldSchema(f) {
 }
 
 /**
- * The schema of one new object: its kind (one of the registry's), an optional name, and every kind's fields. Which fields
+ * The schema of one new object: its kind (one of the registry's), an optional name and layer, and every kind's fields. Which fields
  * a kind takes, and their ranges, are checked by the kind itself, which says so in her words.
  */
 export function objectSchema() {
-  const properties = { kind: { type: 'string', enum: kindNames() }, name: { type: 'string', maxLength: OBJECT_LIMITS.nameMax } };
+  const properties = { kind: { type: 'string', enum: kindNames() }, name: { type: 'string', maxLength: OBJECT_LIMITS.nameMax }, layer: { type: 'string', maxLength: 60 } };
   for (const k of KINDS) {
     for (const f of k.fields) {
       const s = fieldSchema(f);

@@ -40,7 +40,7 @@ test('the one minute test through the connector', async () => {
   });
   assert.equal(add.isError, false, add.summary);
   assert.ok(Date.now() - started < 2000, `${Date.now() - started} ms`);
-  assert.match(add.summary, /^Added Ground and Site boundary\. Ground \(S1, surface\): Points 441, .*Lowest level 98 ft, Highest level 105 ft, .*Contours every 1 ft, \d+ lines\. Site boundary \(L1, line\): Points 4, Perimeter 880 ft, Area 48400 sq ft\. Say "undo" to put it back\.$/);
+  assert.match(add.summary, /^Added Ground and Site boundary\. Ground \(S1, surface\): Points 441, .*Minimum elevation 98 ft, Maximum elevation 105 ft, .*Contours every 1 ft, \d+ lines\. Site boundary \(L1, line\): Points 4, Perimeter 880 ft, Area 48400 sq ft\. Say "undo" to put it back\.$/);
   const ground = add.data.objects[0];
   assert.deepEqual([ground.measures.points, ground.measures.planArea, ground.measures.lowest, ground.measures.highest], [441, 40000, 98, 105]);
   assert.ok(ground.contours.lines >= 7);
@@ -60,7 +60,7 @@ test('the one minute test through the connector', async () => {
   const beforeDrag = docText(t, p.id);
   const drag = await t.call('POST', `/api/projects/${p.id}/changes`, { body: { ops: [{ op: 'set_object', object: 'S1', path: 'points.0.z', value: r3(points[0][2] + 3) }] } });
   assert.equal(drag.status, 200, drag.text);
-  assert.equal(drag.json.change.summary, 'Level of point 1 of Ground set to 105 ft (was 102 ft)');
+  assert.equal(drag.json.change.summary, 'Elevation of point 1 of Ground set to 105 ft (was 102 ft)');
   const pageUndo = await t.call('POST', `/api/projects/${p.id}/undo`, { body: {} });
   assert.equal(pageUndo.status, 200, pageUndo.text);
   assert.equal(docText(t, p.id), beforeDrag);
@@ -82,7 +82,7 @@ test('the one minute test through the connector', async () => {
   assert.equal(lower.isError, false, lower.summary);
   assert.equal(lower.data.objects[0].measures.highest, 103);
   assert.equal(lower.data.objects[0].measures.lowest, 98);
-  assert.match(lower.summary, /^Level of point \d+ of Ground set to [\d.]+ ft \(was [\d.]+ ft\) and \d+ more changes\. Ground \(S1, surface\): .*Highest level 103 ft/);
+  assert.match(lower.summary, /^Elevation of point \d+ of Ground set to [\d.]+ ft \(was [\d.]+ ft\) and \d+ more changes\. Ground \(S1, surface\): .*Maximum elevation 103 ft/);
   const lowered = await poll(seq);
   assert.equal(lowered.changes[0].summary, 'Lower the mound by 2 ft');
   assert.equal(Math.max(...lowered.project.objects[0].points.map(q => q.z)), 103);

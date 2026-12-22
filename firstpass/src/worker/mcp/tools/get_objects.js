@@ -18,7 +18,7 @@ const listsOf = o => ((kindOf(o) || { fields: [] }).fields).filter(f => f.type =
 export default {
   name: 'get_objects',
   title: 'Objects with their measures',
-  description: `The objects (all, or those named; at most ${OBJECTS_MAX} in one answer): fields, box, measures (length, area, levels, slope; units in measures_key), contour lines, and the project's seq. points: true adds the points as [x, y, z], at most ${commas(POINTS_MAX)} in one answer; the first is her point 1, path points.0. One object's longer list comes in parts: from is the first point given (points_next in the answer).`,
+  description: `The objects (all, or those named; at most ${OBJECTS_MAX} in one answer): fields, box, measures (length, area, elevations, slope; units in measures_key), contour lines, and the project's seq. points: true adds the points as [x, y, z] (a fourth number is a bulge), at most ${commas(POINTS_MAX)} in one answer; the first is her point 1, path points.0. One object's longer list comes in parts: from is the first point given (points_next in the answer).`,
   inputSchema: {
     type: 'object',
     properties: {

@@ -56,7 +56,8 @@ function entityOf(rec) {
   switch (rec.type) {
     case 'LINE': e.a = point(rec.raw, 10, 'line start'); e.b = point(rec.raw, 11, 'line end'); break;
     case 'ARC': e.c = point(rec.raw, 10, 'arc centre'); e.r = num(first(rec.raw, 40), 'radius'); e.start = num(first(rec.raw, 50), 'start'); e.end = num(first(rec.raw, 51), 'end'); break;
-    case 'TEXT': e.at = point(rec.raw, 10, 'text'); e.height = num(first(rec.raw, 40), 'height'); e.text = first(rec.raw, 1); break;
+    case 'CIRCLE': e.c = point(rec.raw, 10, 'circle centre'); e.r = num(first(rec.raw, 40), 'radius'); break;
+    case 'TEXT': e.rotation = num(first(rec.raw, 50) ?? '0', 'rotation'); e.at = point(rec.raw, 10, 'text'); e.height = num(first(rec.raw, 40), 'height'); e.text = first(rec.raw, 1); break;
     case 'POINT': e.at = point(rec.raw, 10, 'point'); break;
     case 'VERTEX': e.at = point(rec.raw, 10, 'vertex'); e.flags = num(first(rec.raw, 70) ?? '0', 'vertex flags'); break;
     case '3DFACE':
@@ -132,7 +133,7 @@ export function readDxf(text) {
     }
     if (rec.type === 'ENDTAB') { table = null; continue; }
     if (!table) throw new Error(`a ${rec.type} record outside a table`);
-    tables[table].push({ type: rec.type, handle: first(rec.raw, 5) ?? first(rec.raw, 105), owner: first(rec.raw, 330), name: first(rec.raw, 2), color: first(rec.raw, 62), raw: rec.raw });
+    tables[table].push({ type: rec.type, handle: first(rec.raw, 5) ?? first(rec.raw, 105), owner: first(rec.raw, 330), name: first(rec.raw, 2), color: first(rec.raw, 62), linetype: first(rec.raw, 6), raw: rec.raw });
   }
 
   const blocks = records(sections.BLOCKS || []).map((r) => ({ type: r.type, handle: first(r.raw, 5), owner: first(r.raw, 330), name: first(r.raw, 2), raw: r.raw }));

@@ -151,8 +151,8 @@ test('refusals in plain words: no surface for LandXML; a line with levels on onl
   const half = await t.call('GET', `/api/projects/${p.id}/export/A.dxf`);
   assert.equal(half.status, 200, half.text.slice(0, 300));
   assert.deepEqual(checkDxf(half.text).problems, []);
-  assert.ok(half.text.includes('\r\nFP-LINE-NO-LEVEL\r\n'), 'on its own layer');
-  assert.ok(half.text.includes('\r\nHalf levelled has a level on 2 of its 3 points, so it is drawn flat at level 0 on the layer FP-LINE-NO-LEVEL, without its levels. Give the other points a level to draw it in 3D.\r\n'), 'the note names it');
+  assert.ok(half.text.includes('\r\nFP-LINE-NO-ELEV\r\n'), 'on its own layer');
+  assert.ok(half.text.includes('\r\nHalf levelled has an elevation on 2 of its 3 points, so it is drawn flat at 0 on the layer FP-LINE-NO-ELEV, without its elevations. Give the other points an elevation to draw it in 3D.\r\n'), 'the note names it');
 });
 
 test('a file that fails its own check is never sent: 500 and one plain sentence', async () => {

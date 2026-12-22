@@ -1,7 +1,7 @@
 // The connector's view of a project's objects (docs/design.md, Phase 2, Claude's tools): each object with its fields, its
 // box and its measures (from its kind's own table, so a new kind needs nothing here), its points only when asked for, a
 // plain line Claude reads first, and the refusal that names what exists. Kind-blind: it reads the fields table.
-import { kindOf, objectsOf, shapeOf, measuresOf, boundsOf } from '../engine.js';
+import { kindOf, objectsOf, shapeOf, measuresOf, boundsOf, typeNameOf, layerOf } from '../engine.js';
 import { summarize } from '../store/ops.js';
 import { refuse, UNDO_SAY } from './common.js';
 
@@ -48,8 +48,10 @@ export function pointCount(obj) {
 }
 
 /**
- * One object for Claude: {id, kind, name, ...its fields, counts?, box, measures, contours?}. A list of points is left out
- * unless points is true (then each point is [x, y, z], the shortest form the changes also take); counts gives its length.
+ * One object for Claude: {id, kind, name, type, layer, ...its fields, counts?, box, measures, contours?}. type: what the CAD
+ * original calls it. A list of points is left out
+ * unless points is true (then each point is [x, y, z], with its bulge fourth where an arc starts: the shortest form the
+ * changes also take); counts gives its length.
  * A long list comes in parts: from (counting from 0, as paths do) and count pick the points given; a part says where it
  * starts (points_from) and where the next starts (points_next, left out after the last).
  * shape and measures: worked out here unless given, so a surface is triangulated once for both.
@@ -58,6 +60,8 @@ export function objectView(obj, { points = false, from = 0, count = Infinity, sh
   const kind = kindOf(obj);
   const out = { id: obj.id, kind: obj.kind, name: obj.name };
   if (!kind) return out;
+  out.type = typeNameOf(obj);
+  out.layer = layerOf(obj);
   const s = shape || shapeOf(obj);
   const counts = {};
   let longest = 0;
@@ -66,8 +70,8 @@ export function objectView(obj, { points = false, from = 0, count = Infinity, sh
     if (f.type === 'points') {
       counts[f.path] = Array.isArray(v) ? v.length : 0;
       longest = Math.max(longest, counts[f.path]);
-      if (points && Array.isArray(v)) out[f.path] = v.slice(from, from + count).map(p => [p.x, p.y, p.z]);
-    } else out[f.path] = v;
+      if (points && Array.isArray(v)) out[f.path] = v.slice(from, from + count).map(p => (p.bulge ? [p.x, p.y, p.z, p.bulge] : [p.x, p.y, p.z]));
+    } else if (v !== undefined) out[f.path] = v;
   }
   if (points && (from > 0 || longest > from + count)) {
     out.points_from = from;

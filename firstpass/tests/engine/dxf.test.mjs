@@ -272,6 +272,7 @@ for (const [shapeName, res] of Object.entries(built)) {
     const names = layers.map((l) => l.get(2));
     for (const L of DXF_LAYERS) {
       const row = layers.find((l) => l.get(2) === L.name);
+      if (L.optional && !row) continue;
       assert.ok(row, `layer ${L.name}`);
       assert.equal(Number(row.get(62)), L.color);
       assert.match(L.name, /^FP-[A-Z-]+$/);
@@ -482,8 +483,51 @@ test('outside check: ezdxf reads things with no level on their own layers at lev
   const got = JSON.parse(execFileSync(process.env.FP_EZDXF_PYTHON, ['-I', '-c', script, file], { encoding: 'utf8' }));
   fs.rmSync(dir, { recursive: true, force: true });
   assert.deepEqual(got.audit, [0, 0, 0, 0]);
-  for (const l of ['FP-POINT-NO-LEVEL', 'FP-LINE-NO-LEVEL']) assert.ok(got.layers.includes(l), l);
-  assert.deepEqual(got.points, [['FP-POINT-NO-LEVEL', [c.x + 10, c.y + 10, 0]]]);
-  assert.deepEqual(got.lws, [['FP-LINE-NO-LEVEL', false, objects[1].points.map((p) => [p.x, p.y])]]);
+  for (const l of ['FP-POINT-NO-ELEV', 'FP-LINE-NO-ELEV']) assert.ok(got.layers.includes(l), l);
+  assert.deepEqual(got.points, [['FP-POINT-NO-ELEV', [c.x + 10, c.y + 10, 0]]]);
+  assert.deepEqual(got.lws, [['FP-LINE-NO-ELEV', false, objects[1].points.map((p) => [p.x, p.y])]]);
   assert.deepEqual(got.corners, [...objects[2].points].map((p) => [p.x, p.y, p.z]).sort((a, b) => a[0] - b[0] || a[1] - b[1]), 'every corner is one of her points, exactly');
+});
+
+test('outside check: ezdxf reads circles, arcs, bulges, texts, and her layers with their colors and linetypes', { skip: process.env.FP_EZDXF_PYTHON ? false : 'set FP_EZDXF_PYTHON to a Python with ezdxf to run it' }, () => {
+  const drawing = sampleDrawing();
+  const c = drawing.option.round.center, X = Math.round(c.x), Y = Math.round(c.y);
+  const v = (raw) => { const r = validateObject({ name: raw.id, ...raw }); assert.ok(r.ok, r.problems.join(' ')); return r.value; };
+  const objects = [
+    v({ id: 'C1', kind: 'circle', center: [X, Y, 12], radius: 65 }),
+    v({ id: 'A1', kind: 'arc', center: [X, Y, 4], radius: 40, start: 350, end: 80 }),
+    v({ id: 'L1', kind: 'line', layer: 'C-ROAD CURB \u00e9', closed: true, points: [[X, Y, 5, 1], [X + 30, Y, 5, 1]] }),
+    v({ id: 'T1', kind: 'text', at: [X, Y, 3], text: 'PC 50\u00b0', height: 4, rotation: 30 }),
+  ];
+  const { option, ...rest } = GOLDEN_OPTS;
+  const layers = [{ name: 'C-ROAD CURB \u00e9', color: 30, linetype: 'Phantom' }, { name: 'EMPTY', color: 1, linetype: 'Hidden' }];
+  const text = toDxf(evaluate(drawing.option.round, drawing.project.rules), { ...rest, option, objects, layers });
+  assert.deepEqual(checkDxf(text).problems, []);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fp-dxf-'));
+  const file = path.join(dir, 'kinds.dxf');
+  fs.writeFileSync(file, text);
+  const script = [
+    'import sys, json, ezdxf',
+    'doc = ezdxf.readfile(sys.argv[1]); a = doc.audit(); msp = doc.modelspace()',
+    'q = lambda t, l: [e for e in msp.query(t) if e.dxf.layer == l]',
+    'circ = [[list(e.dxf.center), e.dxf.radius] for e in q("CIRCLE", "FP-LINE")]',
+    'arc = [[list(e.dxf.center), e.dxf.radius, e.dxf.start_angle, e.dxf.end_angle] for e in q("ARC", "FP-LINE")]',
+    'lw = [[e.closed, e.dxf.elevation, [list(map(float, p)) for p in e.get_points("xyb")]] for e in msp.query("LWPOLYLINE") if e.dxf.layer.startswith("C-ROAD")]',
+    'txt = [[e.dxf.text, e.dxf.rotation, list(e.dxf.insert)] for e in q("TEXT", "FP-TEXT")]',
+    'lay = {l.dxf.name: [l.dxf.color, l.dxf.linetype] for l in doc.layers if not l.dxf.name.startswith("FP-")}',
+    'lt = {t.dxf.name: t.simplified_line_pattern() if t.dxf.name in ("Phantom", "Hidden") else None for t in doc.linetypes}',
+    'print(json.dumps({"audit": [len(a.errors), len(a.fixes)], "circ": circ, "arc": arc, "lw": lw, "txt": txt, "lay": lay, "lt": {k: list(v) if v else None for k, v in lt.items()}, "scale": doc.header["$LTSCALE"]}))',
+  ].join('\n');
+  const got = JSON.parse(execFileSync(process.env.FP_EZDXF_PYTHON, ['-I', '-c', script, file], { encoding: 'utf8' }));
+  fs.rmSync(dir, { recursive: true, force: true });
+  assert.deepEqual(got.audit, [0, 0]);
+  assert.deepEqual(got.circ, [[[X, Y, 12], 65]]);
+  assert.deepEqual(got.arc, [[[X, Y, 4], 40, 350, 80]]);
+  assert.deepEqual(got.lw, [[true, 5, [[X, Y, 1], [X + 30, Y, 1]]]]);
+  assert.deepEqual(got.txt.map((t) => t[1]), [30]);
+  assert.ok(/^PC 50(\u00b0|\\U\+00B0)$/.test(got.txt[0][0]), got.txt[0][0]);
+  assert.deepEqual(got.lay['C-ROAD CURB \u00e9'] || got.lay['C-ROAD CURB \\U+00E9'], [30, 'Phantom']);
+  assert.deepEqual(got.lay.EMPTY, [1, 'Hidden']);
+  assert.deepEqual(got.lt.Phantom, [1.25, 0.25, 0.25, 0.25, 0.25, 0.25]);
+  assert.equal(got.scale, 20);
 });

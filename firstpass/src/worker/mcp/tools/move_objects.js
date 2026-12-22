@@ -13,7 +13,7 @@ const SHIFT = { type: 'number', minimum: -1_000_000, maximum: 1_000_000 };
 export default {
   name: 'move_objects',
   title: 'Move objects',
-  description: `Move whole objects (up to ${LIMITS.opsPerChange}) by dx east, dy north and dz up, in feet (negative for west, south, down; to 0.001 ft), as one step she can undo, with your reason as its name. dz moves every level; an empty level stays empty. To lower or raise only some points, use change_objects.`,
+  description: `Move whole objects (up to ${LIMITS.opsPerChange}) by dx east, dy north and dz up, in feet (negative for west, south, down; to 0.001 ft), as one step she can undo, with your reason as its name. dz moves every elevation; an empty one stays empty. To lower or raise only some points, use change_objects.`,
   inputSchema: {
     type: 'object',
     properties: {
@@ -34,7 +34,7 @@ export default {
     if (!shift.dx && !shift.dy && !shift.dz) refuse('Say how far to move them: dx east, dy north or dz up, in feet, not all 0.');
     const r = await applyChange(ctx.db, row, { ops: objects.map(o => ({ op: 'move_object', object: o.id, ...shift })), actor: 'claude', summary: args.reason });
     if (!r.ok) storeRefusal(r);
-    if (r.nothing) return { text: 'Nothing moved: a move of less than 0.001 ft, or only up or down for objects with no levels, changes nothing.', data: { project: { id: row.id, seq: r.seq }, nothing: true } };
+    if (r.nothing) return { text: 'Nothing moved: a move of less than 0.001 ft, or only up or down for objects with no elevations, changes nothing.', data: { project: { id: row.id, seq: r.seq }, nothing: true } };
     return changedAnswer(row, r, before, objects.map(o => o.id));
   },
 };

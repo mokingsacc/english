@@ -19,9 +19,11 @@ export {
 } from './geom.js';
 
 export {
-  KINDS, NAME_MAX, objectsOf, kindOf, kindList, fieldsOf, idNumber, nextId, cleanName, validateObject, shapeOf,
-  measuresOf, gripsOf, boundsOf, pathInfo, getPath, setPath,
+  KINDS, NAME_MAX, objectsOf, kindOf, kindList, fieldsOf, idNumber, nextId, cleanName, validateObject, objectWith, shapeOf,
+  measuresOf, gripsOf, boundsOf, snapsOf, segmentsOf, typeNameOf, pathInfo, getPath, setPath,
 } from './objects.js';
+export { layersOf, layerOf, layerNamed, isBuiltIn, defaultLayer, colorHex, colorName, parseColor, LINETYPES, LAYER_LIMITS } from './layers.js';
+export { moveBy, rotateAbout, scaleAbout, mirrorAcross, transformed } from './transform.js';
 export {
   MERGE_FT, MAX_CONTOUR_LEVELS, triangulate, sample, sampler, contours, boundary, surfaceMeasures, volumeAbove,
 } from './tin.js';

@@ -29,8 +29,8 @@ function wholeList(doc, c) {
   return info.ok && info.part === 'field' && info.field.type === 'points' ? info.field : null;
 }
 
-/** A point as the kinds store it: [x, y, z] becomes {x, y, z}, so a later change to one of its numbers finds it. */
-const asPoint = v => (Array.isArray(v) ? { x: v[0], y: v[1], z: v[2] } : v);
+/** A point as the kinds store it: [x, y, z, bulge?] becomes {x, y, z, bulge?}, so a later change to one of its numbers finds it. */
+const asPoint = v => (Array.isArray(v) ? { x: v[0], y: v[1], z: v[2], ...(v[3] ? { bulge: v[3] } : {}) } : v);
 /** A value for a path, with any point in it in the stored form. */
 function stored(info, value) {
   const v = clone(value);
@@ -60,7 +60,7 @@ function fold(doc, changes) {
       const info = pathInfo(w, c.path);
       if (!info.ok) refuse(info.error);
       if (!setPath(w, info.path, stored(info, c.value))) {
-        refuse(`${obj.name} cannot take that. An earlier change in this list left ${info.path.replace(/\.[xyz]$/, '')} without x, y and z, so ${info.path} cannot be set.`);
+        refuse(`${obj.name} cannot take that. An earlier change in this list left ${info.path.replace(/\.([xyz]|bulge)$/, '')} without x, y and z, so ${info.path} cannot be set.`);
       }
     }
   }
@@ -90,7 +90,7 @@ export default {
             properties: {
               object: { type: 'string', maxLength: 20, description: 'Its id, such as S1.' },
               path: { type: 'string', maxLength: 40 },
-              value: { description: 'The new value: a number, {x, y, z}, true or false, text, or null to take a level away. Without path: {fields}.' },
+              value: { description: 'The new value: a number, {x, y, z}, true or false, text, or null to take an elevation away. Without path: {fields}.' },
             },
             required: ['object', 'value'],
             additionalProperties: false,
@@ -110,7 +110,7 @@ export default {
     if (args.seq != null && args.seq > row.seq) {
       refuse(`seq ${args.seq} is ahead of this project, which is at change ${row.seq}. Give the seq from the answer you read the objects from.`);
     }
-    // A field sent as null in {fields} counts as left out; a value null with a path takes a level away, as before.
+    // A field sent as null in {fields} counts as left out; a value null with a path takes an elevation away, as before.
     const changes = args.changes.map(c => (c.path == null ? { ...c, value: dropNullFields(c.value) } : c));
     if (args.seq == null) {
       for (const c of changes) {

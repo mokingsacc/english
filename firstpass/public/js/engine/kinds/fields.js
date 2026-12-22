@@ -1,14 +1,19 @@
-// Shared checks for the kinds' fields (public/js/engine/kinds/): a point, a list of points, a number, a yes or no and the
-// unknown fields, each refused in plain words with the label and unit, and never throwing. Not a kind itself: the kinds
-// are listed in kinds/index.js. Every coordinate and level is kept to 0.001 ft, so the stored text stays short and a
-// shift by a whole number of thousandths of a foot can always be taken back exactly.
+// Shared checks for the kinds' fields (public/js/engine/kinds/): a point, a list of points, a number, a yes or no, a
+// choice, a text and the unknown fields, each refused in plain words with the label and unit, and never throwing. Not a
+// kind itself: the kinds are listed in kinds/index.js. Every coordinate and elevation is kept to 0.001 ft, so the stored
+// text stays short and a shift by a whole number of thousandths of a foot can always be taken back exactly.
+//
+// A field's type (kind.fields[].type): 'point', 'points' (with bulge: true a point may carry the bulge of the arc that
+// starts there, curves.js), 'number', 'bool', 'text', 'choice' (options: [{ value, label }], null for none). A field
+// marked optional is left out of the stored object while it is empty, so a drawing from before it reads the same.
 import { paramFor } from '../roundabout/params.js';
 import { whole } from '../format.js';
 
-/** Eastings and northings: the same range as the roundabout's centre. Levels: below sea level to above any summit. */
+/** Eastings and northings: the same range as the roundabout's center. Elevations: below sea level to above any summit. */
 export const COORD = { min: paramFor('center.x').min, max: paramFor('center.x').max };
 export const LEVEL = { min: -1000, max: 20000 };
-export const COMMON = ['id', 'kind', 'name'];   // the keys every object has besides its kind's fields
+export const BULGE_MAX = 1000;                           // a sweep within half a degree of a whole turn
+export const COMMON = ['id', 'kind', 'name', 'layer'];   // the keys an object has besides its kind's fields
 
 /** To the nearest 0.001 ft. */
 export const r3 = (v) => {
@@ -23,18 +28,22 @@ export const ft = (v) => (typeof v === 'number' && Number.isFinite(v) ? String(r
 export const pointWords = (i) => `point ${i + 1}`;
 
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
+/** A bulge as kept: to ten million, small enough that a 1,000 ft chord's arc keeps its place to a thousandth of a foot. */
+export const r7 = (v) => { const r = Math.round(v * 1e7) / 1e7; return r === 0 ? 0 : r; };
+/** "A" or "An" before a word. */
+export const aOrAn = (word) => (/^[aeiou]/i.test(word) ? 'An' : 'A');
 const range = (label, whose, lim, v, unit = 'ft') =>
   `${label} of ${whose} must be between ${whole(lim.min)} and ${whole(lim.max)} ${unit}; ${ft(v)} ${unit} is outside that range.`;
 
 /**
- * One point, given as {x, y, z} or [x, y, z]: { value: {x, y, z}, problems }. needZ: the level must be a number (a
- * surface); otherwise a missing level is kept as null.
+ * One point, given as {x, y, z} or [x, y, z]: { value: {x, y, z}, problems }. needZ: the elevation must be a number (a
+ * surface); otherwise a missing one is kept as null. withBulge: a fourth value, bulge, is kept when it is not 0.
  */
-export function cleanPoint(raw, whose, { needZ = false } = {}) {
-  let x, y, z;
-  if (Array.isArray(raw)) [x, y, z] = raw;
-  else if (raw !== null && typeof raw === 'object') ({ x, y, z } = raw);
-  else return { value: null, problems: [`Give ${whose} as x (easting), y (northing) and z (level), in feet.`] };
+export function cleanPoint(raw, whose, { needZ = false, withBulge = false } = {}) {
+  let x, y, z, bulge;
+  if (Array.isArray(raw)) [x, y, z, bulge] = raw;
+  else if (raw !== null && typeof raw === 'object') ({ x, y, z, bulge } = raw);
+  else return { value: null, problems: [`Give ${whose} as x (easting), y (northing) and z (elevation), in feet.`] };
   const problems = [];
   const coord = (v, label) => {
     if (!isNum(v)) { problems.push(`${label} of ${whose} must be a number in ft.`); return null; }
@@ -44,26 +53,33 @@ export function cleanPoint(raw, whose, { needZ = false } = {}) {
   const cx = coord(x, 'Easting'), cy = coord(y, 'Northing');
   let cz = null;
   if (z === undefined || z === null) {
-    if (needZ) problems.push(`Level of ${whose} must be a number in ft. Every point of a surface needs a level.`);
-  } else if (!isNum(z)) problems.push(`Level of ${whose} must be a number in ft${needZ ? '' : ', or left empty'}.`);
-  else if (z < LEVEL.min || z > LEVEL.max) problems.push(range('Level', whose, LEVEL, z));
+    if (needZ) problems.push(`Elevation of ${whose} must be a number in ft. Every point of a surface needs an elevation.`);
+  } else if (!isNum(z)) problems.push(`Elevation of ${whose} must be a number in ft${needZ ? '' : ', or left empty'}.`);
+  else if (z < LEVEL.min || z > LEVEL.max) problems.push(range('Elevation', whose, LEVEL, z));
   else cz = r3(z);
-  return { value: problems.length ? null : { x: cx, y: cy, z: cz }, problems };
+  let cb = 0;
+  if (bulge !== undefined && bulge !== null && bulge !== 0) {
+    if (!withBulge) problems.push(`${whose.charAt(0).toUpperCase()}${whose.slice(1)} cannot have a bulge: only the points of a polyline can.`);
+    else if (!isNum(bulge) || Math.abs(bulge) > BULGE_MAX) problems.push(`Bulge of ${whose} must be a number between -${BULGE_MAX} and ${BULGE_MAX}: the tangent of a quarter of the arc's angle, positive to the left.`);
+    else cb = r7(bulge);
+  }
+  return { value: problems.length ? null : { x: cx, y: cy, z: cz, ...(cb ? { bulge: cb } : {}) }, problems };
 }
 
 /**
  * A list of points: { value: [{x, y, z}], problems }. At most three points' problems are spelled out, then a count.
  * what: the kind's title in lower case ("surface"), for the count sentences.
  */
-export function cleanPoints(raw, { what, min, max, needZ = false }) {
-  if (!Array.isArray(raw)) return { value: null, problems: [`The points of a ${what} must be a list, each point with x, y and z in feet.`] };
-  if (raw.length < min) return { value: null, problems: [`A ${what} needs at least ${whole(min)} points; this one has ${whole(raw.length)}.`] };
-  if (raw.length > max) return { value: null, problems: [`A ${what} has at most ${whole(max)} points; this one has ${whole(raw.length)}.`] };
+export function cleanPoints(raw, { what, min, max, needZ = false, withBulge = false }) {
+  const a = aOrAn(what);
+  if (!Array.isArray(raw)) return { value: null, problems: [`The points of ${a.toLowerCase()} ${what} must be a list, each point with x, y and z in feet.`] };
+  if (raw.length < min) return { value: null, problems: [`${a} ${what} needs at least ${whole(min)} points; this one has ${whole(raw.length)}.`] };
+  if (raw.length > max) return { value: null, problems: [`${a} ${what} has at most ${whole(max)} points; this one has ${whole(raw.length)}.`] };
   const value = new Array(raw.length);
   const problems = [];
   let bad = 0;
   for (let i = 0; i < raw.length; i++) {
-    const p = cleanPoint(raw[i], pointWords(i), { needZ });
+    const p = cleanPoint(raw[i], pointWords(i), { needZ, withBulge });
     if (p.problems.length) {
       bad++;
       if (bad <= 3) problems.push(...p.problems);
@@ -90,6 +106,24 @@ export function cleanBool(raw, field, whose, fallback = false) {
   return { value: raw, problems: [] };
 }
 
+/** One of a field's options, by its value: { value, problems }. A missing one takes fallback (null for none). */
+export function cleanChoice(raw, field, whose, fallback = null) {
+  if (raw === undefined || raw === null || raw === '') return { value: fallback, problems: [] };
+  const o = field.options.find((x) => x.value === raw) || field.options.find((x) => typeof raw === 'string' && x.label.toLowerCase() === raw.trim().toLowerCase());
+  if (o) return { value: o.value, problems: [] };
+  const names = field.options.filter((x) => x.value !== null).map((x) => x.value);
+  return { value: null, problems: [`${field.label} of ${whose} must be one of ${names.join(', ')}, or left empty.`] };
+}
+
+/** A text field, one or more lines: { value, problems }. Control characters go, except the ends of lines. */
+export function cleanTextField(raw, field, whose) {
+  if (typeof raw !== 'string') return { value: null, problems: [`${field.label} of ${whose} must be text.`] };
+  const s = raw.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, ' ').split('\n').map((l) => l.replace(/\s+$/, '')).join('\n').replace(/^\n+|\n+$/g, '');
+  if (!s.trim()) return { value: null, problems: [`${field.label} of ${whose} cannot be empty.`] };
+  if (s.length > field.max) return { value: null, problems: [`${field.label} of ${whose} can be at most ${field.max} characters.`] };
+  return { value: s, problems: [] };
+}
+
 /** The fields raw has that the kind does not: a sentence naming the first and listing the kind's fields, or null. */
 export function unknownFields(raw, kind) {
   const known = new Set([...COMMON, ...kind.fields.map((f) => f.path)]);
@@ -97,7 +131,7 @@ export function unknownFields(raw, kind) {
   if (!extra.length) return null;
   const names = kind.fields.map((f) => f.path);
   const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
-  return `A ${kind.title.toLowerCase()} has no field called "${String(extra[0]).slice(0, 30)}". Its field${names.length === 1 ? ' is' : 's are'} ${list}.`;
+  return `${aOrAn(kind.title)} ${kind.title.toLowerCase()} has no field called "${String(extra[0]).slice(0, 30)}". Its field${names.length === 1 ? ' is' : 's are'} ${list}.`;
 }
 
 /** Where a new object goes when none is given: ctx.near, a point {x, y} in state plane feet, or the origin. */

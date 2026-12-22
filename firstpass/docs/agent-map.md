@@ -71,7 +71,7 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - src/worker/mcp/registry.js: The connector's tool registry: every tool is one file in mcp/tools/ that default-exports {name, title, description,
 - src/worker/mcp/schema.js: The connector's description of a parameter path, built from the engine's parameters table, so a new parameter there
 - src/worker/mcp/server.js: The connector for Claude (MCP over Streamable HTTP, tools only, stateless: each request is one JSON-RPC POST answered
-- src/worker/mcp/tools/add_objects.js: Connector tool add_objects: up to 50 new objects (points, lines and closed shapes, surfaces, and any kind added to the
+- src/worker/mcp/tools/add_objects.js: Connector tool add_objects: up to 50 new objects (points, lines and closed shapes, arcs, circles, text, surfaces, and
 - src/worker/mcp/tools/add_option.js: Connector tool add_option: a new option beside the others, as a copy of one (from) or the standard roundabout, as one
 - src/worker/mcp/tools/bugs.js: Connector tool bugs: problem reports, for the owner's Claude Code fix loop (claude/skills/fix-bugs/SKILL.md). One tool
 - src/worker/mcp/tools/change_legs.js: Connector tool change_legs: adds legs to an option's roundabout (each by its bearing, with the standard leg's other
@@ -116,7 +116,7 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/app/model-index.js: What the drawing is made of, for picking and zooming: every primitive of an evaluate result with the object that owns
 - public/js/app/newer.js: Notices a project that appeared since the page opened, such as one Claude just made with new_project, and offers it
 - public/js/app/object-drag.js: Dragging one point of an object by its grip, for every view: the plan view (ui/viewport.js) hands it plan points, the
-- public/js/app/object-ops.js: The four object changes (docs/design.md, Phase 2, Changes), shared by the page (app/ops.js) and the server
+- public/js/app/object-ops.js: The changes to objects and layers (docs/design.md, Phase 2, Changes), shared by the page (app/ops.js) and the server
 - public/js/app/object-scene.js: What a view needs to draw the objects in one frame (docs/design.md Phase 2): each object's entry from the shape cache
 - public/js/app/ops.js: The page's side of the change ops (docs/design.md, Server; the server's own copy is src/worker/store/ops.js): builders
 - public/js/app/prefs.js: Remembered settings on this browser only (palette sizes, which palettes are open, display layers, toggles): a small
@@ -148,6 +148,7 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/commands/panorama.js: PANORAMA: shows or hides the Panorama window (Checks and Compare) under the drawing.
 - public/js/commands/parser.js: The command line's words, in the manner of a CAD command line, as pure functions (tests/page/commands.test.mjs): finding a command
 - public/js/commands/plan.js: PLAN: the drawing from above again, north up, in place of the 3D view (the choice remembered on this browser). It can
+- public/js/commands/point-words.js: The transparent point words of the CAD original's civil toolbar, typed with an apostrophe while a command waits for a
 - public/js/commands/point.js: POINT (PO): places points, each with an optional level, such as spot levels or survey shots (docs/design.md Phase 2).
 - public/js/commands/properties.js: PROPERTIES (PR): opens the Properties palette for the selection. Ctrl+1 does the same.
 - public/js/commands/qsave.js: QSAVE (SAVE): every change is saved as she makes it; this sends anything still waiting and says where things stand.
@@ -191,6 +192,8 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/engine/checks/speed-consistency.js: Speed consistency: on each leg, the entry speed V1 against the leg's own circulating speed (V2, or V4 when
 - public/js/engine/checks/truck-turns.js: Truck turns: the swept path of a design truck through each movement. Built in a later part of First Pass;
 - public/js/engine/crs.js: State plane coordinates for California: latitude and longitude to and from the California Coordinate System of 1983
+- public/js/engine/curves.js: Arcs of drawn objects: a polyline's bulged segments, arcs and circles, as plain numbers. Shared by the kinds
+- public/js/engine/edit.js: The geometry behind the editing commands and the object snaps: where lines and arcs cross, the nearest and the
 - public/js/engine/evaluate.js: evaluate(roundabout, rules) -> { ok, problems, geometry, movements, legs, checks, headline }
 - public/js/engine/export/dxf.js: DXF export: an evaluate() result as an ASCII DXF drawing, version R2000 (AC1015), to open in her CAD program.
 - public/js/engine/export/index.js: The exports registry (docs/design.md, Modular rule). Each export is one file in this folder that default-exports
@@ -199,11 +202,15 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/engine/format.js: Number formatting for the sentences the engine writes. Plain and the same everywhere (no locale).
 - public/js/engine/geom.js: Plane geometry on true line segments and circular arcs.
 - public/js/engine/index.js: The engine's public API. The page and the server import from here (and from the parameter, model and
-- public/js/engine/kinds/fields.js: Shared checks for the kinds' fields (public/js/engine/kinds/): a point, a list of points, a number, a yes or no and the
+- public/js/engine/kinds/arc.js: The arc kind: a center, a radius and two directions from the center, in degrees counterclockwise from east, as the CAD
+- public/js/engine/kinds/circle.js: The circle kind: a center with an optional elevation, and a radius.
+- public/js/engine/kinds/fields.js: Shared checks for the kinds' fields (public/js/engine/kinds/): a point, a list of points, a number, a yes or no, a
 - public/js/engine/kinds/index.js: The kinds registry (docs/design.md, Phase 2, Kinds). Each kind is one file in this folder that default-exports
-- public/js/engine/kinds/line.js: The line kind: a polyline through 2 to 2,000 points, open or closed into a shape, each point with an optional level
-- public/js/engine/kinds/point.js: The point kind: one position with an optional level, such as a spot level or a survey shot (docs/design.md, Phase 2).
-- public/js/engine/kinds/surface.js: The surface kind: ground made from 3 to 5,000 points, each with a level; the triangles (Delaunay, engine/tin.js) and the
+- public/js/engine/kinds/line.js: The line kind: a line or a polyline through 2 to 2,000 points, open or closed, each point with an optional elevation
+- public/js/engine/kinds/point.js: The point kind: one position with an optional elevation and description, such as a spot elevation or a survey shot
+- public/js/engine/kinds/surface.js: The surface kind: ground made from 3 to 5,000 points, each with an elevation; the triangles (Delaunay, engine/tin.js) and the
+- public/js/engine/kinds/text.js: The text kind: words in the drawing, at a place, a height in feet and an angle, one or more lines.
+- public/js/engine/layers.js: The drawing's layers: the ones every drawing has (the roundabout's parts, and where each kind of object goes unless
 - public/js/engine/objects.js: What every object shares, whatever its kind (docs/design.md, Phase 2: any object, and 3D): the kinds registry, an object
 - public/js/engine/qp.js: Box-constrained quadratic programme with a pentadiagonal symmetric positive definite matrix:
 - public/js/engine/roundabout/corridor.js: The corridor a fastest path must stay inside, for one movement from leg i to leg j.
@@ -215,6 +222,7 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/engine/rules.js: Design limits and constants. Every number the engine uses to judge or build a design lives here,
 - public/js/engine/sight.js: Sight distance.
 - public/js/engine/tin.js: The triangulated ground surface (TIN) maths (docs/design.md, Phase 2): a Delaunay triangulation of points in plan, the
+- public/js/engine/transform.js: Moving, turning, scaling and mirroring drawn objects: each maker gives a T that a kind's transform (kinds/<kind>.js)
 - public/js/shared/report-prompt.js: The line Report a problem's Copy for Claude puts on her clipboard (report-sheet.js), kept pure so it can be tested. It
 - public/js/shared/report-sheet.js: Report a problem: the sheet, loaded only when opened (ported from practice-hub). One text box, Add a screenshot, and
 - public/js/shared/report.js: Report a problem, loaded by the page (ported from practice-hub; report-sheet.js explains). Kept small: breadcrumbs, the

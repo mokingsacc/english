@@ -32,7 +32,7 @@ async function exportFile(request, env, ctx, params, url, user) {
   let text;
   try {
     const result = format.scope === 'project' ? null : evaluate(opt.round, doc.rules || {});
-    text = format.build(result, { name: doc.name, epsg: doc.epsg, option: { id: opt.id, name: opt.name }, units, objects: objectsOf(doc) });
+    text = format.build(result, { name: doc.name, epsg: doc.epsg, option: { id: opt.id, name: opt.name }, units, objects: objectsOf(doc), layers: doc.layers });
   } catch (e) {
     if (e && e.refused) throw new HttpError(422, e.message);
     throw e;

@@ -7,8 +7,9 @@
 //   op.addLeg(option, bearing?)  op.removeLeg(option, leg)  op.setRule(rule, value | null)
 //   op.setSite(lat, lon, epsg?, option?)  places the drawing at a place in California (see placeSite)
 //   op.addObject({kind, ...fields}, {id?, name?, index?, near?})  op.removeObject(id)  op.setObject(id, path, value)
-//   op.putObject(id, {...fields})  the objects (docs/design.md, Phase 2): resolved and applied by object-ops.js, the
-//                                  very code the server runs, so the page and the server keep the same objects
+//   op.putObject(id, {...fields})  op.moveObject(id, dx, dy, dz?)  op.putLayer({name, color, linetype})
+//   op.removeLayer(name)  op.renameLayer(name, new name)  the objects and layers (docs/design.md, Phase 2): resolved and
+//                                  applied by object-ops.js, the very code the server runs
 //   applyOps(project, ops) -> new project (the input is not changed), throws OpRefused with a sentence she reads
 //   changeParts(project, items) -> [[op, ...], ...] many ops cut into changes the server takes (at most 60 ops each,
 //                                  and small enough for one stored row); an item that is a list of ops stays in one change
@@ -44,6 +45,10 @@ export const op = {
   removeObject: (id) => ({ op: 'remove_object', object: id }),
   setObject: (id, path, value) => ({ op: 'set_object', object: id, path, value }),
   putObject: (id, value) => ({ op: 'put_object', object: id, value }),
+  moveObject: (id, dx, dy, dz = 0) => ({ op: 'move_object', object: id, dx, dy, dz }),
+  putLayer: (layer) => ({ op: 'put_layer', layer }),
+  removeLayer: (name) => ({ op: 'remove_layer', layer: name }),
+  renameLayer: (layer, name) => ({ op: 'rename_layer', layer, name }),
 };
 
 // ---------------------------------------------------------------- the site: a place in California
@@ -250,7 +255,7 @@ for (const name of OBJECT_OPS) {
 }
 
 const drawingOf = (p) => ({ name: p.name, epsg: p.epsg ?? null, site: p.site ?? null, rules: p.rules || {}, options: p.options,
-  objects: Array.isArray(p.objects) ? p.objects : [] });
+  layers: Array.isArray(p.layers) ? p.layers : [], objects: Array.isArray(p.objects) ? p.objects : [] });
 
 /** The project with the ops applied in order (each sees the ones before). Throws OpRefused. */
 export function applyOps(project, ops) {

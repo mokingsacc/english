@@ -186,12 +186,12 @@ test('add_objects: bad input is refused in plain words that say what exists', as
   const { t, p, c } = await fresh();
   const before = docText(t, p.id);
   const refusals = [
-    [{ objects: [{ kind: 'blob' }], reason: 'x' }, /^Fix these and call add_objects again: objects\[0\]\.kind must be one of "point", "line", "surface" \(got "blob"\)\.$/],
+    [{ objects: [{ kind: 'blob' }], reason: 'x' }, /^Fix these and call add_objects again: objects\[0\]\.kind must be one of "point", "line", "arc", "circle", "text", "surface" \(got "blob"\)\.$/],
     [{ objects: [{ name: 'No kind' }], reason: 'x' }, /objects\[0\]\.kind is needed\./],
     [{ objects: [{ kind: 'surface', closed: true, points: grid(c.x, c.y, 3, 5, () => 1) }], reason: 'x' }, /^Surface 1 cannot be added\. A surface has no field called "closed"\. Its fields are points and interval\.$/],
-    [{ objects: [{ kind: 'surface', points: [[c.x, c.y, 1], [c.x + 5, c.y, null], [c.x, c.y + 5, 2]] }], reason: 'x' }, /^Surface 1 cannot be added\. Level of point 2 must be a number in ft\. Every point of a surface needs a level\.$/],
-    [{ objects: [{ kind: 'line', points: [[c.x, c.y, 1]] }], reason: 'x' }, /^Line 1 cannot be added\. A line needs at least 2 points; this one has 1\.$/],
-    [{ objects: [{ kind: 'point', at: { x: c.x, y: c.y, z: 25000 } }], reason: 'x' }, /^Point 1 cannot be added\. Level of the point must be between -1,000 and 20,000 ft; 25000 ft is outside that range\.$/],
+    [{ objects: [{ kind: 'surface', points: [[c.x, c.y, 1], [c.x + 5, c.y, null], [c.x, c.y + 5, 2]] }], reason: 'x' }, /^Surface 1 cannot be added\. Elevation of point 2 must be a number in ft\. Every point of a surface needs an elevation\.$/],
+    [{ objects: [{ kind: 'line', points: [[c.x, c.y, 1]] }], reason: 'x' }, /^Polyline 1 cannot be added\. A polyline needs at least 2 points; this one has 1\.$/],
+    [{ objects: [{ kind: 'point', at: { x: c.x, y: c.y, z: 25000 } }], reason: 'x' }, /^Point 1 cannot be added\. Elevation of the point must be between -1,000 and 20,000 ft; 25000 ft is outside that range\.$/],
     [{ objects: [{ kind: 'point', colour: 'red' }], reason: 'x' }, /objects\[0\] has no field colour\./],
     [{ objects: [{ kind: 'point', name: 'x'.repeat(61) }], reason: 'x' }, /objects\[0\]\.name is 61 characters; at most 60\./],
     [{ objects: Array.from({ length: 51 }, () => ({ kind: 'point' })), reason: 'x' }, /objects holds at most 50 items \(got 51\)\./],
@@ -227,13 +227,13 @@ test('change_objects: one part, several fields, a level taken away, refusals, no
   const { t, p, c } = await fresh();
   await threeObjects(t, c);
   const steps = [
-    [[{ object: 'S1', path: 'points.3.z', value: 102.5 }], /^Level of point 4 of Ground set to 102\.5 ft \(was 100 ft\)\. Ground \(S1, surface\): .*Highest level 102\.5 ft/],
+    [[{ object: 'S1', path: 'points.3.z', value: 102.5 }], /^Elevation of point 4 of Ground set to 102\.5 ft \(was 100 ft\)\. Ground \(S1, surface\): .*Maximum elevation 102\.5 ft/],
     [[{ object: 'S1', path: 'points.3', value: [c.x + 31, c.y - 1, 100] }], /^Moved point 4 of Ground by /],
     [[{ object: 'S1', value: { interval: 0.5, name: 'Existing ground' } }], /^Contour interval of Ground set to 0\.5 ft \(was 1 ft\), and renamed it "Existing ground"\./],
     [[{ object: 'S1', value: { points: grid(c.x, c.y, 4, 10, () => 95) } }], /^Lowered Ground by 5 ft\./, 'seq'],
-    [[{ object: 'L1', path: 'points.0.z', value: null }], /^Level of point 1 of Edge taken away \(was 100 ft\)\./],
+    [[{ object: 'L1', path: 'points.0.z', value: null }], /^Elevation of point 1 of Edge taken away \(was 100 ft\)\./],
     [[{ object: 'L1', path: 'closed', value: false }], /^Opened Edge\./],
-    [[{ object: 'P1', path: 'at.z', value: 99 }, { object: 'P1', path: 'name', value: 'Spot level' }], /^Level of Spot set to 99 ft \(was 98\.25 ft\) and 1 more change\./],
+    [[{ object: 'P1', path: 'at.z', value: 99 }, { object: 'P1', path: 'name', value: 'Spot level' }], /^Elevation of Spot set to 99 ft \(was 98\.25 ft\) and 1 more change\./],
   ];
   for (const [changes, want, withSeq] of steps) {
     const before = docText(t, p.id);
@@ -249,9 +249,9 @@ test('change_objects: one part, several fields, a level taken away, refusals, no
   const before = docText(t, p.id);
   const refusals = [
     [[{ object: 'S9', path: 'name', value: 'x' }], /^There is no object S9 in this project\. The objects are S1, L1 and P1\.$/],
-    [[{ object: 'S1', path: 'colour', value: 1 }], /^Ground has no part called "colour"\. Its parts are name, points \(one point is points\.0, its level points\.0\.z\) and interval\. Points count from 0\.$/],
+    [[{ object: 'S1', path: 'colour', value: 1 }], /^Ground has no part called "colour"\. Its parts are name, layer, points \(one point is points\.0, its elevation points\.0\.z\) and interval\. Points count from 0\.$/],
     [[{ object: 'S1', path: 'points.16.z', value: 1 }], /^There is no points\.16: Ground has 16 points, points\.0 to points\.15\.$/],
-    [[{ object: 'S1', path: 'points.2.z', value: null }], /^Ground cannot take that\. Level of point 3 must be a number in ft\. Every point of a surface needs a level\.$/],
+    [[{ object: 'S1', path: 'points.2.z', value: null }], /^Ground cannot take that\. Elevation of point 3 must be a number in ft\. Every point of a surface needs an elevation\.$/],
     [[{ object: 'S1', path: 'interval', value: 500 }], /^Ground cannot take that\. Contour interval of the surface must be between 0\.1 and 100 ft; 500 ft is outside that range\.$/],
     [[{ object: 'S1', value: { kind: 'line' } }], /^Ground is a surface and cannot become a line\. Remove it and add a new one instead\.$/],
     [[{ object: 'S1', value: 5 }], /^Give the new fields of Ground in value\.$/],
@@ -352,7 +352,7 @@ test('move_objects: a 5,000 point surface and several objects in one small step,
     [{ objects: ['S1'], reason: 'x' }, /^Say how far to move them: dx east, dy north or dz up, in feet, not all 0\.$/],
     [{ objects: ['S1'], dx: 0, dy: 0, reason: 'x' }, /not all 0/],
     [{ objects: ['S9'], dx: 1, reason: 'x' }, /^There is no object S9 in this project\. The objects are /],
-    [{ objects: ['S4'], dz: 20000, reason: 'x' }, /^Ground cannot be moved there\. Level of point 1 must be between -1,000 and 20,000 ft; 20100 ft is outside that range\./],
+    [{ objects: ['S4'], dz: 20000, reason: 'x' }, /^Ground cannot be moved there\. Elevation of point 1 must be between -1,000 and 20,000 ft; 20100 ft is outside that range\./],
     [{ objects: ['S1'], dx: 2e6, reason: 'x' }, /dx must be at most 1000000\./],
     [{ objects: ['S1'], dx: 1 }, /reason is needed\./],
     [{ objects: Array.from({ length: 61 }, (_, i) => `P${i + 1}`), dx: 1, reason: 'x' }, /objects holds at most 60 items/],
@@ -462,7 +462,7 @@ test('get_project lists the objects with their measures, and each option\'s cent
   assert.deepEqual(gp.data.objects.map(o => [o.id, o.kind, o.name]), [['S1', 'surface', 'Ground'], ['L1', 'line', 'Edge'], ['P1', 'point', 'Spot']]);
   assert.equal(gp.data.objects[0].measures.planArea, 900);
   assert.equal(gp.data.objects[2].measures.level, 98.25);
-  assert.equal(gp.data.measures_key.level, 'Level, ft');
+  assert.equal(gp.data.measures_key.level, 'Elevation, ft');
 });
 
 test('export_link offers every format in the exports registry, read when listed and when called', async () => {

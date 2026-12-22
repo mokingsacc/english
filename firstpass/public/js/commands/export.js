@@ -57,7 +57,7 @@ export function buildExport(app, format = exportById('dxf'), { units = exportUni
     const result = format.scope === 'project' ? null : app.evaluateOption(opt);
     text = format.build(result, {
       name: project.name, epsg: project.epsg, option: { id: opt.id, name: opt.name },
-      date: localDate(now), time: localTime(now), units, objects: objectsOf(project), notes,
+      date: localDate(now), time: localTime(now), units, objects: objectsOf(project), layers: project.layers, notes,
     });
   } catch (e) {
     return { ok: false, error: e && e.refused ? e.message : `The ${format.label} could not be written (${(e && e.message) || e}). Use Report a problem so it can be fixed.` };

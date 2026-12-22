@@ -2,7 +2,8 @@
 // Pure: no DOM, no Node APIs, no clock unless no date is given, so the page builds the file in her browser (it needs no
 // server) and the Worker builds the same text for GET /api/projects/:id/export/<option>.dxf.
 //
-//   toDxf(result, { name, epsg, option, date?, units?, objects? }) -> string   checkDxf(text) -> { ok, problems, counts, layers }
+//   toDxf(result, { name, epsg, option, date?, units?, objects?, layers? }) -> string
+//   checkDxf(text) -> { ok, problems, counts, layers }
 //
 // units: 'survey' (the default) marks the drawing in US survey feet ($INSUNITS 21), the unit of California's state plane
 // grid, so it inserts at scale 1 into a drawing set to US survey feet; 'international' marks it in feet ($INSUNITS 2), for
@@ -27,58 +28,37 @@
 //
 // The project's objects (opts.objects, project.objects: docs/design.md, Phase 2, Downloads), each drawn generically from
 // its kind's shape (engine/objects.js shapeOf), so a new kind needs no change here:
-//   a shape point             POINT at its level, on FP-POINT
-//   a shape point with no level   POINT at level 0 on FP-POINT-NO-LEVEL, so a surface built from FP-POINT never takes
-//                             it for ground at level 0
-//   a path with one level     LWPOLYLINE with that level as its elevation (group 38), on FP-LINE
-//   a path with levels that differ   a 3D POLYLINE (flag 8): VERTEX entities (flag 32) and a SEQEND, each owned by the
-//                             polyline, with the subclass markers AcDb3dPolyline and AcDbVertex, AcDb3dPolylineVertex
-//   a path with no level      LWPOLYLINE with no group 38 (level 0), on FP-LINE-NO-LEVEL
-//   a path with a level on some points and not on others   drawn flat the same way, on FP-LINE-NO-LEVEL, without its
-//                             levels (a drawing cannot hold a point with no level, and 0 would be a false level), and
+//   a shape point             POINT at its elevation, on its layer (FP-POINT)
+//   a shape point with no elevation   POINT at 0 on FP-POINT-NO-ELEV, so a surface built from FP-POINT never takes it for
+//                             ground at 0
+//   a path that is a circle or an arc   CIRCLE or ARC, true ones, at its elevation
+//   a path with one elevation   LWPOLYLINE with that elevation (group 38), its arcs as bulges, on FP-LINE
+//   a path whose elevations differ   a 3D POLYLINE (flag 8): VERTEX entities (flag 32) and a SEQEND, each owned by the
+//                             polyline, with the subclass markers AcDb3dPolyline and AcDbVertex, AcDb3dPolylineVertex;
+//                             a 3D polyline cannot hold an arc, so an arc in one is written as its short straight pieces
+//   a path with no elevation  LWPOLYLINE with no group 38 (0), on FP-LINE-NO-ELEV
+//   a path with an elevation on some points and not on others   drawn flat the same way, on FP-LINE-NO-ELEV, without its
+//                             elevations (a drawing cannot hold a point with none, and 0 would be a false one), and
 //                             named in the note and in opts.notes, so one such line never stops the drawing
+//   a text                    one TEXT for each of its lines
 //   a mesh                    one 3DFACE (AcDbFace) per triangle, corners counterclockwise seen from above, the third
 //                             corner written again as the fourth, at her own points (export/mesh.js exportMesh)
-// on the layers FP-POINT, FP-LINE and FP-SURFACE (OBJECT_LAYERS; an object with a mesh puts all of it, its outer edge
-// too, on FP-SURFACE), and FP-POINT-NO-LEVEL and FP-LINE-NO-LEVEL (NO_LEVEL_LAYERS, in the table only when used).
+// An object on a layer of hers goes on that layer whatever its elevations. The layer table has the drawing's own layers
+// (engine/layers.js), the objects' (FP-POINT, FP-LINE and FP-SURFACE whenever there are objects, the others when used)
+// and every layer of hers (opts.layers, project.layers), each in its color and linetype.
 // Closed paths are closed polylines. Contour lines are not written: the CAD program makes its own from the triangles.
-// With objects the extents carry their levels, the three layers join the table and the note says the roundabout is drawn
-// flat at level 0 (and which layers hold things with no level); a drawing without objects is the same text, byte for
-// byte, as before. opts.notes, when it is a list, gets a plain sentence for anything she should know (the page echoes
-// them): a line drawn without its levels, a surface whose points had to stay on the triangulation's grid.
+// With objects the extents carry their elevations and the note says the roundabout is drawn flat at 0 (and which layers
+// hold things with no elevation). opts.notes, when it is a list, gets a plain sentence for anything she should know (the
+// page echoes them): a line drawn without its elevations, a surface whose points had to stay on the triangulation's grid.
 
 import { kindOf, shapeOf } from '../objects.js';
+import { DESIGN_LAYERS, OBJECT_LAYERS, NO_LEVEL_LAYERS, LINETYPE_PATTERN, layersOf, layerOf } from '../layers.js';
+import { LINE_SPACING } from '../kinds/text.js';
 import { exportMesh, shiftNote } from './mesh.js';
 
-export const DXF_LAYERS = [
-  // id: where it comes from; name: the layer; color: the CAD colour index
-  { id: 'landtake', name: 'FP-LANDTAKE', color: 6, what: 'Land take outline' },
-  { id: 'sight', name: 'FP-SIGHT', color: 200, what: 'Intersection sight triangles' },
-  { id: 'inscribed', name: 'FP-INSCRIBED', color: 9, what: 'Inscribed circle' },
-  { id: 'apron', name: 'FP-APRON', color: 30, what: 'Truck apron, inner edge' },
-  { id: 'island', name: 'FP-ISLAND', color: 4, what: 'Central island' },
-  { id: 'splitter', name: 'FP-SPLITTER', color: 3, what: 'Splitter islands' },
-  { id: 'curb', name: 'FP-CURB', color: 7, what: 'Curbs' },
-  { id: 'edge', name: 'FP-EDGE', color: 8, what: 'Edge lines' },
-  { id: 'centerline', name: 'FP-CENTERLINE', color: 2, what: 'Centre lines' },
-  { id: 'entrance', name: 'FP-YIELD', color: 7, what: 'Yield lines' },
-  { id: 'exit', name: 'FP-EXIT', color: 8, what: 'Exit lines' },
-  { id: 'path', name: 'FP-PATH', color: 1, what: 'Fastest paths' },
-  { id: 'pathText', name: 'FP-PATH-TEXT', color: 7, what: 'Fastest path radii and speeds' },
-  { id: 'note', name: 'FP-NOTE', color: 7, what: 'Note' },
-];
-/** The layers of the project's objects, added to the layer table when the drawing has any. */
-export const OBJECT_LAYERS = [
-  { id: 'point', name: 'FP-POINT', color: 40, what: 'Points' },
-  { id: 'line', name: 'FP-LINE', color: 140, what: 'Lines and closed shapes' },
-  { id: 'surface', name: 'FP-SURFACE', color: 82, what: 'Surfaces: triangles and outer edges' },
-];
-/** The layers of points and lines with no level (drawn at level 0), added to the layer table only when used. */
-export const NO_LEVEL_LAYERS = [
-  { id: 'pointNoLevel', name: 'FP-POINT-NO-LEVEL', color: 8, what: 'Points with no level, drawn at level 0' },
-  { id: 'lineNoLevel', name: 'FP-LINE-NO-LEVEL', color: 8, what: 'Lines with no level, or a level on only some points, drawn flat at level 0' },
-];
-const LAYER = Object.fromEntries([...DXF_LAYERS, ...OBJECT_LAYERS, ...NO_LEVEL_LAYERS].map((l) => [l.id, l.name]));
+/** The drawing's layers (engine/layers.js). */
+export { DESIGN_LAYERS as DXF_LAYERS, OBJECT_LAYERS, NO_LEVEL_LAYERS };
+const LAYER = Object.fromEntries([...DESIGN_LAYERS, ...OBJECT_LAYERS, ...NO_LEVEL_LAYERS].map((l) => [l.id, l.name]));
 // Chain layers written as closed polylines (each run of the chain is one closed outline); the rest are LINE and ARC.
 const CLOSED = new Set(['landtake', 'apron', 'island', 'splitter']);
 const CHAIN_ORDER = ['landtake', 'inscribed', 'apron', 'island', 'splitter', 'curb', 'edge', 'centerline', 'entrance', 'exit'];
@@ -110,17 +90,16 @@ export function num(v) {
 
 /** Text for a TEXT entity or a name: one line, ASCII, with the few sequences DXF and TEXT treat specially escaped. */
 export function dxfText(s) {
-  return String(s ?? '')
-    .replace(/[\u0000-\u001f\u007f]+/g, ' ')
-    .replace(/\^/g, '^ ')
-    .replace(/%%/g, '%%%%%%')
-    .replace(/[^ -~]/gu, (c) => `\\U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}`)
-    .trim();
+  return dxfName(String(s ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/%%/g, '%%%%%%')).trim();
 }
+/** A layer's name as a DXF value: plain ASCII, any other letter by its code. */
+export const dxfName = (s) => s.replace(/\^/g, '^ ')
+  .replace(/[^ -~]/gu, (c) => `\\U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}`);
 
 const angleOf = (c, p) => Math.atan2(p.y - c.y, p.x - c.x);
 const wrap = (a) => ((a % TAU) + TAU) % TAU;
 const deg = (a) => wrap(a) * (180 / Math.PI);
+const r9 = (v) => Math.round(v * 1e9) / 1e9;
 const near = (p, q, tol = JOIN) => Math.abs(p.x - q.x) <= tol && Math.abs(p.y - q.y) <= tol;
 
 /** The sweep of a chain arc in radians, 0 to 2 pi, in its own direction (ccw or not). */
@@ -198,9 +177,10 @@ const objectName = (obj) => (obj && typeof obj.name === 'string' && obj.name ? o
 
 /**
  * The entities of the project's objects, in their order, each from its kind's shape (see the head of this file):
- * [{ kind: 'POINT'|'LWPOLYLINE'|'POLYLINE'|'3DFACE', layer, object, ... }]. Throws a refusal in plain words for an object
- * of a kind First Pass does not know, or one that draws nothing. notes, when a list, gets a plain sentence for each line
- * drawn without its levels (three by name, then a count) and each surface whose points stayed on the grid.
+ * [{ kind: 'POINT'|'LWPOLYLINE'|'POLYLINE'|'ARC'|'CIRCLE'|'TEXT'|'3DFACE', layer, object, ... }]. Throws a refusal in plain
+ * words for an object of a kind First Pass does not know, or one that draws nothing. notes, when a list, gets a plain
+ * sentence for each line drawn without its elevations (three by name, then a count) and each surface whose points
+ * stayed on the grid.
  */
 export function objectEntities(objects, notes = null) {
   const ents = [];
@@ -213,7 +193,8 @@ export function objectEntities(objects, notes = null) {
     const mesh = shape.mesh && Array.isArray(shape.mesh.tris) && shape.mesh.tris.length >= 3 ? shape.mesh : null;
     const points = Array.isArray(shape.points) ? shape.points : [];
     const paths = Array.isArray(shape.paths) ? shape.paths : [];
-    if (!mesh && !points.length && !paths.some((p) => p && Array.isArray(p.pts) && p.pts.length >= 2)) {
+    const texts = Array.isArray(shape.texts) ? shape.texts : [];
+    if (!mesh && !points.length && !texts.length && !paths.some((p) => p && Array.isArray(p.pts) && p.pts.length >= 2)) {
       throw refuse(`${who} could not be drawn, so the drawing cannot be written. Use Report a problem so it can be fixed.`);
     }
     // A mesh is written at her own points where it can be (export/mesh.js); place maps a mesh point to the one written.
@@ -221,43 +202,61 @@ export function objectEntities(objects, notes = null) {
     if (em && em.shift) say(shiftNote(who, em));
     const place = em ? em.place : (p) => p;
     const level = (p) => typeof p.z === 'number' && Number.isFinite(p.z);
+    const own = layerOf(obj);
+    // With no elevation, what would sit among the points and lines at true elevations goes to the layer that says so;
+    // one on a layer of hers, or on the right of way's, stays there.
+    const flatLayer = (id) => (own === LAYER.point || own === LAYER.line ? LAYER[id] : own);
     for (const p0 of points) {
       const p = place(p0);
-      const layer = mesh ? LAYER.surface : level(p) ? LAYER.point : LAYER.pointNoLevel;
-      ents.push({ kind: 'POINT', layer, object: obj.id, x: p.x, y: p.y, z: level(p) ? p.z : 0 });
+      ents.push({ kind: 'POINT', layer: level(p) ? own : flatLayer('pointNoLevel'), object: obj.id, x: p.x, y: p.y, z: level(p) ? p.z : 0 });
     }
     for (const path of paths) {
+      const round = path && (path.circle || path.arc);
+      if (round) {
+        const layer = level(round) ? own : flatLayer('lineNoLevel'), z = level(round) ? round.z : 0;
+        if (path.circle) ents.push({ kind: 'CIRCLE', layer, object: obj.id, c: round.c, r: round.r, z });
+        else ents.push({ kind: 'ARC', layer, object: obj.id, c: round.c, r: round.r, z, start: r9(deg(round.a0)), end: r9(deg(round.a0 + round.sweep)) });
+        continue;
+      }
       const pts = (path && Array.isArray(path.pts) ? path.pts : []).map(place);
       if (pts.length < 2) continue;
-      const levels = pts.filter(level);
+      const verts = path.verts ? path.verts.map((v) => ({ ...place(v), bulge: v.bulge || 0 })) : pts;
+      const levels = verts.filter(level);
       const closed = !!path.closed;
-      const flat = (layer, elevation) => ents.push({ kind: 'LWPOLYLINE', layer, object: obj.id, closed, elevation, verts: pts.map((p) => ({ x: p.x, y: p.y, bulge: 0 })) });
-      if (levels.length && levels.length < pts.length) {
-        // Half levelled: drawn flat with no level, on its own layer, and named, rather than stopping the whole drawing.
-        const layer = mesh ? LAYER.surface : LAYER.lineNoLevel;
+      const flat = (layer, elevation) => ents.push({ kind: 'LWPOLYLINE', layer, object: obj.id, closed, elevation, verts: verts.map((p) => ({ x: p.x, y: p.y, bulge: p.bulge || 0 })) });
+      if (levels.length && levels.length < verts.length) {
+        // Half levelled: drawn flat with no elevation, and named, rather than stopping the whole drawing.
+        const layer = flatLayer('lineNoLevel');
         flat(layer, null);
-        if (++partial <= 3) say(`${who} has a level on ${levels.length} of its ${pts.length} points, so it is drawn flat at level 0 on the layer ${layer}, without its levels. Give the other points a level to draw it in 3D.`);
-      } else if (!levels.length) flat(mesh ? LAYER.surface : LAYER.lineNoLevel, null);
-      else if (levels.every((p) => p.z === levels[0].z)) flat(mesh ? LAYER.surface : LAYER.line, levels[0].z);
-      else ents.push({ kind: 'POLYLINE', layer: mesh ? LAYER.surface : LAYER.line, object: obj.id, closed, verts: pts.map((p) => ({ x: p.x, y: p.y, z: p.z })) });
+        if (++partial <= 3) say(`${who} has an elevation on ${levels.length} of its ${verts.length} points, so it is drawn flat at 0 on the layer ${layer}, without its elevations. Give the other points an elevation to draw it in 3D.`);
+      } else if (!levels.length) flat(flatLayer('lineNoLevel'), null);
+      else if (levels.every((p) => p.z === levels[0].z)) flat(own, levels[0].z);
+      else ents.push({ kind: 'POLYLINE', layer: own, object: obj.id, closed, verts: pts.map((p) => ({ x: p.x, y: p.y, z: p.z })) });
+    }
+    for (const t of texts) {
+      const a = (t.rotation * Math.PI) / 180, down = t.height * LINE_SPACING;
+      t.lines.forEach((text, i) => {
+        if (!text.trim()) return;
+        ents.push({ kind: 'TEXT', layer: own, object: obj.id, x: t.x + Math.sin(a) * down * i, y: t.y - Math.cos(a) * down * i, z: level(t) ? t.z : 0, height: t.height, rotation: t.rotation, text });
+      });
     }
     if (em) {
       const { pts, tris } = em;
       for (let t = 0; t + 2 < tris.length; t += 3) {
         const [a, b, c] = [pts[tris[t]], pts[tris[t + 1]], pts[tris[t + 2]]].map((p) => ({ x: p.x, y: p.y, z: p.z }));
-        ents.push({ kind: '3DFACE', layer: LAYER.surface, object: obj.id, corners: [a, b, c, { ...c }] });
+        ents.push({ kind: '3DFACE', layer: own, object: obj.id, corners: [a, b, c, { ...c }] });
       }
     }
   }
   if (partial > 3) {
     const more = partial - 3;
-    say(more === 1 ? '1 more line has a level on only some of its points, and is drawn the same way.' : `${more} more lines have a level on only some of their points, and are drawn the same way.`);
+    say(more === 1 ? '1 more line has an elevation on only some of its points, and is drawn the same way.' : `${more} more lines have an elevation on only some of their points, and are drawn the same way.`);
   }
   return ents;
 }
 
-/** Every entity of the drawing, in the order written: [{ kind: 'LINE'|'ARC'|'LWPOLYLINE'|'TEXT'|'POINT'|'POLYLINE'|
- * '3DFACE', layer, ... }]: the roundabout, then the objects (opts.objects), then the note. */
+/** Every entity of the drawing, in the order written: [{ kind: 'LINE'|'ARC'|'CIRCLE'|'LWPOLYLINE'|'TEXT'|'POINT'|
+ * 'POLYLINE'|'3DFACE', layer, ... }]: the roundabout, then the objects (opts.objects), then the note. */
 export function dxfEntities(result, { name = 'First Pass project', epsg = 2226, option = null, date, units = 'survey', objects = [], notes = null } = {}) {
   if (!result || typeof result !== 'object') throw refuse('There is no worked-out roundabout to export.');
   if (!result.ok || !result.geometry) {
@@ -306,13 +305,13 @@ export function dxfEntities(result, { name = 'First Pass project', epsg = 2226, 
     `Coordinates: ${zoneWords(epsg)}, exactly as First Pass gives them, with no shift or scale.${units === 'international' ? ' The drawing units are set to international feet, for a drawing set to feet.' : ''}`,
     `Made ${dateText(date)}. Layers start with FP. A first look for testing ideas: check it before you build on it.`,
   ];
-  if (objEnts.length) lines.push('The roundabout is drawn flat at level 0. Points, lines and surfaces are drawn at their own levels in feet, on the layers FP-POINT, FP-LINE and FP-SURFACE.');
+  if (objEnts.length) lines.push('The roundabout is drawn flat at elevation 0. Points, lines and surfaces are drawn at their own elevations in feet, on the layers FP-POINT, FP-LINE and FP-SURFACE unless a layer was chosen for them.');
   const noLevel = NO_LEVEL_LAYERS.filter((l) => objEnts.some((e) => e.layer === l.name));
   if (noLevel.length) {
     const what = noLevel.length === 2 ? 'Points and lines' : noLevel[0].id === 'pointNoLevel' ? 'Points' : 'Lines';
     lines.push(noLevel.length === 2
-      ? `${what} with no level are drawn at level 0 on the layers ${noLevel[0].name} and ${noLevel[1].name}. Leave those layers out when you build a surface from this drawing.`
-      : `${what} with no level are drawn at level 0 on the layer ${noLevel[0].name}. Leave that layer out when you build a surface from this drawing.`);
+      ? `${what} with no elevation are drawn at 0 on the layers ${noLevel[0].name} and ${noLevel[1].name}. Leave those layers out when you build a surface from this drawing.`
+      : `${what} with no elevation are drawn at 0 on the layer ${noLevel[0].name}. Leave that layer out when you build a surface from this drawing.`);
   }
   lines.push(...said);
   const lead = NOTE_HEIGHT * 1.7;
@@ -320,23 +319,24 @@ export function dxfEntities(result, { name = 'First Pass project', epsg = 2226, 
   return ents;
 }
 
-/** The box around a list of entities, levels included: { x0, y0, z0, x1, y1, z1 } (arcs by their true extremes; text by
- * an allowance of 0.8 of its height a letter; the roundabout and the text lie at level 0). */
+/** The box around a list of entities, elevations included: { x0, y0, z0, x1, y1, z1 } (arcs by their true extremes; text
+ * by an allowance of 0.8 of its height a letter; the roundabout and the note lie at 0). */
 export function extentsOf(ents) {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
   const grow = (x, y, z = 0) => {
     if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
     if (z < z0) z0 = z; if (z > z1) z1 = z;
   };
-  const arcBox = (c, r, start, end) => {
+  const arcBox = (c, r, start, end, z = 0) => {
     const s = start, sw = ((end - start) % 360 + 360) % 360 || 360;
-    const at = (t) => grow(c.x + r * Math.cos((t * Math.PI) / 180), c.y + r * Math.sin((t * Math.PI) / 180));
+    const at = (t) => grow(c.x + r * Math.cos((t * Math.PI) / 180), c.y + r * Math.sin((t * Math.PI) / 180), z);
     at(s); at(s + sw);
     for (let q = Math.ceil(s / 90) * 90; q < s + sw; q += 90) at(q);
   };
   for (const e of ents) {
     if (e.kind === 'LINE') { grow(e.a.x, e.a.y); grow(e.b.x, e.b.y); }
-    else if (e.kind === 'ARC') arcBox(e.c, e.r, e.start, e.end);
+    else if (e.kind === 'ARC') arcBox(e.c, e.r, e.start, e.end, e.z || 0);
+    else if (e.kind === 'CIRCLE') arcBox(e.c, e.r, 0, 360, e.z || 0);
     else if (e.kind === 'LWPOLYLINE') {
       const z = typeof e.elevation === 'number' ? e.elevation : 0;
       e.verts.forEach((v, i) => {
@@ -344,10 +344,13 @@ export function extentsOf(ents) {
         if (!v.bulge || (!e.closed && i === e.verts.length - 1)) return;
         const w = e.verts[(i + 1) % e.verts.length];
         const a = bulgeArc(v, w, v.bulge);
-        if (a.ccw) arcBox(a.c, a.r, deg(angleOf(a.c, v)), deg(angleOf(a.c, w)));
-        else arcBox(a.c, a.r, deg(angleOf(a.c, w)), deg(angleOf(a.c, v)));
+        if (a.ccw) arcBox(a.c, a.r, deg(angleOf(a.c, v)), deg(angleOf(a.c, w)), z);
+        else arcBox(a.c, a.r, deg(angleOf(a.c, w)), deg(angleOf(a.c, v)), z);
       });
-    } else if (e.kind === 'TEXT') { grow(e.x, e.y); grow(e.x + e.text.length * e.height * 0.8, e.y + e.height); }
+    } else if (e.kind === 'TEXT') {
+      const a = ((e.rotation || 0) * Math.PI) / 180, c = Math.cos(a), sn = Math.sin(a), w = e.text.length * e.height * 0.8;
+      for (const [x, y] of [[0, 0], [w, 0], [w, e.height], [0, e.height]]) grow(e.x + x * c - y * sn, e.y + x * sn + y * c, e.z || 0);
+    }
     else if (e.kind === 'POINT') grow(e.x, e.y, e.z);
     else if (e.kind === 'POLYLINE') for (const v of e.verts) grow(v.x, v.y, v.z);
     else if (e.kind === '3DFACE') for (const v of e.corners) grow(v.x, v.y, v.z);
@@ -363,9 +366,26 @@ export function bulgeArc(p, q, b) {
   return { c: { x: (p.x + q.x) / 2 - dy * k, y: (p.y + q.y) / 2 + dx * k }, r: (d * (1 + b * b)) / (4 * Math.abs(b)), ccw: b > 0 };
 }
 
+/**
+ * The layers the file needs, in table order: 0, the drawing's own (one marked optional only when something is on it), the
+ * objects' when there are any, and every layer of hers. mine: project.layers, which can also recolor the drawing's own.
+ */
+export function layerTable(ents, mine = []) {
+  const used = new Set(ents.map((e) => e.layer));
+  const hasObjects = ents.some((e) => e.object !== undefined);
+  const want = new Set(['0', ...DESIGN_LAYERS.filter((l) => !l.optional || used.has(l.name)).map((l) => l.name),
+    ...OBJECT_LAYERS.filter((l) => used.has(l.name) || (hasObjects && !l.optional)).map((l) => l.name)]);
+  const all = layersOf({ layers: mine });
+  const plain = (l) => ({ name: l.name, color: l.color, linetype: l.linetype || 'Continuous' });
+  const builtIn = all.filter((l) => !l.own && want.has(l.name)).map(plain);
+  return [...builtIn, ...NO_LEVEL_LAYERS.filter((l) => used.has(l.name)).map(plain), ...all.filter((l) => l.own).map(plain)];
+}
+
 /** The drawing as DXF R2000 text. Throws an Error with refused: true and a plain sentence when there is nothing to draw. */
 export function toDxf(result, opts = {}) {
   const ents = dxfEntities(result, opts);
+  const layers = layerTable(ents, opts.layers);
+  const linetypes = Object.keys(LINETYPE_PATTERN).filter((t) => t !== 'Continuous' && layers.some((l) => l.linetype === t));
   const box = extentsOf(ents);
   let next = 0;
   const h = () => (++next).toString(16).toUpperCase();
@@ -379,9 +399,8 @@ export function toDxf(result, opts = {}) {
   const T = { VPORT: h(), LTYPE: h(), LAYER: h(), STYLE: h(), VIEW: h(), UCS: h(), APPID: h(), DIMSTYLE: h(), BLOCK_RECORD: h() };
   const O = { root: h(), groups: h(), layouts: h(), mlstyles: h(), plotsettings: h(), plotstyles: h(), normal: h(), mlStandard: h(), model: h(), layout1: h() };
   const R = { vport: h(), byBlock: h(), byLayer: h(), continuous: h(), style: h(), acad: h(), dim: h(), msRec: h(), psRec: h(), msBlock: h(), msEnd: h(), psBlock: h(), psEnd: h() };
-  const hasObjects = ents.some((e) => e.object !== undefined);
-  const noLevel = NO_LEVEL_LAYERS.filter((l) => ents.some((e) => e.layer === l.name));
-  const layerH = [['0', 7, h()], ...DXF_LAYERS.map((l) => [l.name, l.color, h()]), ...(hasObjects ? OBJECT_LAYERS.map((l) => [l.name, l.color, h()]) : []), ...noLevel.map((l) => [l.name, l.color, h()])];
+  const layerH = layers.map((l) => [l.name, l.color, h(), l.linetype]);
+  const ltypeH = linetypes.map((t) => [t, h()]);
   const entH = ents.map((e) => (e.kind === 'POLYLINE' ? { h: h(), verts: e.verts.map(() => h()), seqend: h() } : { h: h() }));
   const seed = h();
   const lo = { x: box.x0, y: box.y0, z: box.z0 }, hi = { x: box.x1, y: box.y1, z: box.z1 };
@@ -405,6 +424,8 @@ export function toDxf(result, opts = {}) {
   put(9, '$ANGDIR'); put(70, 0);
   put(9, '$TILEMODE'); put(70, 1);
   put(9, '$MEASUREMENT'); put(70, 0);
+  // Dashes read at a scale of 1 inch to 20 ft.
+  if (linetypes.length) { put(9, '$LTSCALE'); put(40, '20.0'); }
   put(9, '$INSUNITS'); put(70, unitsOf(opts.units).insunits);
   put(9, '$HANDSEED'); put(5, seed);
   put(0, 'ENDSEC');
@@ -440,16 +461,22 @@ export function toDxf(result, opts = {}) {
     put(40, num(height)); put(41, num(aspect)); put(42, '50.0'); put(43, '0.0'); put(44, '0.0'); put(50, '0.0'); put(51, '0.0');
     put(71, 0); put(72, 1000); put(73, 1); put(74, 3); put(75, 0); put(76, 0); put(77, 0); put(78, 0);
   });
-  table('LTYPE', T.LTYPE, 3, () => {
+  table('LTYPE', T.LTYPE, 3 + ltypeH.length, () => {
     for (const [nm, hh, desc] of [['ByBlock', R.byBlock, ''], ['ByLayer', R.byLayer, ''], ['Continuous', R.continuous, 'Solid line']]) {
       record('LTYPE', hh, T.LTYPE, 'AcDbLinetypeTableRecord');
       put(2, nm); put(70, 0); put(3, desc); put(72, 65); put(73, 0); put(40, '0.0');
     }
+    for (const [nm, hh] of ltypeH) {
+      const pattern = LINETYPE_PATTERN[nm];
+      record('LTYPE', hh, T.LTYPE, 'AcDbLinetypeTableRecord');
+      put(2, nm); put(70, 0); put(3, `${nm} lines`); put(72, 65); put(73, pattern.length); put(40, num(pattern.reduce((t, v) => t + Math.abs(v), 0)));
+      for (const v of pattern) { put(49, num(v)); put(74, 0); }
+    }
   });
   table('LAYER', T.LAYER, layerH.length, () => {
-    for (const [nm, color, hh] of layerH) {
+    for (const [nm, color, hh, linetype] of layerH) {
       record('LAYER', hh, T.LAYER, 'AcDbLayerTableRecord');
-      put(2, nm); put(70, 0); put(62, color); put(6, 'Continuous'); put(370, -3); put(390, O.normal);
+      put(2, dxfName(nm)); put(70, 0); put(62, color); put(6, linetype); put(370, -3); put(390, O.normal);
     }
   });
   table('STYLE', T.STYLE, 1, () => {
@@ -485,17 +512,21 @@ export function toDxf(result, opts = {}) {
   put(0, 'SECTION'); put(2, 'ENTITIES');
   ents.forEach((e, i) => {
     const eh = entH[i];
-    put(0, e.kind); put(5, eh.h); put(330, R.msRec); put(100, 'AcDbEntity'); put(8, e.layer);
+    put(0, e.kind); put(5, eh.h); put(330, R.msRec); put(100, 'AcDbEntity'); put(8, dxfName(e.layer));
     if (e.kind === 'LINE') {
       put(100, 'AcDbLine'); xy(10, 20, e.a); xy(11, 21, e.b);
     } else if (e.kind === 'ARC') {
-      put(100, 'AcDbCircle'); xy(10, 20, e.c); put(40, num(e.r)); put(100, 'AcDbArc'); put(50, num(e.start)); put(51, num(e.end));
+      put(100, 'AcDbCircle'); xyz(10, { ...e.c, z: e.z || 0 }); put(40, num(e.r)); put(100, 'AcDbArc'); put(50, num(e.start)); put(51, num(e.end));
+    } else if (e.kind === 'CIRCLE') {
+      put(100, 'AcDbCircle'); xyz(10, { ...e.c, z: e.z || 0 }); put(40, num(e.r));
     } else if (e.kind === 'LWPOLYLINE') {
       put(100, 'AcDbPolyline'); put(90, e.verts.length); put(70, e.closed ? 1 : 0);
       if (typeof e.elevation === 'number') put(38, num(e.elevation));
       for (const v of e.verts) { put(10, num(v.x)); put(20, num(v.y)); if (v.bulge) put(42, num(v.bulge)); }
     } else if (e.kind === 'TEXT') {
-      put(100, 'AcDbText'); xy(10, 20, e); put(40, num(e.height)); put(1, dxfText(e.text)); put(7, 'Standard'); put(100, 'AcDbText');
+      put(100, 'AcDbText'); xyz(10, { x: e.x, y: e.y, z: e.z || 0 }); put(40, num(e.height)); put(1, dxfText(e.text));
+      if (e.rotation) put(50, num(e.rotation));
+      put(7, 'Standard'); put(100, 'AcDbText');
     } else if (e.kind === 'POINT') {
       put(100, 'AcDbPoint'); xyz(10, e);
     } else if (e.kind === '3DFACE') {
@@ -505,10 +536,10 @@ export function toDxf(result, opts = {}) {
       // 32, owned by the polyline), and the SEQEND that ends the list, owned by the polyline too.
       put(100, 'AcDb3dPolyline'); put(66, 1); xyz(10, { x: 0, y: 0, z: 0 }); put(70, e.closed ? 9 : 8);
       e.verts.forEach((v, k) => {
-        put(0, 'VERTEX'); put(5, eh.verts[k]); put(330, eh.h); put(100, 'AcDbEntity'); put(8, e.layer);
+        put(0, 'VERTEX'); put(5, eh.verts[k]); put(330, eh.h); put(100, 'AcDbEntity'); put(8, dxfName(e.layer));
         put(100, 'AcDbVertex'); put(100, 'AcDb3dPolylineVertex'); xyz(10, v); put(70, 32);
       });
-      put(0, 'SEQEND'); put(5, eh.seqend); put(330, eh.h); put(100, 'AcDbEntity'); put(8, e.layer);
+      put(0, 'SEQEND'); put(5, eh.seqend); put(330, eh.h); put(100, 'AcDbEntity'); put(8, dxfName(e.layer));
     }
   });
   put(0, 'ENDSEC');
@@ -556,6 +587,7 @@ export function toDxf(result, opts = {}) {
 const KNOWN_ENTITIES = {
   LINE: { subs: ['AcDbEntity', 'AcDbLine'], need: [10, 20, 30, 11, 21, 31] },
   ARC: { subs: ['AcDbEntity', 'AcDbCircle', 'AcDbArc'], need: [10, 20, 30, 40, 50, 51] },
+  CIRCLE: { subs: ['AcDbEntity', 'AcDbCircle'], need: [10, 20, 30, 40] },
   LWPOLYLINE: { subs: ['AcDbEntity', 'AcDbPolyline'], need: [90, 70] },
   TEXT: { subs: ['AcDbEntity', 'AcDbText', 'AcDbText'], need: [10, 20, 30, 40, 1] },
   POINT: { subs: ['AcDbEntity', 'AcDbPoint'], need: [10, 20, 30] },
@@ -564,7 +596,7 @@ const KNOWN_ENTITIES = {
   SEQEND: { subs: ['AcDbEntity'], need: [] },
   '3DFACE': { subs: ['AcDbEntity', 'AcDbFace'], need: [10, 20, 30, 11, 21, 31, 12, 22, 32, 13, 23, 33] },
 };
-const DRAWN = ['LINE', 'ARC', 'LWPOLYLINE', 'POINT', 'POLYLINE', '3DFACE'];
+const DRAWN = ['LINE', 'ARC', 'CIRCLE', 'LWPOLYLINE', 'POINT', 'POLYLINE', '3DFACE'];
 
 /** A well-formedness check of DXF text, for Check myself, the EXPORT command, the server's export route and the tests:
  * group codes and values in pairs, the six sections in order, EOF at the end, unique handles below $HANDSEED, every
@@ -572,7 +604,7 @@ const DRAWN = ['LINE', 'ARC', 'LWPOLYLINE', 'POINT', 'POLYLINE', '3DFACE'];
  * coordinates, owned by the model space; each 3D polyline flagged 8 (9 closed) with at least 2 vertices flagged 32 and a
  * SEQEND, both owned by it; every light polyline with the vertices it counts; every entity on a layer of the LAYER table;
  * every point, vertex and corner inside $EXTMIN and $EXTMAX, levels too; every number finite.
- * { ok, problems: [plain sentences], counts: { LINE, ARC, LWPOLYLINE, TEXT, POINT, POLYLINE, VERTEX, 3DFACE }, layers } */
+ * { ok, problems: [plain sentences], counts: { LINE, ARC, CIRCLE, LWPOLYLINE, TEXT, POINT, POLYLINE, VERTEX, 3DFACE }, layers } */
 export function checkDxf(text) {
   const problems = [];
   const lines = String(text || '').split(/\r?\n/);
@@ -584,7 +616,7 @@ export function checkDxf(text) {
     if (!Number.isInteger(code) || !/^\s*-?\d+$/.test(lines[i])) { problems.push(`Line ${i + 1} is not a group code.`); break; }
     pairs.push([code, lines[i + 1]]);
   }
-  const counts = { LINE: 0, ARC: 0, LWPOLYLINE: 0, TEXT: 0, POINT: 0, POLYLINE: 0, VERTEX: 0, '3DFACE': 0 };
+  const counts = { LINE: 0, ARC: 0, CIRCLE: 0, LWPOLYLINE: 0, TEXT: 0, POINT: 0, POLYLINE: 0, VERTEX: 0, '3DFACE': 0 };
   const sections = [], layers = [], handles = new Set(), usedLayers = new Set(), entities = [], header = {};
   let section = null, seed = null, inLayerTable = false, prev = null, entity = null, cur = null;
   let modelSpace = null, recordHandle = null, hvar = null;
@@ -688,6 +720,7 @@ export function checkDxf(text) {
       inside(got.get(10), got.get(20), got.get(30), 'line end');
       inside(got.get(11), got.get(21), got.get(31), 'line end');
     } else if (e.type === 'POINT') inside(got.get(10), got.get(20), got.get(30), 'point');
+    else if (e.type === 'CIRCLE') for (const [dx, dy] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) inside(Number(got.get(10)) + dx * Number(got.get(40)), Number(got.get(20)) + dy * Number(got.get(40)), got.get(30), 'circle');
     else if (e.type === '3DFACE') for (let k = 0; k < 4; k++) inside(got.get(10 + k), got.get(20 + k), got.get(30 + k), '3D face corner');
   }
   if (poly) problems.push('A 3D polyline does not end with SEQEND.');

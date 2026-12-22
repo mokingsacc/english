@@ -1,12 +1,17 @@
-// The four object changes (docs/design.md, Phase 2, Changes), shared by the page (app/ops.js) and the server
+// The changes to objects and layers (docs/design.md, Phase 2, Changes), shared by the page (app/ops.js) and the server
 // (src/worker/store/ops.js) as placeSite is, so a change shown at once on the page is the very change the server keeps.
 //
-//   add_object    {object: {kind, name?, ...fields}, id?, name?, index?, near?: {x, y}}
+//   add_object    {object: {kind, name?, layer?, ...fields}, id?, name?, index?, near?: {x, y}}
 //   remove_object {object: id}
-//   set_object    {object: id, path, value}   path: name, a field (points, closed, interval, at), one point (points.3,
-//                                             at) or one number of it (points.3.z, at.z, and .x or .y); points count from 0
-//   put_object    {object: id, value: {...fields, name?}}   the whole object replaced; a field left out keeps its value;
-//                                                          the kind and the id cannot change
+//   set_object    {object: id, path, value}   path: name, layer, a field (points, closed, interval, at), one point
+//                                             (points.3, at) or one number of it (points.3.z, at.z, .x, .y or .bulge);
+//                                             points count from 0; layer null puts it back on its kind's own layer
+//   put_object    {object: id, value: {...fields, name?, layer?}}   the whole object replaced; a field left out keeps its
+//                                                          value; the kind and the id cannot change
+//   put_layer     {layer: {name, color?, linetype?}}   adds a layer, or gives one of that name another color or linetype
+//                                             (one of the drawing's own, such as FP-CURB, too)
+//   remove_layer  {layer: name}   one of her own with nothing on it, or a drawing's own back to its standard color
+//   rename_layer  {layer: name, name: new name}   one of her own; the objects on it go with it
 //   move_object   {object: id, dx?, dy?, dz?}   every point of the object moved by one shift in ft (added 2 Dec 2026 for
 //                                             Claude's move_objects): stored small, see "move_object" below
 // Every value goes through the kind's validate (add and put through its create first, for the defaults). A change that
@@ -22,14 +27,17 @@
 //   shiftObjects(doc, {dx, dy}) moves every object by a shift in whole thousandths of a foot (set_site); the opposite
 //     shift gives back the same numbers exactly, since every coordinate is kept to 0.001 ft.
 //
-// project.objects is left out of the document while it is empty: the first object adds the field (at the end of the
-// document, its stored place) and removing the last takes it away, so a project from before objects keeps its text and
-// every undo gives back the same JSON, in any order.
-import { KINDS, kindOf, kindList, objectsOf, fieldsOf, nextId, idNumber, cleanName, pathInfo, getPath, setPath, NAME_MAX } from '../engine/objects.js';
-import { r3, ft, pointWords, unknownFields } from '../engine/kinds/fields.js';
+// project.objects and project.layers are left out of the document while they are empty: the first object (or layer) adds
+// the field and removing the last takes it away, so a project from before them keeps its text and every undo gives back
+// the same JSON, in any order. Stored order: ..., options, layers, objects.
+import { KINDS, kindOf, kindList, objectsOf, fieldsOf, nextId, idNumber, cleanName, pathInfo, getPath, setPath, objectWith, setLayer, typeNameOf, NAME_MAX } from '../engine/objects.js';
+import { r3, ft, pointWords, unknownFields, aOrAn } from '../engine/kinds/fields.js';
+import { layersOf, layerNamed, cleanLayer, cleanLayerName, isBuiltIn, sameName, colorName, LAYER_LIMITS } from '../engine/layers.js';
+import { whole } from '../engine/format.js';
 
-export const OBJECT_OPS = ['add_object', 'remove_object', 'set_object', 'put_object', 'move_object'];
-export const OBJECT_LIMITS = { objects: 500, docChars: 1_500_000, nameMax: NAME_MAX };
+export const LAYER_OPS = ['put_layer', 'remove_layer', 'rename_layer'];
+export const OBJECT_OPS = ['add_object', 'remove_object', 'set_object', 'put_object', 'move_object', ...LAYER_OPS];
+export const OBJECT_LIMITS = { objects: 2000, docChars: 1_500_000, nameMax: NAME_MAX };
 export const TOO_LARGE = 'The project would be too large to keep: at most 1,500,000 characters. Remove an object or an option first.';
 
 const clone = (v) => JSON.parse(JSON.stringify(v));
@@ -67,6 +75,9 @@ function needObject(doc, id) {
   return { obj: objects[index], index };
 }
 
+/** The name a new object gets: what the CAD original calls it, without its longer words, and its number ("Line 4"). */
+const plainName = (type, n) => `${type.replace(/^(COGO|TIN|3D) /, '')} ${n}`;
+
 /** Where a new object goes when it gives no position: near, or the first option's centre. */
 function nearFor(doc, raw) {
   const n = raw.near;
@@ -75,11 +86,21 @@ function nearFor(doc, raw) {
   return c && Number.isFinite(c.x) && Number.isFinite(c.y) ? { x: c.x, y: c.y } : { x: 0, y: 0 };
 }
 
+/** The layer an op names, as the drawing spells it: { value } (null for the kind's own), or { error }. */
+function layerFor(doc, raw) {
+  if (raw === undefined || raw === null || raw === '') return { value: null };
+  if (typeof raw !== 'string') return { error: 'Give the layer by its name.' };
+  const l = layerNamed(doc, raw.trim());
+  if (l) return { value: l.name };
+  const mine = layersOf(doc).filter((x) => x.own).map((x) => x.name);
+  return { error: `There is no layer called "${raw.trim().slice(0, LAYER_LIMITS.nameMax)}" in this project. Add it first.${mine.length ? ` The layers added so far are ${andList(mine.slice(0, 12))}${mine.length > 12 ? ` and ${mine.length - 12} more` : ''}.` : ''}` };
+}
+
 // ---------------------------------------------------------------- resolve
 
 function resolveAdd(doc, raw, state) {
   const objects = objectsOf(doc);
-  if (objects.length >= OBJECT_LIMITS.objects) return refuse(`A project holds at most ${OBJECT_LIMITS.objects} objects. Remove some first.`);
+  if (objects.length >= OBJECT_LIMITS.objects) return refuse(`A project holds at most ${whole(OBJECT_LIMITS.objects)} objects. Remove some first.`);
   const spec = raw.object;
   if (!isObj(spec)) return refuse(`Give the new object as object, with its kind (${kindList('or')}) and its fields.`);
   const kind = kindOf(spec.kind);
@@ -91,7 +112,7 @@ function resolveAdd(doc, raw, state) {
   const idIn = raw.id ?? spec.id;
   let id;
   if (idIn != null) {
-    if (idNumber(idIn, kind) === null) return refuse(`An id for a ${kind.kind} is ${kind.prefix} and a number, such as ${kind.prefix}1.`);
+    if (idNumber(idIn, kind) === null) return refuse(`An id for ${aOrAn(kind.kind).toLowerCase()} ${kind.kind} is ${kind.prefix} and a number, such as ${kind.prefix}1.`);
     if (objects.some((o) => o.id === idIn)) return refuse(`There is already an object ${idIn}. Give the new one another id, or leave the id out.`);
     if (state.ids.has(idIn)) return refuse(`${idIn} is used earlier in this change. Give the new object another id, or leave the id out.`);
     id = idIn;
@@ -103,17 +124,20 @@ function resolveAdd(doc, raw, state) {
     if (c.problem) return refuse(c.problem);
     name = c.value;
   }
+  const layer = layerFor(doc, raw.layer ?? spec.layer);
+  if (layer.error) return refuse(layer.error);
   const extra = unknownFields(spec, kind);
   if (extra) return refuse(`${name} cannot be added. ${extra}`);
   const v = kind.validate(kind.create(fieldsOf(spec), { near: nearFor(doc, raw) }));
   if (!v.ok) return refuse(`${name} cannot be added. ${problemsText(v.problems)}`);
+  if (nameIn == null) name = plainName(typeNameOf({ kind: kind.kind, ...v.value }), idNumber(id, kind));
   let index = objects.length;
   if (raw.index != null) {
     if (!Number.isInteger(raw.index) || raw.index < 0 || raw.index > objects.length) return refuse(`The place of the new object must be a whole number from 0 to ${objects.length}.`);
     index = raw.index;
   }
   state.ids.add(id);
-  return { ok: true, ops: [{ op: 'add_object', object: { id, kind: kind.kind, name, ...v.value }, index }] };
+  return { ok: true, ops: [{ op: 'add_object', object: objectWith({ id, kind: kind.kind, name, layer: layer.value }, v.value), index }] };
 }
 
 function resolveRemove(doc, raw, state) {
@@ -135,13 +159,17 @@ function resolveSet(doc, raw) {
     const c = cleanName(raw.value);
     if (c.problem) return refuse(c.problem);
     value = c.value;
+  } else if (info.part === 'layer') {
+    const l = layerFor(doc, raw.value);
+    if (l.error) return refuse(l.error);
+    value = l.value;
   } else {
     const kind = kindOf(obj);
     const next = clone(obj);
     setPath(next, info.path, clone(raw.value));
     const v = kind.validate(fieldsOf(next));
     if (!v.ok) return refuse(`${obj.name} cannot take that. ${problemsText(v.problems)}`);
-    value = getPath({ id: obj.id, kind: obj.kind, name: obj.name, ...v.value }, info.path);
+    value = getPath(objectWith(obj, v.value), info.path);
   }
   const was = getPath(obj, info.path);
   if (same(was, value)) return { ok: true, ops: [] };
@@ -156,7 +184,7 @@ function resolvePut(doc, raw) {
   const given = raw.value;
   if (!isObj(given)) return refuse(`Give the new fields of ${obj.name} in value.`);
   if (given.kind != null && given.kind !== obj.kind) {
-    return refuse(`${obj.name} is a ${obj.kind} and cannot become a ${String(given.kind).slice(0, 20)}. Remove it and add a new one instead.`);
+    return refuse(`${obj.name} is ${aOrAn(obj.kind).toLowerCase()} ${obj.kind} and cannot become ${aOrAn(String(given.kind)).toLowerCase()} ${String(given.kind).slice(0, 20)}. Remove it and add a new one instead.`);
   }
   if (given.id != null && given.id !== obj.id) return refuse(`An object keeps its id: ${obj.id} cannot become ${String(given.id).slice(0, 20)}.`);
   const extra = unknownFields(given, kind);
@@ -167,9 +195,15 @@ function resolvePut(doc, raw) {
     if (c.problem) return refuse(c.problem);
     name = c.value;
   }
+  let layer = obj.layer ?? null;
+  if (given.layer !== undefined) {
+    const l = layerFor(doc, given.layer);
+    if (l.error) return refuse(l.error);
+    layer = l.value;
+  }
   const v = kind.validate(kind.create({ ...fieldsOf(obj), ...fieldsOf(given) }, { near: nearFor(doc, raw) }));
   if (!v.ok) return refuse(`${obj.name} cannot take that. ${problemsText(v.problems)}`);
-  const value = { id: obj.id, kind: obj.kind, name, ...v.value };
+  const value = objectWith({ id: obj.id, kind: obj.kind, name, layer }, v.value);
   if (same(value, obj)) return { ok: true, ops: [] };
   return { ok: true, ops: [{ op: 'put_object', object: obj.id, value, was: clone(obj) }] };
 }
@@ -250,7 +284,61 @@ function resolveMove(doc, raw) {
   return { ok: true, ops: [{ op: 'move_object', object: obj.id, dx: s.dx, dy: s.dy, dz: s.dz, was, now }] };
 }
 
-const RESOLVE = { add_object: resolveAdd, remove_object: resolveRemove, set_object: resolveSet, put_object: resolvePut, move_object: resolveMove };
+// ---------------------------------------------------------------- layers
+
+const mineOf = (doc) => (Array.isArray(doc.layers) ? doc.layers : []);
+const layerIndex = (doc, name) => mineOf(doc).findIndex((l) => sameName(l.name, name));
+
+/** Puts the document's list of layers in place, taken away when it is empty and always just before the objects. */
+function putLayers(doc, list) {
+  const objects = doc.objects;
+  delete doc.layers;
+  if (!list.length) return;
+  delete doc.objects;
+  doc.layers = list;
+  if (objects !== undefined) doc.objects = objects;
+}
+
+function resolvePutLayer(doc, raw) {
+  const given = isObj(raw.layer) ? raw.layer : { name: raw.layer };
+  const was = typeof given.name === 'string' ? layerNamed(doc, given.name.trim()) : null;
+  const c = cleanLayer(was ? { color: was.color, linetype: was.linetype, ...given, name: was.name } : given);
+  if (!c.ok) return refuse(c.problem);
+  const i = layerIndex(doc, c.value.name);
+  if (i < 0 && !was && mineOf(doc).length >= LAYER_LIMITS.layers) return refuse(`A project holds at most ${LAYER_LIMITS.layers} layers of its own. Remove some first.`);
+  if (i < 0 && was && was.color === c.value.color && was.linetype === c.value.linetype) return { ok: true, ops: [] };
+  const old = i < 0 ? null : clone(mineOf(doc)[i]);
+  if (same(old, c.value)) return { ok: true, ops: [] };
+  return { ok: true, ops: [{ op: 'put_layer', layer: c.value, index: i < 0 ? mineOf(doc).length : i, was: old }] };
+}
+
+function resolveRemoveLayer(doc, raw) {
+  const name = isObj(raw.layer) ? raw.layer.name : raw.layer;
+  const l = typeof name === 'string' ? layerNamed(doc, name.trim()) : null;
+  if (!l) return refuse(`There is no layer called "${String(name ?? '').slice(0, LAYER_LIMITS.nameMax)}" in this project.`);
+  const i = layerIndex(doc, l.name);
+  if (i < 0) return refuse(`${l.name} is one of the drawing's own layers, so it cannot be removed.`);
+  if (!isBuiltIn(l.name)) {
+    const on = objectsOf(doc).filter((o) => o.layer && sameName(o.layer, l.name));
+    if (on.length) return refuse(`${l.name} still has ${plural(on.length, 'object')} on it: ${namesList(on.map((o) => o.name))}. Move ${on.length === 1 ? 'it' : 'them'} to another layer first.`);
+  }
+  return { ok: true, ops: [{ op: 'remove_layer', layer: l.name, index: i, was: clone(mineOf(doc)[i]) }] };
+}
+
+function resolveRenameLayer(doc, raw) {
+  const l = typeof raw.layer === 'string' ? layerNamed(doc, raw.layer.trim()) : null;
+  if (!l) return refuse(`There is no layer called "${String(raw.layer ?? '').slice(0, LAYER_LIMITS.nameMax)}" in this project.`);
+  if (isBuiltIn(l.name)) return refuse(`${l.name} is one of the drawing's own layers, so its name stays. Give it another color instead, or add a layer.`);
+  const c = cleanLayerName(raw.name);
+  if (c.problem) return refuse(c.problem);
+  if (c.value === l.name) return { ok: true, ops: [] };
+  const other = layerNamed(doc, c.value);
+  if (other && !sameName(other.name, l.name)) return refuse(`There is already a layer called ${other.name}.`);
+  return { ok: true, ops: [{ op: 'rename_layer', layer: l.name, name: c.value }] };
+}
+
+const RESOLVE = { add_object: resolveAdd, remove_object: resolveRemove, set_object: resolveSet, put_object: resolvePut, move_object: resolveMove,
+  put_layer: resolvePutLayer, remove_layer: resolveRemoveLayer, rename_layer: resolveRenameLayer };
 
 /** One raw object op resolved against doc. See the head of this file. Never throws. */
 export function resolveObjectOp(doc, raw, state = { ids: new Set() }) {
@@ -299,6 +387,29 @@ export function applyObjectOp(doc, op) {
       doc.objects[i] = moved;
       return null;
     }
+    case 'put_layer': {
+      const i = layerIndex(doc, op.layer.name);
+      if (!same(i < 0 ? null : mineOf(doc)[i], op.was)) return CONFLICT;
+      const list = mineOf(doc).slice();
+      if (i < 0) list.splice(Math.min(op.index ?? list.length, list.length), 0, clone(op.layer)); else list[i] = clone(op.layer);
+      putLayers(doc, list);
+      return null;
+    }
+    case 'remove_layer': {
+      const i = layerIndex(doc, op.layer);
+      if (i < 0 || !same(mineOf(doc)[i], op.was)) return CONFLICT;
+      if (!isBuiltIn(op.layer) && objects.some((o) => o.layer && sameName(o.layer, op.layer))) return CONFLICT;
+      putLayers(doc, mineOf(doc).filter((_, k) => k !== i));
+      return null;
+    }
+    case 'rename_layer': {
+      const i = layerIndex(doc, op.layer);
+      const other = layerIndex(doc, op.name);
+      if (i < 0 || mineOf(doc)[i].name !== op.layer || (other >= 0 && other !== i)) return CONFLICT;
+      doc.layers[i] = { ...doc.layers[i], name: op.name };
+      for (const o of objects) if (o.layer === op.layer) setLayer(o, op.name);
+      return null;
+    }
     default: return CONFLICT;
   }
 }
@@ -311,6 +422,9 @@ export function invertObjectOp(op) {
     case 'set_object': return { op: 'set_object', object: op.object, path: op.path, value: op.was, was: op.value };
     case 'put_object': return { op: 'put_object', object: op.object, value: op.was, was: op.value };
     case 'move_object': return { op: 'move_object', object: op.object, dx: r3(-op.dx), dy: r3(-op.dy), dz: r3(-op.dz), was: op.now, now: op.was };
+    case 'put_layer': return op.was ? { op: 'put_layer', layer: op.was, index: op.index, was: op.layer } : { op: 'remove_layer', layer: op.layer.name, index: op.index, was: op.layer };
+    case 'remove_layer': return { op: 'put_layer', layer: op.was, index: op.index, was: null };
+    case 'rename_layer': return { op: 'rename_layer', layer: op.name, name: op.layer };
     default: throw new Error(`no inverse for ${op && op.op}`);
   }
 }
@@ -320,6 +434,9 @@ export function objectTouchKeys(op) {
   switch (op.op) {
     case 'add_object': return [`#objects/${op.object.id}`];
     case 'set_object': return [`#objects/${op.object}/${op.path}`];
+    case 'put_layer': return [`#layers/${op.layer.name.toLowerCase()}`];
+    case 'remove_layer': return [`#layers/${op.layer.toLowerCase()}`];
+    case 'rename_layer': return [`#layers/${op.layer.toLowerCase()}`, `#layers/${op.name.toLowerCase()}`, '#objects'];
     default: return [`#objects/${op.object}`];
   }
 }
@@ -341,12 +458,13 @@ export function shiftObjects(doc, shift) {
 // ---------------------------------------------------------------- words (the step names in her history)
 
 function levelWords(whose, value, was) {
-  if (value === null) return `Level of ${whose} taken away (was ${ft(was)} ft)`;
-  if (was === null || was === undefined) return `Level of ${whose} set to ${ft(value)} ft (had no level)`;
-  return `Level of ${whose} set to ${ft(value)} ft (was ${ft(was)} ft)`;
+  if (value === null) return `Elevation of ${whose} taken away (was ${ft(was)} ft)`;
+  if (was === null || was === undefined) return `Elevation of ${whose} set to ${ft(value)} ft (had none)`;
+  return `Elevation of ${whose} set to ${ft(value)} ft (was ${ft(was)} ft)`;
 }
 function coordWords(whose, coord, value, was) {
   if (coord === 'z') return levelWords(whose, value, was);
+  if (coord === 'bulge') return value ? `Bent the piece after ${whose} into an arc` : `Straightened the piece after ${whose}`;
   return `${coord === 'x' ? 'Easting' : 'Northing'} of ${whose} set to ${ft(value)} ft (was ${ft(was)} ft)`;
 }
 function moveWords(whose, was, value) {
@@ -355,7 +473,7 @@ function moveWords(whose, was, value) {
   const lev = value.z !== was.z;
   if (!d) return lev ? levelWords(whose, value.z, was.z) : `Changed ${whose}`;
   if (!lev) return `Moved ${whose} by ${ft(d)} ft`;
-  return `Moved ${whose} by ${ft(d)} ft and ${value.z === null ? 'took its level away' : `set its level to ${ft(value.z)} ft${was.z === null ? '' : ` (was ${ft(was.z)} ft)`}`}`;
+  return `Moved ${whose} by ${ft(d)} ft and ${value.z === null ? 'took its elevation away' : `set its elevation to ${ft(value.z)} ft${was.z === null ? '' : ` (was ${ft(was.z)} ft)`}`}`;
 }
 
 /** Every point pair of two objects of one kind, when only their points differ and none was added or taken out; else null. */
@@ -404,34 +522,40 @@ function pointsWords(name, a, b) {
     const d = b.length - a.length;
     return d > 0 ? `Added ${plural(d, 'point')} to ${name}` : `Took ${plural(-d, 'point')} out of ${name}`;
   }
-  const moved = [], levelled = [];
+  const moved = [], levelled = [], bent = [];
   a.forEach((p, i) => {
     const q = b[i];
     if (p.x !== q.x || p.y !== q.y) moved.push(i);
     else if (p.z !== q.z) levelled.push(i);
+    if ((p.bulge || 0) !== (q.bulge || 0)) bent.push(i);
   });
+  if (bent.length && !moved.length && !levelled.length) return `Changed ${plural(bent.length, 'arc')} of ${name}`;
   if (moved.length === 1 && !levelled.length) return moveWords(`${pointWords(moved[0])} of ${name}`, a[moved[0]], b[moved[0]]);
   if (!moved.length && levelled.length === 1) return levelWords(`${pointWords(levelled[0])} of ${name}`, b[levelled[0]].z, a[levelled[0]].z);
   if (!levelled.length) return `Moved ${moved.length} points of ${name}`;
-  if (!moved.length) return `Changed the level of ${levelled.length} points of ${name}`;
-  return `Moved ${plural(moved.length, 'point')} of ${name} and changed the level of ${levelled.length} more`;
+  if (!moved.length) return `Changed the elevation of ${levelled.length} points of ${name}`;
+  return `Moved ${plural(moved.length, 'point')} of ${name} and changed the elevation of ${levelled.length} more`;
 }
 function fieldWords(name, field, was, value) {
   if (field.type === 'points') return pointsWords(name, was, value);
   if (field.type === 'point') return moveWords(name, was, value);
   if (field.type === 'bool') return field.words ? `${field.words[String(value)]} ${name}` : `${field.label} of ${name} set to ${value ? 'yes' : 'no'}`;
+  if (field.type === 'choice') { const o = field.options.find((x) => x.value === (value ?? null)); return `${field.label} of ${name} set to ${o ? o.label : value}`; }
+  if (field.type === 'text') return value ? `${field.label} of ${name} set to "${String(value).replace(/\s*\n\s*/g, ' / ').slice(0, 60)}"` : `${field.label} of ${name} taken away`;
   if (field.type === 'number') return `${field.label} of ${name} set to ${ft(value)}${field.unit ? ` ${field.unit}` : ''} (was ${ft(was)}${field.unit ? ` ${field.unit}` : ''})`;
   return `${field.label} of ${name} changed`;
 }
+const layerWords = (name, layer) => (layer ? `Put ${name} on layer ${layer}` : `Put ${name} back on its own layer`);
 function putWords(was, value) {
   const name = was.name;
   const renamed = was.name !== value.name;
-  const s = shiftOf(was, value);
+  const s = (was.layer ?? null) === (value.layer ?? null) ? shiftOf(was, value) : null;
   let text;
   if (s) text = shiftWords(name, s);
   else {
     const kind = kindOf(was);
     const phrases = kind ? kind.fields.filter((f) => !same(was[f.path], value[f.path])).map((f) => fieldWords(name, f, was[f.path], value[f.path])) : [];
+    if ((was.layer ?? null) !== (value.layer ?? null)) phrases.push(layerWords(name, value.layer));
     if (!phrases.length) return renamed ? `Renamed ${name} to "${value.name}"` : `Changed ${name}`;
     text = phrases.length === 1 ? phrases[0] : `${phrases[0]}, and ${plural(phrases.length - 1, 'more change')} to it`;
   }
@@ -443,6 +567,9 @@ export function objectOpWords(doc, op) {
   switch (op.op) {
     case 'add_object': return `Added ${op.object.name}`;
     case 'remove_object': return `Removed ${op.was.name}`;
+    case 'put_layer': return op.was || isBuiltIn(op.layer.name) ? `Layer ${op.layer.name} set to color ${colorName(op.layer.color)}, ${op.layer.linetype.toLowerCase()} lines` : `Added layer ${op.layer.name}`;
+    case 'remove_layer': return isBuiltIn(op.layer) ? `Layer ${op.layer} put back to its standard color` : `Removed layer ${op.layer}`;
+    case 'rename_layer': return `Renamed layer ${op.layer} to ${op.name}`;
     case 'put_object': return putWords(op.was, op.value);
     case 'move_object': {
       const obj = objectsOf(doc).find((o) => o.id === op.object);
@@ -452,8 +579,9 @@ export function objectOpWords(doc, op) {
       const obj = objectsOf(doc).find((o) => o.id === op.object);
       const name = obj ? obj.name : op.object;
       if (op.path === 'name') return `Renamed ${op.was} to "${op.value}"`;
+      if (op.path === 'layer') return layerWords(name, op.value);
       const kind = obj ? kindOf(obj) : kindOfId(op.object);
-      let m = /^([A-Za-z]+)\.(\d+)\.([xyz])$/.exec(op.path);
+      let m = /^([A-Za-z]+)\.(\d+)\.([xyz]|bulge)$/.exec(op.path);
       if (m) return coordWords(`${pointWords(Number(m[2]))} of ${name}`, m[3], op.value, op.was);
       m = /^([A-Za-z]+)\.(\d+)$/.exec(op.path);
       if (m) return moveWords(`${pointWords(Number(m[2]))} of ${name}`, op.was, op.value);
@@ -483,5 +611,13 @@ export function objectSummary(doc, ops) {
     const nameOf = (id) => { const o = objects.find((x) => x.id === id); return o ? o.name : id; };
     return shiftWords(namesList(ops.map((o) => nameOf(o.object))), { dx: ops[0].dx, dy: ops[0].dy, dz });
   }
+  if (ops.every((o) => o.op === 'set_object' && o.path === 'layer' && same(o.value, ops[0].value))) {
+    const objects = objectsOf(doc);
+    return layerWords(namesList(ops.map((o) => { const x = objects.find((y) => y.id === o.object); return x ? x.name : o.object; })), ops[0].value).replace(' back on its own layer', ' back on their own layers');
+  }
+  // A layer made for what is drawn on it in the same change: the drawing is what she did.
+  const drawn = ops.filter((o) => !LAYER_OPS.includes(o.op));
+  if (drawn.length && drawn.length < ops.length) return objectSummary(doc, drawn);
+  if (ops.every((o) => o.op === 'put_layer' && !o.was)) return `Added layers ${namesList(ops.map((o) => o.layer.name)).replace(' objects:', ' layers:')}`;
   return `${objectOpWords(doc, ops[0])} and ${plural(ops.length - 1, 'more change')}`;
 }

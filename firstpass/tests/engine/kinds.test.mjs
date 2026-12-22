@@ -26,9 +26,9 @@ function grid(n, step, f, x0 = 6638000, y0 = 1987000) {
   return pts;
 }
 
-test('the registry: point, line and surface in order, each with the whole contract and its own prefix', () => {
-  assert.deepEqual(KINDS.map((k) => k.kind), ['point', 'line', 'surface']);
-  assert.deepEqual(KINDS.map((k) => k.prefix), ['P', 'L', 'S']);
+test('the registry: every kind in order, each with the whole contract and its own prefix', () => {
+  assert.deepEqual(KINDS.map((k) => k.kind), ['point', 'line', 'arc', 'circle', 'text', 'surface']);
+  assert.deepEqual(KINDS.map((k) => k.prefix), ['P', 'L', 'A', 'C', 'T', 'S']);
   for (const k of KINDS) {
     for (const key of ['kind', 'title', 'plural', 'prefix', 'order', 'fields', 'describe']) assert.ok(k[key] !== undefined, `${k.kind} ${key}`);
     for (const fn of ['create', 'validate', 'shape', 'grips', 'measures']) assert.equal(typeof k[fn], 'function', `${k.kind} ${fn}`);
@@ -39,11 +39,11 @@ test('the registry: point, line and surface in order, each with the whole contra
     }
     assert.doesNotMatch(k.describe, /=>|->|<|>|[\u2190-\u21ff]/);
   }
-  assert.equal(kindOf('arc'), null);
+  assert.equal(kindOf('cloud'), null);
   assert.equal(kindOf({ kind: 'line' }), line);
   assert.equal(kindOf(null), null);
-  assert.equal(kindList(), 'point, line and surface');
-  assert.equal(kindList('or'), 'point, line or surface');
+  assert.equal(kindList(), 'point, line, arc, circle, text and surface');
+  assert.equal(kindList('or'), 'point, line, arc, circle, text or surface');
 });
 
 test('create then validate: every kind makes a good default where she is looking', () => {
@@ -80,16 +80,16 @@ test('bad input is refused in plain sentences that say what is wrong and what is
     [point, {}, /Give the point its position/],
     [point, { at: { x: 'a', y: 2 } }, /Easting of the point must be a number in ft\./],
     [point, { at: { x: 1, y: 2e9 } }, /Northing of the point must be between -100,000,000 and 100,000,000 ft; 2000000000 ft is outside that range\./],
-    [point, { at: { x: 1, y: 2, z: 30000 } }, /Level of the point must be between -1,000 and 20,000 ft; 30000 ft is outside that range\./],
-    [point, { at: 5 }, /Give the point as x \(easting\), y \(northing\) and z \(level\), in feet\./],
-    [point, { at: { x: 1, y: 2 }, colour: 'red' }, /A point has no field called "colour"\. Its field is at\./],
-    [line, { points: [{ x: 0, y: 0 }] }, /A line needs at least 2 points; this one has 1\./],
-    [line, { points: 'abc' }, /The points of a line must be a list/],
+    [point, { at: { x: 1, y: 2, z: 30000 } }, /Elevation of the point must be between -1,000 and 20,000 ft; 30000 ft is outside that range\./],
+    [point, { at: 5 }, /Give the point as x \(easting\), y \(northing\) and z \(elevation\), in feet\./],
+    [point, { at: { x: 1, y: 2 }, colour: 'red' }, /A point has no field called "colour"\. Its fields are at and description\./],
+    [line, { points: [{ x: 0, y: 0 }] }, /A polyline needs at least 2 points; this one has 1\./],
+    [line, { points: 'abc' }, /The points of a polyline must be a list/],
     [line, { points: [{ x: 0, y: 0 }, { x: 1, y: 1 }], closed: true }, /A closed shape needs at least 3 points; this one has 2\./],
-    [line, { points: [{ x: 0, y: 0 }, { x: 1, y: 1 }], closed: 'yes' }, /Closed of the line must be true or false\./],
-    [line, { points: [{ x: 0, y: 0 }, { x: 1, y: 1 }], width: 3 }, /A line has no field called "width"\. Its fields are points and closed\./],
-    [line, { points: new Array(2001).fill({ x: 0, y: 0 }) }, /A line has at most 2,000 points; this one has 2,001\./],
-    [surface, { points: [{ x: 0, y: 0, z: 1 }, { x: 1, y: 0, z: 1 }, { x: 0, y: 1 }] }, /Level of point 3 must be a number in ft\. Every point of a surface needs a level\./],
+    [line, { points: [{ x: 0, y: 0 }, { x: 1, y: 1 }], closed: 'yes' }, /Closed of the polyline must be true or false\./],
+    [line, { points: [{ x: 0, y: 0 }, { x: 1, y: 1 }], width: 3 }, /A polyline has no field called "width"\. Its fields are points, closed and use\./],
+    [line, { points: new Array(2001).fill({ x: 0, y: 0 }) }, /A polyline has at most 2,000 points; this one has 2,001\./],
+    [surface, { points: [{ x: 0, y: 0, z: 1 }, { x: 1, y: 0, z: 1 }, { x: 0, y: 1 }] }, /Elevation of point 3 must be a number in ft\. Every point of a surface needs an elevation\./],
     [surface, { points: grid(3, 1, () => 0), interval: 0 }, /Contour interval of the surface must be between 0\.1 and 100 ft; 0 ft is outside that range\./],
     [surface, { points: [{ x: 0, y: 0, z: 1 }, { x: 1, y: 1, z: 1 }, { x: 2, y: 2, z: 1 }] }, /A surface needs at least 3 points that are not all on one line/],
     [surface, { points: [{ x: 0, y: 0, z: 1 }, { x: 0, y: 0, z: 2 }, { x: 0.0004, y: 0, z: 3 }] }, /not on top of each other/],
@@ -108,8 +108,8 @@ test('bad input is refused in plain sentences that say what is wrong and what is
     'Easting of point 7 must be a number in ft.', '3 more points have problems too.']);
   // Whole objects: kind, id and name.
   const w = (raw) => validateObject(raw).problems;
-  assert.deepEqual(w({ kind: 'arc', id: 'A1', name: 'x' }), ['There is no kind of object called "arc". The kinds are point, line and surface.']);
-  assert.deepEqual(w({ id: 'P1', name: 'x' }), ['Say what kind of object it is: point, line or surface.']);
+  assert.deepEqual(w({ kind: 'cloud', id: 'A1', name: 'x' }), ['There is no kind of object called "cloud". The kinds are point, line, arc, circle, text and surface.']);
+  assert.deepEqual(w({ id: 'P1', name: 'x' }), ['Say what kind of object it is: point, line, arc, circle, text or surface.']);
   assert.deepEqual(w({ kind: 'point', id: 'S1', name: 'x', at: { x: 0, y: 0 } }), ['An id for a point is P and a number, such as P1.']);
   assert.deepEqual(w({ kind: 'point', id: 'P0', name: 'x', at: { x: 0, y: 0 } }), ['An id for a point is P and a number, such as P1.']);
   assert.deepEqual(w({ kind: 'point', id: 'P1', name: '   ', at: { x: 0, y: 0 } }), ['An object name cannot be empty.']);
@@ -155,7 +155,7 @@ test('junk never throws: validate, shape, grips, measures, bounds and paths answ
 
 test('a point: its shape, grip and measures', () => {
   const p = { id: 'P1', kind: 'point', name: 'Spot level', at: { x: 10, y: 20, z: 102.5 } };
-  assert.deepEqual(shapeOf(p), { paths: [], points: [{ x: 10, y: 20, z: 102.5, label: '102.5' }], mesh: null, contours: [] });
+  assert.deepEqual(shapeOf(p), { paths: [], points: [{ x: 10, y: 20, z: 102.5, label: '102.5', number: '1', description: '' }], mesh: null, contours: [] });
   assert.deepEqual(gripsOf(p), [{ path: 'at', x: 10, y: 20, z: 102.5 }]);
   assert.deepEqual(m(measuresOf(p)), { easting: 10, northing: 20, level: 102.5 });
   assert.equal(shapeOf({ ...p, at: { x: 1, y: 2, z: null } }).points[0].label, '');
@@ -187,7 +187,7 @@ test('a line: length, length along the slope, area when closed, levels and steep
   assert.deepEqual(s.paths[0].tag, 'shape');
   assert.equal(s.paths[0].closed, true);
   assert.equal(shapeOf(open).paths[0].tag, 'line');
-  assert.deepEqual(gripsOf(open).map((g) => g.path), ['points.0', 'points.1', 'points.2']);
+  assert.deepEqual(gripsOf(open).map((g) => g.path), ['points.0', 'points.1', 'points.2', 'mid.0', 'mid.1']);
 });
 
 test('a surface: triangles, boundary, contours with every fifth major, and measures on a sloping plane', () => {
@@ -258,12 +258,12 @@ test('paths into an object: name, a field, one point, one number of it; refused 
   assert.deepEqual([pathInfo(p, 'at').part, pathInfo(p, 'at.z').part, pathInfo(p, 'at.z').coord], ['field', 'coord', 'z']);
   assert.equal(pathInfo(s, 'points.4').error, 'There is no points.4: Ground has 4 points, points.0 to points.3.');
   assert.equal(pathInfo(s, 'colour').error,
-    'Ground has no part called "colour". Its parts are name, points (one point is points.0, its level points.0.z) and interval. Points count from 0.');
-  assert.equal(pathInfo(p, 'level').error, 'Spot has no part called "level". Its parts are name and at (its level is at.z).');
+    'Ground has no part called "colour". Its parts are name, layer, points (one point is points.0, its elevation points.0.z) and interval. Points count from 0.');
+  assert.equal(pathInfo(p, 'level').error, 'Spot has no part called "level". Its parts are name, layer, at (its elevation is at.z) and description.');
   assert.equal(pathInfo(p, 'points.0').ok, false);
   assert.equal(pathInfo(s, 'at.z').ok, false);
   assert.equal(pathInfo(s, 'points.1.w').ok, false);
-  assert.equal(pathInfo({ kind: 'arc' }, 'name').error, 'That object is not of a kind First Pass knows.');
+  assert.equal(pathInfo({ kind: 'cloud' }, 'name').error, 'That object is not of a kind First Pass knows.');
   assert.equal(getPath(s, 'points.3.z'), 100);
   assert.deepEqual(getPath(s, 'points.1'), { x: 6638010, y: 1987000, z: 100 });
   assert.equal(getPath(p, 'at.z'), null);
@@ -283,5 +283,5 @@ test('bounds: round one object or many, levels included, null for nothing', () =
   assert.deepEqual(boundsOf(a), { minX: 10, minY: -5, maxX: 10, maxY: -5, minZ: null, maxZ: null });
   assert.deepEqual(boundsOf([a, b]), { minX: -3, minY: -5, maxX: 10, maxY: 40, minZ: -1, maxZ: 7 });
   assert.equal(boundsOf([]), null);
-  assert.equal(boundsOf([{ kind: 'arc' }]), null);
+  assert.equal(boundsOf([{ kind: 'cloud' }]), null);
 });

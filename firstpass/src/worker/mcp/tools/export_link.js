@@ -33,7 +33,7 @@ export function readiness(format, doc, opt, evaluated) {
   let text;
   try {
     const result = format.scope === 'project' ? null : evaluated();
-    text = format.build(result, { name: doc.name, epsg: doc.epsg, option: { id: opt.id, name: opt.name }, objects: objectsOf(doc) });
+    text = format.build(result, { name: doc.name, epsg: doc.epsg, option: { id: opt.id, name: opt.name }, objects: objectsOf(doc), layers: doc.layers });
   } catch (e) {
     if (e && e.refused) return { ok: false, reason: e.message };
     console.error('export_link: a file could not be made', format.id, e && e.message);

@@ -12829,7 +12829,7 @@ AcDbText
  40
 3.0
   1
-The roundabout is drawn flat at level 0. Points, lines and surfaces are drawn at their own levels in feet, on the layers FP-POINT, FP-LINE and FP-SURFACE.
+The roundabout is drawn flat at elevation 0. Points, lines and surfaces are drawn at their own elevations in feet, on the layers FP-POINT, FP-LINE and FP-SURFACE unless a layer was chosen for them.
   7
 Standard
 100

@@ -1,9 +1,9 @@
-// The surface kind: ground made from 3 to 5,000 points, each with a level; the triangles (Delaunay, engine/tin.js) and the
+// The surface kind: ground made from 3 to 5,000 points, each with an elevation; the triangles (Delaunay, engine/tin.js) and the
 // contour lines are worked out from the points every time and never stored (docs/design.md, Phase 2).
 //   surface = { id: 'S1', kind: 'surface', name: 'Surface 1', points: [{ x, y, z }], interval: 1 }
 // interval is the contour interval in ft (added to the design's fields on 2 Dec 2026: contours need one, and she sets
 // it as she would on a surface style). A surface with a lot of relief for its interval draws every 2nd, 5th, 10th ...
-// level so at most MAX_LEVELS are drawn; shape(obj).interval says which.
+// elevation so at most MAX_LEVELS are drawn; shape(obj).interval says which.
 import { cleanPoints, cleanNumber, unknownFields, nearOf, objectOf, r3 } from './fields.js';
 import { whole } from '../format.js';
 import { triangulate, contours, boundary, surfaceMeasures, volumeAbove } from '../tin.js';
@@ -12,11 +12,11 @@ const MAX = 5000;
 export const MAX_LEVELS = 200;
 const POINTS = {
   path: 'points', label: 'Points', unit: 'ft', type: 'points', min: 3, max: MAX,
-  help: 'The points the ground is made from, each with easting, northing and level in feet.',
+  help: 'The points the ground is made from, each with easting, northing and elevation in feet.',
 };
 const INTERVAL = {
   path: 'interval', label: 'Contour interval', unit: 'ft', type: 'number', min: 0.1, max: 100, default: 1,
-  help: 'The level difference between contour lines. Every fifth line is a major one.',
+  help: 'The difference in elevation between contour lines. Every fifth line is a major one.',
 };
 
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -38,14 +38,14 @@ const kind = {
   prefix: 'S',
   order: 30,
   fields: [POINTS, INTERVAL],
-  describe: `Ground made from 3 to ${whole(MAX)} points, each with x (easting), y (northing) and z (level) in feet; the `
+  describe: `Ground made from 3 to ${whole(MAX)} points, each with x (easting), y (northing) and z (elevation) in feet; the `
     + 'triangles and contour lines are worked out from the points. interval is the contour interval in feet (1 when left out).',
 
   create(partial = {}, ctx = {}) {
     const p = objectOf(partial);
     let points = p.points;
     if (points === undefined) {
-      // A flat 100 ft square of 5 by 5 points at level 0, centred where she is looking.
+      // A flat 100 ft square of 5 by 5 points at elevation 0, centered where she is looking.
       const near = nearOf(ctx);
       points = [];
       for (let j = 0; j < 5; j++) for (let i = 0; i < 5; i++) points.push({ x: r3(near.x - 50 + 25 * i), y: r3(near.y - 50 + 25 * j), z: 0 });
@@ -80,9 +80,13 @@ const kind = {
     return { paths, points: [], mesh, contours: lines, interval: every };
   },
 
+  typeName: () => 'TIN Surface',
+
   grips(obj) {
     return obj.points.map((p, i) => ({ path: `points.${i}`, x: p.x, y: p.y, z: p.z }));
   },
+  snaps: (obj) => obj.points.map((p) => ({ x: p.x, y: p.y, z: p.z, kind: 'node' })),
+  transform: (obj, T) => ({ points: obj.points.map((p) => T.point(p)) }),
 
   /** shape: the shape already made for this object, so the triangles are not worked out twice. */
   measures(obj, shape = null) {
@@ -94,10 +98,10 @@ const kind = {
       { id: 'planArea', label: 'Plan area', value: r2(s.planArea), unit: 'sq ft' },
       { id: 'acres', label: 'Plan area in acres', value: r4(s.planArea / 43560), unit: 'acres' },
       { id: 'surfaceArea', label: 'Surface area', value: r2(s.surfaceArea), unit: 'sq ft' },
-      { id: 'lowest', label: 'Lowest level', value: s.lowest, unit: 'ft' },
-      { id: 'highest', label: 'Highest level', value: s.highest, unit: 'ft' },
+      { id: 'lowest', label: 'Minimum elevation', value: s.lowest, unit: 'ft' },
+      { id: 'highest', label: 'Maximum elevation', value: s.highest, unit: 'ft' },
       { id: 'steepest', label: 'Steepest slope', value: s.steepest === null ? null : r2(s.steepest * 100), unit: 'percent' },
-      { id: 'volume', label: 'Volume above its lowest level', value: s.lowest === null ? null : Math.round(volumeAbove(mesh, s.lowest) / 27 * 10) / 10, unit: 'cu yd' },
+      { id: 'volume', label: 'Volume above its minimum elevation', value: s.lowest === null ? null : Math.round(volumeAbove(mesh, s.lowest) / 27 * 10) / 10, unit: 'cu yd' },
     ];
     if (mesh.unused.length) out.push({ id: 'unused', label: 'Points left out, on top of another point', value: mesh.unused.length, unit: null });
     return out;

@@ -11,14 +11,29 @@
 // server) goes to that command's prompts, never runs as a command of its own. A command may name `follow` words (3D:
 // Top, Front, Side, Corner, Fit): typed on the very next line after it ("3D", Space, "Top"), such a word runs it again
 // with that word, unless the word answers the waiting prompt or names a command.
+// A point prompt takes a click, a typed point (parser.js parsePoint), a distance alone (that far from the base point
+// towards the cursor), an object snap for the next pick (END, MID, CEN ...) and a transparent point word ('BD, a bearing
+// and a distance; point-words.js), which asks its own questions and hands its point to the prompt that waits.
+// "Select objects:" (ctx.pickSet, pick-set.js) is a prompt of type 'set': clicks, windows and words add to the set or
+// take away from it until Enter. A single pick that needs its place (TRIM, FILLET) is ctx.entity.
 //   const runner = createRunner({ commands, io, context });  runner.submit('ICD 110');  runner.run('ZOOM', ['E'])
-// io = { echo(text, kind), prompt(spec | null) }; context(base) adds the page's helpers to each command's ctx.
+// io = { echo(text, kind), prompt(spec | null), cursor?() -> the point under the cursor, as Ortho and Polar hold it, or
+// null, relative?() -> whether a plain x,y is a step from the last point (Dynamic Input), snapOnce?(word) -> takes an
+// object snap for the next pick, ended?() after each command }; context(base) adds the page's helpers to each ctx.
 
-import { findCommand, words, formatPrompt, matchKeyword, parseNumber, parsePoint, nameWords } from './parser.js';
+import { findCommand, words, formatPrompt, matchKeyword, parseNumber, parsePoint, parseAngle, nameWords } from './parser.js';
+import { POINT_WORDS } from './point-words.js';
 
 export class Cancel extends Error {
   constructor() { super('*Cancel*'); }
 }
+
+/** The object snaps she can type at a point prompt for the next pick, by the words the CAD original takes. */
+export const SNAP_WORDS = { END: 'end', ENDP: 'end', MID: 'mid', CEN: 'center', NOD: 'node', NODE: 'node', QUA: 'quadrant', INT: 'intersection', PER: 'perpendicular', NEA: 'nearest', NON: 'none' };
+const SNAP_ECHO = { end: 'endp of', mid: 'mid of', center: 'cen of', node: 'nod of', quadrant: 'qua of', intersection: 'int of', perpendicular: 'per to', nearest: 'nea to', none: 'non of' };
+/** What "Select objects:" takes besides names and clicks. */
+export const SET_WORDS = ['Window', 'Crossing', 'Last', 'Previous', 'ALL', 'Remove', 'Add', 'Undo'];
+const NAMED = { object: 'findObject', leg: 'findLeg', set: 'find', entity: 'find' };
 
 export function createRunner({ commands, io, context = (c) => c }) {
   let running = null;      // { cmd, promise }
@@ -27,14 +42,17 @@ export function createRunner({ commands, io, context = (c) => c }) {
   let last = null;         // the last command name, for Enter and Repeat
   let starting = null;     // a command waiting for the one before it to end: { words typed meanwhile, cancelled }
   let follow = null;       // a command just typed that takes one more word on the next line (3D, then Top)
+  let lastPoint = null;    // the last point given at any prompt, for @ where there is no base point
   const recent = [];       // recent answers she typed, for the right-click menu
 
   function lineOf(spec) {
     return formatPrompt({ text: spec.text, keywords: spec.keywords || [], def: spec.def ?? null, join: spec.join });
   }
 
-  /** The finder of a prompt that takes a name (an object or a leg), else null. */
-  const finderOf = (spec) => (spec.type === 'object' ? spec.findObject : spec.type === 'leg' ? spec.findLeg : null);
+  /** The finder of a prompt that takes a name (an object, a leg, a set of them), else null. */
+  const finderOf = (spec) => (NAMED[spec.type] ? spec[NAMED[spec.type]] || null : null);
+  /** The option she means: one the prompt shows, or one of the words it takes without showing. */
+  const optionOf = (spec, s) => matchKeyword(spec.keywords || [], s) || matchKeyword(spec.hidden || [], s);
 
   /**
    * The next answer from the words typed ahead: one word, or the words of one name for an object or a leg prompt. When
@@ -43,7 +61,7 @@ export function createRunner({ commands, io, context = (c) => c }) {
    */
   function nextTyped(spec) {
     const find = finderOf(spec);
-    if (!find || matchKeyword(spec.keywords || [], queue[0])) return queue.shift();
+    if (!find || optionOf(spec, queue[0])) return queue.shift();
     const k = nameWords(queue, find);
     if (k === 1 && !find(queue[0])) return queue.splice(0).join(' ');
     return queue.splice(0, k).join(' ');
@@ -55,8 +73,8 @@ export function createRunner({ commands, io, context = (c) => c }) {
     if (queue.length) {
       const typed = nextTyped(spec);
       const got = interpret(spec, typed);
-      io.echo(`${lineOf(spec)} ${typed}`, 'prompt');
-      if (got.ok) return Promise.resolve(got.value);
+      io.echo(`${lineOf(spec)} ${typed}`.trimEnd(), 'prompt');
+      if (got.ok) return Promise.resolve(keep(spec, got.value));
       io.echo(got.error, 'error');
       queue = [];
     }
@@ -66,6 +84,12 @@ export function createRunner({ commands, io, context = (c) => c }) {
     });
   }
 
+  /** The value of a prompt, remembered when it is a point. */
+  function keep(spec, v) {
+    if (spec.type === 'point' && v && typeof v === 'object' && Number.isFinite(v.x)) lastPoint = { x: v.x, y: v.y, z: v.z };
+    return v;
+  }
+
   /** What a typed answer means for a prompt: { ok, value } or { ok: false, error }. */
   function interpret(spec, typed) {
     const s = String(typed ?? '').trim();
@@ -73,7 +97,7 @@ export function createRunner({ commands, io, context = (c) => c }) {
       if (spec.def !== undefined && spec.def !== null) return { ok: true, value: spec.defValue !== undefined ? spec.defValue : spec.def };
       return { ok: true, value: null };
     }
-    const kw = matchKeyword(spec.keywords || [], s);
+    const kw = optionOf(spec, s);
     if (kw) return { ok: true, value: kw };
     if (spec.type === 'number') {
       const v = parseNumber(s);
@@ -84,11 +108,19 @@ export function createRunner({ commands, io, context = (c) => c }) {
     if (spec.type === 'point') {
       const sc = spec.scale ? /^(\d*\.?\d+)\s*xp?$/i.exec(s) : null;
       if (sc && Number(sc[1]) > 0) return { ok: true, value: { scale: Number(sc[1]) } };
-      const p = parsePoint(s, spec.base);
+      if (spec.angle) { const a = parseAngle(s); if (a !== null) return { ok: true, value: a }; }
+      const p = parsePoint(s, spec.base || lastPoint, { relative: !!spec.base && !!(io.relative && io.relative()) });
       if (p) return { ok: true, value: p };
-      const v = spec.allowNumber ? parseNumber(s) : null;
-      if (v !== null) return { ok: true, value: v };
-      return { ok: false, error: 'Pick a point in the drawing, or type easting,northing (or @east,north from the last point).' };
+      const v = parseNumber(s);
+      if (v !== null && spec.allowNumber) return { ok: true, value: v };
+      if (v !== null && spec.base) {
+        // A distance alone: that far from the base point, the way the cursor shows.
+        const c = io.cursor ? io.cursor() : null;
+        const dx = c ? c.x - spec.base.x : 0, dy = c ? c.y - spec.base.y : 0, d = Math.hypot(dx, dy);
+        if (d > 0) return { ok: true, value: { x: spec.base.x + (dx / d) * v, y: spec.base.y + (dy / d) * v, ...(Number.isFinite(spec.base.z) ? { z: spec.base.z } : {}) } };
+        return { ok: false, error: 'Point the cursor the way to go, then type the distance, or type it as distance<angle.' };
+      }
+      return { ok: false, error: spec.angle ? 'Requires a valid angle, or a second point.' : 'Point or option keyword required. Click a point, or type x,y or @x,y or distance<angle.' };
     }
     if (spec.type === 'leg') {
       const id = spec.findLeg ? spec.findLeg(s) : null;
@@ -100,31 +132,71 @@ export function createRunner({ commands, io, context = (c) => c }) {
       if (id) return { ok: true, value: id };
       return { ok: false, error: `There is no object called "${s}". Click an object, or type its id or name.` };
     }
+    if (spec.type === 'set' || spec.type === 'entity') {
+      const key = spec.find ? spec.find(s) : null;
+      if (key) return { ok: true, value: spec.type === 'set' ? { add: [key] } : { key, at: null } };
+      return { ok: false, error: `*Invalid selection* There is no object called "${s}". Click an object, or type its name${spec.type === 'set' ? `, or ${SET_WORDS.join(', ')}` : ''}.` };
+    }
     if (spec.type === 'keyword') return { ok: false, error: 'Choose one of the options in square brackets.' };
     return { ok: true, value: s };
+  }
+
+  /** A word at a point prompt that is not its answer: an object snap for the next pick. True when it was one. */
+  function snapWord(spec, s) {
+    const mode = SNAP_WORDS[String(s || '').trim().replace(/^_/, '').toUpperCase()];
+    if (!mode || spec.type !== 'point' || !io.snapOnce || matchKeyword(spec.keywords || [], s)) return false;
+    io.snapOnce(mode);
+    io.echo(`${lineOf(spec)} _${SNAP_ECHO[mode]}`, 'prompt');
+    io.prompt({ ...spec, command: running.cmd.name, line: `${lineOf(spec)} _${SNAP_ECHO[mode]}` });
+    return true;
+  }
+
+  /** A transparent point word ('NE, 'BD, 'PN): its own prompts run, then its point answers the one that waits. */
+  async function pointWord(def, typed) {
+    const outer = waiting;
+    waiting = null;
+    queue = typed;
+    let p = null;
+    try {
+      p = await def.run({ number: (q) => ask({ ...q, type: 'number' }), text: (q) => ask({ ...q, type: 'text' }), point: (q) => ask({ ...q, type: 'point' }), echo: (t, kind) => io.echo(t, kind),
+        base: outer.spec.base || null, ...(outer.spec.points ? { points: outer.spec.points } : {}) });
+    } catch (e) {
+      if (!(e instanceof Cancel)) io.echo(e && e.message ? e.message : String(e), 'error');
+      else io.echo('*Cancel*', 'cancel');
+    }
+    if (!running) return;
+    queue = [];
+    if (!p) {
+      waiting = outer;
+      io.echo(`Resuming ${running.cmd.name} command.`, 'note');
+      io.prompt({ ...outer.spec, command: running.cmd.name, line: lineOf(outer.spec) });
+      return;
+    }
+    io.prompt(null);
+    outer.resolve(keep(outer.spec, p));
   }
 
   function answer(typed, { echoAs } = {}) {
     if (!waiting) return false;
     const w = waiting;
     const got = interpret(w.spec, typed);
-    io.echo(`${lineOf(w.spec)} ${echoAs ?? typed}`, 'prompt');
+    io.echo(`${lineOf(w.spec)} ${echoAs ?? typed}`.trimEnd(), 'prompt');
     // A bad answer asks again; the words typed after it are dropped, so none of them answers a later prompt.
     if (!got.ok) { queue = []; io.echo(got.error, 'error'); io.prompt({ ...w.spec, command: running.cmd.name, line: lineOf(w.spec) }); return true; }
     if (typed && String(typed).trim()) { recent.unshift(String(typed).trim()); recent.splice(8); }
     waiting = null;
     io.prompt(null);
-    w.resolve(got.value);
+    w.resolve(keep(w.spec, got.value));
     return true;
   }
 
-  /** Answers the waiting prompt with a value picked in the drawing (echoed as words). */
+  /** Answers the waiting prompt with a value picked in the drawing: its line goes to the history, with words after it. */
   function settle(words, value) {
     const w = waiting;
     waiting = null;
     io.prompt(null);
-    io.echo(`${lineOf(w.spec)} ${words}`, 'prompt');
-    w.resolve(value);
+    if (words !== null) io.echo(`${lineOf(w.spec)} ${words}`.trimEnd(), 'prompt');
+    w.resolve(keep(w.spec, value));
     return true;
   }
 
@@ -160,8 +232,27 @@ export function createRunner({ commands, io, context = (c) => c }) {
       keyword: (spec) => ask({ ...spec, type: 'keyword' }),
       leg: (spec) => ask({ ...spec, type: 'leg' }),
       object: (spec) => ask({ ...spec, type: 'object' }),
+      set: (spec) => ask({ ...spec, type: 'set', hidden: SET_WORDS }),
+      /** One object and where it was picked: { key, at: { x, y } | null, shift }, an option, or null for Enter. */
+      entity: (spec) => ask({ ...spec, type: 'entity' }),
+      /** An angle in degrees counterclockwise from east: typed, or the way from base to a point. An option or null as asked. */
+      async angle({ base: from, ...spec }) {
+        const v = await ask({ ...spec, base: from, type: 'point', angle: true, band: spec.band || 'angle' });
+        return v && typeof v === 'object' ? (Math.atan2(v.y - from.y, v.x - from.x) * 180) / Math.PI : v;
+      },
+      /** A length: typed, or the distance between two points she picks (from base when there is one). */
+      async distance({ base: from = null, second = 'Specify second point', ...spec }) {
+        const v = await ask({ ...spec, base: from, type: 'point', allowNumber: true, ...(from ? { band: 'line' } : {}) });
+        if (!v || typeof v !== 'object') return v;
+        if (from) return Math.hypot(v.x - from.x, v.y - from.y);
+        const to = await ask({ text: second, type: 'point', base: v, band: 'line' });
+        return to && typeof to === 'object' ? Math.hypot(to.x - v.x, to.y - v.y) : null;
+      },
       moreTyped: () => queue.length > 0,
+      /** Runs when the command ends, however it ends. */
+      onEnd: (fn) => ends.push(fn),
     };
+    const ends = [];
     const ctx = context(base);
     const me = { cmd, promise: null };
     running = me;
@@ -173,6 +264,8 @@ export function createRunner({ commands, io, context = (c) => c }) {
         else { io.echo(e && e.message ? e.message : String(e), 'error'); console.error(e); }
       } finally {
         if (running === me) { running = null; waiting = null; queue = []; io.prompt(null); }
+        for (const fn of ends) fn();
+        if (io.ended) io.ended(cmd.name);
       }
     })();
     await me.promise;
@@ -187,7 +280,7 @@ export function createRunner({ commands, io, context = (c) => c }) {
     const host = running;
     io.echo(`${cmd.name}, while ${host.cmd.name} waits`, 'command');
     const refuse = () => Promise.reject(new Error(`${cmd.name} cannot ask a question while ${host.cmd.name} waits.`));
-    const ctx = context({ name: cmd.name, args: args.slice(), transparent: true, echo: (t, kind) => io.echo(t, kind), number: refuse, point: refuse, text: refuse, keyword: refuse, leg: refuse, object: refuse, moreTyped: () => false });
+    const ctx = context({ name: cmd.name, args: args.slice(), transparent: true, echo: (t, kind) => io.echo(t, kind), number: refuse, point: refuse, text: refuse, keyword: refuse, leg: refuse, object: refuse, set: refuse, entity: refuse, angle: refuse, distance: refuse, moreTyped: () => false, onEnd: (fn) => fn() });
     try { await cmd.run(ctx); } catch (e) { io.echo(e && e.message ? e.message : String(e), 'error'); }
     if (running === host && waiting) {
       io.echo(`Resuming ${host.cmd.name} command.`, 'note');
@@ -239,6 +332,11 @@ export function createRunner({ commands, io, context = (c) => c }) {
       return true;
     }
     if (waiting) {
+      if (waiting.spec.type === 'point' && ws.length) {
+        const def = POINT_WORDS[ws[0].replace(/^['_]+/, '').toUpperCase()];
+        if (def && ws[0].startsWith("'")) { pointWord(def, ws.slice(1)); return true; }
+        if (ws.length === 1 && snapWord(waiting.spec, ws[0])) return true;
+      }
       const beside = besideOf(waiting.spec, ws);
       if (beside) { runBeside(beside, ws.slice(1)); armFollow(beside, ws); return true; }
       if (waiting.spec.type === 'text') return answer(line);
@@ -261,13 +359,22 @@ export function createRunner({ commands, io, context = (c) => c }) {
   return {
     run, submit, cancel, answer,
     /**
-     * A point picked in the drawing answers a point prompt, to the hundredth of a foot; exact (a snap to an object's
-     * point) keeps it as it is, its level too ({ x, y, z }), so a line drawn from a surveyed point starts on it.
+     * A point picked in the drawing answers a point prompt. As in the CAD original its coordinates are not written after
+     * the prompt; a snapped point keeps its place and its elevation as they are ({ x, y, z }).
      */
-    pick(point, label, exact = false) {
+    pick(point) {
       if (!waiting || waiting.spec.type !== 'point') return false;
-      if (!exact) return answer(`${point.x.toFixed(2)},${point.y.toFixed(2)}`, { echoAs: label || `${point.x.toFixed(2)},${point.y.toFixed(2)}` });
-      return settle(`${label || 'point'} at ${point.x},${point.y}`, { x: point.x, y: point.y, ...(Number.isFinite(point.z) ? { z: point.z } : {}) });
+      return settle('', { x: point.x, y: point.y, ...(Number.isFinite(point.z) ? { z: point.z } : {}) });
+    },
+    /** What she clicked, or caught in a window, at "Select objects:" ({ keys, remove, how }); pick-set.js says what was found. */
+    pickSet(keys, { remove = false, box = null } = {}) {
+      if (!waiting || waiting.spec.type !== 'set') return false;
+      return settle(null, { [remove ? 'remove' : 'add']: keys, picked: true, ...(box ? { box } : {}) });
+    },
+    /** One object clicked where a command needs the place too. */
+    pickEntity(key, at, shift = false) {
+      if (!waiting || waiting.spec.type !== 'entity') return false;
+      return settle('', { key, at, shift });
     },
     /** A leg clicked in the drawing answers a leg prompt. */
     pickLeg(id, name) {

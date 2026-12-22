@@ -1,7 +1,13 @@
 // The command line's words, in the manner of a CAD command line, as pure functions (tests/page/commands.test.mjs): finding a command
 // by name or alias, prompt text with options in square brackets and the shortcut letters in capitals ("[Undo/eXit]"),
-// matching what she types against those options, numbers ("110", "110 ft", "110'"), points ("x,y" for easting and
-// northing, "@dx,dy" from the last point) and the autocomplete list.
+// matching what she types against those options, numbers ("110", "110 ft", "110'"), angles and bearings, points and the
+// autocomplete list.
+//
+// A point (parsePoint) is typed as in the CAD original:
+//   x,y or x,y,z      easting, northing and elevation    #x,y or *x,y      the same, always from 0,0
+//   @dx,dy[,dz]       from the last point                @dist<angle or dist<angle   that far that way from it
+//   @                 the last point itself
+// An angle is degrees counterclockwise from east ("45", "45.5", "45d30'15\""), or a bearing ("N45d30'E", "S 12.5 W").
 
 /** The shortcut of an option keyword: its capital letters ("eXit" gives "X", "Extents" gives "E", "pHoto" gives "H"). */
 export function shortcutOf(kw) {
@@ -31,21 +37,55 @@ export function parseNumber(input) {
   return m ? Number(m[1]) : null;
 }
 
-/** A point typed at a prompt: "x,y" (easting, northing), "x,y,z" (and level), or "@dx,dy" (from `base`). Null when it is not one. */
-export function parsePoint(input, base) {
-  const N = '([-+]?(?:\\d+\\.?\\d*|\\.\\d+))';
-  const m = new RegExp(`^\\s*(@)?\\s*${N}\\s*,\\s*${N}(?:\\s*,\\s*${N})?\\s*$`).exec(String(input ?? ''));
-  if (!m) return null;
-  const a = Number(m[2]), b = Number(m[3]);
-  // A third number is the level: "6012345.5,2110340.25,104.5" (relative to the last point's level after @).
-  const z = m[4] === undefined ? null : Number(m[4]);
-  if (m[1]) {
-    if (!base) return null;
-    const out = { x: base.x + a, y: base.y + b };
-    if (z !== null) out.z = Number.isFinite(base.z) ? base.z + z : z;
-    return out;
+const NUM = '[-+]?(?:\\d+\\.?\\d*|\\.\\d+)';
+const DMS = "(\\d+(?:\\.\\d*)?|\\.\\d+)(?:\\s*(?:d|\\u00b0)\\s*(?:(\\d+(?:\\.\\d*)?)\\s*(?:'|\\u2032|m)?\\s*(?:(\\d+(?:\\.\\d*)?)\\s*(?:\"|\\u2033|s)?)?)?)?";
+const turnOf = (d, m, s) => (m !== undefined && Number(m) >= 60) || (s !== undefined && Number(s) >= 60) ? null : Number(d) + Number(m || 0) / 60 + Number(s || 0) / 3600;
+
+/** An angle typed at a prompt, in degrees counterclockwise from east: "45", "-30", "45d30'15\"", "N45d30'E". Null when it is none. */
+export function parseAngle(input) {
+  const t = String(input ?? '').trim();
+  const q = new RegExp(`^([NS])\\s*${DMS}\\s*([EW])$`, 'i').exec(t);
+  if (q) {
+    const a = turnOf(q[2], q[3], q[4]);
+    if (a === null || a > 90) return null;
+    const north = /n/i.test(q[1]), east = /e/i.test(q[5]);
+    return north ? (east ? 90 - a : 90 + a) : (east ? a - 90 : 270 - a) % 360;
   }
-  return z === null ? { x: a, y: b } : { x: a, y: b, z };
+  const m = new RegExp(`^([-+])?\\s*${DMS}\\s*(?:deg|degrees?)?$`, 'i').exec(t);
+  if (!m) return null;
+  const a = turnOf(m[2], m[3], m[4]);
+  return a === null ? null : m[1] === '-' ? -a : a;
+}
+
+/** A pair this large is a place in the state plane, never a step from the last point. */
+export const PLACE_FT = 100000;
+
+/**
+ * A point typed at a prompt (see the head of this file), or null when it is not one. base: the point it is measured
+ * from. relative: a plain x,y is a step from base, as with Dynamic Input on, unless both numbers are state plane size.
+ */
+export function parsePoint(input, base = null, { relative = false } = {}) {
+  const t = String(input ?? '').trim();
+  if (t === '@') return base ? { x: base.x, y: base.y, ...(Number.isFinite(base.z) ? { z: base.z } : {}) } : null;
+  const polar = /^(@|#|\*)?\s*([^<,]+)<([^,]+)(?:,(.+))?$/.exec(t);
+  if (polar) {
+    const d = parseNumber(polar[2]), a = parseAngle(polar[3]), z = polar[4] === undefined ? 0 : parseNumber(polar[4]);
+    const from = polar[1] === '#' || polar[1] === '*' ? { x: 0, y: 0 } : base;
+    if (d === null || a === null || z === null || !from) return null;
+    const r = (a * Math.PI) / 180, k = ((a % 360) + 360) % 360;
+    // Along an axis exactly, so 100<90 goes straight north.
+    const c = k === 90 || k === 270 ? 0 : Math.cos(r), s = k === 0 || k === 180 ? 0 : Math.sin(r);
+    return { x: from.x + d * c, y: from.y + d * s, ...(polar[4] !== undefined ? { z: (Number.isFinite(from.z) ? from.z : 0) + z } : {}) };
+  }
+  const m = new RegExp(`^(@|#|\\*)?\\s*(${NUM})\\s*,\\s*(${NUM})(?:\\s*,\\s*(${NUM}))?$`).exec(t);
+  if (!m) return null;
+  const a = Number(m[2]), b = Number(m[3]), z = m[4] === undefined ? null : Number(m[4]);
+  const step = m[1] === '@' || (!m[1] && relative && !!base && !(Math.abs(a) >= PLACE_FT && Math.abs(b) >= PLACE_FT));
+  if (!step) return z === null ? { x: a, y: b } : { x: a, y: b, z };
+  if (!base) return null;
+  const out = { x: base.x + a, y: base.y + b };
+  if (z !== null) out.z = Number.isFinite(base.z) ? base.z + z : z;
+  return out;
 }
 
 /** A default value as the prompt shows it: two decimals for numbers. */

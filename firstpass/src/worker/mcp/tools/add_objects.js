@@ -1,5 +1,5 @@
-// Connector tool add_objects: up to 50 new objects (points, lines and closed shapes, surfaces, and any kind added to the
-// kinds registry later) as one change she can undo, with Claude's reason as its step name. The description and the
+// Connector tool add_objects: up to 50 new objects (points, lines and closed shapes, arcs, circles, text, surfaces, and
+// any kind added to the kinds registry later) as one change she can undo, with Claude's reason as its step name. The description and the
 // schema are built from the kinds registry each time they are read (mcp/kinds.js), so a new kind needs no edit here.
 import { PROJECT_ARG, REASON_ARG, projectFor, parseDoc, storeRefusal } from '../common.js';
 import { UNDOABLE_WRITE } from '../annotations.js';
@@ -15,7 +15,7 @@ export default {
   title: 'Add objects',
   get description() {
     return `Add up to ${ADD_MAX} objects as one step she can undo, with your reason as its name. A point is {x, y, z} or `
-      + '[x, y, z]: easting, northing and level in the project\'s state plane feet. Place objects at the roundabout\'s centre '
+      + '[x, y, z]: easting, northing and elevation in the project\'s state plane feet. Place objects at the roundabout\'s centre '
       + '(get_project) unless she gives a place. Answers with each new id and its measures. Kinds:\n' + kindsText();
   },
   get inputSchema() {

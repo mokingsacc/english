@@ -100,7 +100,7 @@ test('more than 60 point changes are made as one step from the points as they ar
   const before = docText(t, p.id);
   const low = await t.tool('change_objects', { changes, reason: 'Lower the mound by 2 ft' });
   assert.equal(low.isError, false, low.summary);
-  assert.match(low.summary, /^Changed the level of 81 points of Ground\./);
+  assert.match(low.summary, /^Changed the elevation of 81 points of Ground\./);
   assert.equal(low.data.change.summary, 'Lower the mound by 2 ft');
   const now = docOf(t, p.id).objects[0].points;
   assert.deepEqual(now[0], { x: r3(c.x - 55), y: r3(c.y - 55), z: 104 }, 'her drag stays');
@@ -115,7 +115,7 @@ test('more than 60 point changes are made as one step from the points as they ar
   assert.equal(bad.summary, 'There is no points.500: Ground has 121 points, points.0 to points.120.');
   const noLevel = await t.tool('change_objects', { changes: [...changes.slice(0, 60), { object: 'S1', path: 'points.70.z', value: null }], reason: 'x' });
   assert.equal(noLevel.isError, true);
-  assert.equal(noLevel.summary, 'Ground cannot take that. Level of point 71 must be a number in ft. Every point of a surface needs a level.');
+  assert.equal(noLevel.summary, 'Ground cannot take that. Elevation of point 71 must be a number in ft. Every point of a surface needs an elevation.');
   assert.equal(docText(t, p.id), before);
   // With seq from before her drag, the same change is a conflict (it rebuilds the whole object).
   const late = await t.tool('change_objects', { seq: read.data.project.seq, changes, reason: 'x' });

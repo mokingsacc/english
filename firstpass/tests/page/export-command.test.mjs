@@ -137,7 +137,7 @@ test('a line with levels on only some points is saved flat on its own layer, and
   // The review of 2 Dec 2026: one such line used to stop every DXF of the project.
   const { project } = sampleDrawing();
   project.objects[1].points[1].z = null;
-  const said = 'Ditch flow line has a level on 3 of its 4 points, so it is drawn flat at level 0 on the layer FP-LINE-NO-LEVEL, without its levels. Give the other points a level to draw it in 3D.';
+  const said = 'Ditch flow line has an elevation on 3 of its 4 points, so it is drawn flat at 0 on the layer FP-LINE-NO-ELEV, without its elevations. Give the other points an elevation to draw it in 3D.';
   const r = buildExport(fakeApp(project), exportById('dxf'));
   assert.equal(r.ok, true, r.error);
   assert.deepEqual(r.notes, [said]);

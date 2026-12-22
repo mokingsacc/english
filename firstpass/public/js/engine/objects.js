@@ -1,25 +1,32 @@
 // What every object shares, whatever its kind (docs/design.md, Phase 2: any object, and 3D): the kinds registry, an object
 // checked whole, its shape, grips, measures and bounds (never throwing), ids, and paths into it.
 //
-//   object = { id: 'S1', kind: 'surface', name: 'Surface 1', ...the kind's own fields }   project.objects, [] when missing
+//   object = { id: 'S1', kind: 'surface', name: 'Surface 1', layer?, ...the kind's own fields }   project.objects, [] when missing
 //   kindOf(kind name or object) -> the kind (kinds/<kind>.js) or null.  kindList('and' | 'or') -> 'point, line and surface'
 //   validateObject(raw) -> { ok, value, problems }  id, kind, name and the kind's fields cleaned, in stored order
-//   shapeOf(obj) -> { paths, points, mesh, contours }   measuresOf(obj, shape?) -> [{ id, label, value, unit }]
-//   gripsOf(obj) -> [{ path, x, y, z }]                 boundsOf(obj or [obj]) -> { minX, minY, maxX, maxY, minZ, maxZ } | null
+//   shapeOf(obj) -> { paths, points, mesh, contours, texts }   measuresOf(obj, shape?) -> [{ id, label, value, unit }]
+//   gripsOf(obj) -> [{ path, x, y, z, virtual? }]       boundsOf(obj or [obj]) -> { minX, minY, maxX, maxY, minZ, maxZ } | null
+//   snapsOf(obj) -> [{ x, y, z, kind }]                 segmentsOf(obj) -> its lines and arcs (curves.js), [] when it has none
+//   typeNameOf(obj) -> what the CAD original calls it: 'Line', 'Polyline', 'COGO Point', 'TIN Surface'
 //   nextId(objects, kind, taken?) -> 'S3'  the prefix and one more than the highest number of that kind in use or taken
 //   pathInfo(obj, path) -> { ok, path, part, field?, index?, coord? } | { ok: false, error }
-//     path: name; a field (points, closed, interval, at); one point (points.<i>, counting from 0, or at); one number of
-//     it (points.<i>.z, at.z, and .x or .y). part: 'name' | 'field' | 'point' | 'coord'. path comes back canonical.
+//     path: name; layer; a field (points, closed, interval, at); one point (points.<i>, counting from 0, or at); one
+//     number of it (points.<i>.z, at.z, and .x or .y, and .bulge in a line). part: 'name' | 'layer' | 'field' | 'point' |
+//     'coord'. path comes back canonical.
 //   getPath(obj, path) -> the value or undefined.  setPath(obj, path, value) -> true when set (obj is changed in place).
-// A kind whose drawing reaches beyond its grips (an arc's bulge, say) adds bounds(obj) and boundsOf uses it.
+// A field marked optional, a layer and a bulge are left out of the object while they are empty: getPath gives null for
+// one that is not there (0 for a bulge) and setPath takes it away again when it is set to that. So a change and its undo
+// give back the same text, and a drawing from before the field reads the same.
+// The box of an object is its shape's, or its kind's bounds(obj) when it has one (a circle's, a text's).
 import { KINDS, kindByName } from './kinds/index.js';
-import { COMMON } from './kinds/fields.js';
+import { COMMON, aOrAn } from './kinds/fields.js';
+import { cleanLayerName } from './layers.js';
 
 export { KINDS };
 export const NAME_MAX = 60;
 const ID = /^([A-Z]+)([1-9][0-9]{0,5})$/;
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
-const EMPTY = () => ({ paths: [], points: [], mesh: null, contours: [] });
+const EMPTY = () => ({ paths: [], points: [], mesh: null, contours: [], texts: [] });
 
 /** The objects of a project document: its list, or [] for a project made before objects. */
 export const objectsOf = (doc) => (doc && Array.isArray(doc.objects) ? doc.objects : []);
@@ -70,6 +77,11 @@ export function cleanName(raw, what = 'An object name') {
   return { value: s, problem: null };
 }
 
+/** An object from its head (id, kind, name, layer) and its fields, in stored order; no layer when it is on its kind's own. */
+export function objectWith({ id, kind, name, layer }, fields) {
+  return { id, kind, name, ...(layer ? { layer } : {}), ...fields };
+}
+
 /** A whole object checked: { ok, value: { id, kind, name, ...fields }, problems }. Never throws. */
 export function validateObject(raw) {
   try {
@@ -81,13 +93,15 @@ export function validateObject(raw) {
         : `Say what kind of object it is: ${kindList('or')}.`] };
     }
     const problems = [];
-    if (idNumber(raw.id, kind) === null) problems.push(`An id for a ${kind.kind} is ${kind.prefix} and a number, such as ${kind.prefix}1.`);
+    if (idNumber(raw.id, kind) === null) problems.push(`An id for ${aOrAn(kind.kind).toLowerCase()} ${kind.kind} is ${kind.prefix} and a number, such as ${kind.prefix}1.`);
     const name = cleanName(raw.name);
     if (name.problem) problems.push(name.problem);
+    const layer = raw.layer === undefined || raw.layer === null ? { value: null, problem: null } : cleanLayerName(raw.layer);
+    if (layer.problem) problems.push(layer.problem);
     const v = kind.validate(fieldsOf(raw));
     problems.push(...v.problems);
     if (problems.length) return { ok: false, value: null, problems };
-    return { ok: true, value: { id: raw.id, kind: kind.kind, name: name.value, ...v.value }, problems: [] };
+    return { ok: true, value: objectWith({ id: raw.id, kind: kind.kind, name: name.value, layer: layer.value }, v.value), problems: [] };
   } catch {
     return { ok: false, value: null, problems: ['That object cannot be read.'] };
   }
@@ -98,6 +112,27 @@ export function shapeOf(obj) {
   const kind = kindOf(obj);
   if (!kind) return EMPTY();
   try { return kind.shape(obj); } catch { return EMPTY(); }
+}
+
+/** What the CAD original calls the object: 'Line', 'Polyline', 'Arc', 'COGO Point', 'TIN Surface'. */
+export function typeNameOf(obj) {
+  const kind = kindOf(obj);
+  if (!kind) return 'Object';
+  try { return typeof kind.typeName === 'function' ? kind.typeName(obj) : kind.title; } catch { return kind.title; }
+}
+
+/** The points object snap catches on the object: [{ x, y, z, kind }]; its grips when its kind names none. */
+export function snapsOf(obj) {
+  const kind = kindOf(obj);
+  if (!kind) return [];
+  try { return typeof kind.snaps === 'function' ? kind.snaps(obj) : kind.grips(obj).map((g) => ({ x: g.x, y: g.y, z: g.z, kind: 'node' })); } catch { return []; }
+}
+
+/** The object's lines and arcs (curves.js segmentsOf); [] for a kind made of none. */
+export function segmentsOf(obj) {
+  const kind = kindOf(obj);
+  if (!kind || typeof kind.segments !== 'function') return [];
+  try { return kind.segments(obj); } catch { return []; }
 }
 
 /** The object's measures, from its kind's table. shape: one already made, so a surface is not triangulated twice. */
@@ -122,7 +157,7 @@ export function boundsOf(x) {
     const kind = kindOf(obj);
     if (!kind) continue;
     let pts;
-    try { pts = typeof kind.bounds === 'function' ? kind.bounds(obj) : kind.grips(obj); } catch { pts = []; }
+    try { pts = typeof kind.bounds === 'function' ? kind.bounds(obj) : boxPoints(kind, obj); } catch { pts = []; }
     for (const p of pts || []) {
       if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
       if (!b) b = { minX: p.x, minY: p.y, maxX: p.x, maxY: p.y, minZ: null, maxZ: null };
@@ -137,6 +172,13 @@ export function boundsOf(x) {
   return b;
 }
 
+/** The points an object's box is round: a list of points as they are, or its shape's where an arc bulges past them. */
+function boxPoints(kind, obj) {
+  const f = kind.fields.find((x) => x.type === 'points');
+  if (!f || !Array.isArray(obj[f.path])) return kind.grips(obj);
+  return f.bulge && obj[f.path].some((p) => p && p.bulge) ? kind.shape(obj).paths.flatMap((p) => p.pts) : obj[f.path];
+}
+
 /** What a path names in an object. See the head of this file. Never throws. */
 export function pathInfo(obj, path) {
   try { return pathInfoOf(obj, path); } catch { return { ok: false, error: 'That object cannot be read.' }; }
@@ -147,10 +189,10 @@ function pathInfoOf(obj, path) {
   if (!kind) return { ok: false, error: 'That object is not of a kind First Pass knows.' };
   const who = typeof obj.name === 'string' && obj.name ? obj.name : String(obj.id);
   const parts = () => {
-    const list = ['name'];
+    const list = ['name', 'layer'];
     for (const f of kind.fields) {
-      if (f.type === 'points') list.push(`${f.path} (one point is ${f.path}.0, its level ${f.path}.0.z)`);
-      else if (f.type === 'point') list.push(`${f.path} (its level is ${f.path}.z)`);
+      if (f.type === 'points') list.push(`${f.path} (one point is ${f.path}.0, its elevation ${f.path}.0.z)`);
+      else if (f.type === 'point') list.push(`${f.path} (its elevation is ${f.path}.z)`);
       else list.push(f.path);
     }
     return `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}`;
@@ -159,12 +201,13 @@ function pathInfoOf(obj, path) {
   const bad = () => ({ ok: false, error: `${who} has no part called "${String(path).slice(0, 40)}". Its parts are ${parts()}.${counting}` });
   if (typeof path !== 'string' || !path || path.length > 40) return bad();
   if (path === 'name') return { ok: true, path, part: 'name' };
+  if (path === 'layer') return { ok: true, path, part: 'layer' };
   const direct = kind.fields.find((f) => f.path === path);
   if (direct) return { ok: true, path, part: 'field', field: direct };
-  const m = /^([A-Za-z]+)\.(\d{1,6})(?:\.([xyz]))?$/.exec(path);
+  const m = /^([A-Za-z]+)\.(\d{1,6})(?:\.([xyz]|bulge))?$/.exec(path);
   if (m) {
     const field = kind.fields.find((f) => f.path === m[1] && f.type === 'points');
-    if (field) {
+    if (field && (m[3] !== 'bulge' || field.bulge)) {
       const i = Number(m[2]);
       const list = Array.isArray(obj[field.path]) ? obj[field.path] : [];
       if (i >= list.length) {
@@ -186,10 +229,12 @@ export function getPath(obj, path) {
   const info = pathInfo(obj, path);
   if (!info.ok) return undefined;
   if (info.part === 'name') return obj.name;
-  if (info.part === 'field') return obj[info.field.path];
+  if (info.part === 'layer') return obj.layer ?? null;
+  if (info.part === 'field') return info.field.optional ? obj[info.field.path] ?? null : obj[info.field.path];
   const pt = info.index === null ? obj[info.field.path] : obj[info.field.path][info.index];
   if (info.part === 'point') return pt;
-  return isObj(pt) ? pt[info.coord] : undefined;
+  if (!isObj(pt)) return undefined;
+  return info.coord === 'bulge' ? pt.bulge || 0 : pt[info.coord];
 }
 
 /** Puts value at a path in obj (in place). False when the path names nothing there. */
@@ -197,12 +242,33 @@ export function setPath(obj, path, value) {
   const info = pathInfo(obj, path);
   if (!info.ok) return false;
   if (info.part === 'name') obj.name = value;
-  else if (info.part === 'field') obj[info.field.path] = value;
+  else if (info.part === 'layer') setLayer(obj, value);
+  else if (info.part === 'field') putField(obj, kindOf(obj), info.field, value);
   else if (info.part === 'point') obj[info.field.path][info.index] = value;
   else {
     const pt = info.index === null ? obj[info.field.path] : obj[info.field.path][info.index];
     if (!isObj(pt)) return false;
-    pt[info.coord] = value;
+    if (info.coord === 'bulge' && !value) delete pt.bulge;
+    else pt[info.coord] = value;
   }
   return true;
+}
+
+/** Puts obj's keys in the order given, dropping the ones whose value is undefined (obj is changed in place). */
+function reorder(obj, entries) {
+  for (const k of Object.keys(obj)) delete obj[k];
+  for (const [k, v] of entries) if (v !== undefined) obj[k] = v;
+}
+/** An optional field set, or taken out when it is empty, in its place in the stored order. */
+function putField(obj, kind, field, value) {
+  if (!field.optional) { obj[field.path] = value; return; }
+  const old = { ...obj };
+  const v = value === null || value === undefined ? undefined : value;
+  reorder(obj, [...COMMON.map((k) => [k, old[k]]), ...kind.fields.map((f) => [f.path, f === field ? v : old[f.path]])]);
+}
+/** The object's layer set, or taken away (null: back on its kind's own), in its stored place. */
+export function setLayer(obj, value) {
+  const { id, kind, name, layer, ...rest } = obj;
+  void layer;
+  reorder(obj, [['id', id], ['kind', kind], ['name', name], ['layer', value || undefined], ...Object.entries(rest)]);
 }

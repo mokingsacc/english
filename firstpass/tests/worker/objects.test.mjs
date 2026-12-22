@@ -105,7 +105,7 @@ test('the step names kept in the history', async () => {
   const pts = grid(c, 4, 10, () => 100);
   const names = [
     [[{ op: 'add_object', object: { kind: 'surface', points: pts } }], 'Added Surface 1'],
-    [[{ op: 'set_object', object: 'S1', path: 'points.3.z', value: 102.5 }], 'Level of point 4 of Surface 1 set to 102.5 ft (was 100 ft)'],
+    [[{ op: 'set_object', object: 'S1', path: 'points.3.z', value: 102.5 }], 'Elevation of point 4 of Surface 1 set to 102.5 ft (was 100 ft)'],
     [[{ op: 'put_object', object: 'S1', value: { points: pts.map((p, i) => (i < 12 ? { ...p, x: p.x + 2 } : { ...p, z: i === 3 ? 102.5 : p.z })) } }], 'Moved 12 points of Surface 1'],
     [[{ op: 'set_object', object: 'S1', path: 'name', value: 'Existing ground' }], 'Renamed Surface 1 to "Existing ground"'],
     [[{ op: 'add_object', object: { kind: 'point' } }, { op: 'add_object', object: { kind: 'point' } }], 'Added Point 1 and Point 2'],
@@ -153,7 +153,7 @@ test('conflicts: an undo whose object was changed again since is refused, and so
   await applyChange(t.DB, ref, { ops: [{ op: 'set_object', object: 'S1', path: 'points.7.z', value: 3 }], actor: 'claude' });
   const clash = await change(t, ref, [{ op: 'set_object', object: 'S1', path: 'points.7', value: { x: 0, y: 0, z: 1 } }], { base_seq: base });
   assert.equal(clash.status, 409);
-  assert.match(clash.error, /^That part was changed meanwhile \("Level of point 8 of Surface 1 set to 3 ft \(was 0 ft\)"\)\./);
+  assert.match(clash.error, /^That part was changed meanwhile \("Elevation of point 8 of Surface 1 set to 3 ft \(was 0 ft\)"\)\./);
   assert.equal((await change(t, ref, [{ op: 'set_object', object: 'S1', path: 'points.8.z', value: 1 }], { base_seq: base })).ok, true);
   assert.equal((await change(t, ref, [{ op: 'set_object', object: 'S1', path: 'name', value: 'Ground' }], { base_seq: base })).ok, true);
   // Placing the site moves every object, so any object change from before it is refused.
@@ -162,14 +162,14 @@ test('conflicts: an undo whose object was changed again since is refused, and so
   assert.equal((await change(t, ref, [{ op: 'set_object', object: 'S1', path: 'interval', value: 2 }], { base_seq: base2 })).status, 409);
 });
 
-test('limits: 500 objects, a project of at most 1,500,000 characters, and a change that fits in one row', async () => {
+test('limits: 2,000 objects, a project of at most 1,500,000 characters, and a change that fits in one row', async () => {
   const { t, ref, c } = await fresh();
-  const fifty = Array.from({ length: 50 }, (_, i) => ({ op: 'add_object', object: { kind: 'point', at: { x: c.x + i, y: c.y } } }));
-  for (let k = 0; k < 10; k++) assert.equal((await change(t, ref, fifty)).ok, true);
-  assert.equal(docOf(t, ref.id).objects[499].id, 'P500');
+  const forty = Array.from({ length: 40 }, (_, i) => ({ op: 'add_object', object: { kind: 'point', at: { x: c.x + i, y: c.y } } }));
+  for (let k = 0; k < 50; k++) assert.equal((await change(t, ref, forty)).ok, true);
+  assert.equal(docOf(t, ref.id).objects[1999].id, 'P2000');
   const over = await change(t, ref, [{ op: 'add_object', object: { kind: 'point' } }]);
   assert.equal(over.status, 400);
-  assert.equal(over.error, 'A project holds at most 500 objects. Remove some first.');
+  assert.equal(over.error, 'A project holds at most 2,000 objects. Remove some first.');
 
   const { t: t2, ref: ref2 } = await fresh();
   // A surface of 5,000 points in state plane feet to 0.001 ft is about 225,000 characters.

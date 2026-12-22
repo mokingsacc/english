@@ -111,7 +111,7 @@ test('refusals in plain words, and moves that change nothing', () => {
   assert.match(refused({ op: 'move_object', object: 'S9', dx: 1 }), /^There is no object S9 in this project\. The objects are S1, L1 and P1\.$/);
   assert.equal(refused({ op: 'move_object', object: 'S1', dx: 'far' }), 'The move east (dx) must be a number in ft.');
   assert.equal(refused({ op: 'move_object', object: 'S1', dz: Infinity }), 'The move up (dz) must be a number in ft.');
-  assert.match(refused({ op: 'move_object', object: 'S1', dz: 25000 }), /^Surface 1 cannot be moved there\. Level of point \d+ must be between -1,000 and 20,000 ft; [\d.]+ ft is outside that range\./);
+  assert.match(refused({ op: 'move_object', object: 'S1', dz: 25000 }), /^Surface 1 cannot be moved there\. Elevation of point \d+ must be between -1,000 and 20,000 ft; [\d.]+ ft is outside that range\./);
   assert.equal(resolveAndApply(doc, [{ op: 'move_object', object: 'S1', dx: 0.0001 }]).ops.length, 0);
   // A line with no levels moved only up or down changes nothing; moved sideways, its levels stay empty.
   const flat = resolveAndApply(canonicalDoc(sampleProject()), [{ op: 'add_object', object: { kind: 'line', points: [[C.x, C.y, null], [C.x + 5, C.y, null]] } }]).doc;
@@ -128,7 +128,7 @@ test('step names: one object, several, raised and lowered', () => {
   assert.equal(words([{ op: 'move_object', object: 'S1', dz: -2 }]), 'Lowered Surface 1 by 2 ft');
   assert.equal(words([{ op: 'move_object', object: 'S1', dz: 0.5 }]), 'Raised Surface 1 by 0.5 ft');
   assert.equal(words([{ op: 'move_object', object: 'S1', dx: -10, dy: 5 }]), 'Moved Surface 1 by 10 ft west and 5 ft north');
-  assert.equal(words([{ op: 'move_object', object: 'S1', dx: 4 }, { op: 'move_object', object: 'L1', dx: 4 }]), 'Moved Surface 1 and Line 1 by 4 ft east');
+  assert.equal(words([{ op: 'move_object', object: 'S1', dx: 4 }, { op: 'move_object', object: 'L1', dx: 4 }]), 'Moved Surface 1 and Polyline 1 by 4 ft east');
   assert.match(words([{ op: 'move_object', object: 'S1', dx: 4 }, { op: 'move_object', object: 'L1', dx: 5 }]), /^Moved Surface 1 by 4 ft east and 1 more change$/);
   // The page names it the same way.
   const page = applyOps({ ...doc, id: 'p', seq: 1 }, [{ op: 'move_object', object: 'S1', dz: -2 }]);

@@ -17,6 +17,7 @@
 //                                              {site, epsg, centers, shift?, was} (shift {dx, dy} only when there are objects)
 //   add_object    {object: {kind, ...fields}, id?, name?, index?}   remove_object {object}
 //   set_object    {object, path, value}         put_object {object, value}   move_object {object, dx?, dy?, dz?}
+//   put_layer     {layer: {name, color?, linetype?}}   remove_layer {layer}   rename_layer {layer, name}
 //                                              (docs/design.md, Phase 2; their resolve,
 //                                              apply, inverse, touch keys and words are public/js/app/object-ops.js, the
 //                                              page's own, as placeSite is)
@@ -76,13 +77,14 @@ export function cleanRound(raw, where = 'The roundabout') {
 export const sortKeys = o => Object.fromEntries(Object.keys(o || {}).sort().map(k => [k, o[k]]));
 
 /**
- * The project document in stored key order (no id, no seq). objects comes last and only when there are any: a project
- * without the field reads as having none (public/js/app/object-ops.js).
+ * The project document in stored key order (no id, no seq). layers and objects come last and only when there are any: a
+ * project without the field reads as having none (public/js/app/object-ops.js).
  */
 export function canonicalDoc(doc) {
   return {
     name: doc.name, epsg: doc.epsg, site: doc.site ?? null, rules: sortKeys(doc.rules),
     options: doc.options.map(o => ({ id: o.id, name: o.name, kind: o.kind || 'roundabout', round: o.round })),
+    ...(Array.isArray(doc.layers) && doc.layers.length ? { layers: doc.layers } : {}),
     ...(Array.isArray(doc.objects) && doc.objects.length ? { objects: doc.objects } : {}),
   };
 }
@@ -307,9 +309,8 @@ function resolveObject(doc, raw, state) {
 }
 
 const RESOLVE = { set: resolveSet, add_option: resolveAddOption, remove_option: resolveRemoveOption, rename_option: resolveRenameOption,
-  add_leg: resolveAddLeg, remove_leg: resolveRemoveLeg, set_rule: resolveSetRule, set_site: resolveSetSite,
-  add_object: resolveObject, remove_object: resolveObject, set_object: resolveObject, put_object: resolveObject };
-for (const name of OBJECT_OPS) RESOLVE[name] = resolveObject;   // every object op, move_object too, is the shared code's
+  add_leg: resolveAddLeg, remove_leg: resolveRemoveLeg, set_rule: resolveSetRule, set_site: resolveSetSite };
+for (const name of OBJECT_OPS) RESOLVE[name] = resolveObject;   // every object and layer op is the shared code's
 
 /**
  * One raw op resolved against doc: a list of resolved ops ([] when it changes nothing). Throws OpError. state is shared by
@@ -397,7 +398,6 @@ export function invertOp(op) {
     case 'set_rule': return { op: 'set_rule', rule: op.rule, value: op.was, was: op.value };
     case 'set_site': return { op: 'set_site', site: op.was.site, epsg: op.was.epsg, centers: op.was.centers,
       ...(op.shift ? { shift: { dx: -op.shift.dx, dy: -op.shift.dy } } : {}), was: { site: op.site, epsg: op.epsg, centers: op.centers } };
-    case 'add_object': case 'remove_object': case 'set_object': case 'put_object': return invertObjectOp(op);
     default:
       if (OBJECT_OPS.includes(op && op.op)) return invertObjectOp(op);
       throw new Error(`no inverse for ${op && op.op}`);
@@ -443,7 +443,6 @@ export function touchKeys(op) {
     case 'remove_leg': return [`${op.option}/legs.${op.leg}`];
     case 'set_rule': return [`rules/${op.rule}`];
     case 'set_site': return ['site', ...Object.keys(op.centers).map(id => `${id}/center`), ...(op.shift ? ['#objects'] : [])];
-    case 'add_object': case 'remove_object': case 'set_object': case 'put_object': return objectTouchKeys(op);
     default: return OBJECT_OPS.includes(op.op) ? objectTouchKeys(op) : ['*'];
   }
 }
@@ -477,13 +476,12 @@ function opWords(doc, op) {
     case 'add_leg': return `Added ${legWords(op.leg.name)} to ${optName(op.option)}`;
     case 'remove_leg': return `Removed ${legWords(op.was.name)} from ${optName(op.option)}`;
     case 'set_site': return op.site ? siteWords(op, op.was && op.was.epsg) : 'Took the drawing off its site';
-    case 'add_object': case 'remove_object': case 'set_object': case 'put_object': case 'move_object': return objectOpWords(doc, op);
     case 'set_rule': {
       const r = ruleById(op.rule);
       const label = r ? r.label : op.rule;
       return op.value === null ? `${label} put back to the standard ${withUnit(r ? r.value : '', r && r.unit)}` : `${label} set to ${withUnit(op.value, r && r.unit)} for this project`;
     }
-    default: return 'Changed the drawing';
+    default: return OBJECT_OPS.includes(op.op) ? objectOpWords(doc, op) : 'Changed the drawing';
   }
 }
 
