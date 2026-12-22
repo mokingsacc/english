@@ -1,0 +1,98 @@
+/* Who is it (games-who.js): twenty-four faces that fall flat by hand, the questions, and a closer look. */
+[data-game=who]{position:relative}
+.gw{display:grid;grid-template-columns:repeat(var(--cols,6),var(--w,56px));grid-auto-rows:var(--h,72px);gap:var(--g,6px);justify-content:center;align-content:center}
+.gw.none{visibility:hidden}
+.gw-card{position:relative;border-radius:14px;perspective:460px;perspective-origin:50% 40%;touch-action:manipulation;outline-offset:1px}
+.gw-slot{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;border-radius:14px;background:color-mix(in srgb,var(--ink) 9%,transparent);box-shadow:inset 0 2px 5px rgba(20,22,34,.16);color:var(--ink-3);font:500 calc(var(--n) * .66)/var(--n) var(--font-ui)}
+.gw-leaf{position:absolute;inset:0;display:flex;flex-direction:column;overflow:hidden;border-radius:14px;background:var(--surface-2);box-shadow:0 1px 2px rgba(20,22,34,.18),0 5px 12px -6px rgba(20,22,34,.4),inset 0 0 0 1px var(--line);transform-origin:50% 100%;backface-visibility:hidden;-webkit-backface-visibility:hidden}
+.gw-card.down .gw-leaf{transform:rotateX(88deg)}
+.gw-pic{flex:1;min-height:0;display:block;overflow:hidden}
+.gw-pic svg,.gw-mine svg,.gw-big svg,.gw-end svg{display:block;width:100%;height:100%}
+.gw-leaf b{flex:none;height:var(--n);font:600 calc(var(--n) * .7)/calc(var(--n) - 1px) var(--font-ui);text-align:center;white-space:nowrap;color:var(--ink)}
+.gw-leaf b i,.gw.say-u b span,.gw.say-t b span{display:none}
+.gw.say-u b .u,.gw.say-t b .t{display:inline}
+.gw-card:active .gw-leaf{filter:brightness(.97)}
+.gw.pick .gw-card:not(.down) .gw-leaf{box-shadow:0 0 0 2.5px var(--p-host),0 6px 14px -6px rgba(20,22,34,.5)}
+.gw.pick .down{opacity:.45}
+/* my own person, the words, what has been asked, and under them the two buttons */
+[data-game=who] .gm-foot{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px 12px;align-items:center}
+[data-game=who] .gm-acts{grid-column:1/-1;flex-wrap:nowrap}
+[data-game=who] .gm-acts .btn{flex:1 1 0;min-height:48px}
+[data-game=who] .gm-words b{overflow-wrap:anywhere}
+.gw-mine{width:52px;height:52px;border-radius:16px;overflow:hidden;box-shadow:0 0 0 2px var(--surface),0 0 0 4px var(--p-host)}
+.as-semal .gw-mine{box-shadow:0 0 0 2px var(--surface),0 0 0 4px var(--p-guest)}
+.gw-list{background:var(--fill)}
+:is(.gw-mine,.gw-list)[hidden]{display:none}
+/* what can be asked */
+[data-game=who] .gm-tray:not(:empty){display:flex;flex-direction:column;gap:8px}
+.gw-tabs{display:grid;grid-template-columns:repeat(4,1fr) 1.5fr;gap:2px;padding:3px;border-radius:16px;background:var(--fill)}
+.gw-tabs button{min-height:44px;border-radius:13px;font:600 14px/18px var(--font-ui);color:var(--ink-2);white-space:nowrap}
+.gw-tabs button[aria-pressed=true]{background:var(--surface);color:var(--ink);box-shadow:0 1px 3px rgba(20,22,34,.16)}
+.gw-chips{display:flex;flex-wrap:wrap;gap:7px;min-height:95px;align-content:flex-start}
+.gw-chips button{min-height:44px;padding:0 14px;border-radius:22px;background:var(--fill);font:600 15px/20px var(--font-ui);display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
+.gw-chips button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.gw-chips .got{color:var(--ink-3);background:none;box-shadow:inset 0 0 0 1px var(--line);opacity:1}
+.gw-chips .dot{width:13px;height:13px;border-radius:50%;flex:none;box-shadow:0 0 0 1.5px rgba(255,255,255,.7)}
+.gw-mineq{display:flex;flex-direction:column;align-items:flex-start;gap:7px;min-height:95px}
+.gw-own{display:flex;gap:8px;width:100%}
+.gw-own input{flex:1;min-width:0;height:46px;padding:0 16px;border-radius:23px;border:0;background:var(--fill);color:var(--ink);font:var(--body);-webkit-user-select:text;user-select:text}
+.gw-own input::placeholder{color:var(--ink-3)}
+/* wider than tall: the questions come under the words, so the faces never change their size */
+@container gm (min-aspect-ratio:11/10){
+  [data-game=who].gm-game:has(> .gm-tray:not(:empty)){grid-template-rows:auto auto minmax(0,1fr);row-gap:14px}
+  [data-game=who].gm-game:has(> .gm-tray:not(:empty)) .gm-board{grid-row:1/-1}
+  [data-game=who] .gm-tray:not(:empty){grid-column:2;grid-row:3;overflow-y:auto;scrollbar-width:none;overscroll-behavior:contain;margin:-3px;padding:3px}
+  .gw-tabs{grid-template-columns:repeat(6,1fr)}.gw-tabs button{grid-column:span 2}.gw-tabs button:nth-child(n+4){grid-column:span 3}
+  .gw-own{flex-direction:column}.gw-own input{flex:none;width:100%}.gw-own .btn{align-self:flex-start}
+}
+/* a closer look */
+.gw-over{position:absolute;inset:0;z-index:8;display:grid;place-items:center;padding:8px 14px;background:color-mix(in srgb,var(--surface) 66%,transparent);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);animation:fade .18s}
+.gw-sheet{width:min(320px,100%);max-height:100%;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;align-items:center;gap:8px;padding:14px;border-radius:32px;background:var(--surface);box-shadow:var(--e2),inset 0 0 0 1px var(--line);text-align:center;animation:gw-up .3s var(--ease)}
+@keyframes gw-up{from{transform:translateY(18px) scale(.95)}}
+.gw-big{width:100%;aspect-ratio:1;max-height:44cqh;border-radius:22px;overflow:hidden;flex:none}
+.gw-sheet h3{font:var(--title);margin-top:2px}
+.gw-sheet p{font:var(--callout);color:var(--ink-2);text-wrap:balance}
+.gw-acts{display:flex;justify-content:center;flex-wrap:wrap;gap:8px;margin-top:6px;width:100%}
+.gw-acts .btn{flex:1 1 auto;min-width:96px}
+.gw-over.all .gw-sheet{width:min(460px,100%);align-items:stretch}
+.gw-two{display:grid;grid-template-columns:1fr 1fr;align-items:start;gap:10px;text-align:left}
+.gw-side{--c:var(--p-host);padding:10px;border-radius:20px;background:var(--fill);min-width:0}
+.gw-side.guest{--c:var(--p-guest)}
+.gw-side h4{display:flex;align-items:center;gap:8px;font:600 15px/20px var(--font-ui);margin-bottom:6px}
+.gw-side .gm-face{width:30px;height:30px}
+.gw-side ul{list-style:none;display:flex;flex-direction:column}
+.gw-side li{display:flex;gap:9px;align-items:baseline;padding:5px 0;font:500 15px/20px var(--font-ui);color:var(--ink-2);overflow-wrap:anywhere}
+.gw-side li i{flex:none;width:9px;height:9px;border-radius:50%;box-shadow:inset 0 0 0 2px var(--ink-3)}
+.gw-side li.yes{color:var(--ink);font-weight:600}
+.gw-side li.yes i{background:var(--c);box-shadow:none}
+/* the two of them, shown at the end */
+.gw-end{display:flex;gap:12px;width:100%}
+.gw-end figure{flex:1;min-width:0;--c:var(--p-host)}
+.gw-end figure.guest{--c:var(--p-guest)}
+.gw-end span{display:block;aspect-ratio:1;border-radius:22px;overflow:hidden;box-shadow:0 0 0 3px var(--surface),0 0 0 6px var(--c);animation:gw-turn .6s .1s var(--ease) backwards}
+.gw-end figure + figure span{animation-delay:.35s}
+@keyframes gw-turn{from{transform:perspective(500px) rotateY(90deg)}}
+.gw-end figcaption{padding-top:12px;font:var(--callout);color:var(--ink-2)}
+.gw-end b{display:block;font:var(--title);color:var(--ink)}
+@container gm (min-aspect-ratio:11/10){
+  [data-game=who] .gm-foot{grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"m m l" "w w w" "a a a";align-content:start}
+  .gw-mine{grid-area:m;width:72px;height:72px;border-radius:22px;margin:4px}.gw-list{grid-area:l;align-self:start}[data-game=who] .gm-words{grid-area:w}[data-game=who] .gm-acts{grid-area:a}
+}
+@container gm (min-aspect-ratio:11/10) and (max-height:480px){
+  .gw-mine{width:44px;height:44px;border-radius:14px;margin:3px}[data-game=who] .gm-foot{gap:6px 8px}[data-game=who] .gm-acts .btn{min-height:44px;padding:0 8px}
+  [data-game=who][data-mode=ask] :is(.gm-who,.gw-mine,.gw-list){display:none}
+  [data-game=who][data-mode=ask]{grid-template-columns:minmax(0,1fr) clamp(236px,52cqw,340px)!important}
+  [data-game=who][data-mode=ask] .gm-foot{grid-template-areas:"w a";grid-template-columns:minmax(0,1fr) auto}[data-game=who][data-mode=ask].gm-game:has(> .gm-tray:not(:empty)){row-gap:8px;grid-template-rows:0 auto minmax(0,1fr)}[data-game=who][data-mode=ask] .gm-foot{padding-top:0;margin-top:-8px}
+  .gw-tabs{grid-template-columns:repeat(4,1fr) 1.5fr}.gw-tabs button:nth-child(n){grid-column:auto;font-size:13px;letter-spacing:-.01em}.gw-own{flex-direction:row}.gw-own input{flex:1;width:auto}
+  .gw-chips,.gw-mineq{min-height:0}.gw-sheet{display:grid;grid-template-columns:auto minmax(0,1fr);width:min(460px,100%);gap:4px 16px;text-align:left}.gw-big{grid-row:1/4;width:min(150px,50cqh);height:min(150px,50cqh)}.gw-over.all .gw-sheet{display:flex;width:min(520px,100%)}
+}
+@container gm (max-height:640px) and (max-aspect-ratio:11/10){[data-game=who][data-mode=ask] .gm-who{display:none}}
+/* a phone in a call: everything in one line, and the questions take the place of the two of them */
+@container gm (max-height:560px) and (max-aspect-ratio:11/10){
+  [data-game=who] .gm-foot{grid-template-columns:auto minmax(0,1fr) auto;gap:8px}[data-game=who] .gm-acts{grid-column:auto}[data-game=who] .gm-acts .btn{min-height:44px;padding:0 14px}.gw-mine{width:44px;height:44px;border-radius:14px;margin:0 3px}.gw-list{display:none}
+  [data-game=who] .gm-words b{font-size:16px;line-height:20px}[data-game=who] .gm-words small{font-size:13px;line-height:16px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+  [data-game=who][data-mode=ask] .gm-who{display:none}
+  .gw-chips{flex-wrap:nowrap;overflow-x:auto;min-height:0;margin:0 -12px;padding:0 12px;scrollbar-width:none}.gw-mineq{min-height:0;flex-direction:row}.gw-own{flex:1;min-width:0}
+  .gw-big{max-height:34cqh}.gw-end span{max-height:34cqh;aspect-ratio:auto;height:30cqw}
+}
+@container gm (max-height:560px) and (max-width:359px){[data-game=who] .gm-foot{grid-template-columns:auto minmax(0,1fr);gap:6px 8px}[data-game=who] .gm-acts{grid-column:1/-1}}

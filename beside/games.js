@@ -475,8 +475,17 @@ Growing old|By the sea|Near our families|Somewhere with good bread`.split('\n').
     over: (d) => (d.w ? { w: d.w } : null), began(d) { return this.n(d) > 0; }, turn: () => '',
   };
 
+  // ---------- the bigger games: only what the cards, the news and the scores need; the rest is in a file of its own ----------
+  // file: opened the first time the game is wanted (need). It adds act, the board (views) and, if it likes, first(d): what a new game starts with.
+  const whole = (v, a, b) => Number.isInteger(v) && v >= a && v <= b, each = (o, f) => isObj(o) && ROLES.every((r) => f(o[r])), light = { over: (d) => (d.w ? { w: d.w } : null), turn: (d) => (d.w ? '' : d.t) };
+  G.who = {
+    ...light, file: 'who', name: 'Who is it', how: 'Ask about the other one’s person, turn down everyone it can’t be, and guess who is left.',
+    ok: (d) => isObj(d) && typeof d.id === 'string' && isRole(d.t) && isRole(d.a) && each(d.p, (i) => whole(i, 0, 23)) && each(d.x, (i) => whole(i, 0, 99)) && each(d.f, (i) => whole(i, 0, 0xffffff)) && Array.isArray(d.l) && d.l.every(Array.isArray) && (!d.q || (isObj(d.q) && typeof d.q.x === 'string' && isRole(d.q.b))) && (!d.w || isRole(d.w)),
+    began: (d) => !!(d.l.length || d.q), words: (d) => (d.q && d.t === me ? 'Yes or no?' : ''),
+  };
+
   // ---------- our games: every result, the running scores ----------
-  const IDS = ['four', 'pool', 'chess', 'draw', 'word', 'same', 'tennis'], KEEP = 60;
+  const IDS = ['four', 'pool', 'chess', 'draw', 'word', 'same', 'tennis', 'who'], KEEP = 60;
   const zero = () => ({ host: 0, guest: 0, draw: 0, n: 0, best: 0, last: 0 });
   G.log = {
     ok: (d) => isObj(d) && Array.isArray(d.r) && isObj(d.s) && isObj(d.l),
@@ -499,15 +508,23 @@ Growing old|By the sea|Near our families|Somewhere with good bread`.split('\n').
   const idOf = (id, d) => (!d ? '' : G[id].id ? G[id].id(d) : d.id), over = (id, d) => (d ? G[id].over(d) : null);
   let line = {}; const busy = {}, again = {}, held = {}; // steps waiting to be saved, by game
   const lineAt = () => 'beside.play.' + O.room() + '.' + me, keepLine = () => store.set(lineAt(), line);
-  const apply = (id, d, o) => { try { return G[id].act(d, o); } catch (e) { console.error(e); return null; } };
+  const apply = (id, d, o) => { if (!G[id].act) return null; try { return G[id].act(d, o); } catch (e) { console.error(e); return null; } };
+  // A bigger game's own file and its looks, fetched once; asked for again after a failure.
+  const from = document.currentScript ? document.currentScript.src : '', coming = {};
+  function need(id) {
+    if (!G[id].file || G[id].act) return Promise.resolve(); if (coming[id]) return coming[id];
+    const get = (tag, end) => new Promise((ok, no) => { const el = document.createElement(tag), u = from.replace(/games\.js/, 'games-' + G[id].file + end); if (tag === 'link') { el.rel = 'stylesheet'; el.href = u; } else el.src = u; el.onload = ok; el.onerror = () => { el.remove(); no(new Error('not here')); }; document.head.append(el); });
+    return (coming[id] = Promise.all([get('link', '.css'), get('script', '.js')]).then(() => { if (!G[id].act) throw new Error('not whole'); changed(id); }).catch((e) => { coming[id] = null; throw e; }));
+  }
   function now(id) { let d = saved(id); for (const o of line[id] || []) d = apply(id, d, o) || d; return d; } // as this screen shows it
   function send(id, o, tell) { // one step, by me
     const step = { ...o, by: me, at: U.now() }; if (id !== 'log' && !apply(id, now(id), step)) return false;
     if (tell) step.tell = tell; (line[id] = line[id] || []).push(step); keepLine(); if (o.k === 'new' && V && V.id === id && !withMe(id)) iAm(1); changed(id); flush(id); return true;
   }
   async function flush(id) {
-    if (busy[id] || !O) return; busy[id] = true; clearTimeout(again[id]); let slow = 0;
+    if (busy[id] || !O || !(line[id] || []).length) return; busy[id] = true; clearTimeout(again[id]); let slow = 0;
     try {
+      await need(id);
       for (let o; (o = (line[id] || [])[0]);) {
         const t = raw(id); if (t && t.shut) throw new Error('locked');
         const { tell, ...step } = o, next = apply(id, saved(id), step), done = () => { line[id].shift(); keepLine(); };
@@ -596,7 +613,7 @@ Growing old|By the sea|Near our families|Somewhere with good bread`.split('\n').
         if (t && t.shut) { F.cover('shut', () => h('p', {}, 'This device is still getting its key. Try again in a moment.')); F.say('One moment'); F.acts(''); return true; }
         if (!d && !U.loaded) { F.cover('load', () => h('p', {}, 'One moment')); F.say(''); F.acts(''); return true; }
         if (!d) { F.cover('new', () => [h('span', { class: 'gm-note-art', html: art(id) }), h('p', {}, G[id].how), h('button', { type: 'button', class: 'btn primary', 'data-first': true, onclick: first }, 'Start'), extra && extra()]); F.say('A new game'); F.acts(''); F.who(''); return true; }
-        F.cover(''); return false;
+        if (!cover || !/^end/.test(cover.k)) F.cover(''); return false;
       },
       // When it is over: who won, once with paper bits, and another go.
       end(d, words, sub) {
@@ -609,7 +626,7 @@ Growing old|By the sea|Near our families|Somewhere with good bread`.split('\n').
   // The first step of a new game: who starts takes turns, or the one who lost.
   function fresh(id, d) {
     const last = d && (id === 'chess' ? d.white : id === 'draw' ? d.a : isRole(d.w) ? d.w : ''), o = { k: 'new', id: U.newId(), from: idOf(id, d), first: last ? other(last) : me };
-    if (id === 'pool') o.b = Pool.rack(Math.random); if (id === 'same') Object.assign(o, (({ q, u }) => ({ q, u }))(Same.pick10((d && d.u) || [], Math.random))); return o;
+    if (id === 'pool') o.b = Pool.rack(Math.random); if (id === 'same') Object.assign(o, (({ q, u }) => ({ q, u }))(Same.pick10((d && d.u) || [], Math.random))); return Object.assign(o, G[id].first && G[id].first(d));
   }
 
   // ---------- the pictures on the cards ----------
@@ -625,6 +642,7 @@ Growing old|By the sea|Near our families|Somewhere with good bread`.split('\n').
       draw: () => ['#F7D9A8', '#EFBE78', `<g transform="rotate(-4 80 50)"><rect x="30" y="12" width="100" height="76" rx="7" fill="#fff"/><path d="M44 74V48l17-15 17 15v26z" fill="none" stroke="#23262F" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/><path d="M56 74V60h10v14" fill="none" stroke="#C9473A" stroke-width="3" stroke-linejoin="round"/><circle cx="104" cy="33" r="8" fill="none" stroke="#E4AC40" stroke-width="3"/><path d="M104 17v3M104 46v3M88 33h3M117 33h3M93 22l2 2M113 42l2 2M115 22l-2 2" stroke="#E4AC40" stroke-width="3" stroke-linecap="round"/><path d="M90 74c5-9 9-9 12-2 3-8 8-9 13 0" fill="none" stroke="#4E9A6B" stroke-width="3" stroke-linecap="round"/></g><g transform="translate(112 60) rotate(40)"><rect x="-5" y="-2" width="10" height="38" rx="2" fill="#3F6EA6"/><path d="M-5 -2 L0 -13 L5 -2z" fill="#F5D7AE"/><path d="M-2 -8.500 L0 -13 L2 -8.500z" fill="#23262F"/></g>`],
       word: () => ['#CFE0DA', '#9FC3B6', [['S', '#fff'], ['M', '#fff'], ['A', '#D59A2C'], ['R', '#fff'], ['T', '#fff']].map(([l, c], i) => tile(16.5 + i * 25.5, 24, l, c)).join('') + [...'HEART'].map((l, i) => tile(16.5 + i * 25.5, 51, l, '#3E8E62')).join('')],
       same: () => ['#E3C9EC', '#BE93D0', `<circle cx="62" cy="50" r="32" fill="#E4AC40" opacity=".94"/><circle cx="98" cy="50" r="32" fill="#C9473A" opacity=".88"/><path d="M80 23.500a32 32 0 0 1 0 53a32 32 0 0 1 0-53z" fill="#7A2B52"/><path d="M80 60s-9-5.600-9-12.200a5 5 0 0 1 9-3.200 5 5 0 0 1 9 3.200C89 54.400 80 60 80 60z" fill="#fff"/>`],
+      who: () => ['#F5CDBF', '#E39A86', [[26, -7, 0, '#F8E2C0'], [80, 0, 1, '#CDE2EC'], [134, 7, 2, '#D6E9CF']].map(([x, a, k, c]) => `<g transform="translate(${x} 54) rotate(${a})"><rect x="-23" y="-31" width="46" height="66" rx="9" fill="#7A3527" opacity=".25" transform="translate(2 4)"/><rect x="-23" y="-31" width="46" height="66" rx="9" fill="${c}"/>` + ['<path d="M-18 35C-18 20-10 16 0 16C10 16 18 20 18 35z" fill="#2E7D6B"/><circle cy="0" r="15" fill="#EDBC96"/><path d="M-16-5C-17-26 17-26 16-5z" fill="#EDB332"/><rect x="-18" y="-10" width="36" height="8.500" rx="4.200" fill="#C98F16"/><circle cy="-23" r="4" fill="#FFF8EA"/>', '<text y="17" text-anchor="middle" font-size="42" font-weight="700" fill="#2C5896" font-family="Figtree,sans-serif">?</text>', '<path d="M-17-2C-19-26 19-26 17-2C17 10 20 18 21 26C16 32 10 30 8 27H-8C-10 30-16 32-21 26C-20 18-17 10-17-2z" fill="#33251F"/><path d="M-18 35C-18 20-10 17 0 17C10 17 18 20 18 35z" fill="#D7685A"/><circle cy="0" r="14.500" fill="#B67A4E"/><path d="M-15 1C-16-14-8-18 0-18C8-18 16-14 15 1C13-6 7-9 2-13C-3-8-12-7-15 1z" fill="#33251F"/><circle cx="-6" cy="2" r="5" fill="#fff" fill-opacity=".5" stroke="#23262F" stroke-width="2"/><circle cx="6" cy="2" r="5" fill="#fff" fill-opacity=".5" stroke="#23262F" stroke-width="2"/>'][k] + '</g>').join('')],
       tennis: () => ['#7FB6D9', '#3F7FAE', `<path d="M14 100 L46 34 H114 L146 100z" fill="#24508A"/><path d="M80 34V100M14 100 L46 34 H114 L146 100" stroke="#fff" stroke-width="2" fill="none" opacity=".85"/><path d="M34 58h92v-9H34z" fill="#fff" opacity=".5"/><path d="M34 49h92" stroke="#fff" stroke-width="2.400"/><g transform="translate(56 76) rotate(-24)"><rect x="-4" y="12" width="8" height="20" rx="3" fill="#C99A63"/><circle r="17" fill="#8E241A"/><circle r="15.500" fill="#C9473A"/></g><circle cx="92" cy="38" r="6" fill="#fff"/><ellipse cx="93" cy="66" rx="6" ry="2" fill="#0B2240" opacity=".35"/>`],
     };
     const [a, b, s] = A[id](), g = 'gmA' + (++artN); return `<svg viewBox="0 0 160 100" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false"><defs><linearGradient id="${g}" x1="0" y1="0" x2="0" y2="1"><stop stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="160" height="100" fill="url(#${g})"/>${s}</svg>`;
@@ -669,9 +687,16 @@ Growing old|By the sea|Near our families|Somewhere with good bread`.split('\n').
   function gone() { const v = V; if (!v) return; V = null; clearInterval(hereT); clearTimeout(askSoon); if (v.view && v.view.close) v.view.close(); live({ t: 'at', g: null, v: dev }); }
   function close() { const v = V; if (!v) return; if (v.where === 'sheet') { closeSheet(); return; } const f = v.el.contains(document.activeElement); gone(); v.el.remove(); O.panel(false, f); }
   function show(id, first) {
-    if (V.view && V.view.close) V.view.close(); V.id = id; V.view = null; const v = id === '' ? picker() : id === 'log' ? scores() : views[id](); V.view = v;
+    if (V.view && V.view.close) V.view.close(); V.id = id; V.view = null; const v = id === '' ? picker() : id === 'log' ? scores() : (views[id] || soon)(id); V.view = v;
     const t = id === '' ? 'Games' : id === 'log' ? 'Our games' : G[id].name; V.title.textContent = t; if (V.where === 'sheet') { V.s.title = t; V.el.firstElementChild.setAttribute('aria-label', t); } V.back.hidden = id === ''; V.cup.hidden = id !== '';
     V.root.replaceChildren(v.el); if (v.size) v.size(); v.up(); if (!first || V.where === 'call') (id === '' ? V.root.querySelector('button') || V.cup : V.back).focus({ preventScroll: true }); iAm(0, 1); clearTimeout(askSoon); if (G[id] && id !== 'log') askSoon = setTimeout(() => { if (V && V.id === id && !withMe(id) && !over(id, now(id))) iAm(1); }, 1200); O.changed(); // a quick look round asks nobody
+  }
+  // While a bigger game's file is on its way, and when it could not come.
+  function soon(id) {
+    const F = seat(id); let bad = false;
+    const get = () => { bad = false; need(id).then(() => { if (V && V.id === id && V.view === v) show(id, true); }, () => { bad = true; if (V && V.view === v) v.up(); }); };
+    const v = { el: F.el, up() { F.who(''); F.say(bad ? 'No connection' : 'One moment'); F.cover(bad ? 'bad' : 'soon', () => (bad ? [h('p', {}, 'This game could not be opened. Check the connection and try again.'), h('button', { type: 'button', class: 'btn primary', onclick: () => { get(); v.up(); } }, 'Try again')] : [h('span', { class: 'gm-note-art', html: art(id) }), h('p', {}, 'One moment')])); } };
+    get(); return v;
   }
   function changed(id) { if (!V || !V.view) { O.changed(); return; } if (V.id === id || V.id === '' || V.id === 'log' || id === 'log') V.view.up(id); O.changed(); }
   addEventListener('keydown', (e) => { if (!V || !V.view || !V.view.key || e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || '')) return; if (V.where === 'call' && !V.el.contains(document.activeElement) && document.activeElement !== document.body) return; if (V.view.key(e)) { e.preventDefault(); e.stopPropagation(); } }, true);
@@ -683,6 +708,7 @@ Growing old|By the sea|Near our families|Somewhere with good bread`.split('\n').
     if (id === 'word') { const w = G.word.waits(d, me), o = G.word.waits(d, them); return w === 'set' ? { x: d.x[them] ? 'A word waits for you' : 'Set a word', hot: 1, on: 1 } : w === 'guess' ? { x: 'Guess the word', hot: 1, on: 1 } : { x: o === 'set' ? nm + ' sets a word' : nm + ' is guessing', on: 1 }; }
     if (id === 'same') { const a = d.a[me].length, b = d.a[them].length; return a < 10 && (b === 10 || a) ? { x: b === 10 ? 'Your ten questions' : 'Carry on', hot: 1, on: 1 } : a === 10 ? { x: 'Waiting for ' + nm, on: 1 } : { x: 'New questions', on: b ? 1 : 0 }; }
     if (id === 'tennis') return { x: G.tennis.began(d) ? cap(num(d.s[me])) + ' to ' + num(d.s[them]) + ' so far' : 'Needs you both', on: G.tennis.began(d) ? 1 : 0 };
+    const own = G[id].words && G[id].words(d, O.them()); if (own) return { x: own, hot: G[id].turn(d) === me ? 1 : 0, on: 1 };
     const t = G[id].turn(d), a = id === 'draw' ? G.draw.at(d) : null; if (!G[id].began(d) && t !== me) return { x: nm + ' starts', on: 1 };
     return { x: a && a.st === 'guess' && t === me ? 'Your guess' : a && a.st === 'draw' && t === them ? nm + ' is drawing' : whose(t), hot: t === me ? 1 : 0, on: 1 };
   }
@@ -696,8 +722,8 @@ Growing old|By the sea|Near our families|Somewhere with good bread`.split('\n').
       const L = now('log'), all = IDS.map((id, i) => ({ id, i, s: state(id), at: (raw(id) || {}).at || 0 })), rank = (q) => (q.s.hot ? 0 : q.s.on ? 1 : 2); all.sort((a, b) => rank(a) - rank(b) || (rank(a) < 2 ? b.at - a.at : 0) || a.i - b.i);
       const s = JSON.stringify([all.map((q) => [q.id, q.s]), L && L.r.length, L && L.s, now('four') && now('four').s]); if (s === sig) return; const f = el.contains(document.activeElement) && document.activeElement.dataset.id; sig = s;
       const n = IDS.reduce((x, id) => x + score(id).n, 0), run = runOf((L && L.r) || []);
-      fill(el, h('div', { class: 'gm-cards' }, all.map((q, i) => h('button', { type: 'button', class: 'gm-card' + (q.s.hot ? ' hot' : '') + (i ? '' : ' first'), 'data-id': q.id, onclick: () => show(q.id) }, h('span', { class: 'gm-art', html: art(q.id) }), h('span', { class: 'gm-cap' }, h('b', {}, G[q.id].name), h('small', {}, q.s.x)), q.id === 'same' || !(score(q.id).host + score(q.id).guest) ? null : dots(q.id)))),
-        n ? h('button', { type: 'button', class: 'gm-all', onclick: () => show('log') }, ic('cup'), h('span', {}, h('b', {}, 'Our games'), h('small', {}, (n === 1 ? 'One game played' : n + ' games played') + (run.n > 1 ? '. ' + (run.w === me ? 'You have' : O.them() + ' has') + ' won ' + num(run.n) + ' in a row' : ''))), h('i', { class: 'gm-chev' }, ic('back', 18))) : null);
+      fill(el, h('div', { class: 'gm-cards' }, all.map((q, i) => h('button', { type: 'button', class: 'gm-card' + (q.s.hot ? ' hot' : '') + (i ? '' : ' first'), 'data-id': q.id, onclick: () => show(q.id) }, h('span', { class: 'gm-art', html: art(q.id) }), h('span', { class: 'gm-cap' }, h('b', {}, G[q.id].name), i && !q.s.on && !q.s.hot && !q.s.news ? null : h('small', {}, q.s.x)), q.id === 'same' || !(score(q.id).host + score(q.id).guest) ? null : dots(q.id))),
+        n ? h('button', { type: 'button', class: 'gm-all', onclick: () => show('log') }, ic('cup'), h('span', {}, h('b', {}, 'Our games'), h('small', {}, (n === 1 ? 'One game played' : n + ' games played') + (run.n > 1 ? '. ' + (run.w === me ? 'You have' : O.them() + ' has') + ' won ' + num(run.n) + ' in a row' : ''))), h('i', { class: 'gm-chev' }, ic('back', 18))) : null));
       if (f) { const b = el.querySelector('[data-id="' + f + '"]'); if (b) b.focus({ preventScroll: true }); }
     } };
   }
@@ -1177,11 +1203,14 @@ Growing old|By the sea|Near our families|Somewhere with good bread`.split('\n').
       test: { swing, serve, st: () => ({ phase, hits, n, rtt: Math.round(rtt), ball: ball && { ...ball.at, u: ball.u, mine: ball.mine, x1: ball.x1, T: ball.T }, bat: bat.x }) } };
   };
 
+  // What the bigger games' own files work with.
+  const _ = { G, Four, Chess, Pool, Draw, Word, Same, Ink, runOf, now, send, live: () => V, views, h, ic, P, svgEl, fill, seat, big, sure, face, name, whose, num, cap, other, clamp, isObj, isRole, whole, each, ROLES, calm, buzz, confetti, mover, store, stuck, withMe, tell: live, over, art, close: () => close(), room: () => O.room(), them: () => O.them(), who: () => ({ me, them }), inCall: () => O.inCall(), here: () => !!(U.here[them] > 0) };
+
   // ---------- the way in ----------
   // o: { role, them(), room(), note(words), inCall(), stage(): where the panel goes in a call, panel(on, focus), changed() }
   function mount(o) {
     O = { stage: () => null, panel() {}, changed() {}, inCall: () => false, ...o }; me = o.role; them = other(me); seen = store.get(seenAt()) || {}; const l = store.get(lineAt()); line = {}; if (isObj(l)) for (const id in l) if (G[id] && Array.isArray(l[id])) line[id] = l[id].filter(isObj);
     if (U.loaded) { IDS.concat('log').forEach(flush); settle(); }
   }
-  window.BesideGames = { mount, open, close, news, isOpen: () => (V ? V.id || 'all' : ''), _: { G, Four, Chess, Pool, Draw, Word, Same, Ink, runOf, now, send, live: () => V } };
+  window.BesideGames = { mount, open, close, news, isOpen: () => (V ? V.id || 'all' : ''), _ };
 })();
