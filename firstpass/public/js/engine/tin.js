@@ -13,7 +13,7 @@
 //     samples (it builds a grid of the triangles once). A mesh is never changed after it is made.
 //   contours(mesh, interval) -> [{ z, pts: [{ x, y, z }], closed }]  every multiple of interval, joined into polylines,
 //     each running with higher ground on its left. A level that only touches the surface at a point draws nothing.
-//   boundary(mesh) -> [[index]]  the outer edge as closed loops of point indices, counterclockwise.
+//   boundary(mesh) -> [[index]]  the outer edge as closed loops of point indices, counterclockwise; round a hole, clockwise.
 //   surfaceMeasures(mesh) -> { points, triangles, planArea, surfaceArea, lowest, highest, steepest }
 //     square feet, feet, and the steepest slope as rise over run (0.02 is 2 percent).
 //   volumeAbove(mesh, level) -> cubic feet of the surface above the level.
@@ -510,29 +510,38 @@ function twins(tris) {
   return tw;
 }
 
-/** The outer edge of the triangles as closed loops of point indices, counterclockwise. */
+/** The edge of the triangles as closed loops of point indices: the ground on the left, so counterclockwise round the outside. */
 export function boundary(mesh) {
-  const { pts, tris } = partsOf(mesh);
-  const N = pts.length;
-  const edges = new Set();
-  for (let t = 0; t < tris.length; t += 3) for (let e = 0; e < 3; e++) edges.add(tris[t + e] * N + tris[t + (e + 1) % 3]);
-  const next = new Map();
-  for (let t = 0; t < tris.length; t += 3) {
-    for (let e = 0; e < 3; e++) {
-      const a = tris[t + e], b = tris[t + (e + 1) % 3];
-      if (!edges.has(b * N + a)) next.set(a, b);
-    }
-  }
-  const loops = [];
-  const seen = new Set();
-  for (const s of next.keys()) {
-    if (seen.has(s)) continue;
+  const { tris } = partsOf(mesh), tw = twins(tris), seen = new Uint8Array(tris.length), loops = [];
+  const after = (h) => h - h % 3 + N1[h % 3];
+  for (let s = 0; s < tris.length; s++) {
+    if (tw[s] >= 0 || seen[s]) continue;
     const loop = [];
-    let a = s;
-    while (a !== undefined && !seen.has(a)) { seen.add(a); loop.push(a); a = next.get(a); }
+    // From an edge with nothing beside it, round its end from triangle to triangle to the next such edge: where two
+    // parts of the surface only touch at a point, each keeps to its own side.
+    for (let h = s; !seen[h];) {
+      seen[h] = 1;
+      loop.push(tris[h]);
+      h = after(h);
+      while (tw[h] >= 0) h = after(tw[h]);
+    }
     if (loop.length >= 3) loops.push(loop);
   }
   return loops;
+}
+
+/** The mesh without the triangles that hang on its outer edge by a side longer than this (ft), one after another inward. */
+export function trimLong(mesh, longest) {
+  const { pts, tris } = partsOf(mesh), tw = twins(tris), gone = new Uint8Array(tris.length / 3), queue = [];
+  const long = (h) => { const a = pts[tris[h]], b = pts[tris[h - h % 3 + N1[h % 3]]]; return Math.hypot(b.x - a.x, b.y - a.y) > longest; };
+  for (let h = 0; h < tris.length; h++) if (tw[h] < 0 && long(h)) queue.push(h);
+  while (queue.length) {
+    const h = queue.pop(), t = (h - h % 3) / 3;
+    if (gone[t]) continue;
+    gone[t] = 1;
+    for (let e = 0; e < 3; e++) { const k = tw[3 * t + e]; if (k >= 0 && !gone[(k - k % 3) / 3] && long(k)) queue.push(k); }
+  }
+  return { pts, tris: tris.filter((_, h) => !gone[(h - h % 3) / 3]), unused: mesh.unused };
 }
 
 /** Plan and surface area (sq ft), lowest and highest level (ft), steepest slope (rise over run), counts. */

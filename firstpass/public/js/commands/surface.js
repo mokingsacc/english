@@ -24,7 +24,7 @@ export function levelPoints(objects) {
   for (const o of objects) {
     const kind = kindOf(o);
     if (!kind) continue;
-    for (const f of kind.levels ? [null] : kind.fields) {
+    for (const f of kind.levels ? [null] : kind.fields.filter((x) => !x.flat)) {
       const list = !f ? kind.levels(o) : f.type === 'point' ? [o[f.path]] : f.type === 'points' && Array.isArray(o[f.path]) ? o[f.path] : [];
       for (const p of list) {
         if (!p || !fin(p.x) || !fin(p.y)) continue;

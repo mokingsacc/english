@@ -14,13 +14,13 @@ export function fieldText(f) {
   switch (f.type) {
     case 'number': {
       const range = Number.isFinite(f.min) && Number.isFinite(f.max) ? `${commas(f.min)} to ${commas(f.max)}${unit}` : `a number${unit ? ` in${unit}` : ''}`;
-      return `${f.path} (${label}${range}${f.default !== undefined && f.default !== null ? `, default ${f.default}` : ''})`;
+      return `${f.path} (${label}${range}${f.default !== undefined && f.default !== null ? `, default ${f.default}` : ''}${f.optional ? ', may be left out' : ''})`;
     }
     case 'bool': return `${f.path} (${label}true or false)`;
     case 'text': return `${f.path} (${label}text${f.optional ? ', may be left out' : ''})`;
     case 'choice': return `${f.path} (${list(f.options.filter(o => o.value !== null).map(o => o.value), 'or')}, may be left out)`;
     case 'point': return `${f.path} (${label}a point)`;
-    case 'points': return `${f.path} (${label}${commas(f.min)} to ${commas(f.max)} points)`;
+    case 'points': return `${f.path} (${label}${commas(f.min)} to ${commas(f.max)} points${f.optional ? ', may be left out' : ''})`;
     case 'profile': return `${f.path} (${label}up to ${commas(f.max)} PVIs {s, z, length}, or [] for none)`;
     default: return `${f.path} (${label}${unit ? `in${unit}` : 'a value'})`.replace(', )', ')');
   }

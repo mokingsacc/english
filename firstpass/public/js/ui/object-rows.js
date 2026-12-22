@@ -39,7 +39,7 @@ function show(p, v) {
   if (p.type === 'choice') return (p.options.find((o) => (o.value ?? null) === (v ?? null)) || { label: '-' }).label;
   if (p.type === 'text') return v || '';
   if (p.type === 'lines') return String(v ?? '').replace(/\n/g, ' \u21b5 ');
-  if (v === null || v === undefined) return '-';
+  if (v === null || v === undefined) return p.empty ? 'None' : '-';
   if (typeof v !== 'number') return String(v);
   const s = p.count || p.type === 'vertex' ? v.toLocaleString('en-US') : fix4(v);
   return p.unit && !p.type ? `${s} ${p.unit}` : s;
@@ -51,6 +51,7 @@ function parse(p, text) {
   if (p.type === 'text') return t || p.empty ? { ok: true, value: t || null } : { ok: false, error: `${p.label} cannot be empty.` };
   if (p.type === 'elevation' && (t === '' || /^(<?none>?|-)$/i.test(t))) return { ok: true, value: null };
   if (p.type === 'station') { const s = parseStation(t); return s === null ? { ok: false, error: `${p.label} must be a station such as 10+00, or its distance in ft.` } : { ok: true, value: Math.round(s * 1000) / 1000 }; }
+  if (p.empty && (t === '' || /^(none|-)$/i.test(t))) return { ok: true, value: null };
   const v = parseNumber(t);
   if (v === null) return { ok: false, error: `${p.label} must be a number${p.type === 'elevation' ? `, or ${NONE} for no elevation` : ''}.` };
   if (p.type === 'elevation' && (v < LEVEL.min || v > LEVEL.max)) return { ok: false, error: `${p.label} must be between ${LEVEL.min} and ${LEVEL.max} ft.` };

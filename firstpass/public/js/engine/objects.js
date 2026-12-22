@@ -206,7 +206,7 @@ function pathInfoOf(obj, path) {
   const parts = () => {
     const list = ['name', 'layer'];
     for (const f of kind.fields) {
-      if (f.type === 'points') list.push(f.flat ? `${f.path} (one point is ${f.path}.1, the radius of its curve ${f.path}.1.radius)` : `${f.path} (one point is ${f.path}.0, its elevation ${f.path}.0.z)`);
+      if (f.type === 'points') list.push(f.flat ? `${f.path} (one point is ${f.path}.1${f.radius ? `, the radius of its curve ${f.path}.1.radius` : ''})` : `${f.path} (one point is ${f.path}.0, its elevation ${f.path}.0.z)`);
       else if (f.type === 'point') list.push(`${f.path} (its elevation is ${f.path}.z)`);
       else list.push(f.path);
     }

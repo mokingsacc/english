@@ -504,6 +504,7 @@ function pointPairs(a, b) {
     const p = a[f.path], q = b[f.path];
     if (f.type === 'point') pairs.push([p, q]);
     else if (f.type === 'points') {
+      if (f.optional && !p && !q) continue;
       if (!Array.isArray(p) || !Array.isArray(q) || p.length !== q.length) return null;
       p.forEach((x, i) => pairs.push([x, q[i]]));
       if (p.some((x, i) => (x.radius || 0) !== (q[i].radius || 0))) return null;
@@ -576,12 +577,14 @@ function profileWords(name, was, value) {
 }
 function fieldWords(name, field, was, value) {
   if (field.type === 'profile') return profileWords(name, was, value);
+  if (field.optional && field.words && !Array.isArray(was) !== !Array.isArray(value)) return field.words[value ? 'given' : 'taken'].replace('NAME', name);
   if (field.type === 'points') return pointsWords(name, was, value);
   if (field.type === 'point') return moveWords(name, was, value);
   if (field.type === 'bool') return field.words ? `${field.words[String(value)]} ${name}` : `${field.label} of ${name} set to ${value ? 'yes' : 'no'}`;
   if (field.type === 'choice') { const o = field.options.find((x) => x.value === (value ?? null)); return `${field.label} of ${name} set to ${o ? o.label : value}`; }
   if (field.type === 'text') return value ? `${field.label} of ${name} set to "${String(value).replace(/\s*\n\s*/g, ' / ').slice(0, 60)}"` : `${field.label} of ${name} taken away`;
-  if (field.type === 'number') return `${field.label} of ${name} set to ${ft(value)}${field.unit ? ` ${field.unit}` : ''} (was ${ft(was)}${field.unit ? ` ${field.unit}` : ''})`;
+  if (field.type === 'number' && field.optional && !value) return `${field.label} of ${name} taken away`;
+  if (field.type === 'number') return `${field.label} of ${name} set to ${ft(value)}${field.unit ? ` ${field.unit}` : ''} (${Number.isFinite(was) ? `was ${ft(was)}${field.unit ? ` ${field.unit}` : ''}` : 'had none'})`;
   return `${field.label} of ${name} changed`;
 }
 const layerWords = (name, layer) => (layer ? `Put ${name} on layer ${layer}` : `Put ${name} back on its own layer`);
