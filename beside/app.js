@@ -3106,13 +3106,13 @@
     if (C.open) return;
     C.unread++;
     badge();
-    peekLine(rest, name || 'Someone');
+    peekLine(rest.replace(/^:?\s+/, ''), name || 'Someone'); // the name is bold there, so no colon
   }
   function peekLine(rest, name) {
     const p = $('peek');
     if (!p) return;
     p.textContent = '';
-    if (name) { const b = document.createElement('b'); b.textContent = name; p.appendChild(b); }
+    if (name) { const b = document.createElement('b'); b.textContent = name; p.append(b, ' '); }
     p.append(rest);
     p.dataset.chat = name ? '1' : ''; // a message preview opens the chat when tapped; a tip just goes away
     p.hidden = false;

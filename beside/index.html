@@ -351,12 +351,12 @@ body[data-toast=faces]{--toast-b:calc(var(--cg-b) + var(--faces-h) + 12px)}
 .who-face{display:flex;flex-direction:column;align-items:center;gap:14px;color:var(--ink);text-align:center;padding:16px}
 .who-face b{width:clamp(104px,24vmin,156px);aspect-ratio:1;border-radius:50%;display:grid;place-items:center;background:var(--them);color:var(--on-them);font:var(--display);box-shadow:0 0 0 12px var(--fill)}
 .who-face b svg{width:46%;height:46%}
-.who-face span{font:var(--title);margin-top:6px}
+.who-face > span:not(.who-fig){font:var(--title);margin-top:6px}
 .who-face small{font:var(--callout);color:var(--ink-2)}
 /* in the dot or a small picture, their camera off: only their head */
 :is(.dotslot,.bubbles) .tile.avatar .who-sky{display:none}
 :is(.dotslot,.bubbles) .tile.avatar .who-face{display:flex;position:absolute;inset:0;padding:0;gap:0;justify-content:center}
-:is(.dotslot,.bubbles) .who-face :is(span,small){display:none}
+:is(.dotslot,.bubbles) .who-face > :is(span:not(.who-fig),small){display:none}
 :is(.dotslot,.bubbles) .who-face b{width:100%;box-shadow:none;font:var(--title)}
 :is(.dotslot,.bubbles) .who-fig{width:100%;box-shadow:none}
 
@@ -439,7 +439,10 @@ body.idle .stage.watch{cursor:none}
 #watchRoot[data-view=share] .bubbles > .tile{flex:1 0 min(46%,320px);width:auto;height:auto;aspect-ratio:auto;border-radius:var(--r4);box-shadow:none;overflow:hidden}
 #watchRoot[data-view=share] .bubbles > .tile > :is(video,.self-fig,.who-face){border-radius:0}
 #watchRoot[data-view=share] .bubbles > .tile > .label{display:block;left:12px;bottom:12px;transform:none;max-width:calc(100% - 24px)}
-#watchRoot[data-view=share] .bubbles .tile.avatar .who-face b,#watchRoot[data-view=share] .bubbles .tile.avatar .who-fig{width:min(70%,120px);border-radius:50%}
+#watchRoot[data-view=share] .bubbles .tile.avatar .who-face b{width:min(70%,120px);border-radius:50%}
+#watchRoot[data-view=share] .bubbles .tile.avatar .who-fig{position:absolute;inset:0;width:auto;aspect-ratio:auto;border-radius:0}
+#watchRoot[data-view=share] .bubbles .who-fig-in{display:grid;place-items:end center;border-radius:0;container-type:size}
+#watchRoot[data-view=share] .bubbles .who-fig .fig-head{width:min(92cqw,92cqh,440px);height:auto}
 @media (min-aspect-ratio:1/1){
   #watchRoot[data-view=share] .bigslot{bottom:var(--cg-b);right:calc(var(--cg-r) + var(--faces-w) + 8px)}
   #watchRoot[data-view=share][data-faces=""] .bigslot{right:var(--cg-r)}
@@ -474,7 +477,7 @@ body.idle .stage.watch{cursor:none}
 
 /* short messages in a call: glass pills just above the bar (above the dot when it sits low), clear of the faces */
 #watchRoot .peek{position:absolute;left:50%;transform:translateX(-50%);bottom:var(--toast-b);width:max-content;max-width:min(calc(100% - 32px),460px);min-height:44px;padding:12px 18px;border-radius:var(--r3);font:var(--callout);font-weight:600;text-align:center;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;animation:fade var(--move) var(--ease)}
-.peek b{font-weight:700;margin-right:6px}
+.peek b{font-weight:700;margin-right:2px}
 .note.dark{bottom:var(--toast-b)}
 
 /* a phone (or any window under 900 px) with the chat open: the call shrinks above it, the bar steps aside */
@@ -1514,7 +1517,7 @@ try {
 </div>
 <div class="sheet" id="boardSheet" hidden>
   <div class="menu boardsheet" role="dialog" aria-modal="true" aria-labelledby="boardTitle">
-    <header><img class="pic" src="things/chain.webp?v=1" width="48" height="48" alt="" loading="lazy" decoding="async" id="boardPic" hidden><div><h2 id="boardTitle">Together</h2><p id="boardSub" hidden>The paper chain in the corner.</p></div><button class="close" id="boardClose" aria-label="Close"><i data-icon="x"></i></button></header>
+    <header><img class="pic" src="things/chain.webp?v=1" width="48" height="48" alt="" loading="lazy" decoding="async" id="boardPic" hidden><div><h2 id="boardTitle">Together</h2><p id="boardSub" hidden>The paper chain in the corner of the house.</p></div><button class="close" id="boardClose" aria-label="Close"><i data-icon="x"></i></button></header>
     <div class="body" id="boardSheetBody"></div>
   </div>
 </div>
