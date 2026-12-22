@@ -35,7 +35,7 @@ const USE = {
 
 const BOUNDARY = {
   path: 'boundary', label: 'Outer boundary', unit: 'ft', type: 'points', min: 3, max: 1000, flat: true, optional: true,
-  words: { given: 'Gave NAME an outer boundary', taken: 'Took the outer boundary of NAME away' },
+  words: { given: 'Gave NAME an outer boundary', taken: 'Took the outer boundary of NAME away', changed: 'Changed the outer boundary of NAME' },
   help: 'The edge of the ground that is known, as easting and northing in feet. The surface stops there.',
 };
 const LONGEST = {

@@ -143,11 +143,12 @@ export function createViewport(app, canvas) {
     return best;
   }
 
-  /** The key under the cursor: an object's point or line, or the roundabout's, whichever is nearer (an object wins a tie). */
-  function objectAt(w) {
+  /** The key under the cursor: an object's point or line, or the roundabout's, whichever is nearer (an object wins a tie). drawn: objects alone. */
+  function objectAt(w, drawn = false) {
     const t = tol();
     const items = objItems();
     const o = items.length ? objectNear(items, w.x, w.y, t) : null;
+    if (drawn) return o ? objKey(o.id) : null;
     const hit = nearest(roundItems(), w.x, w.y, t);
     if (o && (!hit || o.d <= hit.d)) return objKey(o.id);
     if (hit) return hit.key;
@@ -207,7 +208,7 @@ export function createViewport(app, canvas) {
     const g = !drag && !spec ? gripAt(sx, sy) : null;
     st.hoverGrip = g ? g.key : null;
     // Nothing lights up while a point, a number or a word is asked for: a click there takes no object.
-    st.hover = g || drag || (spec && !PICKS.has(spec.type)) ? null : objectAt(w);
+    st.hover = g || drag || (spec && (!PICKS.has(spec.type) || spec.bases === true)) ? null : objectAt(w, !!(spec && spec.drawn));
     app.request('cursor');
   }
 
@@ -262,7 +263,7 @@ export function createViewport(app, canvas) {
       app.runner.pick({ ...p, ...(snap && Number.isFinite(snap.z) ? { z: snap.z } : {}) });
       return;
     }
-    const key = objectAt(w);
+    const key = objectAt(w, !!(spec && spec.drawn));
     if (spec && spec.type === 'object') {
       const at = key || areaAt(w), id = objIdOf(at), leg = spec.legs ? legIdOf(at) : null;
       if (id) app.runner.pickObject(id, objName(id));
@@ -277,7 +278,7 @@ export function createViewport(app, canvas) {
       return;
     }
     if (spec && spec.type === 'entity') {
-      const line = spec.bases && app.bases ? app.bases.pick(w.x, w.y, tol()) : null;
+      const line = spec.bases && app.bases ? app.bases.pick(w.x, w.y, tol(), spec.first) : null;
       const at = spec.bases === true ? line : key || line || (spec.areas ? areaAt(w) : null);
       // Where a line across several may answer, whether this is a click or its start shows only when the hand moves.
       if (spec.fence && !tap) { drag = { kind: 'fence', sx, sy, w0: w, held: true, moved: false, shift: e.shiftKey, key: at, path: [{ sx, sy, x: w.x, y: w.y }] }; capture(e.pointerId); return; }

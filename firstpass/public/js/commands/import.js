@@ -11,7 +11,6 @@ import { moveOps } from '../app/import-place.js';
 import { circleWords, legOps, planWords } from '../app/road-legs.js';
 import { legsFrom } from '../engine/roundabout/from-roads.js';
 import { layersOf, sameName, LAYER_LIMITS } from '../engine/layers.js';
-import { pathObjects } from '../engine/import/as-objects.js';
 import { boundsOf } from '../engine/objects.js';
 import { roughExtents } from '../app/model-index.js';
 import { listing, whole } from '../engine/format.js';
@@ -90,18 +89,18 @@ const ncopy = {
     if (!B.list().some((b) => b.on)) { ctx.echo('No drawing is attached. XATTACH attaches a DXF of yours under the design.', 'error'); return; }
     let row = false, done = 0;
     /** What a pick would copy: the line's own objects, on the layer that is current. */
-    const copy = (key) => { const at = B.at(key); return at ? pathObjects(at.base.sheet, at.i).map((o) => (row && o.kind === 'line' ? { ...o, use: 'right_of_way' } : o)) : []; };
+    const copy = (key) => B.objects(key).map((o) => (row && o.kind === 'line' ? { ...o, use: 'right_of_way' } : o));
     for (;;) {
       const pick = await ctx.entity({
         text: `Select nested objects to copy${row ? ' as right of way' : ''}`, keywords: [row ? 'Lines' : 'Rightofway'], bases: true,
-        ghost: (p) => { const key = B.pick(p.x, p.y, ctx.app.pickReach()); return copy(key).map((o, i) => ({ id: `n${i}`, name: '', ...o })); },
+        ghost: (p) => copy(B.pick(p.x, p.y, ctx.app.pickReach())),
       });
       if (!pick) break;
       if (pick === 'Rightofway' || pick === 'Lines') { row = pick === 'Rightofway'; continue; }
       const objects = copy(pick.key);
       if (!objects.length) { ctx.echo('That is not a line of an attached drawing.', 'error'); continue; }
-      const layer = B.at(pick.key).base.sheet.layers[B.at(pick.key).base.sheet.p[B.at(pick.key).i * 5 + 2]].name;
-      if (ctx.changeAll(objects.map(({ kind, ...f }) => ctx.draws(kind, f, row ? null : undefined)), `Copied ${countWords(objects)} from ${B.at(pick.key).base.name}, layer ${layer}${row ? ', as right of way' : ''}`).ok) done++;
+      const { base, layer } = B.at(pick.key);
+      if (ctx.changeAll(objects.map(({ kind, id, name, ...f }) => ctx.draws(kind, f, row ? null : undefined)), `Copied ${countWords(objects)} from ${base.name}, layer ${layer}${row ? ', as right of way' : ''}`).ok) done++;
     }
     if (done) ctx.onEnd(() => ctx.select(ctx.objects().slice(-1).map((o) => objKey(o.id))));
   },

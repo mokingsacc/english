@@ -12,6 +12,7 @@ import { createObjectDrag } from '../../public/js/app/object-drag.js';
 import { prefs } from '../../public/js/app/prefs.js';
 import { COMMANDS } from '../../public/js/commands/index.js';
 import { createRunner } from '../../public/js/commands/runner.js';
+import { createBases } from '../../public/js/app/bases.js';
 
 /** Lets a command go on after an answer: every promise it was waiting for settles. */
 export const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -19,11 +20,18 @@ export const near = (a, b, eps = 1e-3) => Math.abs(a - b) <= eps;
 
 const evaluator = createEvaluator(evaluate);
 
+/** The browser's own store (app/keep.js) in memory; `works: false` for a browser that keeps nothing. */
+export function memoryKeep({ works = true } = {}) {
+  const rows = new Map();
+  return { rows, all: async (project) => [...rows.values()].filter((r) => r.project === project), put: async (r) => { if (works) rows.set(r.id, r); return works; }, remove: async (id) => rows.delete(id) };
+}
+
 /**
  * objects: the drawing's; layers: its own layers; selection; toggles; dialogs: stand-ins for ui/dialogs.js; api: app/api.js
- * on a server (tests/page/page-server.test.mjs), else the page keeps everything itself; project: the one to open there.
+ * on a server (tests/page/page-server.test.mjs), else the page keeps everything itself; project: the one to open there;
+ * keep: the store attached drawings are kept in.
  */
-export async function commandPage({ objects = [], layers = null, selection = [], toggles = {}, dialogs = {}, api = { hasKey: () => false }, project = null } = {}) {
+export async function commandPage({ objects = [], layers = null, selection = [], toggles = {}, dialogs = {}, api = { hasKey: () => false }, project = null, keep = memoryKeep() } = {}) {
   for (const k of ['osnap.modes', 'pickadd', 'toggles', 'layer.now.sample', 'layers.off.sample']) prefs.set(k, undefined);
   const lines = [], prompts = [], calls = [];
   const store = createStore(initialState());
@@ -32,7 +40,8 @@ export async function commandPage({ objects = [], layers = null, selection = [],
   const view = Object.fromEntries(['zoomExtents', 'zoomFirst', 'zoomToKeys', 'zoomBox', 'zoomBy', 'zoomCenter', 'zoomToWhere', 'panMode', 'setView', 'regen', 'focusCheck', 'focusDrawing', 'saveView'].map((n) => [n, record(n)]));
   const app = Object.assign(createCore({ store, sync: () => app.sync, shown: () => { const r = evaluator.run(app.round(), app.project().rules); return r.ok ? r : null; } }), view, {
     commands: COMMANDS, evaluator,
-    ui: { dialogs: { textEditor: async () => null, ...dialogs }, properties: { open: record('properties') }, layers: { open: record('layers'), toggle: record('layers') } },
+    ui: { dialogs: { textEditor: async () => null, ...dialogs }, properties: { open: record('properties') }, layers: { open: record('layers'), toggle: record('layers') }, xrefs: { toggle: record('xrefs') } },
+    bases: createBases({ keep }), pickReach: () => 4,
     echo: (text, kind = 'note') => lines.push([kind, text]),
     request: () => {},
     cancelDrag: () => false,
@@ -44,6 +53,7 @@ export async function commandPage({ objects = [], layers = null, selection = [],
   });
   app.sync = createSync({ api, store, echo: app.echo, doc: null });
   await app.sync.start({ projectId: project });
+  await app.bases.open(app.project().id || 'sample');
   if (objects.length || layers) store.set({ project: { ...store.get().project, ...(objects.length ? { objects } : {}), ...(layers ? { layers } : {}) } }, 'load');
   store.set({ toggles: { ...store.get().toggles, ...toggles }, selection }, 'load');
   app.objectDrag = createObjectDrag(app);

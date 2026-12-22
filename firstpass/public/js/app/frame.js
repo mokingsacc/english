@@ -160,9 +160,10 @@ export function createFrames(app) {
   /** What the running command would leave at the cursor (its prompt's ghost(p) -> [object]), as shapes to draw. */
   function ghostOf() {
     const spec = app.runner && app.runner.waiting();
-    const c = spec && spec.ghost ? app.aimed() : null;
+    const c = spec && (spec.ghost || spec.bases) ? app.aimed() : null;
     if (!c) return null;
-    const list = spec.ghost(c);
+    // Where a line of an attached drawing answers, the one a click would take lights up (an object under the cursor goes first).
+    const list = spec.ghost ? spec.ghost(c) : app.bases && !(app.viewport && app.viewport.state().hover) ? app.bases.objects(app.bases.pick(c.x, c.y, app.pickReach(), spec.first)) : null;
     return list && list.length ? list.map((obj) => ({ obj, shape: shapeOf(obj) })) : null;
   }
 

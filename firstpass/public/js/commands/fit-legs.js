@@ -5,6 +5,7 @@
 // somewhere else, the roundabout moves there, and a circle too small to hold them grows.
 import { crossings, legsFrom } from '../engine/roundabout/from-roads.js';
 import { circleWords, legOps, planWords, roadOf } from '../app/road-legs.js';
+import { centerLayer } from '../app/import-look.js';
 import { flatten } from '../engine/curves.js';
 import { vertsAt } from '../engine/import/sheet.js';
 import { listing, quadrant, whole } from '../engine/format.js';
@@ -27,7 +28,7 @@ export default {
     if (!roads.length) {
       for (;;) {
         const every = !roads.length && aligned.length > 0;
-        const pick = await ctx.entity({ text: `Select the center line of ${roads.length ? 'the next road' : 'a road'}`, bases: 'too', ...(every ? { join: ' or ', keywords: ['Alignments'], def: 'Alignments', defValue: 'Alignments' } : {}) });
+        const pick = await ctx.entity({ text: `Select the center line of ${roads.length ? 'the next road' : 'a road'}`, bases: 'too', first: centerLayer, drawn: true, ...(every ? { join: ' or ', keywords: ['Alignments'], def: 'Alignments', defValue: 'Alignments' } : {}) });
         if (!pick) break;
         if (pick === 'Alignments') { roads.push(...aligned); break; }
         const at = B && B.at(pick.key), obj = at ? null : ctx.objectAt(pick), road = at ? { name: '', pts: flatten(vertsAt(at.base.sheet, at.i)).pts } : roadOf(obj);
@@ -35,6 +36,7 @@ export default {
         if (keys.has(pick.key)) { ctx.echo('That one is picked already.'); continue; }
         keys.add(pick.key);
         roads.push(road);
+        if (at) ctx.echo(`Line on layer ${at.layer} of ${at.base.name}.`);
       }
     }
     if (!roads.length) return;

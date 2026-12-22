@@ -5,6 +5,7 @@
 //   lookOf(parts, { roads }) -> { parts: [{ part, color, lines: [Float64Array xy], dots: Float64Array }], core, roads, spot: { x, y, crossing } }
 //     parts: [{ part, color?, lines?: [[{ x, y }]], dots?: Float64Array (x, y in turn) }]    roads: [{ name, part, pts }], center lines
 //   sheetLook(sheet) -> the same for a drawing (engine/import/sheet.js), one part for each layer, named by its index
+//   centerLayer(name) -> whether a layer of that name holds center lines of roads
 import { flatten } from '../engine/curves.js';
 import { vertsAt, pathCount, inkOf, CLOSED } from '../engine/import/sheet.js';
 import { crossings } from '../engine/roundabout/from-roads.js';
@@ -13,6 +14,9 @@ const VERTS = 40_000;    // of lines, in all
 const DOTS = 3_000;      // of one part
 const ROADS = 40;        // center lines kept for a crossing and for the legs, the longest
 const CENTER = /(^|[^A-Z])(CNTR|CTR|CENTER|CENTRE|CENTERLINE|CL|ALIGN|ALGN|ALIGNMENT)([^A-Z]|$)/i;   // layers a road's center line is on
+
+/** Whether a layer's name says that center lines of roads are on it. */
+export const centerLayer = (name) => CENTER.test(name);
 
 const pack = (pts, closed) => { const n = pts.length + (closed ? 1 : 0), out = new Float64Array(n * 2); for (let i = 0; i < n; i++) { const p = pts[i % pts.length]; out[i * 2] = p.x; out[i * 2 + 1] = p.y; } return out; };
 /** Every so many of a list of places, x and y in turn, so at most `most` are left. */

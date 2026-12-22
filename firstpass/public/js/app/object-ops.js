@@ -630,6 +630,7 @@ function profileWords(name, was, value) {
 function fieldWords(name, field, was, value) {
   if (field.type === 'profile') return profileWords(name, was, value);
   if (field.optional && field.words && !Array.isArray(was) !== !Array.isArray(value)) return field.words[value ? 'given' : 'taken'].replace('NAME', name);
+  if (field.type === 'points' && field.words && field.words.changed && value) return field.words.changed.replace('NAME', name);
   if (field.type === 'points') return pointsWords(name, was, value);
   if (field.type === 'point') return moveWords(name, was, value);
   if (field.type === 'bool') return field.words ? `${field.words[String(value)]} ${name}` : `${field.label} of ${name} set to ${value ? 'yes' : 'no'}`;

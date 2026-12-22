@@ -5,10 +5,12 @@
 //   B.list() -> [{ id, name, on, added, sheet, index, off: Set of layer names, core }]    B.version  goes up with every change
 //   await B.attach({ name, sheet, core }) -> { base, kept }    B.detach(id)    B.show(id, on)    B.showLayer(id, layer, on)
 //   B.near(x, y, R) -> items for findSnap (app/snaps.js), their keys 'base:<id>:<path>'
-//   B.pick(x, y, R) -> that key of the nearest line, or null        B.at(key) -> { base, i }
+//   B.pick(x, y, R, first?) -> that key of the nearest line, or null; one on a layer for which first(name) is true goes before
+//     every other within R      B.at(key) -> { base, i, layer }      B.objects(key) -> it as the drawing's own objects, to light up or to copy
 //   B.extents() -> the box most of what shows lies in, or null
 //   B.face: { on, key, paint, late } for draw/layers.js
 import { createSheetIndex } from '../engine/import/sheet-index.js';
+import { pathObjects } from '../engine/import/as-objects.js';
 import { paintSheet } from '../draw/paint-base.js';
 
 export function createBases({ keep, request = () => {}, now = () => Date.now() }) {
@@ -47,12 +49,16 @@ export function createBases({ keep, request = () => {}, now = () => Date.now() }
       for (const b of list) if (b.on) { const see = shown(b); for (const i of b.index.within(x - R, y - R, x + R, y + R)) if (see(b.sheet.p[i * 5 + 2])) out.push({ key: `base:${b.id}:${i}`, ...b.index.item(i) }); }
       return out;
     },
-    pick(x, y, R) {
-      let best = null;
-      for (const b of list) if (b.on) { const q = b.index.nearest(x, y, R, shown(b)); if (q && (!best || q.d < best.d)) best = { key: `base:${b.id}:${q.i}`, d: q.d }; }
-      return best && best.key;
+    pick(x, y, R, first = null) {
+      const nearest = (fits) => {
+        let best = null;
+        for (const b of list) if (b.on) { const see = shown(b), q = b.index.nearest(x, y, R, fits ? (l) => see(l) && fits(b.sheet.layers[l].name) : see); if (q && (!best || q.d < best.d)) best = { key: `base:${b.id}:${q.i}`, d: q.d }; }
+        return best && best.key;
+      };
+      return (first && nearest(first)) || nearest(null);
     },
-    at(key) { const m = /^base:(.*):(\d+)$/.exec(key || ''), b = m && get(m[1]); return b && Number(m[2]) < b.index.n ? { base: b, i: Number(m[2]) } : null; },
+    at(key) { const m = /^base:(.*):(\d+)$/.exec(key || ''), b = m && get(m[1]); return b && Number(m[2]) < b.index.n ? { base: b, i: Number(m[2]), layer: b.sheet.layers[b.sheet.p[Number(m[2]) * 5 + 2]].name } : null; },
+    objects(key) { const at = B.at(key); return at ? pathObjects(at.base.sheet, at.i).map((o, k) => ({ id: `n${k}`, name: '', ...o })) : []; },
     extents() {
       const boxes = list.filter((b) => b.on && b.core).map((b) => b.core);
       return boxes.length ? { x0: Math.min(...boxes.map((b) => b.x0)), y0: Math.min(...boxes.map((b) => b.y0)), x1: Math.max(...boxes.map((b) => b.x1)), y1: Math.max(...boxes.map((b) => b.y1)) } : null;
