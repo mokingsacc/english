@@ -229,7 +229,7 @@
   // Before the board has come: what the clocks alone can say, so the title never waits for the server.
   const early = () => { try { return window.BesideBoard.house() || { rooms: [] }; } catch (e) { return { rooms: [] }; } };
   function top() {
-    if (!E.title) return; const r = (hs || early()).rooms.find((x) => x.who === whoOf(them)), nm = their(), here = U.here[them] > 0 && !U.cut;
+    if (!E.title) return; if (document.documentElement.classList.contains('no-link')) { E.title.textContent = 'Welcome to Beside'; E.sub.textContent = 'You only do this once on each device.'; return; } const r = (hs || early()).rooms.find((x) => x.who === whoOf(them)), nm = their(), here = U.here[them] > 0 && !U.cut;
     if (U.cut) { E.title.textContent = 'No connection'; E.sub.textContent = 'What you write is kept, and goes when it’s back.'; E.root.classList.remove('here'); return; } if (!r) { E.title.textContent = nm; return; }
     E.title.textContent = nm + (here ? ' is here' : r.late ? ' is asleep' : ' is awake'); const s = U.get('status:' + them), st = s && s.until > U.now() ? s.x : '';
     E.sub.replaceChildren(r.clock, h('span', { class: 'at' }, ' in ' + r.place), r.wx ? ', ' + r.wx : '', st && (!here || flat) ? '. ' + st : ''); E.ring.lastChild.textContent = 'Ring'; E.ring.setAttribute('aria-label', 'Ring ' + nm); E.say.placeholder = 'Say something to ' + nm; E.root.classList.toggle('here', here);

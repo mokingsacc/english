@@ -329,7 +329,7 @@
   function talkPlace() {
     if (!US.on) return;
     const el = $('talkRoot'), T = window.BesideTalk, B = window.BesideHome, out = SHELL.includes(app.state), home = out && app.tab === 'home';
-    const dock = home && WIDE.matches && !B.playing() && B.side(), to = dock || $('tabTalk');
+    const dock = home && WIDE.matches && !noLink() && !B.playing() && B.side(), to = dock || $('tabTalk');
     if (el.parentNode !== to) { T.show(false); to.append(el); }
     T.show(!!dock || (out && app.tab === 'talk'));
     B.show(home);
@@ -394,7 +394,7 @@
       if (role === ringRole()) { if (k === 'notnow') ringBanner(''); } else if (k === 'ring') ringBanner('./'); else if (k === 'ringoff') ringBanner(''); else if (k === 'notnow') ringNo();
     });
     if (WIDE.addEventListener) WIDE.addEventListener('change', talkPlace);
-    if ($('linkAsk') && !$('linkAsk').hidden) { talkPlace(); return; } // no room yet: nothing to keep in it
+    if (noLink()) { talkPlace(); return; } // no room yet: nothing to keep in it
     U.start({ room: boardRoom(), role: ringRole(), key: () => LK.key, base: ringBase, name: boardName, them: themName(), denied: lockDenied });
     talkPlace();
     if (LK.first) LK.first.then(() => U.look()); // the hello listed this device's box: look again with it
@@ -3379,24 +3379,42 @@
       store.set(ringKey(), j.endpoint);
     } catch (e) { /* offline: try again next time */ }
   }
-  // The Beside app opens at sitbeside.pages.dev with no link: ask for the link once, so it knows its room.
+  // The Beside app and a try-out address open with no link: ask for it once, so this device knows its room. Until then
+  // nothing here could reach anyone, so the page is only a welcome and the link (no-link, in us.css).
+  const HOST = TRIAL ? location.host.replace(/^[^.]+\./, '') : location.host;
+  const noLink = () => document.documentElement.classList.contains('no-link');
   function ringLinkAsk() {
-    const box = $('linkAsk');
-    if (!box) return;
-    box.hidden = !((NATIVE() || TRIAL) && !isGuest && !store.get('beside.room.linked'));
+    const v = (NATIVE() || TRIAL) && !isGuest && !store.get('beside.room.linked');
+    $('linkAsk').hidden = !v;
+    if (v === noLink()) return;
+    document.documentElement.classList.toggle('no-link', v);
+    if (v) setTab('home', true); else talkPlace();
+    if (v && matchMedia('(hover:hover) and (pointer:fine)').matches) $('linkAskInput').focus({ preventScroll: true });
+  }
+  // The link in what was typed or pasted: with or without https, and with the words of a message round it.
+  function linkIn(x) {
+    for (const w of String(x || '').split(/\s+/)) {
+      try {
+        const u = new URL(/^https?:/i.test(w) ? w : 'https://' + w);
+        if ((u.host === HOST || u.host === location.host) && (/^#[a-z0-9]{8}/.test(u.hash) || /^[a-z0-9]{8}$/.test(u.searchParams.get('room') || ''))) return u;
+      } catch (e) { /* not a link */ }
+    }
+    return null;
   }
   function ringLinkGo() {
-    const v = String(($('linkAskInput') || {}).value || '').trim();
-    let u = null;
-    try { u = new URL(v); } catch (e) {}
-    const ok = u && (u.host === location.host || (TRIAL && u.host === location.host.replace(/^[^.]+\./, ''))) && (/^#[a-z0-9]{8}/.test(u.hash) || /^[a-z0-9]{8}$/.test(u.searchParams.get('room') || ''));
-    if (!ok) { note('That isn’t a Beside link. It looks like ' + location.host + '/#abcd1234-Mo or ' + location.host + '/?room=abcd1234.', 'stay'); return; }
+    const v = $('linkAskInput').value.trim(), u = linkIn(v);
+    if (!u) {
+      if (v) $('linkAskSay').textContent = v.toLowerCase().includes(HOST) ? 'That one has no room in it. On your Mac: Setup, then Use my room on another device.' : 'That isn’t a Beside link. Yours starts with ' + HOST + '/';
+      $('linkAskSay').toggleAttribute('data-bad', !!v); $('linkAskInput').select(); $('linkAskInput').focus();
+      return;
+    }
     location.href = location.origin + u.pathname + u.search + u.hash;
     if (u.pathname === location.pathname && u.search === location.search) location.reload(); // only the #part changed
   }
   function ringBoot() {
     on('linkAskGo', 'click', ringLinkGo);
     on('linkAskInput', 'keydown', (e) => { if (e.key === 'Enter') ringLinkGo(); });
+    on('linkAskInput', 'paste', (e) => { const u = linkIn(e.clipboardData && e.clipboardData.getData('text')); if (u) { e.preventDefault(); $('linkAskInput').value = u.href; ringLinkGo(); } }); // pasted: no need to press Open too
     ringLinkAsk();
     window.addEventListener('besidenative', ringLinkAsk);
     document.querySelectorAll('.ring-me').forEach((b) => b.addEventListener('click', ringMe));
