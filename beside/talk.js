@@ -16,7 +16,7 @@
   }
   const ico = (n, s) => { const t = document.createElement('template'); t.innerHTML = svg(n, s); return t.content.firstChild; };
   // The things in the house, as little pictures (things/, drawn in Blender from the same models: house-src/things).
-  const pic = (n, s) => h('img', { class: 'pic', src: 'things/' + n + '.webp?v=1', width: s || 48, height: s || 48, alt: '', draggable: 'false', decoding: 'async' });
+  const pic = (n, s, late) => h('img', { class: 'pic', loading: late ? 'lazy' : null /* only once it is on show */, src: 'things/' + n + '.webp?v=1', width: s || 48, height: s || 48, alt: '', draggable: 'false', decoding: 'async' });
   // A slider shows how far it is: the part behind the thumb is filled (--pct).
   const fillBar = (r) => r.style.setProperty('--pct', ((r.value - r.min) / ((r.max || 100) - r.min) * 100).toFixed(1) + '%');
   const btn = (cls, icon, label, fn, words) => h('button', { type: 'button', class: cls, 'aria-label': words ? null : label, title: words ? null : label, onclick: fn }, icon && ico(icon), words && h('span', {}, label));

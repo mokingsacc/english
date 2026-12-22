@@ -93,11 +93,11 @@ body[data-tab=home] .shell .tabpill{background:var(--g);box-shadow:var(--g-line)
 .hs-r:active{transform:scale(.92)}
 .hs-dock{position:absolute;left:0;right:0;bottom:calc(var(--tabbar-top) + 14px);display:flex;flex-direction:column;gap:10px;pointer-events:none}
 .hs-dock > *{pointer-events:auto}
-.hs-acts{display:flex;gap:4px;overflow-x:auto;padding:0 12px;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,transparent,#000 14px calc(100% - 22px),transparent);mask-image:linear-gradient(90deg,transparent,#000 14px calc(100% - 22px),transparent)}
-.hs-acts::-webkit-scrollbar{display:none}
-.hs-acts button{flex:none;min-width:62px;display:flex;flex-direction:column;align-items:center;gap:5px;padding:4px 2px;font:600 12px/15px var(--font-ui);color:#fff;text-shadow:0 1px 6px rgba(6,8,30,.7);border-radius:16px;white-space:nowrap}
-.hs-acts i{width:50px;height:50px;display:grid;place-items:center;border-radius:50%;background:var(--g);box-shadow:var(--g-line);-webkit-backdrop-filter:var(--g-blur);backdrop-filter:var(--g-blur);transition:transform var(--press) var(--ease),background-color var(--press)}
-.hs-acts button:active i{transform:scale(.9)}
+/* what the two of you can do in here: one bar, each thing its own picture */
+.hs-acts{display:flex;margin:0 16px;padding:7px 6px 8px;border-radius:28px;background:var(--g2);box-shadow:var(--g-line),0 14px 34px -16px rgba(0,0,0,.6);-webkit-backdrop-filter:var(--g-blur);backdrop-filter:var(--g-blur)}
+.hs-acts button{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;gap:2px;padding:2px 0;border-radius:20px;color:#fff;font:600 12px/15px var(--font-ui);letter-spacing:-.015em;white-space:nowrap}
+.hs-acts .pic{width:42px;height:42px;transition:transform var(--press) var(--ease)}
+.hs-acts button:active .pic{transform:scale(.9)}
 .hs-say{display:flex;align-items:center;gap:4px;margin:0 16px;padding:4px;border-radius:28px;background:var(--g2);box-shadow:var(--g-line),0 14px 34px -16px rgba(0,0,0,.6);-webkit-backdrop-filter:var(--g-blur);backdrop-filter:var(--g-blur)}
 .hs-say .hs-r{background:none;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
 .hs-say .hot{color:var(--heart)}
@@ -106,11 +106,11 @@ body[data-tab=home] .shell .tabpill{background:var(--g);box-shadow:var(--g-line)
 .hs-say input{width:100%;min-height:44px;border:0;background:none;color:#fff;font:var(--body);outline:none}
 .hs-say input::placeholder{color:rgba(255,255,255,.72)}
 .hs-say:focus-within{box-shadow:inset 0 0 0 2px rgba(255,255,255,.6)}
-@media (hover:hover){:is(.hs-r,.hs-out,.hs-wall,.hs-pill):hover,.hs-acts button:hover i{background:var(--g-hover)}:is(.hs-quick button,.ush-does button,.ush-tile):hover .pic{transform:translateY(-4px) scale(1.07)}.hs-say .go:hover{background:var(--them);filter:brightness(1.07)}}
+@media (hover:hover){:is(.hs-r,.hs-out,.hs-wall,.hs-pill):hover{background:var(--g-hover)}:is(.hs-quick button,.hs-acts button,.ush-does button,.ush-tile):hover .pic{transform:translateY(-4px) scale(1.07)}.hs-say .go:hover{background:var(--them);filter:brightness(1.07)}}
 
 /* names, words and news, floating at the thing itself */
 .hs-tag,.hs-bub,.hs-stat{position:absolute;left:0;top:0;will-change:transform}
-.hs-tag{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 13px 0 10px;border-radius:17px;background:var(--g2);color:#fff;font:600 13px/17px var(--font-ui);white-space:nowrap;box-shadow:var(--g-line),0 8px 20px -8px rgba(0,0,0,.55);-webkit-backdrop-filter:var(--g-blur);backdrop-filter:var(--g-blur)}
+.hs-tag{display:inline-flex;align-items:center;gap:5px;min-height:36px;padding:0 14px 0 7px;border-radius:18px;background:var(--g2);color:#fff;font:600 13px/17px var(--font-ui);white-space:nowrap;box-shadow:var(--g-line),0 8px 20px -8px rgba(0,0,0,.55);-webkit-backdrop-filter:var(--g-blur);backdrop-filter:var(--g-blur)}
 .hs-tag::after{content:"";position:absolute;inset:-6px 0}
 .hs-tag.hot{background:var(--them);color:var(--on-them);box-shadow:0 8px 22px -8px rgba(0,0,0,.6)}
 .hs-stat{padding:4px 11px;border-radius:13px;background:rgba(255,255,255,.9);color:#23262F;font:600 13px/17px var(--font-ui);white-space:nowrap;box-shadow:0 6px 16px -8px rgba(0,0,0,.5)}
@@ -172,17 +172,17 @@ body.hs-playing .typing .hs-keys{opacity:0}
 @keyframes ping{from{opacity:.9;transform:scale(.3)}to{opacity:0;transform:scale(1.3)}}
 @keyframes pop{from{opacity:0;transform:scale(.86) translateY(8px)}to{opacity:1;transform:none}}
 .hs-side{display:none}
-@media (max-width:699px){.hs-acts [data-act=around]{order:-1}}
+@media (max-width:374px){.hs-acts span{display:none}}
 body:has(> .us-sheet) .us-toast{display:none}
 body.hs-in .hs-dock{bottom:max(18px,env(safe-area-inset-bottom))}
-@media (min-width:700px){.hs-dock,body.hs-in .hs-dock{bottom:22px;align-items:center}.hs-acts{max-width:100%;padding:0 18px;gap:8px}.hs-say{width:min(520px,calc(100% - 40px));margin:0}
+@media (min-width:700px){.hs-dock,body.hs-in .hs-dock{bottom:22px;align-items:center}.hs-acts{padding:8px 12px 10px}.hs-acts button{min-width:76px;font-size:13px;letter-spacing:0}.hs-acts .pic{width:50px;height:50px}.hs-say{width:min(520px,calc(100% - 40px));margin:0}
   .hs-top{padding:26px 24px 0 34px}.hs-top h1{font-size:32px;line-height:38px}.hs-top p{font-size:16px;line-height:22px;margin-top:2px}.hs-ring.btn{min-height:52px;padding:0 26px 0 20px}
   .hs-tools{padding:22px 24px 0}.hs-pad{width:100%;min-height:50px;grid-template-columns:112px 1fr 112px;padding:0 30px}
   .hs-home{gap:18px;max-width:100%}.hs-quick{display:flex;justify-content:center;gap:10px;width:auto;max-width:none}.hs-quick button{width:76px;font-size:13px}.hs-quick .pic{width:58px;height:58px}}
 /* a wide screen: the house and the messages, side by side */
 @media (min-width:1080px){.hs-side{display:flex;flex:none;width:clamp(350px,28vw,420px);margin:14px 14px 14px 0;border-radius:26px;overflow:hidden;box-shadow:0 0 0 1px color-mix(in srgb,var(--ink) 5%,transparent),0 24px 60px -28px rgba(20,34,72,.5);position:relative}.hs-side > .talk{flex:1}.hs-say{display:none}}
 @media (min-width:700px) and (max-width:1079px){.hs-side{display:none}}
-@media (max-height:560px){.hs-pad{min-height:0}.hs-acts span{display:none}.hs-acts button{min-width:52px}.hs-top{padding-top:12px}.hs-home{gap:6px}}
+@media (max-height:560px){.hs-pad{min-height:0}.hs-acts span{display:none}.hs-top{padding-top:12px}.hs-home{gap:6px}}
 
 /* ───────── messages ───────── */
 #tabTalk{position:fixed;left:0;right:0;padding-left:var(--side-w);max-width:none;display:flex;flex-direction:row;justify-content:center;background:var(--bg);animation:none}

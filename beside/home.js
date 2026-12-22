@@ -109,8 +109,8 @@
     E.stick = h('div', { class: 'hs-stick', 'aria-hidden': 'true' }, h('i')); thumb(E.stick);
     E.view = btn('hs-r hs-view', 'eye', 'See yourself from behind', () => { if (H && H.flat) H.view(H.mode() === 'eyes' ? 'back' : 'eyes'); }); E.out = h('button', { type: 'button', class: 'hs-out', onclick: () => leave() }, ico('chevl', 20), h('span', {}, 'Leave'));
     E.keys = h('div', { class: 'hs-keys', 'aria-hidden': 'true' }, [['W A S D', 'walk'], ['Shift', 'run'], ['E', 'use'], ['H', 'hug'], ['Q', 'wave'], ['F', 'high five'], ['G', 'dance'], ['V', 'view'], ['Enter', 'talk'], ['Esc', 'free the mouse']].map(([a, b]) => h('span', {}, a.split(' ').map((x) => h('kbd', {}, x)), b)));
-    const A = [['hug', 'Hug'], ['wave', 'Wave'], ['five', 'High five'], ['music', 'Dance', 'dance'], ['sofa', 'Sit', 'sofa'], ['bed', 'Sleep', 'bed']];
-    E.acts = h('div', { class: 'hs-acts', role: 'toolbar', 'aria-label': 'Do something' }, A.map(([i, l, k]) => h('button', { type: 'button', 'data-act': k || i, onclick: () => act(k || i) }, h('i', {}, ico(i, 24)), h('span', {}, l))), h('button', { type: 'button', 'data-act': 'around', onclick: around }, h('i', {}, ico('spark', 24)), h('span', {}, 'Everything')));
+    const A = [['hug', 'Hug'], ['wave', 'Wave'], ['five', 'High five'], ['dance', 'Dance'], ['sofa', 'Sit'], ['bed', 'Sleep'], ['all', 'More']];
+    E.acts = h('div', { class: 'hs-acts', role: 'toolbar', 'aria-label': 'Do something' }, A.map(([i, l]) => h('button', { type: 'button', 'aria-label': l, onclick: i === 'all' ? around : () => act(i) }, pic(i, 46, true), h('span', {}, l))));
     E.say = h('input', { type: 'text', maxlength: 1000, 'aria-label': 'Say something', enterkeyhint: 'send', autocomplete: 'off' });
     E.form = h('form', { class: 'hs-say', onsubmit: (e) => { e.preventDefault(); if (T.sendWords(E.say.value)) { E.say.value = ''; sayUi(); } if (E.playing) quick(false); } }, btn('hs-r', 'smile', 'What are you up to?', status), h('label', {}, E.say), E.heart = btn('hs-r hot', 'heart', 'Send a heart', () => heart(E.heart)), E.go = h('button', { type: 'submit', class: 'hs-r go', 'aria-label': 'Send', hidden: true }, ico('send', 20)));
     const sayUi = () => { const v = !!E.say.value.trim(); E.go.hidden = !v; E.heart.hidden = v; }; E.say.addEventListener('input', sayUi);
@@ -267,12 +267,11 @@
   }
   function tags(anew) {
     if (!E.tags || (!U.loaded && !U.rows.length && !Object.keys(U.things).length)) return; const l = news(), hot = l.filter((x) => x[2]), most = innerWidth < 700 ? 2 : 3, n = inn ? l.slice(0, innerWidth < 700 ? 3 : 6) : hot.concat(l.filter((x) => x[0] === 'ask' && !x[2])).slice(0, most), sig = inn + JSON.stringify(n); if (!anew && sig === tagSig) return; tagSig = sig;
-    tagEls = !inn ? [] : n.map(([id, w, hot]) => ({ id, hot, el: h('button', { type: 'button', class: 'hs-tag' + (hot ? ' hot' : ''), onclick: () => visit(id) }, ico(ICON[id], 16), h('span', {}, w)) })); E.tags.replaceChildren(...tagEls.map((t) => t.el));
+    tagEls = !inn ? [] : n.map(([id, w, hot]) => ({ id, hot, el: h('button', { type: 'button', class: 'hs-tag' + (hot ? ' hot' : ''), onclick: () => visit(id) }, pic(PIC[id], 26), h('span', {}, w)) })); E.tags.replaceChildren(...tagEls.map((t) => t.el));
     E.news.replaceChildren(E.step, ...(inn ? [] : n.map(([id, w, hot]) => h('button', { type: 'button', class: 'hs-pill', onclick: () => visit(id) }, pic(PIC[id], 26), h('span', {}, w), hot ? h('i', { class: 'new', 'aria-hidden': 'true' }) : null)))); labels();
   }
 
   // ---------- going to a thing and using it ----------
-  const ICON = { cal: 'calendar', todo: 'list', chain: 'clock', notes: 'note', ask: 'ask', four: 'four', draw: 'draw', music: 'music', plant: 'plant', frames: 'photo', gift: 'gift', lamp: 'lamp', fire: 'fire', sofa: 'sofa', bed: 'bed', ldn: 'cloud', la: 'sun' };
   const PIC = { ...Object.fromEntries(['cal', 'todo', 'chain', 'notes', 'ask', 'draw', 'music', 'plant', 'frames', 'gift', 'lamp', 'fire', 'sofa', 'bed'].map((k) => [k, k])), four: 'games' };
   const NAME = { cal: 'Calendar', todo: 'To do', chain: 'Countdown', notes: 'Notes', ask: 'Today’s question', four: 'Games', draw: 'Easel', music: 'Record player', plant: 'Our plant', frames: 'Photos', gift: 'Presents', lamp: 'Lamp', fire: 'Fire', sofa: 'Sit down', bed: 'Go to bed', ldn: 'London', la: 'Los Angeles' };
   function visit(id) {
