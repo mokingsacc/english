@@ -2305,7 +2305,7 @@
     if (chip) chip.classList.toggle('camoff', camOff);
     if (inCallWithSomeone() && !(isGuest ? G.left : H.stopping)) { // not while the call is being taken down
       const now = Date.now();
-      if (!V.since || now - V.lastWith > 60000) { V.since = now; snapClear(); if (RG.rang && US.on) window.BesideUs.do('ringoff'); } // answered: their other devices stop ringing
+      if (!V.since || now - V.lastWith > 60000) { V.since = now; snapClear(); if (RG.rang && US.on) window.BesideUs.do('ringoff'); setTimeout(songOffer, 1800); } // answered: their other devices stop ringing
       V.lastWith = now;
       if (name && V.pair) V.withName = name;
     }
@@ -4063,6 +4063,8 @@
   function ytShow() {
     const box = $('ytBox');
     if (!box) return;
+    const sb = $('songBanner');
+    if (sb) sb.remove();
     if (!W.id) { ytClose(true); return; }
     if (box.hidden) { box.hidden = false; layout(); }
     clearInterval(W.timer);
@@ -4509,6 +4511,25 @@
     linkSay('Paste a YouTube link here. It plays for both of you.');
     i.focus();
   }
+  // A song or a film for the two of them: found by name or by its YouTube link, or one of their records (tunes.js).
+  function songSheet() {
+    const N = window.BesideTunes, ui = window.BesideTalk && window.BesideTalk.ui;
+    if (!N || !ui || !US.on || shareWhy().link) { shareFilm(); return; }
+    shareOpen(false);
+    ui.sheet('Play something together', [ui.h('p', { class: 'hint' }, 'Any song or film on YouTube plays for both of you.'),
+      N.sheet(null, { use: async (s) => { ui.closeSheet(); if (!inCallWithSomeone()) return; ytSend({ id: s.y, at: 0, play: true }); N.keep(s, true); } })]);
+  }
+  // A song was on at home when the call began: one press brings it in, where it is now.
+  function songOffer() {
+    const N = window.BesideTunes, m = US.on && N && N.on();
+    if (!m || W.id || !inCallWithSomeone() || $('songBanner')) return;
+    const h = window.BesideTalk.ui.h, b = h('div', { class: 'linkbanner', id: 'songBanner', role: 'status' },
+      h('div', { class: 'words' }, h('b', {}, m.t || 'Your song'), h('small', {}, 'It was playing at home')),
+      h('button', { type: 'button', class: 'btn primary', onclick: () => { const n = N.on(), at = N.at(); b.remove(); if (!n) return; ytSend({ id: n.y, at, play: true }); N.pause().catch(() => {}); } }, 'Play it here'),
+      h('button', { type: 'button', class: 'close', 'aria-label': 'Close', html: ico('x', 20), onclick: () => b.remove() }));
+    document.body.append(b);
+    setTimeout(() => b.remove(), 20000);
+  }
   // A pasted link: the address itself, or the first link inside some pasted words. "example.com" gets https://.
   function shareUrl(raw) {
     const t = String(raw || '').trim();
@@ -4788,7 +4809,7 @@
     on('shareMediaInput', 'change', (e) => { const f = e.target; const file = f.files && f.files[0]; f.value = ''; shareOpen(false); sharePick(file); });
     on('shareFileBtn', 'click', () => { shareOpen(false); chatOpen(true); const f = $('fileInput'); if (f) f.click(); });
     on('shareScreen', 'click', () => { shareOpen(false); if (isGuest) guestShare(); else hostShare(); });
-    on('shareFilmBtn', 'click', shareFilm);
+    on('shareFilmBtn', 'click', songSheet);
     on('linkBannerOpen', 'click', linkBannerOpen);
     on('linkBannerClose', 'click', () => linkBanner(''));
   }

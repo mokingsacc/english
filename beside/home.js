@@ -7,7 +7,7 @@
 (() => {
   'use strict';
   if (window.BesideHome) return;
-  const U = window.BesideUs, T = window.BesideTalk, { h, ico, btn, sheet, closeSheet, clock, ago, Z } = T.ui;
+  const U = window.BesideUs, T = window.BesideTalk, N = window.BesideTunes, { h, ico, btn, sheet, closeSheet, clock, ago, Z } = T.ui;
   const get = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* private mode */ } };
   const other = (r) => (r === 'host' ? 'guest' : 'host'), whoOf = (r) => (r === 'host' ? 'mo' : 'semal');
   let O = null, H = null, E = {}, hs = null, on = false, flat = false, ready = false, me = 'host', them = 'guest';
@@ -19,7 +19,7 @@
   const script = (src) => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error(src)); document.head.append(s); });
   function can3d() { try { const c = document.createElement('canvas'), g = c.getContext('webgl2') || c.getContext('webgl'); if (!g) return false; const x = g.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); return true; } catch (e) { return false; } }
   function boot(root, o) {
-    O = o; me = o.role; them = other(me); E.root = root; if (!can3d()) return flatNow(); build(); show3d();
+    O = o; me = o.role; them = other(me); E.root = root; if (N) N.boot({ role: me, them: their, busy: () => O.busy(), fail, note: (x) => O.note(x), volume: loud, sheet: () => records(), music, changed: () => tags() }); if (!can3d()) return flatNow(); build(); show3d();
   }
   function flatNow() { flat = true; ready = false; E.root.classList.add('flat'); O.flat(); }
   // The full flat wants WebGL 2 and a fair graphics chip. A device that stopped twice while opening it, or that asked for
@@ -158,8 +158,10 @@
   function all() { ['light:', 'note:', 'frame:', 'gift:', 'plant', 'music', 'game:four', 'draw', 'status:', 'q:'].forEach((k) => thing(k, true)); tags(); top(); waiting(); }
   U.on('things', (ks, first) => { if (!O) return; [...new Set(ks.map((k) => (/^(light|note|frame|gift|status|q):/.exec(k) || [k])[0]))].forEach((k) => thing(k, first)); tags(); if (sheetFor) sheetFor(ks); }).on('loaded', () => { if (O) { stand(); all(); } });
   const frameSig = ['', '', ''];
-  function thing(k) {
-    if (k === 'status:') statusUi(); if (k === 'music') music(); if (!H) return;
+  // The other one put a song on: say which, once.
+  let heardAt = 0; function heard(first) { const m = tune(), t = U.things.music; if (!m || !t || first || t.by !== them || m.by !== them || m.at === heardAt || U.now() - m.at > 20000) return; if (heardAt !== m.at && m.t) { heardAt = m.at; toast('put on ' + m.t, null, () => records()); } }
+  function thing(k, first) {
+    if (k === 'status:') statusUi(); if (k === 'music') { music(); heard(first); } if (!H) return;
     if (k === 'light:') { const l = U.get('light:lamp'), f = U.get('light:fairy'); H.light({ lamp: l && U.now() - l.at < 14 * 36e5 ? l.on : null, fairy: f ? f.on : true, fire: lit('fire') }); }
     if (k === 'note:') H.notes(U.list('note').map((n) => ({ id: n.id, x: n.d.x, c: n.d.c, fresh: n.by === them && n.at > seenAt('notes') })));
     if (k === 'gift:') H.gifts(U.list('gift').map((g) => ({ c: g.d.c, mine: g.by === me })));
@@ -181,7 +183,7 @@
     if (q.theirs && !q.mine) n.push(['ask', nm + ' answered', 1]); else if (!q.mine) n.push(['ask', 'Today’s question', 0]); else if (q.theirs && seenAt('ask') < q.at) n.push(['ask', 'Both answers are in', 1]);
     if (d && d.by === them && d.at > seenAt('draw') && d.d && d.d.s && d.d.s.length) n.push(['draw', nm + ' drew this', 1]);
     if ([1, 2, 3].some((i) => { const f = U.things['frame:' + i]; return f && f.d && f.by === them && f.at > seenAt('frames'); })) n.push(['frames', 'A new photo', 1]);
-    if (nowPlaying()) n.push(['music', SONGS[nowPlaying().tr].name, 0]);
+    if (nowPlaying()) n.push(['music', SONGS[nowPlaying().tr].name, 0]); else if (tune()) n.push(['music', tune().t || 'A song', 0]);
     if (p && p.w && p.w[me] !== today() && p.w[them] === today()) n.push(['plant', 'Water me', 0]);
     return n;
   }
@@ -319,9 +321,12 @@
     { name: 'Snow outside', words: 'A music box for winter', bpm: 76, ch: [[48, 55, 60, 64], [57, 60, 64, 69], [53, 57, 60, 65], [55, 59, 62, 67]], beat: 0, box: true, sc: [84, 86, 88, 91, 93, 96] },
   ];
   const nowPlaying = () => { const m = U.get('music'); return m && m.on && SONGS[m.tr] && U.now() - m.at < 3 * 36e5 ? m : null; };
+  const tune = () => (N ? N.on() : null); // a song from YouTube (tunes.js); the ones above are made here
+  // How loud here: as set, and in the full flat a little quieter the further you are from the record player.
+  const loud = () => { if (mutedHere) return 0; const v = +(get('beside.vol') || .7), f = H && H.flat ? H.who[whoOf(me)] : null; if (!f) return v; const d = (f.x - 1.6) ** 2 + (f.z - .6) ** 2; return v * (.5 + .5 / (1 + d / 26)) * (f.x < 0 || f.x > 9 ? .6 : 1); };
   let A = null;
   function music() {
-    air(); const m = nowPlaying(), want = !!m && !O.busy() && document.visibilityState === 'visible' && !mutedHere; if (H) { H.playing = !!m; if (H.spin) H.spin(m ? m.tr : null); for (const w of ['mo', 'semal']) H.who[w].bpm = m ? SONGS[m.tr].bpm : 84; }
+    if (N) N.sync(); air(); const m = nowPlaying(), y = tune(), want = !!m && !O.busy() && document.visibilityState === 'visible' && !mutedHere; if (H) { H.playing = !!(m || y); if (H.spin) H.spin(m ? m.tr : y ? y.y.charCodeAt(4) % SONGS.length : null); for (const w of ['mo', 'semal']) H.who[w].bpm = m ? SONGS[m.tr].bpm : y ? 104 : 84; }
     if (!want) { if (A) { const a = A; A = null; clearInterval(a.t); a.out.gain.setTargetAtTime(0, a.c.currentTime, .15); setTimeout(() => a.c.close().catch(() => {}), 700); } return; }
     if (A && A.at === m.at) return; if (A) { clearInterval(A.t); A.c.close().catch(() => {}); A = null; } const C = window.AudioContext || window.webkitAudioContext; if (!C || !tapped) return;
     let c; try { c = new C(); } catch (e) { return; } const out = c.createGain(), lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 5200; out.gain.value = 0; out.gain.setTargetAtTime(+(get('beside.vol') || .7) * .5, c.currentTime, .6); lp.connect(out); out.connect(c.destination);
@@ -357,12 +362,13 @@
     }, 60);
   }
   // Before a call opens the mic: the record's engine closes for good, as one that is merely open makes an iPhone's call crackle.
-  async function quiet() { const L = [A, R].filter(Boolean); A = R = null; if (!L.length) return; L.forEach((a) => clearInterval(a.t)); try { await Promise.race([Promise.all(L.map((a) => a.c.close())), new Promise((r) => setTimeout(r, 600))]); } catch (e) { /* gone */ } }
+  async function quiet() { if (N) N.quiet(); const L = [A, R].filter(Boolean); A = R = null; if (!L.length) return; L.forEach((a) => clearInterval(a.t)); try { await Promise.race([Promise.all(L.map((a) => a.c.close())), new Promise((r) => setTimeout(r, 600))]); } catch (e) { /* gone */ } }
   let tapped = false, mutedHere = false; const tap1 = () => { if (!tapped) { tapped = true; music(); air(); } }; addEventListener('pointerdown', tap1, true); addEventListener('keydown', tap1, true);
   function records() {
     const box = h('div', { class: 'ush-recs' }), vol = h('input', { type: 'range', min: 0, max: 1, step: .05, value: get('beside.vol') || .7, 'aria-label': 'How loud here', oninput: () => { set('beside.vol', vol.value); mutedHere = +vol.value === 0; if (A) A.out.gain.setTargetAtTime(+vol.value * .5, A.c.currentTime, .05); music(); } });
     const draw1 = () => { const m = nowPlaying(); box.replaceChildren(...SONGS.map((s, i) => { const p = !!m && m.tr === i; return h('button', { type: 'button', class: 'ush-rec r' + i, 'aria-pressed': String(p), onclick: () => U.thing('music', p ? { on: false, tr: i, at: m.at } : { on: true, tr: i, at: Math.round(U.now() + 600) }, { tell: p || U.now() - +(get('beside.put') || 0) < 36e5 ? '' : 'Put a record on at home' }).then(() => { if (!p) set('beside.put', String(U.now())); }).catch(fail) }, h('i', { 'aria-hidden': 'true' }), h('span', {}, h('b', {}, s.name), h('small', {}, p ? 'Playing in both homes' : s.words)), ico(p ? 'pause' : 'play', 22)); })); };
-    draw1(); put2('Records', [h('p', { class: 'hint' }, 'It plays in both homes at the same moment.'), box, h('label', { class: 'ush-pick' }, h('span', {}, 'How loud here'), vol)], {}, (ks) => { if (ks.includes('music')) draw1(); });
+    draw1(); const loudRow = O.ios ? null : h('label', { class: 'ush-pick' }, h('span', {}, 'How loud here'), vol), own = N ? h('details', { class: 'tn-own', open: !!nowPlaying() }, h('summary', {}, h('span', {}, 'Quiet music made here'), ico('chev', 18)), box) : box, b = N ? N.sheet(own) : null;
+    put2('Records', [h('p', { class: 'hint' }, 'It plays in both homes at the same moment.'), b || own, loudRow], {}, (ks) => { if (ks.includes('music')) draw1(); if (b && ks.some((k) => k === 'music' || k.startsWith('rec:'))) b.paint(); });
   }
 
   // ---------- a word at the top when something happens elsewhere; a soft sound on a computer ----------

@@ -30,6 +30,8 @@
     send: '<path d="M12 19V5.5M6.5 11 12 5.5l5.5 5.5"/>',
     pip: '<rect x="3.5" y="5" width="17" height="14" rx="3.5"/><rect x="12" y="11.5" width="6" height="5" rx="1.3" fill="currentColor" stroke="none"/>',
     split: '<rect x="3.5" y="5" width="7.5" height="14" rx="2.5"/><rect x="13" y="5" width="7.5" height="14" rx="2.5"/>',
+    search: '<circle cx="10.6" cy="10.6" r="5.9"/><path d="M15 15l4.6 4.6"/>',
+    skip: '<path fill="currentColor" stroke="none" d="M6 5.6v12.8a.7.7 0 0 0 1.08.6L16 13.2a.7.7 0 0 0 0-1.18L7.08 5a.7.7 0 0 0-1.08.6z"/><path d="M18.2 6v12"/>',
     play: '<path fill="currentColor" stroke="none" d="M8 5.3v13.4a.8.8 0 0 0 1.2.7l10.7-6.7a.8.8 0 0 0 0-1.4L9.2 4.6a.8.8 0 0 0-1.2.7z"/>',
     pause: '<rect x="6.5" y="5" width="4" height="14" rx="1.5" fill="currentColor" stroke="none"/><rect x="13.5" y="5" width="4" height="14" rx="1.5" fill="currentColor" stroke="none"/>',
     moon: '<path d="M19.6 14.3A7.9 7.9 0 0 1 9.7 4.4a7.9 7.9 0 1 0 9.9 9.9z"/>',
