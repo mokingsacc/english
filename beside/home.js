@@ -10,7 +10,7 @@
 (() => {
   'use strict';
   if (window.BesideHome) return;
-  const U = window.BesideUs, T = window.BesideTalk, N = window.BesideTunes, { h, ico, btn, sheet, closeSheet, clock, ago, Z } = T.ui;
+  const U = window.BesideUs, T = window.BesideTalk, N = window.BesideTunes, { h, ico, pic, btn, sheet, closeSheet, clock, ago, Z } = T.ui, L = window.BesideLook;
   const get = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* private mode */ } };
   const other = (r) => (r === 'host' ? 'guest' : 'host'), whoOf = (r) => (r === 'host' ? 'mo' : 'semal');
   let O = null, H = null, D = null, F = null, inn = false, E = {}, hs = null, on = false, flat = false, me = 'host', them = 'guest'; // D: the house on the front page. F: the flat. H: the one being looked at. inn: inside, in the game
@@ -39,7 +39,7 @@
   // The front page's house: small, so it is there almost at once; until then, the picture of it from last time.
   async function front() {
     const f = faceOf(); if (f) T.face(f); still();
-    try { await Promise.all([js('vendor/three.r128.min.js'), js('house3d.js?v=2')]); D = window.BesideHouse.make(E.front, eyes(() => D, { onHeart: landed })); } catch (e) { console.warn('Beside: the house stays flat.', e); return flatNow(); }
+    try { await Promise.all([js('vendor/three.r128.min.js'), js('house3d.js?v=3')]); D = window.BesideHouse.make(E.front, eyes(() => D, { onHeart: landed })); } catch (e) { console.warn('Beside: the house stays flat.', e); return flatNow(); }
     E.front.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (!D) return; if (inn && (H === D || lostD > 1)) { leave(true); O.place(); } try { D.stop(); } catch (q) { /* gone */ } if (H === D) H = null; D = null; if (++lostD > 2) return flatNow(); E.root.classList.remove('ready'); E.front = fresh(E.front); setTimeout(back, 900); });
     const d = D, back = () => (document.visibilityState === 'visible' ? front() : document.addEventListener('visibilitychange', back, { once: true })); setTimeout(() => { if (D === d) lostD = 0; }, 60000);
     H = H || D; size(true); D.front(!inn, inset); feed(D); if (H === D) { stand(); H.settle(); } runs(); requestAnimationFrame(() => requestAnimationFrame(() => E.root.classList.add('ready'))); if (wanted) { want(false); enter(); }
@@ -48,8 +48,8 @@
   const fresh = (old) => { const c = old.cloneNode(false); old.replaceWith(c); pointer(c); return c; };
   // The picture that stands in for it while it opens: how it looked last time, or the one that comes with the page.
   const STILL = 'beside.still';
-  function still() { let q = null; try { q = JSON.parse(get(STILL) || 'null'); } catch (e) { /* not kept */ } const h1 = new Date().getUTCHours(); if (!E.still.src) E.still.src = (q && q.u) || 'house-' + (h1 > 7 && h1 < 16 ? 'd' : 'n') + '.webp?v=1'; E.at = q && q.u && q.v[0] === innerWidth && q.v[1] === innerHeight ? q.at : null; if (q && q.s) { E.skyA.style.background = q.s[0]; E.skyB.style.background = q.s[1]; E.stars.style.opacity = q.s[2]; } }
-  function keepStill() { if (!D || H !== D || inn || !on || document.visibilityState !== 'visible' || O.busy()) return; try { const p = D.still(), r = E.stage.getBoundingClientRect(); if (p.u) set(STILL, JSON.stringify({ u: p.u, at: [p.at[0] + r.left, p.at[1] + r.top, p.at[2], p.at[3]], v: [innerWidth, innerHeight], s: [E.skyA.style.background, E.skyB.style.background, E.stars.style.opacity] })); } catch (e) { /* no room for it */ } }
+  function still() { let q = null; try { q = JSON.parse(get(STILL) || 'null'); } catch (e) { /* not kept */ } const h1 = new Date().getUTCHours(); if (!E.still.src) E.still.src = (q && q.u) || 'house-' + (h1 > 7 && h1 < 16 ? 'd' : 'n') + '.webp?v=1'; E.at = q && q.u && q.v[0] === innerWidth && q.v[1] === innerHeight ? q.at : null; skyUi(); }
+  function keepStill() { if (!D || H !== D || inn || !on || document.visibilityState !== 'visible' || O.busy()) return; try { const p = D.still(), r = E.stage.getBoundingClientRect(); if (p.u) set(STILL, JSON.stringify({ u: p.u, at: [p.at[0] + r.left, p.at[1] + r.top, p.at[2], p.at[3]], v: [innerWidth, innerHeight] })); } catch (e) { /* no room for it */ } }
 
   // Behind the front page: once it is up and nobody is busy, the flat's files are fetched one after another, and on a
   // computer the flat itself is made ready too, so that stepping in takes a moment and not a wait.
@@ -101,7 +101,7 @@
   let fadeT = 0; const seen = () => on && document.visibilityState === 'visible';
   function runs() { const v = seen(); if (H !== runs.was) { runs.was = H; fadeT = Date.now() + 650; } const both = Date.now() < fadeT; if (D) D.run(v && (H === D || both)); if (F) F.run(v && (H === F || (both && !inn) || warm)); }
   function build() {
-    E = { ...E, front: h('canvas', { class: 'hs-canvas hs-front', role: 'img', 'aria-label': 'Your home. Tap a thing to open it, or anywhere else to step inside. Everything in it is also under Everything.' }), canvas: h('canvas', { class: 'hs-canvas hs-game', tabindex: '-1', role: 'img', 'aria-label': 'Inside your flat. The arrow keys walk, and Escape leaves. Everything in it is also under Everything.' }), still: document.querySelector('#pre img') || h('img', { alt: '' }), skyA: h('i'), skyB: h('i'), stars: h('i', { class: 'st' }), title: h('h1', {}), sub: h('p', {}), tags: h('div', { class: 'hs-tags' }), over: h('div', { class: 'hs-over', 'aria-live': 'polite' }), hover: h('span', { class: 'hs-hover', hidden: true }), bar: h('i'), dot: h('i', { class: 'hs-dot', 'aria-hidden': 'true' }) };
+    E = { ...E, front: h('canvas', { class: 'hs-canvas hs-front', role: 'img', 'aria-label': 'Your home. Tap a thing to open it, or anywhere else to step inside. Everything in it is also under More.' }), canvas: h('canvas', { class: 'hs-canvas hs-game', tabindex: '-1', role: 'img', 'aria-label': 'Inside your flat. The arrow keys walk, and Escape leaves. Everything in it is also under More.' }), still: document.querySelector('#pre img') || h('img', { alt: '' }), skyA: h('i'), skyB: h('i'), stars: h('i', { class: 'st' }), title: h('h1', {}), sub: h('p', {}), tags: h('div', { class: 'hs-tags' }), over: h('div', { class: 'hs-over', 'aria-live': 'polite' }), hover: h('span', { class: 'hs-hover', hidden: true }), bar: h('i'), dot: h('i', { class: 'hs-dot', 'aria-hidden': 'true' }) };
     E.load = h('div', { class: 'hs-load', role: 'status' }, h('p', {}, 'Opening the door'), h('span', {}, E.bar));
     // the hearts on each wall, counted: the wall in London holds the ones for Mo, the wall in Los Angeles the ones for Semal
     E.wall = {}; for (const [w, n] of [['mo', 'London'], ['semal', 'Los Angeles']]) { const b = h('b', {}, '0'); E.wall[w] = { b, n: 0, el: h('button', { type: 'button', class: 'hs-wall ' + w, onclick: () => O.hearts() }, h('span', {}, n), ico('heartf', 15), b) }; }
@@ -112,13 +112,14 @@
     const A = [['hug', 'Hug'], ['wave', 'Wave'], ['five', 'High five'], ['music', 'Dance', 'dance'], ['sofa', 'Sit', 'sofa'], ['bed', 'Sleep', 'bed']];
     E.acts = h('div', { class: 'hs-acts', role: 'toolbar', 'aria-label': 'Do something' }, A.map(([i, l, k]) => h('button', { type: 'button', 'data-act': k || i, onclick: () => act(k || i) }, h('i', {}, ico(i, 24)), h('span', {}, l))), h('button', { type: 'button', 'data-act': 'around', onclick: around }, h('i', {}, ico('spark', 24)), h('span', {}, 'Everything')));
     E.say = h('input', { type: 'text', maxlength: 1000, 'aria-label': 'Say something', enterkeyhint: 'send', autocomplete: 'off' });
-    E.form = h('form', { class: 'hs-say', onsubmit: (e) => { e.preventDefault(); if (T.sendWords(E.say.value)) { E.say.value = ''; sayUi(); } if (E.playing) quick(false); } }, btn('hs-r', 'smile', 'What are you up to?', status), h('label', {}, E.say), E.heart = btn('hs-r hot', 'heart', 'Send a heart', () => heart()), E.go = h('button', { type: 'submit', class: 'hs-r go', 'aria-label': 'Send', hidden: true }, ico('send', 20)));
+    E.form = h('form', { class: 'hs-say', onsubmit: (e) => { e.preventDefault(); if (T.sendWords(E.say.value)) { E.say.value = ''; sayUi(); } if (E.playing) quick(false); } }, btn('hs-r', 'smile', 'What are you up to?', status), h('label', {}, E.say), E.heart = btn('hs-r hot', 'heart', 'Send a heart', () => heart(E.heart)), E.go = h('button', { type: 'submit', class: 'hs-r go', 'aria-label': 'Send', hidden: true }, ico('send', 20)));
     const sayUi = () => { const v = !!E.say.value.trim(); E.go.hidden = !v; E.heart.hidden = v; }; E.say.addEventListener('input', sayUi);
     E.ring = h('button', { type: 'button', class: 'btn primary hs-ring', onclick: () => O.ring() }, ico('video', 22), h('span', {}, 'Ring'));
-    // the front page: step inside, a heart, and the five things done most; the rest is under Everything
-    const Q = [['four', 'Games', () => open('four')], ['music', 'Music', () => open('music')], ['note', 'Notes', () => open('notes')], ['hug', 'Hug', () => act('hug')], ['spark', 'Everything', around]];
-    E.news = h('div', { class: 'hs-news' }); E.home = h('div', { class: 'hs-home' }, E.news, h('div', { class: 'hs-bar' }, h('button', { type: 'button', class: 'btn primary hs-step', onclick: () => enter() }, ico('house', 22), h('span', {}, 'Step inside')), E.heart2 = btn('hs-love', 'heart', 'Send a heart', () => heart(E.heart2)), h('div', { class: 'hs-quick' }, Q.map(([i, l, f]) => h('button', { type: 'button', onclick: f }, ico(i, 24), h('span', {}, l))))));
-    E.head = h('header', { class: 'hs-top' }, h('div', {}, E.title, E.sub), E.ring, btn('hs-r set', 'sliders', 'Calls and setup', () => O.setup()));
+    // the front page: the way in and what is new, then the things done most, each by its own picture; the rest is under More
+    const Q = [['heart', 'Heart', (e) => heart(e.currentTarget), 'Send a heart'], ['hug', 'Hug', () => act('hug')], ['games', 'Games', () => open('four')], ['music', 'Music', () => open('music')], ['notes', 'Notes', () => open('notes')], ['all', 'More', around]];
+    E.step = h('button', { type: 'button', class: 'hs-pill hs-step', onclick: () => enter() }, pic('door', 26), h('span', {}, 'Step inside')); E.news = h('div', { class: 'hs-news' }, E.step);
+    E.home = h('div', { class: 'hs-home' }, E.news, h('div', { class: 'hs-quick', role: 'toolbar', 'aria-label': 'Together' }, Q.map(([i, l, f, say]) => h('button', { type: 'button', 'data-do': i, 'aria-label': say || null, onclick: f }, pic(i, 48), h('span', {}, l)))));
+    E.head = h('header', { class: 'hs-top' }, h('div', {}, E.title, E.sub), E.ring);
     E.dock = h('div', { class: 'hs-dock' }, h('div', { class: 'hs-pad' }, E.stick, E.use), E.acts, E.home, E.form);
     E.box = h('div', { class: 'hs' }, h('div', { class: 'hs-sky', 'aria-hidden': 'true' }, E.skyA, E.skyB, E.stars), h('div', { class: 'hs-stage' }, E.still, E.front, E.canvas, E.dot, E.tags, E.wall.mo.el, E.wall.semal.el, E.over, E.hover, E.head, h('div', { class: 'hs-tools' }, E.out, h('p', { class: 'hs-free', 'aria-hidden': 'true' }, 'Click to look around. Escape to leave.'), E.view, btn('hs-r', 'video', 'Ring', () => O.ring())), E.load, E.keys, E.dock), E.side = h('aside', { class: 'hs-side', 'aria-label': 'Messages' }));
     E.still.className = 'hs-still'; E.still.removeAttribute('style'); E.root.prepend(E.box); if (E.pre = document.getElementById('pre')) E.pre.remove(); E.stage = E.box.children[1]; pointer(E.front); pointer(E.canvas); keyboard(); if (window.ResizeObserver) { const o = new ResizeObserver(() => size()); o.observe(E.stage); o.observe(E.dock); } requestAnimationFrame(() => size());
@@ -127,7 +128,7 @@
   let inset = { t: 0, r: 0, b: 0, l: 0 }, sized = '';
   function size(force) {
     if (!E.stage) return; const r = E.stage.getBoundingClientRect(); if (r.width < 40) return; const w = Math.round(r.width), h1 = Math.round(r.height), hd = E.head.getBoundingClientRect(), dk = E.dock.getBoundingClientRect(), typing = document.documentElement.classList.contains('kb-up');
-    if (!inn && !typing && hd.height) { inset = { t: Math.round(E.head.firstChild.getBoundingClientRect().bottom - r.top + 34), b: Math.round(r.bottom - dk.top + 8), l: 6, r: 6 }; const fw = w - 12, fh = h1 - inset.t - inset.b, at = E.at ? [E.at[0] - r.left, E.at[1] - r.top, E.at[2], E.at[3]] : [6 + fw * .0175, inset.t + fh * .015, fw * .965, fh * .97]; ['left', 'top', 'width', 'height'].forEach((k, i) => { E.still.style[k] = at[i] + 'px'; }); }
+    if (!inn && !typing && hd.height) { inset = { t: Math.round(E.head.firstChild.getBoundingClientRect().bottom - r.top + 42), b: Math.round(r.bottom - dk.top + 6), l: 6, r: 6 }; const fw = w - 12, fh = h1 - inset.t - inset.b, at = E.at ? [E.at[0] - r.left, E.at[1] - r.top, E.at[2], E.at[3]] : [6 + fw * .0175, inset.t + fh * .015, fw * .965, fh * .97]; ['left', 'top', 'width', 'height'].forEach((k, i) => { E.still.style[k] = at[i] + 'px'; }); }
     const s1 = [w, h1, inn, JSON.stringify(inset)].join(); if (!force && s1 === sized) return; sized = s1; if (D && !typing) { D.size(w, h1); if (!inn) D.front(true, inset); } if (F && H === F) F.size(w, h1);
   }
   function show(v) { on = v; if (!v) { if (wanted) want(false); if (inn) leave(true); quietBubbles(); if (O && O.busy() && F && F.tier === 's') { clearTimeout(dropT); drop(); } /* a phone needs its memory for the call */ } runs(); if (v && H) { size(); stand(); all(); } music(); }
@@ -164,7 +165,9 @@
     if (!H || !on) { toast(their() + ' ' + WORDS[k], k === 'heart' ? 'heartf' : k === 'dance' ? 'music' : k); return; }
     if (k === 'heart') H.throwHeart(w); else if (k === 'wave') H.act(w, 'wave', 2300); else if (k === 'dance') H.state(w, 'dance'); else { H.together(w, k); buzz(); }
   });
-  function heart(b) { if (O.heart(b || E.heart)) { if (H) H.throwHeart(whoOf(me)); U.do('heart'); } }
+  function heart(b) { // from a picture it beats once; from a small button it shows a tick (the app does that)
+    const p = b && b.querySelector('.pic'); if (p && b.classList.contains('sent')) return; if (!O.heart(p ? null : b)) return; if (H) H.throwHeart(whoOf(me)); U.do('heart'); if (p) { b.classList.add('sent'); setTimeout(() => b.classList.remove('sent'), 1500); }
+  }
   function welcome() { // what was left while I was away
     if (!H || !on || !U.loaded) { if (H) setTimeout(welcome, 1500); return; }
     const L = U.get('left:' + me); if (!L || document.visibilityState !== 'visible') return;
@@ -186,7 +189,7 @@
   function labels() {
     if (!H || !on) return; for (const w in says) { if (Date.now() > says[w].until) { hush(w); continue; } put(says[w].el, ...H.at(w)); }
     for (const role of [me, them]) { const w = whoOf(role), s = E['st_' + role]; if (s) { s.hidden = !!says[w]; if (!says[w]) put(s, ...H.at(w)); } }
-    if (!H.flat) { for (const t of tagEls) put(t.el, ...H.spot(t.id)); if (!inn) for (const w of ['mo', 'semal']) { const at = (u) => (w === 'mo' ? H.point(-.35, H.top + .1, u) : H.point(u, H.top + .1, -.35)), [a, b] = at(8), [c, d] = at(6), el = E.wall[w].el, wide = el.offsetWidth / 2; el.style.transform = 'translate(' + Math.round(a) + 'px,' + Math.round(b + (d - b) / Math.abs(c - a) * wide - 5) + 'px) translate(-50%,-100%)'; } return; } // just clear of the wall's sloping edge
+    if (!H.flat) { for (const t of tagEls) put(t.el, ...H.spot(t.id)); if (!inn) { const wide = Math.max(E.wall.mo.el.offsetWidth, E.wall.semal.el.offsetWidth) / 2; for (const w of ['mo', 'semal']) { const at = (k) => (w === 'mo' ? H.point(-.35, H.top + .1, k) : H.point(k, H.top + .1, -.35)), u = innerWidth < 700 ? 8.7 : 10.4, [a, b] = at(u), [c, d] = at(u - 2); E.wall[w].el.style.transform = 'translate(' + Math.round(a) + 'px,' + Math.round(b + (d - b) / Math.abs(c - a) * wide - 6) + 'px) translate(-50%,-100%)'; } } return; } // just clear of the wall's sloping edge
     let l = 0, q = 0; const W = E.stage.clientWidth, top = innerWidth < 700 ? 132 : 150; for (const t of tagEls) { const [x, y, d] = H.spot(t.id), off = x < 0 || x > W, side = off ? (x < 0 ? 'l' : 'r') : '', hide = H.filming() || (off && !t.hot) || (!off && d > 7.5); if (t.side !== side + hide) { t.side = side + hide; t.el.className = 'hs-tag' + (t.hot ? ' hot' : '') + (side ? ' ' + side : ''); t.el.style.visibility = hide ? 'hidden' : ''; } if (hide) continue; if (off) t.el.style.transform = 'translate(' + (x < 0 ? 10 : W - 10) + 'px,' + (top + 44 * (x < 0 ? l++ : q++)) + 'px)' + (x < 0 ? '' : ' translateX(-100%)'); else put(t.el, x, y); }
   }
   // Every frame in the full flat: the glide after a finger lifts, and what is in front of you.
@@ -203,21 +206,26 @@
   // ---------- the top, the sky, the board's own things ----------
   function top() {
     if (!E.title) return; const r = hs && hs.rooms.find((x) => !x.mine), nm = their(), here = U.here[them] > 0; if (!r) { E.title.textContent = nm; return; }
-    E.title.textContent = here ? nm + ' is here with you' : nm + (r.late ? ' is asleep' : ' is awake'); const s = U.get('status:' + them), st = s && s.until > U.now() ? s.x : '';
-    E.sub.textContent = r.clock + ' in ' + r.place + (r.wx ? ', ' + r.wx : '') + (st && !here ? '. ' + st : ''); E.ring.lastChild.textContent = 'Ring'; E.ring.setAttribute('aria-label', 'Ring ' + nm); E.say.placeholder = 'Say something to ' + nm; E.root.classList.toggle('here', here);
+    E.title.textContent = nm + (here ? ' is here' : r.late ? ' is asleep' : ' is awake'); const s = U.get('status:' + them), st = s && s.until > U.now() ? s.x : '';
+    E.sub.replaceChildren(r.clock, h('span', { class: 'at' }, ' in ' + r.place), r.wx ? ', ' + r.wx : '', st && !here ? '. ' + st : ''); E.ring.lastChild.textContent = 'Ring'; E.ring.setAttribute('aria-label', 'Ring ' + nm); E.say.placeholder = 'Say something to ' + nm; E.root.classList.toggle('here', here);
   }
   const told = new WeakMap(), of = (h1) => { let t = told.get(h1); if (!t) told.set(h1, t = { board: '', sky: '', frame: ['', '', ''] }); return t; };
   function board(x) { hs = x; top(); if (flat) return; walls(); if (H) { boardOn(H); if (!U.here[them]) theirs(U.pose[them]); } }
   function boardOn(h1) {
     if (!hs) return; const m = hs.month, R = Object.fromEntries(hs.rooms.map((r) => [r.who, r])), sig = JSON.stringify([m, hs.todos, hs.countdown, (hs.hearts || []).map((q) => q.id)]), t = of(h1);
     if (sig !== t.board) { t.board = sig; h1.calendar({ ...m, first: m.first }); h1.todos(hs.todos.slice().reverse(), hs.todos.length - 4); h1.chain(hs.countdown && !hs.countdown.past ? (hs.countdown.today ? 1 : hs.countdown.days) : null); h1.hearts(hs.hearts || []); }
-    h1.clocks(R.mo.h + R.mo.mi / 60, R.semal.h + R.semal.mi / 60); const k = [R.mo.kind, R.semal.kind, Math.floor(Date.now() / 300000)].join(); if (k !== t.sky) { t.sky = k; h1.light({ t: Date.now(), wx: { ldn: R.mo.kind, la: R.semal.kind } }); if (h1 === D) skyUi(); }
+    h1.clocks(R.mo.h + R.mo.mi / 60, R.semal.h + R.semal.mi / 60); const k = [R.mo.kind, R.semal.kind, Math.floor(Date.now() / 300000)].join(); if (k !== t.sky) { t.sky = k; h1.light({ t: Date.now(), wx: { ldn: R.mo.kind, la: R.semal.kind } }); } skyUi();
   }
   // How many hearts are on each wall. A new one is counted when it lands there, not when it sets off.
   const onWall = (w) => ((hs && hs.hearts) || []).filter((q) => q.who === w).length; let wallT = 0;
   function walls(w) { if (!E.wall) return; for (const k of w ? [w] : ['mo', 'semal']) { const q = E.wall[k], n = onWall(k); if (n === q.n && q.said) continue; if (n > q.n && !w && q.said && D && H === D && !inn && on) { clearTimeout(wallT); wallT = setTimeout(() => { walls('mo'); walls('semal'); }, 2600); continue; } q.said = true; q.b.textContent = n; q.el.setAttribute('aria-label', (k === 'mo' ? 'London' : 'Los Angeles') + ', ' + n + (n === 1 ? ' heart' : ' hearts') + ' for ' + (k === whoOf(me) ? 'you' : their()) + ' today. See them all'); if (n > q.n) { q.el.classList.remove('bump'); void q.el.offsetWidth; q.el.classList.add('bump'); } q.n = n; } }
   const landed = (w) => walls(w);
-  function skyUi() { if (!D || !D.sky) return; const { ldn: a, la: b } = D.sky; E.skyA.style.background = 'linear-gradient(' + a.top + ',' + a.low + ')'; E.skyB.style.background = 'linear-gradient(' + b.top + ',' + b.low + ')'; E.stars.style.opacity = Math.max(0, 1 - Math.min(a.day, b.day) * 2.5) * .9; E.box.classList.toggle('starry-a', a.day < .3); E.box.classList.toggle('starry-b', b.day < .3); }
+  // One calm sky: the one outside this window, with the other city's daylight low on its own side of the house.
+  function skyUi() {
+    if (!E.skyA || !L) return; const mine = hs && hs.rooms.find((r) => r.mine), far = me === 'host' ? 'America/Los_Angeles' : 'Europe/London', k = L.sky(mine && mine.kind, L.sun(L.PLACE[far], Date.now()), me === 'host' ? 'right' : 'left');
+    E.skyA.style.background = k.base; E.skyB.style.background = k.glow; E.stars.style.opacity = k.stars; if (D && D.ground) D.ground(k.tone); L.bar(on && !flat && !inn ? k.top : null);
+  }
+  if (L) L.on(() => { if (O && !flat) skyUi(); });
 
   // ---------- the things ----------
   const seenAt = (k) => +(get('beside.seen.' + k) || 0), sawIt = (k) => { set('beside.seen.' + k, String(U.now())); tags(); };
@@ -257,12 +265,14 @@
     return n;
   }
   function tags(anew) {
-    if (!E.tags || (!U.loaded && !U.rows.length && !Object.keys(U.things).length)) return; const l = news(), hot = l.filter((x) => x[2]), n = inn ? l.slice(0, innerWidth < 700 ? 3 : 6) : hot.length ? hot.slice(0, 2) : l.filter((x) => x[0] === 'ask'), sig = inn + JSON.stringify(n); if (!anew && sig === tagSig) return; tagSig = sig;
-    const made = n.map(([id, w, hot]) => ({ id, hot, el: h('button', { type: 'button', class: 'hs-tag' + (hot ? ' hot' : ''), onclick: () => visit(id) }, ico(ICON[id], 16), h('span', {}, w)) })); tagEls = inn ? made : []; E.tags.replaceChildren(...tagEls.map((t) => t.el)); E.news.replaceChildren(...(inn ? [] : made.map((t) => t.el))); labels();
+    if (!E.tags || (!U.loaded && !U.rows.length && !Object.keys(U.things).length)) return; const l = news(), hot = l.filter((x) => x[2]), most = innerWidth < 700 ? 2 : 3, n = inn ? l.slice(0, innerWidth < 700 ? 3 : 6) : hot.concat(l.filter((x) => x[0] === 'ask' && !x[2])).slice(0, most), sig = inn + JSON.stringify(n); if (!anew && sig === tagSig) return; tagSig = sig;
+    tagEls = !inn ? [] : n.map(([id, w, hot]) => ({ id, hot, el: h('button', { type: 'button', class: 'hs-tag' + (hot ? ' hot' : ''), onclick: () => visit(id) }, ico(ICON[id], 16), h('span', {}, w)) })); E.tags.replaceChildren(...tagEls.map((t) => t.el));
+    E.news.replaceChildren(E.step, ...(inn ? [] : n.map(([id, w, hot]) => h('button', { type: 'button', class: 'hs-pill', onclick: () => visit(id) }, pic(PIC[id], 26), h('span', {}, w), hot ? h('i', { class: 'new', 'aria-hidden': 'true' }) : null)))); labels();
   }
 
   // ---------- going to a thing and using it ----------
   const ICON = { cal: 'calendar', todo: 'list', chain: 'clock', notes: 'note', ask: 'ask', four: 'four', draw: 'draw', music: 'music', plant: 'plant', frames: 'photo', gift: 'gift', lamp: 'lamp', fire: 'fire', sofa: 'sofa', bed: 'bed', ldn: 'cloud', la: 'sun' };
+  const PIC = { ...Object.fromEntries(['cal', 'todo', 'chain', 'notes', 'ask', 'draw', 'music', 'plant', 'frames', 'gift', 'lamp', 'fire', 'sofa', 'bed'].map((k) => [k, k])), four: 'games' };
   const NAME = { cal: 'Calendar', todo: 'To do', chain: 'Countdown', notes: 'Notes', ask: 'Today’s question', four: 'Games', draw: 'Easel', music: 'Record player', plant: 'Our plant', frames: 'Photos', gift: 'Presents', lamp: 'Lamp', fire: 'Fire', sofa: 'Sit down', bed: 'Go to bed', ldn: 'London', la: 'Los Angeles' };
   function visit(id) {
     if (id === 'sofa' || id === 'bed') return act(id); if (!H || flat || !inn) return open(id); if (H.flat) return void H.visit(id, () => { if (/^(notes|draw|music)$/.test(id)) H.act(whoOf(me), 'reach', 900); setTimeout(() => open(id), 260); });
@@ -278,30 +288,32 @@
   let sheetFor = null; const put2 = (t, b, o, live) => { const s = sheet(t, b, { ...(o || {}), end: () => { sheetFor = null; if (o && o.end) o.end(); } }); sheetFor = live || null; return s; };
 
   function around() {
-    const w = Object.fromEntries(news().map(([id, x]) => [id, x])), f = U.get('light:fairy');
-    const TILE = { four: 'Games', music: 'Music', notes: 'Notes', ask: 'Question', gift: 'Presents', draw: 'Draw', plant: 'Plant', frames: 'Photos', cal: 'Calendar', todo: 'To do', chain: 'Countdown', lamp: 'Lamp' }, new1 = new Set(news().filter((x) => x[2]).map((x) => x[0]));
-    const tile = (id) => h('button', { type: 'button', class: 'ush-tile' + (new1.has(id) ? ' hot' : ''), 'aria-label': NAME[id] + (w[id] ? ', ' + w[id] : ''), onclick: () => { closeSheet(); visit(id); } }, ico(ICON[id], 26), h('b', {}, TILE[id]));
+    const all1 = news(), w = Object.fromEntries(all1.map(([id, x]) => [id, x])), new1 = new Set(all1.filter((x) => x[2]).map((x) => x[0])), f = U.get('light:fairy'), up1 = U.get('status:' + me);
+    const TILE = { four: 'Games', music: 'Music', notes: 'Notes', ask: 'Question', gift: 'Presents', draw: 'Draw', plant: 'Plant', frames: 'Photos', cal: 'Calendar', todo: 'To do', chain: 'Countdown', lamp: 'Lamp' };
+    const tile = (id) => h('button', { type: 'button', class: 'ush-tile', 'aria-label': NAME[id] + (w[id] ? ', ' + w[id] : ''), onclick: () => { closeSheet(); visit(id); } }, pic(PIC[id], 56), h('b', {}, TILE[id]), new1.has(id) ? h('i', { class: 'new', 'aria-hidden': 'true' }) : null);
     const row = (icon, a, b, fn) => h('button', { type: 'button', class: 'rowbtn', onclick: () => { closeSheet(); fn(); } }, ico(icon, 22), h('span', {}, a), b && h('span', { class: 'rv' }, b), ico('chev', 18));
-    const DOES = [['hug', 'Hug'], ['wave', 'Wave'], ['five', 'High five'], ['dance', 'Dance', 'music'], ['sofa', 'Sit'], ['bed', 'Sleep']];
-    put2('Everything', [h('div', { class: 'ush-does' }, DOES.map(([k, l, i]) => h('button', { type: 'button', onclick: () => { closeSheet(); setTimeout(() => act(k), 220); } }, h('i', {}, ico(i || k, 24)), h('span', {}, l)))),
+    const flip = (icon, a, on1, fn) => h('label', { class: 'rowbtn' }, ico(icon, 22), h('span', {}, a), h('input', { type: 'checkbox', class: 'sw', role: 'switch', checked: on1, onchange: fn }));
+    const DOES = [['hug', 'Hug'], ['wave', 'Wave'], ['five', 'High five'], ['dance', 'Dance'], ['sofa', 'Sit'], ['bed', 'Sleep']];
+    put2('Everything here', [h('div', { class: 'ush-does', role: 'group', 'aria-label': 'Do something together' }, DOES.map(([k, l]) => h('button', { type: 'button', onclick: () => { closeSheet(); setTimeout(() => act(k), 220); } }, pic(k, 64), h('span', {}, l)))),
       h('div', { class: 'ush-tiles' }, Object.keys(TILE).map(tile)),
-      h('div', { class: 'card rows' }, row('smile', 'What are you up to?', (U.get('status:' + me) || {}).x || '', status), row('bell', 'Ask ' + their() + ' to come in', '', nudge)),
-      h('details', { class: 'tn-own' }, h('summary', {}, h('span', {}, 'Lights and sounds'), ico('chev', 18)), h('div', { class: 'card rows' }, row('spark', 'Fairy lights', (f ? f.on : true) ? 'On' : 'Off', () => open('fairy')), strong() ? row('fire', 'The fire', lit('fire') ? 'Lit' : 'Out', () => open('fire')) : null, O.ios || !strong() ? null : row('speaker', 'Sounds inside', get('beside.air') === '0' ? 'Off' : 'On', () => { set('beside.air', get('beside.air') === '0' ? '1' : '0'); air(); }), !strong() ? null : row('house', 'Simpler house inside', simple() ? 'On' : 'Off', () => { const v = !simple(); if (inn) leave(); lost = 0; set(MODE, v ? 'lite' : ''); set(TRY, '0'); if (v) drop(); O.note(v ? 'Step inside now opens the simpler house.' : 'Step inside now opens the full flat.'); ahead.on = false; ahead(); })))], { wide: true });
+      h('div', { class: 'rows group' }, row('smile', 'What are you up to?', up1 && up1.until > U.now() ? up1.x : '', status), row('bell', 'Ask ' + their() + ' to come in', '', nudge),
+        h('details', { class: 'ush-more' }, h('summary', { class: 'rowbtn' }, ico('spark', 22), h('span', {}, 'Lights and sounds'), ico('chev', 18)), flip('spark', 'Fairy lights', f ? f.on : true, () => open('fairy')), strong() ? flip('fire', 'The fire', lit('fire'), () => open('fire')) : null, O.ios || !strong() ? null : flip('speaker', 'Sounds inside', get('beside.air') !== '0', () => { set('beside.air', get('beside.air') === '0' ? '1' : '0'); air(); }), !strong() ? null : flip('house', 'Simpler house inside', simple(), () => { const v = !simple(); if (inn) leave(); lost = 0; set(MODE, v ? 'lite' : ''); set(TRY, '0'); if (v) drop(); O.note(v ? 'Step inside now opens the simpler house.' : 'Step inside now opens the full flat.'); ahead.on = false; ahead(); })),
+        row('sliders', 'Calls and setup', '', () => O.setup()))], { size: 'm' });
   }
   async function nudge() { if (U.here[them]) return O.note(their() + ' is already here.'); try { const j = await U.nudge(); O.note(j.again ? 'You just asked. Give them a minute.' : 'Asked. ' + their() + ' will see it on their phone.'); } catch (e) { fail(e); } }
 
   function status() {
     const now = U.get('status:' + me), x = h('input', { type: 'text', class: 'field-in', maxlength: 40, placeholder: 'Or your own words', 'aria-label': 'Your own words' }), go = (v) => { closeSheet(); U.thing('status:' + me, v ? { x: v, until: U.now() + 5 * 36e5 } : null).catch(fail); };
-    put2('What are you up to?', [h('p', { class: 'hint' }, 'It shows over your head for five hours.'), h('div', { class: 'ush-chips' }, ['Studying', 'At work', 'Free to talk', 'On my way home', 'Cooking', 'Out for a bit', 'Need a hug', 'Missing you'].map((v) => h('button', { type: 'button', class: 'ush-chip', 'aria-pressed': String(!!now && now.x === v && now.until > U.now()), onclick: () => go(v) }, v))), h('form', { class: 'ush-line', onsubmit: (e) => { e.preventDefault(); if (x.value.trim()) go(x.value.trim()); } }, x, h('button', { type: 'submit', class: 'btn' }, 'Show it')), now && now.until > U.now() ? h('button', { type: 'button', class: 'btn ghost', onclick: () => go(null) }, 'Take it down') : null]);
+    put2('What are you up to?', [h('div', { class: 'ush-chips' }, ['Studying', 'At work', 'Free to talk', 'On my way home', 'Cooking', 'Out for a bit', 'Need a hug', 'Missing you'].map((v) => h('button', { type: 'button', class: 'ush-chip', 'aria-pressed': String(!!now && now.x === v && now.until > U.now()), onclick: () => go(v) }, v))), h('form', { class: 'ush-line', onsubmit: (e) => { e.preventDefault(); if (x.value.trim()) go(x.value.trim()); } }, x, h('button', { type: 'submit', class: 'btn' }, 'Show it')), now && now.until > U.now() ? h('button', { type: 'button', class: 'btn ghost', onclick: () => go(null) }, 'Take it down') : null], { pic: 'status', sub: 'It shows over your head for five hours.' });
   }
 
   // ---------- notes on the board ----------
   function notes() {
     let c = Math.floor(Math.random() * 5); const x = h('textarea', { class: 'ush-area paper c' + c, rows: 3, maxlength: 280, placeholder: 'Leave ' + their() + ' a note', 'aria-label': 'Your note' }), list = h('div', { class: 'ush-notes' });
     const dots = [0, 1, 2, 3, 4].map((i) => h('button', { type: 'button', class: 'ush-dot c' + i, 'aria-label': ['Yellow', 'Pink', 'Blue', 'Green', 'Purple'][i] + ' paper', 'aria-pressed': String(i === c), onclick: () => { c = i; x.className = 'ush-area paper c' + c; dots.forEach((d, k) => d.setAttribute('aria-pressed', String(k === c))); } }));
-    const draw1 = () => { const l = U.list('note').reverse(); list.replaceChildren(...(l.length ? l.map((n) => h('div', { class: 'ush-note c' + (n.d.c || 0) % 5 }, h('p', {}, n.d.x), h('small', {}, (n.by === me ? 'You' : their()) + ', ' + ago(n.at)), btn('ush-off', 'x', 'Take it down', () => U.thing('note:' + n.id, null).catch(fail)))) : [h('p', { class: 'hint' }, 'Nothing on the board yet.')])); };
+    const draw1 = () => { const l = U.list('note').reverse(); list.replaceChildren(...(l.length ? l.map((n) => h('div', { class: 'ush-note c' + (n.d.c || 0) % 5 }, h('p', {}, n.d.x), h('small', {}, (n.by === me ? 'You' : their()) + ', ' + ago(n.at)), btn('ush-off', 'x', 'Take it down', () => U.thing('note:' + n.id, null).catch(fail)))) : [h('p', { class: 'ush-none' }, 'Nothing on the board yet.')])); };
     const add = h('button', { type: 'button', class: 'btn primary', onclick: () => { const v = x.value.trim(); if (!v) return x.focus(); U.thing('note:' + U.newId(), { x: v, c }, { tell: 'Left you a note on the wall' }).catch(fail); x.value = ''; if (H) H.act(whoOf(me), 'reach', 1100); } }, 'Pin it up');
-    draw1(); put2('Notes', [x, h('div', { class: 'ush-line' }, h('div', { class: 'ush-dots' }, dots), add), list], { end: () => sawIt('notes') }, draw1); setTimeout(() => sawIt('notes'), 1500);
+    draw1(); put2('Notes', [x, h('div', { class: 'ush-line' }, h('div', { class: 'ush-dots' }, dots), add), list], { end: () => sawIt('notes'), pic: 'notes', size: 'm', sub: 'Pinned to the wall in both homes.' }, draw1); setTimeout(() => sawIt('notes'), 1500);
   }
 
   // ---------- the question of the day ----------
@@ -311,8 +323,8 @@
   function ask() {
     const box = h('div', { class: 'ush-q' }), x = h('textarea', { class: 'ush-area', rows: 3, maxlength: 500, placeholder: 'Your answer', 'aria-label': 'Your answer', 'data-first': true });
     const save = h('button', { type: 'button', class: 'btn primary wide', onclick: async () => { const v = x.value.trim(); if (!v) return x.focus(); save.disabled = true; const t = answers().theirs; try { await U.thing('q:' + me, { d: today(), a: v }, { tell: t ? 'Answered too. Both answers are in' : 'Answered today’s question' }); const q = answers(); if (q.theirs) { U.send({ t: 'q', d: today(), q: theQ(), a: { [me]: q.mine, [them]: q.theirs } }, { tell: '' }); burst(); } draw1(); } catch (e) { fail(e); } save.disabled = false; } }, 'Answer');
-    const draw1 = () => { const a = answers(); box.replaceChildren(h('p', { class: 'ush-ask' }, theQ()), ...(a.mine && a.theirs ? [me, them].map((r) => h('div', { class: 'ush-ans ' + whoOf(r) }, h('b', {}, r === me ? 'You' : their()), h('p', {}, r === me ? a.mine : a.theirs))).concat(h('p', { class: 'hint' }, 'Kept in your messages. A new one comes tomorrow.')) : a.mine ? [h('div', { class: 'ush-ans ' + whoOf(me) }, h('b', {}, 'You'), h('p', {}, a.mine)), h('p', { class: 'hint' }, their() + ' hasn’t answered yet. You’ll both see the answers when they have.')] : [h('p', { class: 'hint' }, a.theirs ? their() + ' has answered. Answer to see it.' : 'You see each other’s answer once you have both answered.'), x, save])); if (a.mine && a.theirs) setTimeout(() => sawIt('ask'), 600); };
-    draw1(); put2('Today’s question', box, {}, (ks) => { if (ks.some((k) => k.startsWith('q:'))) draw1(); });
+    const draw1 = () => { const a = answers(); box.replaceChildren(h('p', { class: 'ush-ask' }, theQ()), ...(a.mine && a.theirs ? [me, them].map((r) => h('div', { class: 'ush-ans ' + whoOf(r) }, h('b', {}, r === me ? 'You' : their()), h('p', {}, r === me ? a.mine : a.theirs))).concat(h('p', { class: 'hint' }, 'Kept in your messages.')) : a.mine ? [h('div', { class: 'ush-ans ' + whoOf(me) }, h('b', {}, 'You'), h('p', {}, a.mine)), h('p', { class: 'hint' }, their() + ' hasn’t answered yet. You’ll both see the answers when they have.')] : [h('p', { class: 'hint' }, a.theirs ? their() + ' has answered. Answer to see it.' : 'You see each other’s answer once you have both answered.'), x, save])); if (a.mine && a.theirs) setTimeout(() => sawIt('ask'), 600); };
+    draw1(); put2('Today’s question', box, { pic: 'ask', sub: 'A new one every day.' }, (ks) => { if (ks.some((k) => k.startsWith('q:'))) draw1(); });
   }
   const burst = () => { if (!H || !on) return; if (!H.flat) return H.burst([7.4, 3.6, 7.4], 12); const e = H.who[whoOf(me)].headAt, a = H.G.yaw; H.burst([e.x + Math.sin(a) * 1.2, e.y - .25, e.z + Math.cos(a) * 1.2], 12); };
 
@@ -329,12 +341,12 @@
     c.onpointerdown = (e) => { e.preventDefault(); if (JSON.stringify(merged()).length > 26000) return O.note('The page is full. Keep it, then start a new one.'); c.setPointerCapture(e.pointerId); cur = { i: U.newId().slice(0, 6), c: col, w, p: at(e) }; line(cur); };
     c.onpointermove = (e) => { if (!cur) return; const [x, y] = at(e), n = cur.p.length; if (Math.hypot(x - cur.p[n - 2], y - cur.p[n - 1]) < 7) return; cur.p.push(x, y); line({ ...cur, p: cur.p.slice(-4) }); };
     c.onpointerup = c.onpointercancel = () => { if (!cur) return; mine.push(cur); cur = null; save(); };
-    const cols = ['#23262F', '#D6463A', '#F3B557', '#79A88F', '#3F6EA6', '#B07CC6', '#FFFFFF'].map((v, i) => h('button', { type: 'button', class: 'ush-dot', style: 'background:' + v, 'aria-label': ['Black', 'Red', 'Yellow', 'Green', 'Blue', 'Purple', 'Rubber'][i], 'aria-pressed': String(v === col), onclick: (e) => { col = v; w = v === '#FFFFFF' ? 40 : size1; cols.forEach((b) => b.setAttribute('aria-pressed', String(b === e.currentTarget))); } })); let size1 = 8;
+    const cols = ['#23262F', '#D6463A', '#F3B557', '#79A88F', '#3F6EA6', '#B07CC6', '#FFFFFF'].map((v, i) => h('button', { type: 'button', class: 'ush-dot', style: 'background-color:' + v, 'aria-label': ['Black', 'Red', 'Yellow', 'Green', 'Blue', 'Purple', 'Rubber'][i], 'aria-pressed': String(v === col), onclick: (e) => { col = v; w = v === '#FFFFFF' ? 40 : size1; cols.forEach((b) => b.setAttribute('aria-pressed', String(b === e.currentTarget))); } })); let size1 = 8;
     const thick = h('input', { type: 'range', min: 3, max: 30, value: 8, 'aria-label': 'How thick', oninput: () => { size1 = +thick.value; if (col !== '#FFFFFF') w = size1; } });
     const undo = () => { const s = merged(), i = s.map((q) => !!q).length - 1; if (i < 0) return; const last = s[i]; mine = mine.filter((q) => q !== last); put1(() => ({ s: merged().filter((q) => q.i !== last.i), g: D().g || 0 }), '').catch(fail); };
     const clear = () => { mine = []; put1(() => ({ s: [], g: (D().g || 0) + 1 }), '').catch(fail); };
     const keepIt = () => c.toBlob((b) => { if (!b) return; T.sendPhotos([new File([b], 'drawing.jpg', { type: 'image/jpeg' })], 'From the easel'); closeSheet(); O.note('Kept in your messages.'); }, 'image/jpeg', .9);
-    redraw(); put2('Draw together', [c, h('div', { class: 'ush-line' }, h('div', { class: 'ush-dots' }, cols), thick), h('div', { class: 'ush-line' }, h('button', { type: 'button', class: 'btn sm', onclick: undo }, 'Undo'), h('button', { type: 'button', class: 'btn sm', onclick: clear }, 'New page'), h('button', { type: 'button', class: 'btn sm primary', onclick: keepIt }, 'Keep it'))], { wide: true, end: () => sawIt('draw') }, (ks) => { if (ks.includes('draw')) redraw(); });
+    redraw(); put2('Draw together', [c, h('div', { class: 'ush-line' }, h('div', { class: 'ush-dots' }, cols), thick), h('div', { class: 'ush-line' }, h('button', { type: 'button', class: 'btn sm', onclick: undo }, 'Undo'), h('button', { type: 'button', class: 'btn sm', onclick: clear }, 'New page'), h('span', { class: 'gap' }), h('button', { type: 'button', class: 'btn sm primary', onclick: keepIt }, 'Keep it'))], { size: 'l', pic: 'draw', sub: 'One page, both of you.', end: () => sawIt('draw') }, (ks) => { if (ks.includes('draw')) redraw(); });
   }
 
   // ---------- the plant ----------
@@ -346,27 +358,28 @@
 
   // ---------- photos in frames ----------
   function frames() {
-    const box = h('div', { class: 'ush-frames' }), draw1 = () => box.replaceChildren(...[1, 2, 3].map((n) => { const f = U.get('frame:' + n); return h('div', { class: 'ush-frame' }, h('button', { type: 'button', class: 'pic', 'aria-label': f ? 'Look at this photo' : 'Hang a photo here', onclick: () => (f ? T.ui.viewer([f.p], 0) : pick(n)) }, f ? T.ui.photo(f.p) : ico('plus', 28)), h('button', { type: 'button', class: 'btn sm', onclick: () => pick(n) }, f ? 'Change' : 'Hang one')); }));
+    const box = h('div', { class: 'ush-frames' }), draw1 = () => box.replaceChildren(...[1, 2, 3].map((n) => { const f = U.get('frame:' + n); return h('div', { class: 'ush-frame' }, h('button', { type: 'button', class: 'ush-shot', 'aria-label': f ? 'Look at this photo' : 'Hang a photo here', onclick: () => (f ? T.ui.viewer([f.p], 0) : pick(n)) }, f ? T.ui.photo(f.p) : ico('plus', 26)), h('button', { type: 'button', class: 'btn sm', onclick: () => pick(n) }, f ? 'Change' : 'Hang one')); }));
     async function pick(n) { const [f] = await T.ui.pickPhotos(false); if (!f) return; O.note('Hanging it up.'); try { const [p] = await T.ui.upPhotos([f]); await U.thing('frame:' + n, { p }, { b: [p.id], tell: 'Hung a new photo at home' }); } catch (e) { fail(e); } }
-    draw1(); put2('Photos', [h('p', { class: 'hint' }, 'They hang on the wall in both your homes here.'), box], { end: () => sawIt('frames') }, (ks) => { if (ks.some((k) => k.startsWith('frame:'))) draw1(); });
+    draw1(); put2('Photos', box, { pic: 'frames', size: 'm', sub: 'On the wall in both homes.', end: () => sawIt('frames') }, (ks) => { if (ks.some((k) => k.startsWith('frame:'))) draw1(); });
   }
   // A photo from the messages goes in the frame that changed longest ago. It is copied, so deleting the message leaves it.
   async function hang(p) { try { const n = [1, 2, 3].sort((a, b) => ((U.things['frame:' + a] || { at: 0 }).at) - ((U.things['frame:' + b] || { at: 0 }).at))[0], b = await (await fetch(await U.url(p))).arrayBuffer(), r = await U.put(b), q = { ...r, w: p.w, h: p.h, th: p.th }; await U.thing('frame:' + n, { p: q }, { b: [q.id], tell: 'Hung a new photo at home' }); O.note('It is on the wall.'); } catch (e) { fail(e); } }
 
   // ---------- presents ----------
+  const giftPic = (c, s) => pic('gift' + ((c || 0) % 5 || ''), s);
   function presents() {
     const l = U.list('gift'), mineG = l.filter((g) => g.by === me).length, theirsG = l.filter((g) => g.by === them); if (!theirsG.length) return wrap();
-    put2('Presents', [h('div', { class: 'ush-gifts' }, theirsG.map((g) => h('button', { type: 'button', class: 'tk-gift g' + (g.d.c || 0) % 5, onclick: () => { const r = U.rows.find((q) => q.id === g.id); closeSheet(); if (r) unwrap(r); else { U.thing('gift:' + g.id, null).catch(() => {}); O.talk(); } } }, ico('gift', 44), h('b', {}, 'From ' + their()), h('small', {}, 'Tap to open it')))), h('button', { type: 'button', class: 'btn wide', onclick: wrap }, 'Wrap one for ' + their()), mineG ? h('p', { class: 'hint' }, 'Yours is still waiting for them.') : null]);
+    put2('Presents', [h('div', { class: 'ush-gifts' }, theirsG.map((g) => h('button', { type: 'button', class: 'tk-gift', onclick: () => { const r = U.rows.find((q) => q.id === g.id); closeSheet(); if (r) unwrap(r); else { U.thing('gift:' + g.id, null).catch(() => {}); O.talk(); } } }, giftPic(g.d.c, 104), h('b', {}, 'From ' + their()), h('small', {}, 'Tap to open it')))), h('button', { type: 'button', class: 'btn wide', onclick: wrap }, 'Wrap one for ' + their()), mineG ? h('p', { class: 'hint mid' }, 'Yours is still waiting for them.') : null], { sub: theirsG.length > 1 ? theirsG.length + ' waiting for you.' : 'One is waiting for you.' });
   }
   function wrap() {
     let c = Math.floor(Math.random() * 5), f = null; const x = h('textarea', { class: 'ush-area', rows: 3, maxlength: 1000, placeholder: 'What’s inside? Write it here', 'aria-label': 'What’s inside', 'data-first': true }), pv = h('div', { class: 'ush-pv' });
-    const box = h('div', { class: 'tk-gift g' + c, 'aria-hidden': 'true' }, ico('gift', 48)), dots = [0, 1, 2, 3, 4].map((i) => h('button', { type: 'button', class: 'ush-dot p' + i, 'aria-label': 'Paper ' + (i + 1), 'aria-pressed': String(i === c), onclick: () => { c = i; box.className = 'tk-gift g' + c; dots.forEach((d, k) => d.setAttribute('aria-pressed', String(k === c))); } }));
+    const box = h('div', { class: 'ush-wrap', 'aria-hidden': 'true' }, giftPic(c, 132)), dots = [0, 1, 2, 3, 4].map((i) => h('button', { type: 'button', class: 'ush-dot p' + i, 'aria-label': ['Red', 'Blue', 'Gold', 'Green', 'Peach'][i] + ' paper', 'aria-pressed': String(i === c), onclick: () => { c = i; box.replaceChildren(giftPic(c, 132)); dots.forEach((d, k) => d.setAttribute('aria-pressed', String(k === c))); } }));
     const add = h('button', { type: 'button', class: 'btn sm', onclick: async () => { [f] = await T.ui.pickPhotos(false); pv.replaceChildren(...(f ? [h('img', { src: URL.createObjectURL(f), alt: 'Photo inside' })] : [])); } }, 'Put a photo in');
     const go = h('button', { type: 'button', class: 'btn primary wide', onclick: () => { const v = x.value.trim(); if (!v && !f) return x.focus(); const m = { t: 'g', x: v || undefined, c }, one = f; const id = U.send(m, { tell: 'Left you a present', files: one ? [one] : undefined, keep: one ? { k: 'p', x: [one] } : undefined, prep: one ? () => U.preps.p(m, [one]) : undefined }); U.thing('gift:' + id, { c }).catch(() => {}); closeSheet(); O.note('Wrapped, and waiting at home for ' + their() + '.'); } }, 'Leave it for ' + their());
-    put2('Wrap a present', [box, x, h('div', { class: 'ush-line' }, h('div', { class: 'ush-dots' }, dots), add), pv, go]);
+    put2('Wrap a present', [box, x, h('div', { class: 'ush-line' }, h('div', { class: 'ush-dots' }, dots), add), pv, go], { sub: 'It waits on the floor at home until it is opened.' });
   }
   function unwrap(r) {
-    const m = r.m || {}, inside = h('div', { class: 'ush-in' }, m.p && m.p.length ? T.ui.photo(m.p[0]) : null, m.x && h('p', { class: 'tk-gw' }, m.x), h('small', {}, 'From ' + their())), box = h('div', { class: 'ush-open g' + (m.c || 0) % 5 }, h('div', { class: 'lid', 'aria-hidden': 'true' }), h('div', { class: 'bx', 'aria-hidden': 'true' }), inside);
+    const m = r.m || {}, inside = h('div', { class: 'ush-in' }, m.p && m.p.length ? T.ui.photo(m.p[0]) : null, m.x && h('p', { class: 'tk-gw' }, m.x), h('small', {}, 'From ' + their())), box = h('div', { class: 'ush-open' }, h('div', { class: 'bx', 'aria-hidden': 'true' }, giftPic(m.c, 176)), inside);
     put2('A present from ' + their(), box); requestAnimationFrame(() => setTimeout(() => { box.classList.add('go'); buzz(); burst(); }, 450)); U.unwrap(r.id).catch(() => {}); if (U.things['gift:' + r.id]) U.thing('gift:' + r.id, null).catch(() => {});
   }
 
@@ -426,7 +439,7 @@
     const box = h('div', { class: 'ush-recs' }), vol = h('input', { type: 'range', min: 0, max: 1, step: .05, value: get('beside.vol') || .7, 'aria-label': 'How loud here', oninput: () => { set('beside.vol', vol.value); mutedHere = +vol.value === 0; if (A) A.out.gain.setTargetAtTime(+vol.value * .5, A.c.currentTime, .05); music(); } });
     const draw1 = () => { const m = nowPlaying(); box.replaceChildren(...SONGS.map((s, i) => { const p = !!m && m.tr === i; return h('button', { type: 'button', class: 'ush-rec r' + i, 'aria-pressed': String(p), onclick: () => U.thing('music', p ? { on: false, tr: i, at: m.at } : { on: true, tr: i, at: Math.round(U.now() + 600) }, { tell: p || U.now() - +(get('beside.put') || 0) < 36e5 ? '' : 'Put a record on at home' }).then(() => { if (!p) set('beside.put', String(U.now())); }).catch(fail) }, h('i', { 'aria-hidden': 'true' }), h('span', {}, h('b', {}, s.name), h('small', {}, p ? 'Playing in both homes' : s.words)), ico(p ? 'pause' : 'play', 22)); })); };
     draw1(); const loudRow = O.ios ? null : h('label', { class: 'ush-pick' }, h('span', {}, 'How loud here'), vol), own = N ? h('details', { class: 'tn-own', open: !!nowPlaying() }, h('summary', {}, h('span', {}, 'Quiet music made here'), ico('chev', 18)), box) : box, b = N ? N.sheet(own) : null;
-    put2('Records', [h('p', { class: 'hint' }, 'It plays in both homes at the same moment.'), b || own, loudRow], {}, (ks) => { if (ks.includes('music')) draw1(); if (b && ks.some((k) => k === 'music' || k.startsWith('rec:'))) b.paint(); });
+    put2('Music', [b || own, loudRow], { pic: 'music', size: 'm', sub: 'It plays in both homes at the same moment.' }, (ks) => { if (ks.includes('music')) draw1(); if (b && ks.some((k) => k === 'music' || k.startsWith('rec:'))) b.paint(); });
   }
 
   // ---------- a word at the top when something happens elsewhere; a soft sound on a computer ----------

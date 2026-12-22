@@ -330,6 +330,9 @@
     }
 
     bake(still3d);
+    // The soft dark where things meet the floor and the walls, worked out once in Blender (house-src/things/shade.py): the
+    // sofa, the bed and the shelves then stand on the floor instead of floating over it.
+    { const im = new Image(); im.onload = () => { for (const [x, y, z, h, rx, ry, u, v, r, k] of [[SIZE / 2, .058, SIZE / 2, SIZE, -Math.PI / 2, 0, 0, 0, 1, .62], [.012, HT / 2, SIZE / 2, HT, 0, Math.PI / 2, .5, .5, .5, .46], [SIZE / 2, HT / 2, .012, HT, 0, 0, .5, 0, .5, .46]]) { const t = new T.Texture(im); t.repeat.set(.5, r); t.offset.set(u, v); t.needsUpdate = true; const e = live(add(new T.PlaneGeometry(SIZE, h), new T.MeshBasicMaterial({ color: col('#2A130C'), alphaMap: t, opacity: k, transparent: true, depthWrite: false, toneMapped: false }), x, y, z, still3d)); e.rotation.set(rx, ry, 0); e.castShadow = e.receiveShadow = false; } dirty = 2; }; im.src = 'house-shade.webp?v=1'; }
 
     // ---------- the two of them ----------
     const skin = { mo: mat('#DDA680', { roughness: .7 }), semal: mat('#E5B08B', { roughness: .7 }) };
@@ -448,15 +451,15 @@
     const lamp = new T.SpotLight(0xffc27a, 1, 30, 1.32, .9, 1.35); lamp.position.set(2.2, 5.0, 9.0); lamp.target.position.set(6.6, 0, 7.2); lamp.castShadow = true; lamp.shadow.mapSize.set(1024, 1024); lamp.shadow.bias = -.002; lamp.shadow.normalBias = .04; lamp.shadow.radius = 5; S.add(lamp, lamp.target);
     const glow = new T.PointLight(0xffb566, .6, 10, 1.7); glow.position.set(1.3, 3.4, 9.4); const twinkle = new T.PointLight(0xffc98c, 0, 22, 1.5); twinkle.position.set(8.6, 6, 2.6); S.add(glow, twinkle);
     // a soft shadow under the whole house, which floats in the sky
-    const shT = paint(256, 256, (g) => { const G = g.createRadialGradient(128, 128, 20, 128, 128, 126); G.addColorStop(0, 'rgba(4,6,24,.55)'); G.addColorStop(.6, 'rgba(4,6,24,.25)'); G.addColorStop(1, 'rgba(4,6,24,0)'); g.clearRect(0, 0, 256, 256); g.fillStyle = G; g.fillRect(0, 0, 256, 256); }); shT.redo();
-    const under = live(add(new T.PlaneGeometry(27, 27), new T.MeshBasicMaterial({ map: shT, transparent: true, depthWrite: false, toneMapped: false }), 7.6, -2.2, 7.6)); under.rotation.x = -Math.PI / 2; under.castShadow = under.receiveShadow = false; under.renderOrder = -1;
+    const shT = paint(256, 256, (g, w, h, tone) => { const G = g.createRadialGradient(128, 128, 0, 128, 128, 127), c = tone === 'light' ? 'rgba(46,66,112,' : 'rgba(2,3,16,', k = tone === 'light' ? .4 : .62; for (let i = 0; i <= 8; i++) { const t = i / 8; G.addColorStop(t, c + (k * Math.pow(Math.cos(t * Math.PI / 2), 2.2)).toFixed(3) + ')'); } g.clearRect(0, 0, 256, 256); g.fillStyle = G; g.fillRect(0, 0, 256, 256); }); shT.redo();
+    const under = live(add(new T.PlaneGeometry(23.5, 23.5), new T.MeshBasicMaterial({ map: shT, transparent: true, depthWrite: false, toneMapped: false }), 7.6, -2.2, 7.6)); under.rotation.x = -Math.PI / 2; under.castShadow = under.receiveShadow = false; under.renderOrder = -1;
     const lit = { lamp: null, fairy: true, t: Date.now(), wx: {} };
     function shadows() { R.shadowMap.needsUpdate = true; dirty = 2; }
     function light(n) {
       Object.assign(lit, n || {}); const L = sky('ldn', lit.t, lit.wx.ldn), A = sky('la', lit.t, lit.wx.la), side = A.day >= L.day ? 1 : -1, s = side > 0 ? A : L, dim = 1 - (GREY[side > 0 ? lit.wx.la : lit.wx.ldn] || 0) * .55, day = Math.max(L.day * .9, A.day);
       const el = clamp(s.alt * RAD, .2, .95), q = clamp(s.ha / 1.6, -1, 1) * .45, d = side > 0 ? new T.Vector3(-.1 - q, -Math.tan(clamp(el, .3, .72)), 1) : new T.Vector3(1, -Math.tan(clamp(el, .3, .72)), -.1 - q);
       sun.position.copy(sun.target.position).addScaledVector(d.normalize(), -34); sun.color.copy(col(mixHex('#FF9550', '#FFF3DD', clamp(s.alt / 22, 0, 1)))); sun.intensity = s.alt > -2 ? (1.0 + 2.5 * s.day) * dim : 0;
-      hemi.color.copy(col(mixHex('#7585D6', '#EDF4FF', day))); hemi.groundColor.copy(col(mixHex('#43324A', '#EBCBA9', day))); hemi.intensity = mix(.46, .74, day * dim); fill.intensity = mix(.2, .3, day); fill.color.copy(col(mixHex('#A9B8FF', '#FFFFFF', day)));
+      hemi.color.copy(col(mixHex('#7585D6', '#EDF4FF', day))); hemi.groundColor.copy(col(mixHex('#43324A', '#EBCBA9', day))); hemi.intensity = mix(.46, .86, day * dim); fill.intensity = mix(.2, .7, day); R.toneMappingExposure = mix(1.1, 1.2, day); fill.color.copy(col(mixHex('#A9B8FF', '#FFFFFF', day)));
       const want = lit.lamp == null ? L.day < .45 : lit.lamp, on = want ? 1 : 0, k = mix(1, .35, day); lamp.intensity = 2.5 * on * k; glow.intensity = 1.2 * on * mix(1, .5, day); shadeM.emissiveIntensity = .1 + 1.2 * on; const f = lit.fairy ? 1 : 0; fairyM.emissiveIntensity = .15 + 2.3 * f; twinkle.intensity = (1.15 * mix(1, .3, day)) * f;
       for (const id of ['ldn', 'la']) { seen[id].redo(lit.t, lit.wx[id]); const w = lit.wx[id], fall = /^(rain|drizzle|thunder|snow)$/.test(w || ''); falls[id].visible = fall; falls[id].userData.snow = w === 'snow'; }
       api.sky = { ldn: L, la: A, lamp: !!want }; shadows();
@@ -559,6 +562,7 @@
       run(v) { on = v; if (v) { last = performance.now(); dirty = 2; } },
       // front(true, { t, r, b, l }): the front page, the house whole in what is left free; front(false): follow me about in it.
       front(v, i, glide) { front = !!v; if (i) inset = i; fit = null; zoom = 1; want.az = Math.PI / 4; if (W0 && front && !glide) Object.assign(eye, aim()); dirty = 2; },
+      ground(tone) { if (tone !== shT.tone) { shT.tone = tone; shT.redo(tone); } }, // the shadow under it, on a light sky or a dark one
       settle() { want.az = Math.PI / 4; }, // turned by a finger, it swings back
       shift(x, y) { eye.ox += x; eye.oy += y; dirty = 2; }, // the page moved under it: it stays where it was, and glides on from there
       point: (x, y, z) => spot(x, y, z), top: HT,

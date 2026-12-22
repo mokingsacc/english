@@ -15,6 +15,10 @@
     e.append(...kids.flat().filter((x) => x != null && x !== false)); return e;
   }
   const ico = (n, s) => { const t = document.createElement('template'); t.innerHTML = svg(n, s); return t.content.firstChild; };
+  // The things in the house, as little pictures (things/, drawn in Blender from the same models: house-src/things).
+  const pic = (n, s) => h('img', { class: 'pic', src: 'things/' + n + '.webp?v=1', width: s || 48, height: s || 48, alt: '', draggable: 'false', decoding: 'async' });
+  // A slider shows how far it is: the part behind the thumb is filled (--pct).
+  const fillBar = (r) => r.style.setProperty('--pct', ((r.value - r.min) / ((r.max || 100) - r.min) * 100).toFixed(1) + '%');
   const btn = (cls, icon, label, fn, words) => h('button', { type: 'button', class: cls, 'aria-label': words ? null : label, title: words ? null : label, onclick: fn }, icon && ico(icon), words && h('span', {}, label));
   const Z = { mo: 'Europe/London', semal: 'America/Los_Angeles' };
   const fmts = {}, fmt = (z, o) => { const k = (z || '') + JSON.stringify(o); return (fmts[k] = fmts[k] || new Intl.DateTimeFormat('en-GB', { timeZone: z || undefined, ...o })); };
@@ -35,14 +39,16 @@
     }
     return now + 864e5;
   }
-  // One sheet at a time: from the bottom on a phone, in the middle on a computer.
+  // One sheet at a time: from the bottom on a phone, in the middle on a computer. Three sizes (s, m, l), one heading: the
+  // thing's own picture, its name, a line under it if it needs one, and the way out.
   let sheetNow = null;
   function sheet(title, body, o) {
     closeSheet(); o = o || {};
     const back = document.activeElement, x = h('button', { type: 'button', class: 'close', 'aria-label': 'Close', onclick: () => closeSheet() }, ico('x', 20));
-    const box = h('div', { class: 'menu ushome' + (o.wide ? ' ush-wide' : ''), role: 'dialog', 'aria-modal': 'true', 'aria-label': title }, h('span', { class: 'grab', 'aria-hidden': 'true' }), h('header', {}, h('h2', { class: 'display' }, title), x), h('div', { class: 'body' }, body));
+    const box = h('div', { class: 'menu ushome sz-' + (o.size || 's'), role: 'dialog', 'aria-modal': 'true', 'aria-label': title, tabindex: '-1' }, h('span', { class: 'grab', 'aria-hidden': 'true' }), h('header', {}, o.pic && pic(o.pic, 48), h('div', {}, h('h2', {}, title), o.sub && h('p', {}, o.sub)), x), h('div', { class: 'body' }, body));
     const el = h('div', { class: 'sheet us-sheet', onclick: (e) => { if (e.target === el) closeSheet(); } }, box);
-    document.body.append(el); sheetNow = { el, back, end: o.end, title }; (box.querySelector('[data-first]') || x).focus({ preventScroll: true }); return sheetNow;
+    box.addEventListener('input', (e) => { if (e.target.type === 'range') fillBar(e.target); }); box.querySelectorAll('input[type=range]').forEach(fillBar);
+    document.body.append(el); sheetNow = { el, back, end: o.end, title }; (box.querySelector('[data-first]') || box).focus({ preventScroll: true }); return sheetNow;
   }
   function closeSheet() { const s = sheetNow; if (!s) return; sheetNow = null; if (s.end) s.end(); s.el.classList.add('going'); setTimeout(() => s.el.remove(), 180); if (s.back && s.back.isConnected && s.back.getClientRects().length) s.back.focus({ preventScroll: true }); }
   addEventListener('keydown', (e) => {
@@ -99,7 +105,7 @@
     if (m.t === 'q') return [h('div', { class: 'tk-card' }, h('small', {}, 'Question of the day'), h('b', {}, m.q), ['host', 'guest'].map((w) => h('p', {}, h('i', {}, w === mineRole() ? 'You' : first()), h('span', {}, (m.a && m.a[w]) || ''))))];
     if (m.t === 'g') {
       const open = (r.opened || []).some((w) => w !== r.role);
-      if (!open) return [h('button', { type: 'button', class: 'tk-gift g' + (m.c || 0) % 5, onclick: () => (mine ? O.note(first() + ' hasn’t opened it yet.') : O.unwrap(r)) }, ico('gift', 40), h('b', {}, mine ? 'Your present' : 'A present for you'), h('small', {}, mine ? 'Not opened yet' : 'Tap to open it'))];
+      if (!open) return [h('button', { type: 'button', class: 'tk-gift', onclick: () => (mine ? O.note(first() + ' hasn’t opened it yet.') : O.unwrap(r)) }, pic('gift' + ((m.c || 0) % 5 || ''), 104), h('b', {}, mine ? 'Your present' : 'A present for you'), h('small', {}, mine ? 'Not opened yet' : 'Tap to open it'))];
       return [h('div', { class: 'tk-card tk-opened' }, h('small', {}, ico('gift', 16), mine ? 'Your present, opened' : 'A present from ' + first()), m.p && m.p.length ? h('button', { type: 'button', class: 'tk-shot', onclick: () => viewer(m.p, 0) }, photo(m.p[0])) : null, m.x && h('p', { class: 'tk-gw' }, m.x))];
     }
     const out = [];
@@ -275,5 +281,5 @@
   const read = () => { if (shown && document.visibilityState === 'visible' && document.hasFocus() !== false && !O.busy()) U.markSeen(); };
   U.on('rows', () => setTimeout(read, 400)); addEventListener('focus', () => setTimeout(read, 300)); document.addEventListener('visibilitychange', () => setTimeout(read, 300));
 
-  window.BesideTalk = { ui: { h, ico, btn, sheet, closeSheet, sheetOpen: () => sheetNow && sheetNow.title, shrink, upPhotos, photo, pickPhotos, viewer, clock, ago, nextAt, dayKey, Z, wordsEl }, mount, show, draw, sendWords, sendPhotos, gist, cards, typing: () => theyType, focus: () => R && R.input.focus(), face: (src) => { if (R) R.root.querySelectorAll('.tk-face').forEach((f) => f.replaceChildren(h('img', { src, alt: '' }))); }, isShown: () => shown, later: laterSheet };
+  window.BesideTalk = { ui: { h, ico, pic, btn, sheet, closeSheet, sheetOpen: () => sheetNow && sheetNow.title, shrink, upPhotos, photo, pickPhotos, viewer, clock, ago, nextAt, dayKey, Z, wordsEl }, mount, show, draw, sendWords, sendPhotos, gist, cards, typing: () => theyType, focus: () => R && R.input.focus(), face: (src) => { if (R) R.root.querySelectorAll('.tk-face').forEach((f) => f.replaceChildren(h('img', { src, alt: '' }))); }, isShown: () => shown, later: laterSheet };
 })();

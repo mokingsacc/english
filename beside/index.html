@@ -7,8 +7,42 @@
 <title>Beside</title>
 <meta name="description" content="Talk, see each other and share your screen from a link.">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#F2F2F5" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0C0D12" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F3F4F8">
+<script>
+/* The look: light while the sun is up where this device is, dark once it has set, and dark whenever the device itself is
+   set to dark. Calls and setup > Look can hold it to one of the two. It is here, before everything else, so the first
+   thing drawn already has the right light and the right sky. */
+window.BesideLook = (() => {
+  const root = document.documentElement, RAD = Math.PI / 180, dark = window.matchMedia ? matchMedia('(prefers-color-scheme: dark)') : { matches: false }, told = [];
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)), mix = (a, b, t) => { const x = hex(a), y = hex(b); return '#' + x.map((v, i) => Math.round(v + (y[i] - v) * clamp(t, 0, 1)).toString(16).padStart(2, '0')).join(''); };
+  const PLACE = { 'Europe/London': [51.51, -0.13], 'America/Los_Angeles': [34.05, -118.24] };
+  let zone = ''; try { zone = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) { /* the offset will do */ }
+  const here = PLACE[zone] || [40, -new Date().getTimezoneOffset() / 4];
+  function sun(at, t) { // the sun's height in degrees
+    const d = t / 864e5 - 10957.5, g = (357.529 + 0.98560028 * d) * RAD, L = (280.459 + 0.98564736 * d + 1.915 * Math.sin(g) + 0.02 * Math.sin(2 * g)) * RAD, e = 23.439 * RAD, dec = Math.asin(Math.sin(e) * Math.sin(L)), ra = Math.atan2(Math.cos(e) * Math.sin(L), Math.cos(L)), ha = (((18.697374558 + 24.06570982441908 * d) % 24) * 15 + at[1]) * RAD - ra;
+    return Math.asin(Math.sin(at[0] * RAD) * Math.sin(dec) + Math.cos(at[0] * RAD) * Math.cos(dec) * Math.cos(ha)) / RAD;
+  }
+  const get = () => { let v = ''; try { v = localStorage.getItem('beside.look'); } catch (e) { /* private mode */ } return v === 'light' || v === 'dark' ? v : 'sky'; };
+  // The iPhone app draws the clock and the battery in the phone's own black or white, so there it only follows the phone.
+  const app = () => !!window.BesideNative && window.BesideNative.app === 'ios';
+  const tone = () => { const v = get(); return v !== 'sky' ? v : dark.matches || (!app() && sun(here, Date.now()) < -1) ? 'dark' : 'light'; };
+  // One calm sky: this device's own, by its sun and its weather, with the daylight of the other city low on their side.
+  const DAY = [[-2, '#A8B8DC', '#E0CFDB', '#FADBC5'], [4, '#A3C0E6', '#DADEEA', '#FAE7D6'], [12, '#9AC4EE', '#CDE1F3', '#F2F1EC'], [32, '#90C0F0', '#C3DDF5', '#EBF3FA']], MOON = ['#B4C1E2', '#D6DBEE', '#EFE9F0'];
+  const NIGHT = [[-18, '#080B1E', '#10163A', '#262C5C'], [-9, '#0C1230', '#20265A', '#4A4078'], [-3, '#141C46', '#3F3E78', '#99667F'], [6, '#121C3E', '#25406F', '#5876A6']];
+  const GREY = { part: .15, cloud: .5, fog: .7, drizzle: .65, rain: .75, thunder: .85, snow: .6 };
+  const from = (T, a) => { if (a <= T[0][0]) return T[0].slice(1); for (let i = 1; i < T.length; i++) if (a < T[i][0]) return T[i].slice(1).map((c, k) => mix(T[i - 1][k + 1], c, (a - T[i - 1][0]) / (T[i][0] - T[i - 1][0]))); return T[T.length - 1].slice(1); };
+  function sky(wx, theirs, side) {
+    const t = tone(), a = sun(here, Date.now()), g = (GREY[wx] || 0) * .8, c = (t === 'dark' ? from(NIGHT, a) : a < -2 ? MOON : from(DAY, a)).map((x, i) => mix(x, (t === 'dark' ? ['#11141F', '#1D2231', '#363D4F'] : ['#B3C0CD', '#D6DDE4', '#EEF1F3'])[i], g));
+    let glow = 'none'; if (t === 'dark' && theirs != null && theirs > -6) { const d = clamp((theirs + 6) / 16, 0, 1), w = mix('#E9A07A', '#86B4EA', clamp((theirs - 2) / 14, 0, 1)); glow = 'radial-gradient(90% 78% at ' + (side === 'left' ? '-6%' : '106%') + ' 74%,' + w + Math.round(d * 118).toString(16).padStart(2, '0') + ',' + w + '00 72%)'; }
+    return { tone: t, top: c[0], base: 'linear-gradient(' + c[0] + ',' + c[1] + ' 56%,' + c[2] + ')', glow, stars: t === 'dark' ? clamp((-a - 3) / 9, 0, 1) * (1 - g) : 0 };
+  }
+  let was = '', bar = null; const paint = () => { const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = bar || (tone() === 'dark' ? '#0D101B' : '#F3F4F8'); };
+  function apply() { const t = tone(); root.classList.toggle('dark', t === 'dark'); paint(); if (t !== was) { const first = !was; was = t; if (!first) told.forEach((f) => f(t)); } }
+  if (dark.addEventListener) dark.addEventListener('change', apply); else if (dark.addListener) dark.addListener(apply);
+  setInterval(apply, 60000); document.addEventListener('visibilitychange', apply); apply();
+  return { get, set(v) { try { if (v === 'sky') localStorage.removeItem('beside.look'); else localStorage.setItem('beside.look', v); } catch (e) { /* private mode */ } apply(); told.forEach((f) => f(tone())); }, tone, sky, sun, PLACE, apply, on: (f) => told.push(f), bar(c) { bar = c; paint(); } };
+})();
+</script>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Beside">
@@ -19,24 +53,29 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-180.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..700;1,9..144,400&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<link rel="preload" href="fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
 <style>
+/* The two typefaces come with the page (fonts/, open licence), so no word is drawn twice. */
+@font-face{font-family:Figtree;font-weight:400 700;font-display:swap;src:url(fonts/figtree-ext.woff2) format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:Figtree;font-weight:400 700;font-display:swap;src:url(fonts/figtree.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:Fraunces;font-weight:400 600;font-display:swap;src:url(fonts/fraunces-ext.woff2) format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:Fraunces;font-weight:400 600;font-display:swap;src:url(fonts/fraunces.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:Fraunces;font-style:italic;font-weight:400;font-display:swap;src:url(fonts/fraunces-italic-ext.woff2) format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:Fraunces;font-style:italic;font-weight:400;font-display:swap;src:url(fonts/fraunces-italic.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
 /* ───────────────────────── the one system: every colour, type style, corner, speed and shadow ───────────────────────── */
 /* system:start */
 :root{
-  --bg:#F2F2F5;--surface:#FFFFFF;--surface-2:#F8F8FB;--fill:rgba(21,23,31,.06);--line:rgba(21,23,31,.09);
-  --ink:#15171F;--ink-2:#565B6A;--ink-3:#696E7D;
+  --bg:#F3F4F8;--surface:#FFFFFF;--surface-2:#F6F7FA;--fill:rgba(24,30,54,.055);--fill-2:rgba(24,30,54,.1);--line:rgba(24,30,54,.09);
+  --ink:#141722;--ink-2:#525868;--ink-3:#676D7E;
   --mo:#4253CE;--on-mo:#FFFFFF;--semal:#F5A524;--on-semal:#231600;
   --go:#178A4A;--on-go:#FFFFFF;--end:#D7373F;--on-end:#FFFFFF;
   --raised:#FFFFFF;                 /* the chosen part of a segmented control, sitting on a fill */
   --knob:#FFFFFF;                   /* switch and slider thumbs */
   --warn:color-mix(in srgb,var(--semal) 62%,var(--end));
-  --scrim:rgba(8,9,16,.42);
+  --scrim:rgba(18,24,44,.38);
   --glass:rgba(20,22,30,.55);--on-glass:#FFFFFF;--glass-edge:inset 0 0 0 1px rgba(255,255,255,.12);--glass-blur:blur(24px) saturate(1.4);
-  --e1:0 1px 2px rgba(15,17,28,.05),0 10px 26px -14px rgba(15,17,28,.16);
-  --e2:0 24px 60px -18px rgba(8,9,16,.42);
+  --e1:0 1px 2px rgba(24,34,64,.05),0 8px 24px -14px rgba(24,34,64,.18);
+  --e2:0 2px 6px rgba(24,34,64,.06),0 30px 70px -20px rgba(24,34,64,.38);
   --knob-shadow:0 2px 6px rgba(0,0,0,.3);
   --r1:8px;--r2:14px;--r3:22px;--r4:34px;--round:999px;
   --press:150ms;--move:300ms;--arrive:600ms;--ease:cubic-bezier(.2,.8,.2,1);
@@ -49,24 +88,15 @@
   --callout:500 15px/20px var(--font-ui);
   --caption:500 13px/17px var(--font-ui);
 }
-@media (prefers-color-scheme: dark){
-  :root{
-    --bg:#0C0D12;--surface:#17181F;--surface-2:#1E2029;--fill:rgba(255,255,255,.09);--line:rgba(255,255,255,.1);
-    --ink:#F3F4F7;--ink-2:#A9AEBD;--ink-3:#868B9A;
-    --mo:#9AA5FF;--on-mo:#0C0D12;--semal:#FFB940;--on-semal:#231600;
-    --go:#4CC985;--on-go:#0C0D12;--end:#FF6B6B;--on-end:#FFFFFF;
-    --raised:rgba(255,255,255,.16);--warn:color-mix(in srgb,var(--semal) 62%,var(--end));
-    --e1:0 0 0 1px rgba(255,255,255,.06);--e2:0 24px 60px -18px rgba(0,0,0,.8);
-  }
-}
-/* calls are always dark, whatever the phone is set to */
+/* The dark set: the whole page after sunset (html.dark, the script at the top), and a call at any hour. */
 .dark{
-  --bg:#0C0D12;--surface:#17181F;--surface-2:#1E2029;--fill:rgba(255,255,255,.09);--line:rgba(255,255,255,.1);
-  --ink:#F3F4F7;--ink-2:#A9AEBD;--ink-3:#868B9A;
+  --bg:#0D101B;--surface:#191D2B;--surface-2:#212638;--fill:rgba(255,255,255,.08);--fill-2:rgba(255,255,255,.14);--line:rgba(255,255,255,.1);
+  --ink:#F3F4F8;--ink-2:#AAB0C0;--ink-3:#8A90A1;
   --mo:#9AA5FF;--on-mo:#0C0D12;--semal:#FFB940;--on-semal:#231600;
   --go:#4CC985;--on-go:#0C0D12;--end:#FF6B6B;--on-end:#FFFFFF;
   --raised:rgba(255,255,255,.16);--warn:color-mix(in srgb,var(--semal) 62%,var(--end));
-  --e1:0 0 0 1px rgba(255,255,255,.06);--e2:0 24px 60px -18px rgba(0,0,0,.8);
+  --scrim:rgba(4,6,14,.58);
+  --e1:inset 0 0 0 1px rgba(255,255,255,.055);--e2:0 0 0 1px rgba(255,255,255,.07),0 30px 70px -20px rgba(0,0,0,.85);
   color:var(--ink);color-scheme:dark;
 }
 /* your accent is the other person: the main button is always their colour (as-mo on the host's devices) */
@@ -76,7 +106,7 @@
 
 /* ───────────────────────── base ───────────────────────── */
 *{box-sizing:border-box;margin:0;padding:0}
-html{-webkit-text-size-adjust:100%;background:var(--bg)}
+html{-webkit-text-size-adjust:100%;background:var(--bg);color-scheme:light}
 body{
   font:var(--body);
   color:var(--ink);
@@ -823,13 +853,13 @@ body.dropping #watchRoot::after{content:"Drop to send";position:absolute;inset:1
 /* the percent stays in the page for a screen reader (with the slider's own value), but is not drawn */
 .sound-pct{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 /* the slider: a 6 px track, the filled part in ink, a 26 px white thumb (--pct is set as it moves) */
-:is(.sound,.ytbar) input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:44px;margin:0;background:transparent;cursor:pointer}
-:is(.sound,.ytbar) input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:var(--round);background:linear-gradient(var(--ink),var(--ink)) 0 0/var(--pct,50%) 100% no-repeat,var(--fill)}
-:is(.sound,.ytbar) input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:26px;height:26px;margin-top:-10px;border:0;border-radius:50%;background:var(--knob);box-shadow:var(--knob-shadow)}
-:is(.sound,.ytbar) input[type=range]::-moz-range-track{height:6px;border-radius:var(--round);background:var(--fill)}
-:is(.sound,.ytbar) input[type=range]::-moz-range-progress{height:6px;border-radius:var(--round);background:var(--ink)}
-:is(.sound,.ytbar) input[type=range]::-moz-range-thumb{width:26px;height:26px;border:0;border-radius:50%;background:var(--knob);box-shadow:var(--knob-shadow)}
-:is(.sound,.ytbar) input[type=range]:disabled{cursor:default}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:44px;margin:0;background:transparent;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:var(--round);background:linear-gradient(var(--ink),var(--ink)) 0 0/var(--pct,50%) 100% no-repeat,var(--fill)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:26px;height:26px;margin-top:-10px;border:0;border-radius:50%;background:var(--knob);box-shadow:var(--knob-shadow)}
+input[type=range]::-moz-range-track{height:6px;border-radius:var(--round);background:var(--fill)}
+input[type=range]::-moz-range-progress{height:6px;border-radius:var(--round);background:var(--ink)}
+input[type=range]::-moz-range-thumb{width:26px;height:26px;border:0;border-radius:50%;background:var(--knob);box-shadow:var(--knob-shadow)}
+input[type=range]:disabled{cursor:default}
 .sound-hint{margin:-4px 0 0;padding:0 4px;font:var(--caption);color:var(--ink-2)}
 .soundpop{max-height:calc(100dvh - 140px);overflow-y:auto;overscroll-behavior:contain}
 @media (max-width:699px){.soundpop{max-height:calc(100dvh - 48px)}}
@@ -1167,15 +1197,13 @@ button:disabled{opacity:.55;cursor:default}
   --house-paper:#FFF9EF;--house-note:#FFFDF6;--house-ink:#3B2C24;--house-red:#A8462A;--house-on-red:#FFFFFF;--house-magnet:#C8573C;
   --house-fridge-a:#F3F1EC;--house-fridge-b:#E1DDD5;--house-clock:#FFFDF8;--house-tag:#FFF6E6;--house-tag-ink:#6B3B2A;
   --house-lit:none;--house-dim:brightness(.66) saturate(.85);--house-fig-dim:brightness(.7) saturate(.85)}
-@media (prefers-color-scheme:dark){
-  .house{--house-roof:#5E352C;--house-roof-edge:#48271F;--house-chim:#573A30;--house-chim-cap:#43291F;--house-smoke:#6B6158;
+.dark .house{--house-roof:#5E352C;--house-roof-edge:#48271F;--house-chim:#573A30;--house-chim-cap:#43291F;--house-smoke:#6B6158;
     --house-frame:#2E221D;--house-frame-edge:#221814;--house-under:0 34px 60px -26px rgba(255,186,104,.34);
     --house-wall-mo:#B3B8AE;--house-wall-semal:#CDB796;--house-wall-kit:#C9BFAB;
     --house-floor:#9C7654;--house-floor-kit:#8E6E4E;--house-trim:#D2C8B8;--house-wf:#D8CFC0;
     --house-glow:rgba(255,214,140,.8);--house-glow-end:rgba(40,24,10,.16);
     --house-off-wall:#1D2240;--house-off-floor:#2E2740;--house-off-trim:#383250;--house-off-wf:#373150;
     --house-paper:#F3EAD8;--house-note:#F3EAD8;--house-lit:brightness(.94)}
-}
 /* the roof and its chimney */
 .nd-top{position:relative;height:46px}
 .nd-roof{position:absolute;left:0;bottom:0;width:100%;height:46px;display:block}
@@ -1393,16 +1421,16 @@ body[data-role=host] [data-role=guest],body[data-role=guest] [data-role=host]{di
 /* nobody is looking (window minimised, another tab, phone locked): every animation waits, to save battery */
 html.is-hidden *,html.is-hidden *::before,html.is-hidden *::after{animation-play-state:paused !important;transition:none !important}
 </style>
-<link rel="stylesheet" href="us.css?v=3">
-<style>#pre{display:none}#pre.on{display:block;position:fixed;inset:0;z-index:90;background:#0B0E2A}#pre i{position:absolute;inset:0}#pre i:nth-of-type(2){-webkit-mask-image:linear-gradient(97deg,transparent 34%,#000 70%);mask-image:linear-gradient(97deg,transparent 34%,#000 70%)}</style>
+<link rel="stylesheet" href="us.css?v=4">
+<style>#pre{display:none}#pre.on{display:block;position:fixed;inset:0;z-index:90;background:var(--bg)}</style>
 <!-- the house on the front page (home.js draws it): fetched at once, beside the page's own code -->
 <link rel="preload" href="vendor/three.r128.min.js" as="script">
-<link rel="preload" href="house3d.js?v=2" as="script">
+<link rel="preload" href="house3d.js?v=3" as="script">
 <link rel="stylesheet" href="games.css?v=3">
 </head>
 <body>
 <!-- The house as it looked last time, at once, while the page's own code is on its way (home.js keeps the picture and takes this over). -->
-<div id="pre" aria-hidden="true"><script>try{const q=JSON.parse(localStorage.getItem('beside.still')),p=document.getElementById('pre');if(q&&q.u&&q.s){p.className='on';for(const s of q.s.slice(0,2)){const i=document.createElement('i');i.style.background=s;p.append(i)}if(q.v[0]===innerWidth&&q.v[1]===innerHeight){const m=new Image();m.src=q.u;m.alt='';m.style.cssText='position:absolute;left:'+q.at[0]+'px;top:'+q.at[1]+'px;width:'+q.at[2]+'px;height:'+q.at[3]+'px';p.append(m)}addEventListener('load',()=>setTimeout(()=>p.remove(),5000))}}catch(e){}</script></div>
+<div id="pre" aria-hidden="true"><script>try{const q=JSON.parse(localStorage.getItem('beside.still')),p=document.getElementById('pre');if(q&&q.u){p.className='on';p.style.background=BesideLook.sky().base;if(q.v[0]===innerWidth&&q.v[1]===innerHeight){const m=new Image();m.src=q.u;m.alt='';m.style.cssText='position:absolute;left:'+q.at[0]+'px;top:'+q.at[1]+'px;width:'+q.at[2]+'px;height:'+q.at[3]+'px';p.append(m)}addEventListener('load',()=>setTimeout(()=>p.remove(),5000))}}catch(e){}</script></div>
 <!-- paint:start (the house's weather and paper chain patterns) -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
         <pattern id="ndRain" width="22" height="24" patternUnits="userSpaceOnUse"><path d="M6 2l-2 7M17 14l-2 7" stroke="#EEF3F5" stroke-opacity=".85" stroke-width="1.4" stroke-linecap="round"/></pattern>
@@ -1958,9 +1986,9 @@ html.is-hidden *,html.is-hidden *::before,html.is-hidden *::after{animation-play
 <script src="icons.js?v=3"></script>
 <script src="board.js?v=23"></script>
 <script src="us.js?v=1"></script>
-<script src="talk.js?v=2"></script>
+<script src="talk.js?v=3"></script>
 <script src="tunes.js?v=1"></script>
-<script src="home.js?v=3"></script>
+<script src="home.js?v=4"></script>
 <script src="games.js?v=3"></script>
 <script src="voiceiso.js?v=2"></script>
 <script src="app.js?v=60"></script>

@@ -1,7 +1,7 @@
 /* Two cities (games-town.js): the board from above, the two on it, the dice, the postcard, and the sheets about places and swaps. */
 [data-game=town]{position:relative}
 .gt{--sea:#A9D6E6;--wave:rgba(255,255,255,.6);--deep:rgba(30,84,116,.22);position:absolute;inset:0;border-radius:24px;overflow:hidden;background:var(--sea);font-family:var(--font-ui);box-shadow:inset 0 0 0 1px var(--line)}
-@media (prefers-color-scheme:dark){.gt{--sea:#1C4358;--wave:rgba(140,196,218,.26);--deep:rgba(4,16,28,.4)}}
+.dark .gt{--sea:#1C4358;--wave:rgba(140,196,218,.26);--deep:rgba(4,16,28,.4)}
 .gt-map{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab;outline:0;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .gt-map:active{cursor:grabbing}
 .busy .gt-map{cursor:pointer}
