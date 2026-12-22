@@ -4,15 +4,16 @@
 // highlights it in the drawing. Rows are kept by check id and only changed cells are written, so it follows a drag live.
 import { h, ico, setText, setAttr, setClass, keyed, whole, STATUS_WORD } from './dom.js';
 
-// Units that count things ("1 warning", "2 problems"): whole numbers, and no limit column (the limit is always none).
-const COUNTS = { problem: 'problem', problems: 'problem', warning: 'warning', warnings: 'warning' };
+// Units that count things: what none, one and several read as. Whole numbers, and no limit column (the limit is always none).
+const COUNTS = { problem: ['No problems', 'problem', 'problems'], warning: ['No warnings', 'warning', 'warnings'], broken: ['All kept', 'broken', 'broken'] };
+COUNTS.problems = COUNTS.problem; COUNTS.warnings = COUNTS.warning;
 export const isCount = (unit) => Object.hasOwn(COUNTS, unit || '');
 
 export function fmtCheckValue(v, unit, isLimit = false, places = 1) {
   if (v === null || v === undefined) return '-';
   if (typeof v !== 'number') return String(v);
   if (unit === 'sq ft') return `${whole(v)} sq ft`;
-  if (isCount(unit)) return isLimit ? '' : v === 0 ? `No ${COUNTS[unit]}s` : `${whole(v)} ${COUNTS[unit]}${v === 1 ? '' : 's'}`;
+  if (isCount(unit)) return isLimit ? '' : v === 0 ? COUNTS[unit][0] : `${whole(v)} ${COUNTS[unit][v === 1 ? 1 : 2]}`;
   // Room beside a curb or a right of way line is a matter of inches; a sight distance is not.
   if (unit === 'ft') return Math.abs(v) < 10 && !Number.isInteger(v) ? `${v.toFixed(places)} ft` : `${whole(v)} ft`;
   if (unit === 'degrees') return `${v.toFixed(places)}\u00b0`;

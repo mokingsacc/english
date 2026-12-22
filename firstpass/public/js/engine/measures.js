@@ -92,12 +92,33 @@ function areasOf(r) {
 
 const RANK = { pass: 0, info: 1, warn: 2, fail: 3 };
 /** What the check says of one leg's or one truck's figure: the worst of its lines about it, else null. */
-function statusOf(check, m, key) {
+function statusOf(check, { of, leg: key }) {
   if (!check || check.status === 'info') return null;
-  if (m.all) return check.status;
-  const mine = check.items.filter((it) => (m.leg ? it.leg === key || (it.legs || []).includes(key) : (it.turns || []).some((t) => t.startsWith(`${key}:`))) && RANK[it.status] !== undefined && it.status !== 'info');
+  if (of === 'all') return check.status;
+  const mine = check.items.filter((it) => (of === 'leg' ? it.leg === key || (it.legs || []).includes(key) : (it.turns || []).some((t) => t.startsWith(`${key}:`))) && RANK[it.status] !== undefined && it.status !== 'info');
   return mine.length ? mine.reduce((a, b) => (RANK[b.status] > RANK[a.status] ? b : a)).status : null;
 }
+
+/**
+ * The figures alone, from what evaluate() worked out ({ legs, geometry, rightOfWay, trucks }), before any check has
+ * judged them: the check of her own limits and a search read them this way. rr: the rules in force (resolveRules).
+ */
+export function measuresOfShape(result, rr) {
+  const list = [];
+  const add = (m, leg, name, value) => {
+    const v = typeof value === 'number' && Number.isFinite(value) ? value : null;
+    const by = m.cost ? m.cost(rr) : m.better === 'low' ? (x) => x : m.better === 'high' ? (x) => -x : null;
+    list.push({ id: m.id, of: ofWhat(m), leg, name, group: m.group, label: m.label, unit: m.unit, places: m.places, value: v, better: m.better, cost: v === null || !by ? null : by(v), status: null, check: m.check });
+  };
+  for (const m of MEASURES) {
+    if (m.all) add(m, null, null, m.all(result));
+    else if (m.leg) for (const L of result.legs) add(m, L.id, L.name, m.leg(L, result));
+    else if (result.trucks) for (const v of result.trucks.vehicles) add(m, v, v, m.truck(result.trucks.turns.filter((t) => t.vehicle === v)));
+  }
+  return list;
+}
+/** Whether a kind of figure has one value for each leg, for each truck, or one for the whole design. */
+export const ofWhat = (m) => (m.all ? 'all' : m.leg ? 'leg' : 'truck');
 
 const lists = new WeakMap();
 /** Every figure of one evaluate() result, in the order of MEASURES; [] for a shape that cannot be built. rules: the project's. */
@@ -106,18 +127,8 @@ export function designMeasures(result, rules) {
   let list = lists.get(result);
   if (list) return list;
   const checks = new Map(result.checks.map((c) => [c.id, c]));
-  list = [];
-  const rr = resolveRules(rules);
-  const add = (m, leg, name, value) => {
-    const v = typeof value === 'number' && Number.isFinite(value) ? value : null;
-    const by = m.cost ? m.cost(rr) : m.better === 'low' ? (x) => x : m.better === 'high' ? (x) => -x : null;
-    list.push({ id: m.id, of: m.all ? 'all' : m.leg ? 'leg' : 'truck', leg, name, group: m.group, label: m.label, unit: m.unit, places: m.places, value: v, better: m.better, cost: v === null || !by ? null : by(v), status: v === null ? null : statusOf(checks.get(m.check), m, leg), check: m.check });
-  };
-  for (const m of MEASURES) {
-    if (m.all) add(m, null, null, m.all(result));
-    else if (m.leg) for (const L of result.legs) add(m, L.id, L.name, m.leg(L, result));
-    else if (result.trucks) for (const v of result.trucks.vehicles) add(m, v, v, m.truck(result.trucks.turns.filter((t) => t.vehicle === v)));
-  }
+  list = measuresOfShape(result, resolveRules(rules));
+  for (const m of list) if (m.value !== null) m.status = statusOf(checks.get(m.check), m);
   lists.set(result, list);
   return list;
 }

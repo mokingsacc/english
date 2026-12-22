@@ -7,6 +7,8 @@
 //   works things out, which is no design standard. min and max bound what a project override may set. unit 'switch': 1 is
 //   on and 0 is off.
 
+import { limitRule, limitWords, parseLimit } from './limits.js';
+
 const AASHTO = 'AASHTO A Policy on Geometric Design of Highways and Streets, stopping sight distance (Equation 3-2)';
 const GUIDE = 'NCHRP Research Report 1043';
 const REPORT = 'NCHRP Report 672';
@@ -146,13 +148,15 @@ export const RULES = [
 
 const BY_ID = new Map(RULES.map((r) => [r.id, r]));
 
+/** The row of a rule, or one made for a limit of her own (engine/limits.js), whose id names a figure. */
 export function ruleById(id) {
-  return BY_ID.get(id) || null;
+  return BY_ID.get(id) || limitRule(id);
 }
 
 /**
  * Apply a project's overrides to the rules table.
- * Returns { values, get(id), problems, overridden }. Unknown ids are ignored (a rule may have been retired).
+ * Returns { values, get(id), problems, overridden, own }. Unknown ids are ignored (a rule may have been retired); own has
+ * the limits of her own, by id (engine/limits.js).
  * A value that is not a finite number, or lies outside the rule's min and max, is reported in problems and
  * the standard value is kept; evaluate() then answers ok: false, so a bad setting is never silently used.
  */
@@ -160,10 +164,10 @@ export function resolveRules(overrides) {
   const values = Object.create(null);
   for (const r of RULES) values[r.id] = r.value;
   const problems = [];
-  const overridden = [];
+  const overridden = [], own = {};
   if (overrides && typeof overrides === 'object') {
     for (const id of Object.keys(overrides)) {
-      const r = BY_ID.get(id);
+      const r = ruleById(id);
       if (!r) continue;
       const v = overrides[id];
       if (typeof v !== 'number' || !Number.isFinite(v)) {
@@ -174,6 +178,7 @@ export function resolveRules(overrides) {
         problems.push(`The project setting for the ${lowerFirst(r.label)} is ${withUnit(v, r.unit)}, which is outside the allowed range of ${r.min} to ${withUnit(r.max, r.unit)}.`);
         continue;
       }
+      if (r.own) { own[id] = v; continue; }
       values[id] = v;
       if (v !== r.value) overridden.push(id);
     }
@@ -182,6 +187,7 @@ export function resolveRules(overrides) {
     values,
     problems,
     overridden,
+    own,
     get(id) {
       const v = values[id];
       if (v === undefined) throw new Error(`Unknown rule ${id}`);
@@ -209,8 +215,9 @@ export function ruleValue(rule, v) {
 
 /** What setting a limit did, for the command line and the history. value null puts the standard value back. */
 export function ruleWords(id, value) {
-  const r = BY_ID.get(id);
+  const r = ruleById(id);
   if (!r) return value === null ? `${id} put back to the standard value` : `${id} set to ${value} for this project`;
+  if (r.own) { const p = parseLimit(id); return value === null || value === undefined ? `Your limit was removed: ${lowerFirst(r.label).replace(/ at (most|least)$/, '')}` : `Your limit: ${limitWords({ dir: p.dir, measure: p.measure, leg: p.leg, value })}`; }
   if (r.unit === 'switch' && id.startsWith('truck.')) return `${id.slice(6)} turns ${(value ?? r.value) >= 0.5 ? 'are now checked' : 'are no longer checked'}`;
   return value === null || value === undefined ? `${r.label} put back to the standard ${ruleValue(r, r.value)}` : `${r.label} set to ${ruleValue(r, value)} for this project`;
 }

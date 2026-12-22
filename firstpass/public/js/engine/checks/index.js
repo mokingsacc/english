@@ -9,6 +9,7 @@
 // when the shape cannot be built such a check is reported as not checked, without being run.
 
 import geometry from './geometry.js';
+import limits from './limits.js';
 import entrySpeed from './entry-speed.js';
 import speedConsistency from './speed-consistency.js';
 import exitSpeed from './exit-speed.js';
@@ -22,7 +23,7 @@ import rightOfWay from './right-of-way.js';
 import truckTurns from './truck-turns.js';
 
 export const CHECKS = [
-  geometry, entrySpeed, speedConsistency, exitSpeed, entryAngle, sightStopping, sightIntersection, viewAngle, crosswalks, landTake,
+  geometry, limits, entrySpeed, speedConsistency, exitSpeed, entryAngle, sightStopping, sightIntersection, viewAngle, crosswalks, landTake,
   rightOfWay, truckTurns,
 ].sort((a, b) => a.order - b.order);
 
