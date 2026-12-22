@@ -1,4 +1,4 @@
-/* Games: the seven they play together, at home and while they are on a call. us.js keeps and locks every game, so each
+/* Games: the ten they play together, at home and while they are on a call. us.js keeps and locks every game, so each
    one is still there a day later, on every device; this file holds the rules, draws the boards and keeps the scores.
    Asked for on 21 Dec 2026: "give us the ability to play games like this and other together ... whilst we're on call like
    snapchat games, make sure everything has memory". No sound anywhere in here: it would crackle in a call on an iPhone.
@@ -489,6 +489,14 @@ Growing old|By the sea|Near our families|Somewhere with good bread`.split('\n').
     began: (d) => !!(d.l.length || d.q), words: (d) => (d.q && d.t === me ? 'Yes or no?' : ''),
   };
 
+  G.town = {
+    ...light, file: 'town', name: 'Two cities', how: 'Buy places in London and Los Angeles, build them up and collect the rent. The richest one wins.',
+    ok: (d) => isObj(d) && typeof d.id === 'string' && [d.t, d.a, d.g].every(isRole) && whole(d.n, 0, 1e6) && whole(d.len, 0, 99) && whole(d.rn, 1, 1e5) && ['roll', 'buy', 'bid', 'fly', 'owe'].includes(d.s) && each(d.p, (i) => whole(i, 0, 31)) && each(d.c, (i) => whole(i, 0, 1e7)) && each(d.j, (i) => whole(i, 0, 2)) && each(d.k, (i) => whole(i, 0, 99)) && /^[.hg]{32}$/.test(d.o) && /^[0-4m]{32}$/.test(d.b) && Array.isArray(d.r) && whole(d.db, 0, 3) && whole(d.u, 0, 2 ** 30) && whole(d.e, 0, 1e7) && Array.isArray(d.h) && d.h.every(Array.isArray)
+      && (d.s === 'bid' ? isObj(d.q) && whole(d.q.x, 0, 1e7) : d.s === 'owe' ? isObj(d.q) && whole(d.q.m, 1, 1e7) : true) && (!d.of || (isObj(d.of) && isRole(d.of.b) && typeof d.of.i === 'string' && [d.of.g, d.of.t].every((l) => Array.isArray(l) && l.every((i) => whole(i, 0, 31))) && Number.isInteger(d.of.x))) && (!d.w || isRole(d.w) || d.w === 'draw'),
+    began: (d) => d.e > 0, asks: (d, r) => !d.w && !!d.of && d.of.b !== r, // asks: something waits for r even when it is not their go
+    words(d) { return this.asks(d, me) ? 'An offer waits' : d.t !== me ? '' : d.s === 'bid' ? 'Name your price' : d.s === 'owe' ? 'Money to find' : ''; },
+  };
+
   // ---------- our games: every result, the running scores ----------
   const IDS = ['four', 'pool', 'chess', 'draw', 'word', 'same', 'tennis', 'who', 'quiz'], KEEP = 60;
   const zero = () => ({ host: 0, guest: 0, draw: 0, n: 0, best: 0, last: 0 });
@@ -729,7 +737,7 @@ Growing old|By the sea|Near our families|Somewhere with good bread`.split('\n').
     if (id === 'word') { const w = G.word.waits(d, me), o = G.word.waits(d, them); return w === 'set' ? { x: d.x[them] ? 'A word waits for you' : 'Set a word', hot: 1, on: 1 } : w === 'guess' ? { x: 'Guess the word', hot: 1, on: 1 } : { x: o === 'set' ? nm + ' sets a word' : nm + ' is guessing', on: 1 }; }
     if (id === 'same') { const a = d.a[me].length, b = d.a[them].length; return a < 10 && (b === 10 || a) ? { x: b === 10 ? 'Your ten questions' : 'Carry on', hot: 1, on: 1 } : a === 10 ? { x: 'Waiting for ' + nm, on: 1 } : { x: 'New questions', on: b ? 1 : 0 }; }
     if (id === 'tennis') return { x: G.tennis.began(d) ? cap(num(d.s[me])) + ' to ' + num(d.s[them]) + ' so far' : 'Needs you both', on: G.tennis.began(d) ? 1 : 0 };
-    const own = G[id].words && G[id].words(d, O.them()); if (own) return { x: own, hot: G[id].turn(d) === me ? 1 : 0, on: 1 };
+    const own = G[id].words && G[id].words(d, O.them()); if (own) return { x: own, hot: G[id].turn(d) === me || (G[id].asks && G[id].asks(d, me)) ? 1 : 0, on: 1 };
     const t = G[id].turn(d), a = id === 'draw' ? G.draw.at(d) : null; if (!G[id].began(d) && t !== me) return { x: nm + ' starts', on: 1 };
     return { x: a && a.st === 'guess' && t === me ? 'Your guess' : a && a.st === 'draw' && t === them ? nm + ' is drawing' : whose(t), hot: t === me ? 1 : 0, on: 1 };
   }
