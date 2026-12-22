@@ -7194,7 +7194,7 @@
     on('stepsX', 'click', stepsClose);
     on('stepsSheet', 'click', (e) => { if (e.target === $('stepsSheet')) stepsClose(); });
     document.addEventListener('keydown', (e) => {
-      if (e.key !== 'Escape') return;
+      if (e.key !== 'Escape' || (window.BesideTalk && window.BesideTalk.ui.sheetOpen())) return; // one press closes one thing: a sheet of the house closes itself
       const vw = $('viewer'), st = $('stepsSheet');
       if (st && !st.hidden) stepsClose();
       else if (vw && !vw.hidden) vw.hidden = true;
