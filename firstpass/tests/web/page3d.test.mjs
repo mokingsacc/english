@@ -111,7 +111,7 @@ test('the one minute test: Claude adds objects, they show in plan and in 3D, she
   try {
     // The plan view shows them: the spot's level, the tree in Prospector.
     assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('canvas')).visibility), 'visible');
-    assert.ok((await page.evaluate(() => window.fpPage.labels())).points.some((l) => l.text === '104.25'), 'the spot level is drawn in plan');
+    assert.ok((await page.evaluate(() => window.fpPage.labels())).points.some((l) => l.lines.includes('104.25')), 'the spot elevation is drawn in plan');
     for (const name of ['Ground', 'Pad', 'Spot']) assert.ok(await page.getByText(name, { exact: true }).first().isVisible(), name);
 
     // The 3D button: the same drawing in 3D, shaded by the graphics card.
@@ -161,7 +161,7 @@ test('the one minute test: Claude adds objects, they show in plan and in 3D, she
     const p1 = after1.objects.find((o) => o.id === 'S1').points[8 * 11 + 3];
     assert.ok(p1.z > target.z + 1, `raised from ${target.z} to ${p1.z}`);
     assert.deepEqual([p1.x, p1.y], [target.x, target.y], 'level with the ground means the place stays');
-    assert.match((await history(page, 1))[0], new RegExp(`^\\*\\* STRETCH \\*\\* Level of point 92 of Ground set to ${p1.z} ft \\(was ${target.z} ft\\)$`));
+    assert.match((await history(page, 1))[0], new RegExp(`^\\*\\* STRETCH \\*\\* Elevation of point 92 of Ground set to ${p1.z} ft \\(was ${target.z} ft\\)$`));
     assert.equal(await page.evaluate(() => window.fpPage.view3.feeder.stats.builds > 0), true);
 
     // U takes it back. Its answer is held until she has typed EXPORT DXF and Enter, so the words always come while U still
@@ -185,7 +185,7 @@ test('the one minute test: Claude adds objects, they show in plan and in 3D, she
       answer();
     });
     const said = await page.evaluate((k) => [...document.querySelectorAll('.cl-line')].slice(k).map((l) => l.textContent), lines);
-    assert.deepEqual(said.slice(0, 3), ['Command: U', `Undid your change: Level of point 92 of Ground set to ${p1.z} ft (was ${target.z} ft)`, 'Command: EXPORT'], said.join(' / '));
+    assert.deepEqual(said.slice(0, 3), ['Command: U', `Undid your change: Elevation of point 92 of Ground set to ${p1.z} ft (was ${target.z} ft)`, 'Command: EXPORT'], said.join(' / '));
     assert.ok(!said.some((l) => /Unknown command|another window/.test(l)), said.join(' / '));
     await page.unroute('**/undo');
     assert.equal(await page.evaluate(() => window.fpPage.state().project.objects.find((o) => o.id === 'S1').points[8 * 11 + 3].z), target.z, 'undone on the page');
@@ -260,7 +260,7 @@ test('switching keeps the selection and a running command; the view and the came
     const s = await screenOf(page, { x: c.x + 450, y: c.y + 380, z: 0 });
     await page.mouse.click(s.x, s.y);
     await settle(page);
-    assert.match((await history(page, 1))[0], /^Specify next point or \[Undo\]: /);
+    assert.match(await page.locator('.cl-prompt').textContent(), /^LINE Specify next point or \[eXit\/Undo\]:$/, 'the click was the next point');
     await type(page, 'PLAN');
     assert.equal(await page.evaluate(() => window.fpPage.view3.active()), false);
     assert.match(await page.locator('.cl-prompt').textContent(), /^LINE Specify next point/);
@@ -301,7 +301,7 @@ test('switching keeps the selection and a running command; the view and the came
     await settle(page);
     const cur = await page.evaluate(() => window.fpPage.view3.cursor());
     assert.ok(cur && Math.abs(cur.z - zTrue) < 0.2, `the cursor reads ${cur && cur.z} ft where the ground is ${zTrue} ft`);
-    assert.match(await page.locator('.sb-coords').textContent(), new RegExp(`Level ${cur.z.toFixed(2).replace('.', '\\.')} ft`));
+    assert.match(await page.locator('.sb-coords').textContent(), new RegExp(`, ${cur.z.toFixed(4).replace('.', '\\.')}$`));
 
     // Claude moves the spot by the connector: the view shows it, the camera stays put.
     const builds = await page.evaluate(() => window.fpPage.view3.feeder.stats.builds);
@@ -538,7 +538,7 @@ test('points picked in 3D take a level only from a surface or a point that has o
     const t = await screenOf(page, target);
     await page.mouse.click(t.x, t.y);
     await settle(page);
-    assert.match((await history(page, 1))[0], /^Specify first point: a point on Ground at /);
+    assert.equal(await page.locator('.cl-prompt').textContent(), 'LINE Specify next point or [Undo]:', 'the click was the first point');
     // "3D Front" typed while LINE waits: the view turns, LINE asks again, the word answers nothing.
     await type(page, '3D Front');
     assert.equal((await camera(page)).pitch, 0, 'Front');
@@ -548,7 +548,7 @@ test('points picked in 3D take a level only from a surface or a point that has o
     const curb = await lineOn3d(page, 'leg:S', c);
     await page.mouse.click(curb.x, curb.y);
     await settle(page);
-    assert.match((await history(page, 1))[0], /^Specify next point or \[Undo\]: a point on the South leg at /);
+    assert.equal(await page.locator('.cl-prompt').textContent(), 'LINE Specify next point or [eXit/Undo]:', 'the click was the next point');
     await type(page, '');
     await until(page, async () => (await serverProject(project.id)).objects.length === 5, 'the line is saved');
     const line = (await serverProject(project.id)).objects.at(-1);
@@ -556,7 +556,7 @@ test('points picked in 3D take a level only from a surface or a point that has o
     assert.ok(Math.abs(line.points[0].z - target.z) < 0.05, `the surface's level there: ${line.points[0].z} ft near ${target.z} ft`);
     assert.equal(line.points[1].z, null, 'the curb has no level of its own, so the point has none (it was 0)');
 
-    // POINT on the grip of a line with no level: its place exactly, and POINT asks for the level (it took 0 before).
+    // POINT on the grip of a line with no elevation: its place exactly, and POINT asks for the elevation (it took 0 before).
     await page.getByText('Edge', { exact: true }).first().click();
     await settle(page);
     await type(page, 'POINT');
@@ -564,9 +564,10 @@ test('points picked in 3D take a level only from a surface or a point that has o
     const gs = await screenOf(page, e);
     await page.mouse.click(gs.x, gs.y);
     await settle(page);
-    assert.match((await history(page, 1))[0], /^Specify a point: the point of Edge at /);
-    assert.match(await page.locator('.cl-prompt').textContent(), /Specify its level/);
-    await type(page, '');   // None
+    assert.equal(await page.locator('.cl-prompt').textContent(), 'POINT Enter a point description <.>:', 'the click was its place');
+    await type(page, '');   // no description
+    assert.equal(await page.locator('.cl-prompt').textContent(), 'POINT Specify a point elevation <.>:', 'the line it lies on has none to offer');
+    await type(page, '');   // none
     await type(page, '');   // end
     await until(page, async () => (await serverProject(project.id)).objects.length === 6, 'the point is saved');
     const pt = (await serverProject(project.id)).objects.at(-1);

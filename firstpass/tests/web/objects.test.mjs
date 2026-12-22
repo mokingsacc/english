@@ -1,5 +1,5 @@
-// Objects in the plan view in a real browser against the real routes (docs/design.md Phase 2): LINE drawn by clicks, a
-// grid SURFACE, a point's grip dragged and its level typed in the box (the level label changes), undo, a change Claude
+// Objects in the plan view in a real browser against the real routes (docs/design.md Phase 2): PLINE and LINE drawn by
+// clicks, a grid surface, a point's grip dragged and its elevation typed in the box (the label changes), undo, a change Claude
 // makes through the connector arriving and showing, Claude's change to the object she is dragging not pulling the point
 // from under her hand (his raise of it kept on release, his move of it stopping her drag with nothing sent), a project Claude makes offered and opened, a narrow window folding the ribbon's right-hand
 // panels into one button each (so the Draw panel fits), and the frame budget while dragging a point of a
@@ -44,15 +44,16 @@ async function screenOf(page, x, y) {
   return { x: box.x + s.x, y: box.y + s.y };
 }
 
-const labels = (page) => page.evaluate(() => window.fpPage.labels());
+/** True when a point's label on the drawing has this line: its number, its elevation or its description. */
+const labelled = async (page, words) => (await page.evaluate(() => window.fpPage.labels())).points.some((l) => l.lines.includes(words));
 
-test('LINE: three clicks and Enter draw one line, saved as one change; the grid surface comes from SURFACE', { skip }, async () => {
+test('PLINE: three clicks and Enter draw one polyline, saved as one change; the grid surface comes from SURFACE', { skip }, async () => {
   const { page, errors, close, project, c } = await withObjects(null);
   try {
     await page.mouse.move(700, 420);
-    await page.keyboard.type('LINE');
+    await page.keyboard.type('PLINE');
     await page.keyboard.press('Enter');
-    assert.match(await page.locator('.cl-prompt').textContent(), /^LINE Specify first point:$/);
+    assert.match(await page.locator('.cl-prompt').textContent(), /^PLINE Specify start point:$/);
     // Three places on the drawing, clear of the roundabout's snap points.
     const box = await canvasBox(page);
     const at = [[0.2, 0.2], [0.3, 0.12], [0.4, 0.2]].map(([u, v]) => ({ x: box.x + box.width * u, y: box.y + box.height * v }));
@@ -63,9 +64,9 @@ test('LINE: three clicks and Enter draw one line, saved as one change; the grid 
       await settle(page);
       pts.push(await page.evaluate(([x, y]) => { const w = window.fpPage.camera.toWorld(x, y); return [w.x, w.y]; }, [s.x - box.x, s.y - box.y]));
     }
-    assert.match(await page.locator('.cl-prompt').textContent(), /\[Close\/Undo\]:$/);
+    assert.match(await page.locator('.cl-prompt').textContent(), /\[Arc\/Close\/Length\/Undo\]:$/);
     const sketch = await page.evaluate(() => window.fpPage.state().objectDraft === null && window.fpPage.info().objects.list.length);
-    assert.equal(sketch, 0, 'nothing is added until the line ends');
+    assert.equal(sketch, 0, 'nothing is added until the polyline ends');
     await page.keyboard.press('Enter');
     await until(page, async (p) => objectsOf((await state(p)).project).length === 1, 'the line is on the page');
     const line = objectsOf((await state(page)).project)[0];
@@ -76,9 +77,9 @@ test('LINE: three clicks and Enter draw one line, saved as one change; the grid 
       assert.ok(Math.abs(line.points[i].x - pts[i][0]) < 0.6 && Math.abs(line.points[i].y - pts[i][1]) < 0.6, `point ${i + 1} is where she clicked`);
     }
     await until(page, async () => objectsOf(await serverProject(project.id)).length === 1, 'the server has the line');
-    assert.ok((await history(page)).some((l) => /^Added Line 1/.test(l)), 'the history names the new line');
+    assert.ok((await history(page)).some((l) => /^Added Polyline 1/.test(l)), 'the history names the new polyline');
 
-    // SURFACE, Grid: the middle of the view, 100 ft across, 10 ft apart, at level 50, contours every 1 ft.
+    // SURFACE, Grid: the middle of the view, 100 ft across, 10 ft apart, at elevation 50, contours every 1 ft.
     await page.keyboard.type('SURFACE G');
     await page.keyboard.press('Enter');
     for (const answer of ['', '100', '10', '50', '']) {
@@ -97,7 +98,7 @@ test('LINE: three clicks and Enter draw one line, saved as one change; the grid 
   } finally { await close(); }
 });
 
-test('LINE: Esc after four clicks keeps the line through them, saved as one change', { skip }, async () => {
+test('LINE: Esc after four clicks keeps the three lines through them, and one U takes them back', { skip }, async () => {
   const { page, errors, close, project, c } = await withObjects(null);
   try {
     await page.mouse.move(700, 420);
@@ -110,20 +111,22 @@ test('LINE: Esc after four clicks keeps the line through them, saved as one chan
       await settle(page);
     }
     await page.keyboard.press('Escape');
-    await until(page, async () => objectsOf(await serverProject(project.id)).length === 1, 'the server has the line');
-    const line = objectsOf(await serverProject(project.id))[0];
-    assert.equal(line.points.length, 4);
-    assert.equal(line.closed, false);
-    assert.deepEqual(await history(page, 3), ['*Cancel*', 'Added Line 1', 'Esc kept the line through the 4 points you clicked. U takes it back.']);
+    await until(page, async () => objectsOf(await serverProject(project.id)).length === 3, 'the server has the lines');
+    const lines = objectsOf(await serverProject(project.id));
+    assert.ok(lines.every((l) => l.kind === 'line' && l.points.length === 2 && !l.closed));
+    assert.deepEqual(lines[1].points[0], lines[0].points[1], 'each starts where the one before ends');
+    assert.deepEqual(await history(page, 2), ['Drew 3 lines', '*Cancel*']);
     assert.equal(await page.locator('.cl-prompt').textContent(), '', 'the command has ended');
+    await page.keyboard.press('Control+z');
+    await until(page, async () => objectsOf(await serverProject(project.id)).length === 0, 'one U takes back all three');
     assert.deepEqual(errors, []);
   } finally { await close(); }
 });
 
-test('a point\'s grip: click it, Tab to Level, type 107.5 and Enter; the label changes, and U takes it back', { skip }, async () => {
+test('a point\'s grip: click it and type @0,0,3.25: the point stays and its elevation rises, the label changes, and U takes it back', { skip }, async () => {
   const { page, errors, close, project, c } = await withObjects((c) => [{ kind: 'point', name: 'Spot', at: { x: c.x + 150, y: c.y - 150, z: 104.25 } }]);
   try {
-    assert.ok((await labels(page)).points.some((l) => l.text === '104.25'), 'the level is written beside the point');
+    assert.ok(await labelled(page, '104.25'), 'the elevation is written beside the point');
     const s = await screenOf(page, c.x + 150, c.y - 150);
     await page.mouse.move(s.x, s.y);
     await page.mouse.click(s.x, s.y);
@@ -134,24 +137,33 @@ test('a point\'s grip: click it, Tab to Level, type 107.5 and Enter; the label c
     await page.mouse.move(g.x, g.y);
     await page.mouse.click(g.x, g.y);   // taken: click, move, click, or type
     await settle(page);
-    assert.ok(await page.locator('.dyn').isVisible(), 'the dynamic input box shows');
-    assert.deepEqual(await page.locator('.dyn .dyn-label').allTextContents(), ['Easting', 'Northing', 'Level']);
-    await page.keyboard.press('Tab');
-    await page.keyboard.press('Tab');
-    await page.keyboard.type('107.5');
+    assert.match(await page.locator('.cl-prompt').textContent(), /Specify stretch point or \[Base point\/Copy\/Undo\/eXit\]:$/);
+    assert.ok((await history(page)).includes('** STRETCH **'));
+    await page.keyboard.type('@0,0,3.25');
     await page.keyboard.press('Enter');
-    await until(page, async (p) => objectsOf((await state(p)).project)[0].at.z === 107.5, 'the level is 107.5 on the page');
+    await until(page, async (p) => objectsOf((await state(p)).project)[0].at.z === 107.5, 'the elevation is 107.5 on the page');
     const at = objectsOf((await state(page)).project)[0].at;
     assert.equal(at.x, c.x + 150, 'the place did not move');
     await settle(page);
-    assert.ok((await labels(page)).points.some((l) => l.text === '107.5'), 'the label says 107.5');
-    assert.ok((await history(page)).some((l) => /^\*\* STRETCH \*\* /.test(l)), 'the history has the stretch');
+    assert.ok(await labelled(page, '107.5'), 'the label says 107.5');
     await until(page, async () => objectsOf(await serverProject(project.id))[0].at.z === 107.5, 'the server has 107.5');
 
     await page.keyboard.press('Control+z');
-    await until(page, async (p) => objectsOf((await state(p)).project)[0].at.z === 104.25, 'U puts the level back');
+    await until(page, async (p) => objectsOf((await state(p)).project)[0].at.z === 104.25, 'U puts the elevation back');
     await settle(page);
-    assert.ok((await labels(page)).points.some((l) => l.text === '104.25'), 'the label is back to 104.25');
+    assert.ok(await labelled(page, '104.25'), 'the label is back to 104.25');
+
+    // Pressed and dragged, the box beside the cursor has the point's three numbers.
+    await page.mouse.move(g.x, g.y);
+    await page.mouse.down();
+    await page.mouse.move(g.x + 30, g.y + 10, { steps: 3 });
+    await settle(page);
+    assert.deepEqual(await page.locator('.dyn .dyn-label').allTextContents(), ['Easting', 'Northing', 'Elevation']);
+    await page.keyboard.press('Escape');
+    await page.mouse.up();
+    await settle(page);
+    assert.ok(!(await page.locator('.dyn').isVisible()), 'Esc puts it back');
+    assert.equal(objectsOf(await serverProject(project.id))[0].at.x, c.x + 150);
     assert.deepEqual(errors, []);
   } finally { await close(); }
 });
@@ -166,12 +178,12 @@ test('Claude\'s change arrives and shows; a change to the object she is dragging
   try {
     // Claude raises the spot: the page shows it within the poll, with his reason in the history.
     await page.mouse.move(600, 400);
-    const r = await server.tool('change_objects', { project: project.id, changes: [{ object: 'P1', path: 'at.z', value: 110 }], reason: 'Raised the spot level' });
+    const r = await server.tool('change_objects', { project: project.id, changes: [{ object: 'P1', path: 'at.z', value: 110 }], reason: 'Raised the spot' });
     assert.ok(!r.result.isError, JSON.stringify(r).slice(0, 300));
-    await until(page, async (p) => objectsOf((await state(p)).project)[0].at.z === 110, 'the page has Claude\'s level', 6000);
+    await until(page, async (p) => objectsOf((await state(p)).project)[0].at.z === 110, 'the page has Claude\'s elevation', 6000);
     await settle(page);
-    assert.ok((await labels(page)).points.some((l) => l.text === '110'), 'the label says 110');
-    assert.ok((await history(page)).some((l) => /^Claude: Raised the spot level/.test(l)));
+    assert.ok(await labelled(page, '110'), 'the label says 110');
+    assert.ok((await history(page)).some((l) => /^Claude: Raised the spot/.test(l)));
 
     // She takes point 13 (the middle) of the surface and holds it; Claude changes point 1 meanwhile.
     const mid = { x: c.x - 100, y: c.y + 250 };
@@ -202,7 +214,7 @@ test('Claude\'s change arrives and shows; a change to the object she is dragging
       return s.points[0].z === 90 && s.points[12].x !== mid.x;
     }, 'the server has both changes', 6000);
     const s = objectsOf(await serverProject(project.id))[1];
-    assert.equal(s.points[12].z, 104, 'her drag kept the level');
+    assert.equal(s.points[12].z, 104, 'her drag kept the elevation');
     assert.ok((await history(page)).some((l) => /^\*\* STRETCH \*\* /.test(l)));
     assert.deepEqual(errors, []);
   } finally { await close(); }
@@ -239,12 +251,12 @@ test('Claude changing the point she holds: his raise is kept on release, and his
     } finally { await close(); }
   }
 
-  // He raises the ground 2 ft: her point goes where her hand put it at his level (106), so the ground has no dip.
+  // He raises the ground 2 ft: her point goes where her hand put it at his elevation (106), so the ground has no dip.
   let r = await holdWhile((p) => server.tool('move_objects', { project: p.id, objects: ['S1'], dz: 2, reason: 'Raise the ground 2 ft' }));
   assert.equal(r.server.points[12].z, 106);
   assert.equal(r.server.points[11].z, 105, 'the rest stays raised');
-  assert.ok(r.lines.includes('Point 13 of Ground was given a level of 106 ft by another change while you held it. Your move keeps that level.'), r.lines.join(' | '));
-  assert.match(r.lines[r.lines.length - 1], /^\*\* STRETCH \*\* Moved point 13 of Ground by [\d.]+ ft$/, 'her step changes no level');
+  assert.ok(r.lines.includes('Point 13 of Ground was given an elevation of 106 ft by another change while you held it. Your move keeps that elevation.'), r.lines.join(' | '));
+  assert.match(r.lines[r.lines.length - 1], /^\*\* STRETCH \*\* Moved point 13 of Ground by [\d.]+ ft$/, 'her step changes no elevation');
   assert.deepEqual(r.errors, []);
 
   // He moves the ground 100 ft east: her drag stops, nothing of hers is sent, and his move stands for every point.
@@ -256,30 +268,33 @@ test('Claude changing the point she holds: his raise is kept on release, and his
   assert.deepEqual(r.errors, []);
 });
 
-test('typing a default name such as "Point 1" at an object prompt: the space goes on with the name, so no level is set to 1', { skip }, async () => {
+test('typing a default name such as "Point 1" at an object prompt: the space goes on with the name, so no elevation is set to 1', { skip }, async () => {
   const two = (c) => [{ kind: 'point', at: { x: c.x + 100, y: c.y + 100, z: 104.25 } },
     { kind: 'surface', points: [{ x: c.x + 200, y: c.y, z: 100 }, { x: c.x + 300, y: c.y, z: 101 }, { x: c.x + 250, y: c.y + 80, z: 102 }] }];
   const { page, errors, close, project } = await withObjects(two);
   try {
     await page.mouse.move(600, 400);
-    await page.keyboard.type('LEVEL');
+    await page.keyboard.type('EDITELEVATIONS');
     await page.keyboard.press('Enter');
     await settle(page);
     await page.keyboard.type('Point 1');
     assert.equal(await page.locator('.cl-input').inputValue(), 'Point 1', 'the space stayed in the name');
     await page.keyboard.press('Enter');
     await settle(page);
-    assert.equal(await page.locator('.cl-prompt').textContent(), 'LEVEL Specify the level of Point 1 (ft) or [None/Raise] <104.25>:');
-    // An id and a space still answer at once, as Enter does.
+    assert.equal(await page.locator('.cl-prompt').textContent(), 'EDITELEVATIONS Select objects:', 'more may be picked, until Enter');
+    await page.keyboard.press('Enter');
+    await settle(page);
+    assert.equal(await page.locator('.cl-prompt').textContent(), 'EDITELEVATIONS Specify elevation of Point 1 or [None/Raise] <104.25>:');
+    // A number and a space still answer at once, as Enter does.
     await page.keyboard.type('120 ');
-    await until(page, async (p) => objectsOf((await state(p)).project)[0].at.z === 120, 'the level is 120');
+    await until(page, async (p) => objectsOf((await state(p)).project)[0].at.z === 120, 'the elevation is 120');
     await until(page, async () => objectsOf(await serverProject(project.id))[0].at.z === 120, 'the server has 120');
-    assert.ok((await history(page, 3)).includes('Select a point, line or surface: Point 1'));
+    assert.ok((await history(page, 5)).includes('Select objects: Point 1'), (await history(page, 5)).join(' | '));
     assert.deepEqual(errors, []);
   } finally { await close(); }
 });
 
-test('many objects at once: a Properties edit of 61 goes in two changes, and MOVE of 59 with the roundabout never half moves it', { skip }, async () => {
+test('many objects at once: a Properties edit of 61 and a MOVE of 59 with the roundabout are each one U, both ways', { skip }, async () => {
   const points = (n) => (c) => Array.from({ length: n }, (_, i) => ({ kind: 'point', at: { x: c.x + 300 + (i % 10) * 10, y: c.y + Math.floor(i / 10) * 10, z: 100 } }));
   async function opened(n) {
     const project = await server.newProject();
@@ -293,7 +308,7 @@ test('many objects at once: a Properties edit of 61 goes in two changes, and MOV
   }
   const saved = (page) => until(page, async (p) => (await state(p)).net.text === 'All changes saved.', 'saved', 8000);
 
-  // 61 points in a window, Properties, Level 120: every one at 120 on the server, said as two changes.
+  // 61 points in a window, Properties, Point Elevation 120: every one at 120 on the server, and one U takes them all back.
   let t = await opened(61);
   try {
     const { page, project, c } = t;
@@ -301,28 +316,28 @@ test('many objects at once: a Properties edit of 61 goes in two changes, and MOV
     await page.keyboard.press('Enter');
     await settle(page);
     const a = await screenOf(page, c.x + 290, c.y + 75), b = await screenOf(page, c.x + 400, c.y - 10);
-    await page.mouse.move(a.x, a.y);
-    await page.mouse.down();
+    await page.mouse.click(a.x, a.y);
     await page.mouse.move((a.x + b.x) / 2, (a.y + b.y) / 2);
     await page.mouse.move(b.x, b.y);
-    await page.mouse.up();
+    await page.mouse.click(b.x, b.y);
     await settle(page);
     assert.equal((await state(page)).selection.length, 61);
-    await page.keyboard.press('Control+1');
-    await settle(page);
-    await page.locator('.pr-val[data-key="o-f-at-z"]').click();
+    await page.locator('.pr-val[data-key="o-information-point-elevation"]').click();
     await page.keyboard.press('Control+a');
     await page.keyboard.type('120');
     await page.keyboard.press('Enter');
     await saved(page);
     assert.equal(objectsOf(await serverProject(project.id)).filter((o) => o.at.z === 120).length, 61);
     const lines = await history(page, 4);
-    assert.ok(lines.includes('That took 2 changes, since one change can hold only so much. U takes them back one at a time.'), lines.join(' | '));
     assert.ok(!lines.some((l) => /^Not saved/.test(l)), lines.join(' | '));
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Control+z');
+    await until(page, async () => objectsOf(await serverProject(project.id)).every((o) => o.at.z === 100), 'one U puts all 61 back', 8000);
     assert.deepEqual(t.errors, []);
   } finally { await t.close(); }
 
-  // 59 points and Ctrl+A (the roundabout too), MOVE D 10,20: two changes; one U puts the whole roundabout back.
+  // 59 points and Ctrl+A (the roundabout too), MOVE D 10,20: one U puts back the roundabout and every point, and Ctrl+Y
+  // moves them again.
   t = await opened(59);
   try {
     const { page, project, c } = t;
@@ -337,10 +352,14 @@ test('many objects at once: a Properties edit of 61 goes in two changes, and MOV
     assert.deepEqual([p.options[0].round.center.x - c.x, p.options[0].round.center.y - c.y].map((v) => Math.round(v * 1000) / 1000), [10, 20]);
     await page.keyboard.press('Escape');
     await page.keyboard.press('Control+z');
-    await until(page, async () => (await serverProject(project.id)).seq === seq0 + 3, 'one undo on the server', 8000);
-    p = await serverProject(project.id);
-    assert.deepEqual(p.options[0].round.center, project.options[0].round.center, 'the roundabout back, both ways');
-    assert.equal(p.objects[0].at.x, c.x + 310, 'the points stay moved until the next U');
+    const places = (q) => [q.options[0].round.center.x - c.x, q.options[0].round.center.y - c.y, q.objects[0].at.x - c.x, q.objects[58].at.x - c.x].map((v) => Math.round(v * 1000) / 1000);
+    await until(page, async () => (await serverProject(project.id)).objects[0].at.x === c.x + 300, 'one U on the server', 8000);
+    await saved(page);
+    assert.deepEqual(places(await serverProject(project.id)), [0, 0, 300, 380], 'the roundabout and every point are back');
+    await page.keyboard.press('Control+y');
+    await until(page, async () => (await serverProject(project.id)).objects[0].at.x === c.x + 310, 'moved again', 8000);
+    await saved(page);
+    assert.deepEqual(places(await serverProject(project.id)), [10, 20, 310, 390]);
     assert.deepEqual(t.errors, []);
   } finally { await t.close(); }
 });
@@ -364,27 +383,28 @@ test('a project Claude makes with new_project is offered at the top of the drawi
   } finally { await close(); }
 });
 
-test('a narrow window keeps the Draw panel: panels at the right fold into one button each, whose list runs the command', { skip }, async () => {
+test('a narrow window: panels at the right fold into one button each, whose list runs the command', { skip }, async () => {
   const { page, errors, close } = await withObjects(null, { width: 768, height: 950 });
   try {
     const r = await page.evaluate(() => ({ w: innerWidth, scroll: document.documentElement.scrollWidth, panels: [...document.querySelectorAll('.rb-pane[data-tab="home"] .rb-panel')].map((s) => [s.dataset.panel, s.classList.contains('folded'), s.getBoundingClientRect().right]) }));
     assert.equal(r.scroll, r.w, 'no sideways scroll');
     assert.ok(r.panels.every(([, , right]) => right <= r.w), `every panel is on screen: ${JSON.stringify(r.panels)}`);
-    assert.deepEqual(r.panels.filter(([, f]) => !f).map(([n]) => n), ['Create', 'Draw'], 'the left panels stay open');
-    assert.ok(await page.locator('.rb-btn[data-cmd="LINE"]').isVisible());
-    // The folded View panel lists its buttons; one runs its command.
-    await page.locator('.rb-fold[data-panel="View"]').click();
+    assert.deepEqual(r.panels.filter(([, f]) => !f).map(([n]) => n), ['Palettes', 'Create Ground Data', 'Create Design'], 'the left panels stay open');
+    // The folded Draw panel lists its buttons; one runs its command.
+    await page.locator('.rb-fold[data-panel="Draw"]').click();
     const menu = page.locator('.menu.flyout');
     assert.ok(await menu.isVisible());
-    await menu.locator('.menu-item', { hasText: 'Regen' }).click();
-    assert.ok((await history(page)).some((l) => l === 'Command: REGEN'), 'the list ran REGEN');
-    // A button with variants (Extents) lists them in a sub list.
-    await page.locator('.rb-fold[data-panel="View"]').click();
-    await page.locator('.menu.flyout .menu-item.has-sub', { hasText: 'Extents' }).click();
-    await page.locator('.menu.flyout .menu-sub:not([hidden]) .menu-item', { hasText: 'Extents' }).first().click();
-    assert.ok((await history(page)).some((l) => l === 'Command: ZOOM'), 'the list ran ZOOM');
+    await menu.locator('.menu-item', { hasText: /^Line$/ }).click();
+    assert.equal(await page.locator('.cl-prompt').textContent(), 'LINE Specify first point:', 'the list ran LINE');
+    await page.keyboard.press('Escape');
+    // A button with variants (Circle) lists them in a sub list.
+    await page.locator('.rb-fold[data-panel="Draw"]').click();
+    await page.locator('.menu.flyout .menu-item.has-sub', { hasText: 'Circle' }).click();
+    await page.locator('.menu.flyout .menu-sub:not([hidden]) .menu-item', { hasText: '2-Point' }).click();
+    assert.equal(await page.locator('.cl-prompt').textContent(), 'CIRCLE Specify first end point of circle\'s diameter:', 'the list ran CIRCLE by two points');
+    await page.keyboard.press('Escape');
     // A wide window opens every panel again.
-    await page.setViewportSize({ width: 1280, height: 950 });
+    await page.setViewportSize({ width: 1920, height: 950 });
     await until(page, async (p) => (await p.locator('.rb-pane[data-tab="home"] .rb-panel.folded').count()) === 0, 'every panel open');
     assert.deepEqual(errors, []);
   } finally { await close(); }

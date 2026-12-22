@@ -256,7 +256,7 @@ test('Properties edits the selected leg in place', { skip }, async () => {
   } finally { await close(); }
 });
 
-test('a window takes what is inside it; a crossing window takes what it touches', { skip }, async () => {
+test('a window (click, move, click) takes what is inside it, a crossing window what it touches, and a press and drag is a lasso', { skip }, async () => {
   const { page, close } = await fresh();
   try {
     // Zoom out so the whole drawing, lead-in lines too, is on screen.
@@ -266,23 +266,27 @@ test('a window takes what is inside it; a crossing window takes what it touches'
     await settle(page);
     const box = await canvasBox(page);
     // Left to right around the whole drawing: everything.
-    await page.mouse.move(box.x + 4, box.y + 4);
-    await page.mouse.down();
+    await page.mouse.click(box.x + 4, box.y + 4);
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 4 });
-    await page.mouse.move(box.x + box.width - 4, box.y + box.height - 4, { steps: 4 });
-    await page.mouse.up();
+    await page.mouse.click(box.x + box.width - 4, box.y + box.height - 4);
     let sel = (await state(page)).selection;
     const legs = (await state(page)).project.options[0].round.legs.map((l) => `leg:${l.id}`);
     for (const k of legs) assert.ok(sel.includes(k), `${k} in ${sel}`);
     await page.keyboard.press('Escape');
     // Right to left, a small box across the North leg only: just that leg.
     const n = await pointOn(page, 'leg:N');
-    await page.mouse.move(n.x + 6, n.y - 4);
-    await page.mouse.down();
-    await page.mouse.move(n.x - 6, n.y + 4, { steps: 3 });
-    await page.mouse.up();
+    await page.mouse.click(n.x + 6, n.y - 4);
+    await page.mouse.move(n.x, n.y, { steps: 3 });
+    await page.mouse.click(n.x - 6, n.y + 4);
     sel = (await state(page)).selection;
     assert.deepEqual(sel, ['leg:N']);
+    await page.keyboard.press('Escape');
+    // Pressed and dragged: a lasso. Set off to the left it takes what it touches, as a crossing window does.
+    await page.mouse.move(n.x + 8, n.y + 5);
+    await page.mouse.down();
+    for (const [dx, dy] of [[0, -8], [-8, -5], [-8, 5], [0, 8]]) await page.mouse.move(n.x + dx, n.y + dy, { steps: 3 });
+    await page.mouse.up();
+    assert.deepEqual((await state(page)).selection, ['leg:N']);
   } finally { await close(); }
 });
 

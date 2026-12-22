@@ -24,7 +24,7 @@ after(async () => {
   if (server) await server.close();
 });
 
-const HALF = 'Ditch has a level on 1 of its 3 points, so it is drawn flat at level 0 on the layer FP-LINE-NO-LEVEL, without its levels. Give the other points a level to draw it in 3D.';
+const HALF = 'Ditch has an elevation on 1 of its 3 points, so it is drawn flat at 0 on the layer FP-LINE-NO-ELEV, without its elevations. Give the other points an elevation to draw it in 3D.';
 
 /** A fresh project with a 25 point surface and a ditch line levelled on its second point only, added through the
  * connector as Claude would add them. */
@@ -53,7 +53,7 @@ const typed = (page, words) => async () => {
   await page.keyboard.press('Enter');
 };
 
-test('EXPORT DXF saves the drawing, which passes its check, and a half levelled line is named on the line after', { skip }, async () => {
+test('EXPORT DXF saves the drawing, which passes its check, and a line with an elevation on only some points is named on the line after', { skip }, async () => {
   const project = await projectWithObjects();
   const { page, close, errors } = await openPage(server, project, { browser });
   try {
@@ -63,7 +63,7 @@ test('EXPORT DXF saves the drawing, which passes its check, and a half levelled 
     assert.deepEqual(c.problems, []);
     assert.equal(c.counts['3DFACE'], 32, 'the surface, one face per triangle');
     assert.ok(c.counts.ARC > 0, 'the roundabout');
-    assert.ok(f.text.includes('\r\nFP-LINE-NO-LEVEL\r\n'));
+    assert.ok(f.text.includes('\r\nFP-LINE-NO-ELEV\r\n'));
     await until(page, async (p) => (await history(p, 1))[0] === HALF, 'the note follows the saved line');
     assert.equal((await history(page, 2))[0], 'Saved Elm-5th-A.dxf in US survey feet, California zone 2 (EPSG 2226). Insert it at 0,0 with scale 1.');
     assert.deepEqual(errors, []);
