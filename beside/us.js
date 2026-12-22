@@ -29,7 +29,7 @@
   const fns = {};
   const U = window.BesideUs = {
     e: 0, n: 0, rows: [], out: [], things: {}, later: [], seen: { host: 0, guest: 0 }, got: { host: 0, guest: 0 }, last: { host: 0, guest: 0 }, pose: { host: null, guest: null }, here: { host: 0, guest: 0 },
-    older: false, loaded: false, live: false, old: false, off: 0, locked: false, cur: '', role: '', them: '',
+    older: false, loaded: false, live: false, cut: false, old: false, off: 0, locked: false, cur: '', role: '', them: '',
     now: () => Date.now() + U.off, newId, on(ev, f) { (fns[ev] = fns[ev] || []).push(f); return U; },
   };
   const say = (ev, ...a) => (fns[ev] || []).forEach((f) => { try { f(...a); } catch (e) { console.error(e); } });
@@ -109,10 +109,13 @@
   }
 
   // ---------- talking to the server ----------
+  let missed = 0;
+  const cut = (v) => { if (!v) missed = 0; if (U.cut !== v) { U.cut = v; say('who'); say('state'); } }; // no connection at all, for the headers
   async function call(path, o, ms) {
     const c = new AbortController(), t = setTimeout(() => c.abort(), ms || 15000);
     try {
-      const r = await fetch(O.base() + path, { cache: 'no-store', signal: c.signal, ...o, headers: { 'x-beside-key': O.key(), ...((o && o.headers) || {}) } });
+      const r = await fetch(O.base() + path, { cache: 'no-store', signal: c.signal, ...o, headers: { 'x-beside-key': O.key(), ...((o && o.headers) || {}) } }).catch((e) => { if (!U.live && ++missed > 1) cut(true); throw e; });
+      cut(false);
       if (!r.ok) { const m = (await r.text().catch(() => '')).slice(0, 200), e = new Error(m || 'Beside’s server didn’t answer.'); e.status = r.status; if (r.status === 403 && O.denied) O.denied(); throw e; }
       return r;
     } finally { clearTimeout(t); }
@@ -221,7 +224,7 @@
         U.e = Math.max(U.e, j.e || 0); if (j.more) again = true;
         if (first) { U.loaded = true; say('loaded'); }
       } while (again);
-      say('state'); cache(); flush();
+      say('state'); cache(); flush(); flushLate();
     })().finally(() => { syncing = null; });
     return syncing;
   }
@@ -271,14 +274,34 @@
 
   // ---------- the things in the house ----------
   // o.was: change it only if nobody else has since (a turn in the game). Answers false when someone was quicker.
+  // o.keep: words someone wrote. With no connection they stay on this device and go by themselves later ('wait').
+  const lateAt = () => 'beside.late.' + O.room + '.' + O.role;
+  let late = {}, lating = false;
+  const keepLate = () => store.set(lateAt(), Object.keys(late).length ? JSON.stringify(late) : null);
+  function lateBack() {
+    try { late = JSON.parse(store.get(lateAt()) || '{}') || {}; } catch (e) { late = {}; }
+    const ks = Object.keys(late); if (!ks.length) return;
+    for (const k of ks) if (late[k].d == null) delete U.things[k]; else U.things[k] = { d: late[k].d, by: O.role, at: late[k].at || U.now(), e: 0, wait: true };
+    say('things', ks, true);
+  }
+  async function flushLate() {
+    if (lating) return; lating = true;
+    try { for (const k of Object.keys(late)) if ((await U.thing(k, late[k].d, { keep: true, tell: late[k].tell })) === 'wait') break; } catch (e) { /* the server said no to it */ } finally { lating = false; }
+  }
   U.thing = async (k, d, o) => {
     const had = U.things[k];
     if (had && had.shut) throw new Error('This device is still getting its key. Try again in a moment.'); // never write over what it can’t read yet
     if (!(o && o.was != null)) { if (d == null) delete U.things[k]; else U.things[k] = { ...(had || {}), d, by: O.role, at: U.now(), e: (had && had.e) || 0 }; say('things', [k]); } // here at once
     try {
       const j = await post({ op: 'thing', k, v: d == null ? null : await seal(d, 't:' + k), b: o && o.b, was: o && o.was, tell: o && o.tell, name: O.name() });
+      if (late[k]) { delete late[k]; keepLate(); }
       if (j.thing) await takeThings({ [k]: j.thing }); cache(); return !j.late;
-    } catch (e) { if (!(o && o.was != null)) { if (had) U.things[k] = had; else delete U.things[k]; say('things', [k]); } throw e; }
+    } catch (e) {
+      if (o && o.keep && !(e && e.status && e.status < 500 && e.status !== 429)) { late[k] = { d: d == null ? null : d, tell: o.tell, at: U.now() }; keepLate(); if (U.things[k]) U.things[k].wait = true; say('things', [k]); return 'wait'; }
+      if (late[k]) { delete late[k]; keepLate(); }
+      if (!(o && o.was != null)) { if (had) U.things[k] = had; else delete U.things[k]; say('things', [k]); }
+      throw e;
+    }
   };
   U.get = (k) => (U.things[k] && U.things[k].d) || null;
   U.list = (kind) => Object.entries(U.things).filter(([k, t]) => k.startsWith(kind + ':') && t.d).map(([k, t]) => ({ id: k.slice(kind.length + 1), ...t })).sort((a, b) => a.at - b.at);
@@ -311,7 +334,7 @@
     let s; try { s = new WebSocket(new URL(O.base() + '/live?role=' + O.role, location.href).href.replace(/^http/, 'ws'), // whole: older iPhones refuse a short one
       ['beside', O.key()]); } catch (e) { return later(); }
     ws = s; const slow = setTimeout(() => { if (s.readyState === 0) s.close(); }, 9000);
-    s.onopen = () => { clearTimeout(slow); if (ws !== s) return; tries = 0; lastPong = Date.now(); U.live = true; looking(); sync().catch(() => {}); clearInterval(pingT); pingT = setInterval(() => { if (ws !== s || s.readyState > 1) return; if (Date.now() - lastPong > 65000) { s.close(); lost(s); return; } try { s.send('ping'); } catch (e) { /* closing */ } looking(); }, 25000); say('live'); };
+    s.onopen = () => { clearTimeout(slow); if (ws !== s) return; tries = 0; lastPong = Date.now(); U.live = true; cut(false); looking(); sync().catch(() => {}); clearInterval(pingT); pingT = setInterval(() => { if (ws !== s || s.readyState > 1) return; if (Date.now() - lastPong > 65000) { s.close(); lost(s); return; } try { s.send('ping'); } catch (e) { /* closing */ } looking(); }, 25000); say('live'); };
     s.onmessage = (e) => { if (ws !== s) return; lastPong = Date.now(); if (e.data !== 'pong') hear(e.data); };
     s.onclose = (e) => { clearTimeout(slow); if (e.code === 4403 && O.denied) O.denied(); lost(s); }; s.onerror = () => {};
   }
@@ -335,10 +358,11 @@
 
   // o: { room, role, key(), base(), name(), them, denied() }
   U.start = async (o) => {
-    O = o; U.role = o.role; U.them = o.them || ''; await U.boxReady;
+    O = o; if (navigator.onLine === false) U.cut = true; U.role = o.role; U.them = o.them || ''; await U.boxReady;
     try { const k = JSON.parse(store.get(keysAt()) || '{}'); for (const id in k) K[id] = un64(k[id]); } catch (e) { /* the copies come again */ }
     try { U.out = (JSON.parse(store.get(outAt()) || '[]') || []).map((r) => ({ ...r, role: O.role, state: 'waiting' })); } catch (e) { U.out = []; }
     try { const c = JSON.parse(store.get(cacheAt()) || 'null'); if (c && c.rows) { counts(c); U.here = { host: 0, guest: 0 }; U.cur = c.cur || ''; U.locked = !!U.cur; await takeRows(c.rows, true); await takeThings(c.things || {}, true); say('state'); } } catch (e) { /* no cache */ }
+    lateBack();
     on = true; if (Object.keys(K).length) toWorker();
     filesBack().then(flush).catch(() => {});
     const begin = () => sync().then(() => { U.old = false; connect(); }).catch((e) => { if (e && e.status === 404) { U.old = true; say('state'); } if (!stopped) setTimeout(begin, e && e.status === 404 ? 60000 : 5000); });
@@ -346,7 +370,7 @@
     // Without the live line (some networks), a look every 12 seconds; and each time Beside comes back to the front.
     pollT = setInterval(() => { if (!U.live && U.loaded && document.visibilityState === 'visible') sync().catch(() => {}); }, 12000);
     const back = () => { if (document.visibilityState === 'visible') { if (!U.live) { tries = 0; connect(); } else { looking(); try { ws.send('ping'); } catch (e) { /* closing */ } } if (U.loaded) sync().catch(() => {}); } else looking(); };
-    document.addEventListener('visibilitychange', back); addEventListener('focus', looking); addEventListener('blur', looking); addEventListener('online', back); addEventListener('pageshow', (e) => { if (e.persisted) back(); });
+    document.addEventListener('visibilitychange', back); addEventListener('focus', looking); addEventListener('blur', looking); addEventListener('online', back); addEventListener('offline', () => { const s = ws; if (s) { lost(s); try { s.close(); } catch (e) { /* closed */ } } cut(true); }); addEventListener('pageshow', (e) => { if (e.persisted) back(); });
   };
   U.stop = () => { stopped = true; on = false; clearInterval(pollT); clearInterval(pingT); if (ws) ws.close(); };
   U.setThem = (n) => { if (n && n !== U.them) { U.them = n; if (O) toWorker(); } };

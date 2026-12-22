@@ -5,38 +5,90 @@
 <script>if (location.hostname.endsWith('github.io')) location.replace('https://sitbeside.pages.dev/' + location.hash);</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Beside</title>
-<meta name="description" content="Talk, see each other and share your screen from a link.">
+<meta name="description" content="A home for two: calls, messages, plans and games.">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#F2F2F5" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0C0D12" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F3F4F8">
+<script>
+/* The look: light while the sun is up where this device is, dark once it has set, and dark whenever the device itself is
+   set to dark. Calls and setup > Look can hold it to one of the two. It is here, before everything else, so the first
+   thing drawn already has the right light and the right sky. */
+window.BesideLook = (() => {
+  const root = document.documentElement, RAD = Math.PI / 180, dark = window.matchMedia ? matchMedia('(prefers-color-scheme: dark)') : { matches: false }, told = [];
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)), mix = (a, b, t) => { const x = hex(a), y = hex(b); return '#' + x.map((v, i) => Math.round(v + (y[i] - v) * clamp(t, 0, 1)).toString(16).padStart(2, '0')).join(''); };
+  const PLACE = { 'Europe/London': [51.51, -0.13], 'America/Los_Angeles': [34.05, -118.24] };
+  let zone = ''; try { zone = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) { /* the offset will do */ }
+  const here = PLACE[zone] || [40, -new Date().getTimezoneOffset() / 4];
+  function sun(at, t) { // the sun's height in degrees
+    const d = t / 864e5 - 10957.5, g = (357.529 + 0.98560028 * d) * RAD, L = (280.459 + 0.98564736 * d + 1.915 * Math.sin(g) + 0.02 * Math.sin(2 * g)) * RAD, e = 23.439 * RAD, dec = Math.asin(Math.sin(e) * Math.sin(L)), ra = Math.atan2(Math.cos(e) * Math.sin(L), Math.cos(L)), ha = (((18.697374558 + 24.06570982441908 * d) % 24) * 15 + at[1]) * RAD - ra;
+    return Math.asin(Math.sin(at[0] * RAD) * Math.sin(dec) + Math.cos(at[0] * RAD) * Math.cos(dec) * Math.cos(ha)) / RAD;
+  }
+  const get = () => { let v = ''; try { v = localStorage.getItem('beside.look'); } catch (e) { /* private mode */ } return v === 'light' || v === 'dark' ? v : 'sky'; };
+  // The iPhone app draws the clock and the battery in the phone's own black or white, so there it only follows the phone.
+  const app = () => !!window.BesideNative && window.BesideNative.app === 'ios';
+  const tone = () => { const v = get(); return v !== 'sky' ? v : dark.matches || (!app() && sun(here, Date.now()) < -1) ? 'dark' : 'light'; };
+  // One calm sky: this device's own, by its sun and its weather, with the daylight of the other city low on their side.
+  const DAY = [[-2, '#A8B8DC', '#E0CFDB', '#FADBC5'], [4, '#A3C0E6', '#DADEEA', '#FAE7D6'], [12, '#9AC4EE', '#CDE1F3', '#F2F1EC'], [32, '#90C0F0', '#C3DDF5', '#EBF3FA']], MOON = ['#B4C1E2', '#D6DBEE', '#EFE9F0'];
+  const NIGHT = [[-18, '#080B1E', '#10163A', '#262C5C'], [-9, '#0C1230', '#20265A', '#4A4078'], [-3, '#141C46', '#3F3E78', '#99667F'], [6, '#0F1733', '#1C3158', '#38537F']];
+  const GREY = { part: .15, cloud: .5, fog: .7, drizzle: .65, rain: .75, thunder: .85, snow: .6 };
+  const from = (T, a) => { if (a <= T[0][0]) return T[0].slice(1); for (let i = 1; i < T.length; i++) if (a < T[i][0]) return T[i].slice(1).map((c, k) => mix(T[i - 1][k + 1], c, (a - T[i - 1][0]) / (T[i][0] - T[i - 1][0]))); return T[T.length - 1].slice(1); };
+  function sky(wx, theirs, side) {
+    const t = tone(), a = sun(here, Date.now()), g = (GREY[wx] || 0) * .8, c = (t === 'dark' ? from(NIGHT, a) : a < -2 ? MOON : from(DAY, a)).map((x, i) => mix(x, (t === 'dark' ? ['#11141F', '#1D2231', '#363D4F'] : ['#B3C0CD', '#D6DDE4', '#EEF1F3'])[i], g));
+    let glow = 'none'; if (t === 'dark' && theirs != null && theirs > -6) { const d = clamp((theirs + 6) / 16, 0, 1), w = mix('#E9A07A', '#86B4EA', clamp((theirs - 2) / 14, 0, 1)); glow = 'radial-gradient(90% 78% at ' + (side === 'left' ? '-6%' : '106%') + ' 74%,' + w + Math.round(d * 118).toString(16).padStart(2, '0') + ',' + w + '00 72%)'; }
+    return { tone: t, top: c[0], base: 'linear-gradient(' + c[0] + ',' + c[1] + ' 56%,' + c[2] + ')', glow, stars: t === 'dark' ? clamp((-a - 3) / 9, 0, 1) * (1 - g) : 0 };
+  }
+  // The sky over the other city (a call with their camera off): its own sun and weather, whatever tone this device is in.
+  // The sun stands low in the east in the morning, high at noon and low in the west in the evening.
+  function over(zone, wx) {
+    const at = PLACE[zone] || here, now = Date.now(), a = sun(at, now), day = a > -3, grey = (GREY[wx] || 0) * .8, h = (((now / 36e5 + at[1] / 15) % 24) + 24) % 24;
+    const c = from(day ? DAY : NIGHT, a).map((x, i) => mix(x, (day ? ['#A3B2C2', '#C6CFD8', '#E2E6E9'] : ['#11141F', '#1D2231', '#363D4F'])[i], grey));
+    return { day, base: 'linear-gradient(' + c[0] + ',' + c[1] + ' 50%,' + c[2] + ' 80%)', low: c[2], grey, stars: day ? 0 : clamp((-a - 3) / 9, 0, 1) * (1 - grey), x: day ? Math.round(clamp(50 + (h - 12) * 6, 10, 90)) : 74, y: day ? Math.round(clamp(58 - a * 1.2, 10, 58)) : 15 };
+  }
+  let was = '', bar = null; const paint = () => { const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = bar || (tone() === 'dark' ? '#0D101B' : '#F3F4F8'); };
+  function apply() { const t = tone(); root.classList.toggle('dark', t === 'dark'); paint(); if (t !== was) { const first = !was; was = t; if (!first) told.slice().forEach((f) => f(t)); } }
+  if (dark.addEventListener) dark.addEventListener('change', apply); else if (dark.addListener) dark.addListener(apply);
+  setInterval(apply, 60000); document.addEventListener('visibilitychange', apply); apply();
+  return { get, set(v) { try { if (v === 'sky') localStorage.removeItem('beside.look'); else localStorage.setItem('beside.look', v); } catch (e) { /* private mode */ } apply(); told.slice().forEach((f) => f(tone())); }, tone, sky, over, sun, PLACE, apply, on: (f) => { told.push(f); return () => { const i = told.indexOf(f); if (i > -1) told.splice(i, 1); }; }, bar(c) { bar = c; paint(); } };
+})();
+</script>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Beside">
-<meta property="og:title" content="Sit beside me on Beside">
-<meta property="og:description" content="Talk, see each other and share your screen from a link. Nothing to install.">
-<meta property="og:image" content="https://mokingsacc.github.io/english/beside/icon-512.png">
+<!-- the card a messenger shows under the link -->
+<meta property="og:title" content="Sit beside me">
+<meta property="og:description" content="A home for two: calls, messages, plans and games. Nothing to install.">
+<meta property="og:image" content="https://sitbeside.pages.dev/link.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A small house in 3D, with the two of them on the sofa">
 <meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-180.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..700;1,9..144,400&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<link rel="preload" href="fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
 <style>
+/* The two typefaces come with the page (fonts/, open licence), so no word is drawn twice. */
+@font-face{font-family:Figtree;font-weight:400 700;font-display:swap;src:url(fonts/figtree-ext.woff2) format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:Figtree;font-weight:400 700;font-display:swap;src:url(fonts/figtree.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:Fraunces;font-weight:400 600;font-display:swap;src:url(fonts/fraunces-ext.woff2) format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:Fraunces;font-weight:400 600;font-display:swap;src:url(fonts/fraunces.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:Fraunces;font-style:italic;font-weight:400;font-display:swap;src:url(fonts/fraunces-italic-ext.woff2) format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:Fraunces;font-style:italic;font-weight:400;font-display:swap;src:url(fonts/fraunces-italic.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
 /* ───────────────────────── the one system: every colour, type style, corner, speed and shadow ───────────────────────── */
 /* system:start */
 :root{
-  --bg:#F2F2F5;--surface:#FFFFFF;--surface-2:#F8F8FB;--fill:rgba(21,23,31,.06);--line:rgba(21,23,31,.09);
-  --ink:#15171F;--ink-2:#565B6A;--ink-3:#696E7D;
+  --bg:#F3F4F8;--surface:#FFFFFF;--surface-2:#F6F7FA;--fill:rgba(24,30,54,.055);--fill-2:rgba(24,30,54,.1);--line:rgba(24,30,54,.09);
+  --ink:#141722;--ink-2:#525868;--ink-3:#676D7E;
   --mo:#4253CE;--on-mo:#FFFFFF;--semal:#F5A524;--on-semal:#231600;
-  --go:#178A4A;--on-go:#FFFFFF;--end:#D7373F;--on-end:#FFFFFF;
+  --go:#178A4A;--go-ink:#137A41;--on-go:#FFFFFF;--end:#C92F37;--end-fill:#D7373F;--on-end:#FFFFFF;
   --raised:#FFFFFF;                 /* the chosen part of a segmented control, sitting on a fill */
   --knob:#FFFFFF;                   /* switch and slider thumbs */
   --warn:color-mix(in srgb,var(--semal) 62%,var(--end));
-  --scrim:rgba(8,9,16,.42);
+  --scrim:rgba(18,24,44,.38);
+  --sky:linear-gradient(#90C0F0,#C3DDF5 56%,#EBF3FA);--skyglow:none;   /* the front page's sky, so a card can have a piece of it */
   --glass:rgba(20,22,30,.55);--on-glass:#FFFFFF;--glass-edge:inset 0 0 0 1px rgba(255,255,255,.12);--glass-blur:blur(24px) saturate(1.4);
-  --e1:0 1px 2px rgba(15,17,28,.05),0 10px 26px -14px rgba(15,17,28,.16);
-  --e2:0 24px 60px -18px rgba(8,9,16,.42);
+  --e1:0 1px 2px rgba(24,34,64,.05),0 8px 24px -14px rgba(24,34,64,.18);
+  --e2:0 2px 6px rgba(24,34,64,.06),0 30px 70px -20px rgba(24,34,64,.38);
   --knob-shadow:0 2px 6px rgba(0,0,0,.3);
   --r1:8px;--r2:14px;--r3:22px;--r4:34px;--round:999px;
   --press:150ms;--move:300ms;--arrive:600ms;--ease:cubic-bezier(.2,.8,.2,1);
@@ -49,34 +101,29 @@
   --callout:500 15px/20px var(--font-ui);
   --caption:500 13px/17px var(--font-ui);
 }
-@media (prefers-color-scheme: dark){
-  :root{
-    --bg:#0C0D12;--surface:#17181F;--surface-2:#1E2029;--fill:rgba(255,255,255,.09);--line:rgba(255,255,255,.1);
-    --ink:#F3F4F7;--ink-2:#A9AEBD;--ink-3:#868B9A;
-    --mo:#9AA5FF;--on-mo:#0C0D12;--semal:#FFB940;--on-semal:#231600;
-    --go:#4CC985;--on-go:#0C0D12;--end:#FF6B6B;--on-end:#FFFFFF;
-    --raised:rgba(255,255,255,.16);--warn:color-mix(in srgb,var(--semal) 62%,var(--end));
-    --e1:0 0 0 1px rgba(255,255,255,.06);--e2:0 24px 60px -18px rgba(0,0,0,.8);
-  }
-}
-/* calls are always dark, whatever the phone is set to */
+/* The dark set: the whole page after sunset (html.dark, the script at the top), and a call at any hour. */
 .dark{
-  --bg:#0C0D12;--surface:#17181F;--surface-2:#1E2029;--fill:rgba(255,255,255,.09);--line:rgba(255,255,255,.1);
-  --ink:#F3F4F7;--ink-2:#A9AEBD;--ink-3:#868B9A;
+  --bg:#0D101B;--surface:#191D2B;--surface-2:#212638;--fill:rgba(255,255,255,.08);--fill-2:rgba(255,255,255,.14);--line:rgba(255,255,255,.1);
+  --ink:#F3F4F8;--ink-2:#AAB0C0;--ink-3:#8A90A1;
   --mo:#9AA5FF;--on-mo:#0C0D12;--semal:#FFB940;--on-semal:#231600;
-  --go:#4CC985;--on-go:#0C0D12;--end:#FF6B6B;--on-end:#FFFFFF;
+  --go:#4CC985;--go-ink:#4CC985;--on-go:#0C0D12;--end:#FF6B6B;--on-end:#FFFFFF;
   --raised:rgba(255,255,255,.16);--warn:color-mix(in srgb,var(--semal) 62%,var(--end));
-  --e1:0 0 0 1px rgba(255,255,255,.06);--e2:0 24px 60px -18px rgba(0,0,0,.8);
+  --scrim:rgba(4,6,14,.58);--sky:linear-gradient(#0C1230,#20265A 56%,#4A4078);
+  --e1:inset 0 0 0 1px rgba(255,255,255,.055);--e2:0 0 0 1px rgba(255,255,255,.07),0 30px 70px -20px rgba(0,0,0,.85);
   color:var(--ink);color-scheme:dark;
 }
 /* your accent is the other person: the main button is always their colour (as-mo on the host's devices) */
 :root,.dark,.as-mo,.as-mo .dark{--me:var(--mo);--on-me:var(--on-mo);--them:var(--semal);--on-them:var(--on-semal)}
 .as-semal,.as-semal .dark{--me:var(--semal);--on-me:var(--on-semal);--them:var(--mo);--on-them:var(--on-mo)}
+/* the light behind a portrait: each one's colour, soft at the top */
+:root{--pt-mo:radial-gradient(120% 105% at 50% 6%,#E1E6FF,#ADB9F6 62%,#8B99EA);--pt-semal:radial-gradient(120% 105% at 50% 6%,#FFF1DA,#FACF99 62%,#F2B670)}
+:root,.dark,.as-mo,.as-mo .dark{--pt-me:var(--pt-mo);--pt-them:var(--pt-semal)}
+.as-semal,.as-semal .dark{--pt-me:var(--pt-semal);--pt-them:var(--pt-mo)}
 /* system:end */
 
 /* ───────────────────────── base ───────────────────────── */
 *{box-sizing:border-box;margin:0;padding:0}
-html{-webkit-text-size-adjust:100%;background:var(--bg)}
+html{-webkit-text-size-adjust:100%;background:var(--bg);color-scheme:light}
 body{
   font:var(--body);
   color:var(--ink);
@@ -92,7 +139,7 @@ p{color:var(--ink-2)}
 .hint{font:var(--callout);color:var(--ink-2)}
 :focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 
-/* mockup scaffolding (not part of the app) */
+/* a page: clear of the notch and the home bar */
 .stage{padding:max(16px,env(safe-area-inset-top)) 16px max(20px,env(safe-area-inset-bottom))}
 .frame{max-width:560px;margin:0 auto;min-height:calc(100dvh - 36px);display:flex;flex-direction:column;padding:8px 0}
 [hidden]{display:none !important}
@@ -103,7 +150,6 @@ p{color:var(--ink-2)}
 .brand .mark .big{position:absolute;inset:0 6px 6px 0;border-radius:var(--r1);background:var(--ink)}
 .brand .mark .dot{position:absolute;right:0;bottom:0;width:14px;height:14px;border-radius:50%;background:var(--semal);box-shadow:0 0 0 3px var(--bg)}
 .brand .name{font:var(--title);font-family:var(--font-voice);font-weight:400;font-variation-settings:"opsz" 24,"SOFT" 50;letter-spacing:-.01em}
-.topbar{display:flex;align-items:center;justify-content:space-between}
 
 /* ───────────────────────── buttons: one height, five kinds ───────────────────────── */
 .btn{
@@ -118,15 +164,13 @@ p{color:var(--ink-2)}
 .btn.primary{background:var(--them);color:var(--on-them)}
 .btn.primary:hover{filter:brightness(1.05)}
 .btn.ink{background:var(--ink);color:var(--bg)}
-.btn.end{background:var(--end);color:var(--on-end)}
+.btn.end{background:var(--end-fill);color:var(--on-end)}
 .btn.go{background:var(--go);color:var(--on-go)}
 .btn.big{width:100%;max-width:420px}
 .btn.ghost{background:none;color:var(--ink-2);padding:0 14px}
 .btn.sm{min-height:44px;padding:0 16px;font:var(--callout);font-weight:600}
 .starts{display:grid;gap:10px;width:100%;max-width:420px}
 .starts .btn.big{max-width:none}
-.starts-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
-.starts-row .btn{padding:0 14px}
 .btn.ghost:hover{color:var(--ink);background:var(--fill)}
 .btn.danger{background:none;color:var(--end)}
 .btn svg{width:22px;height:22px;flex:none}
@@ -171,16 +215,9 @@ input.sw:disabled{opacity:.45;cursor:default}
 .ticket .actions{display:flex;gap:10px;padding:0 20px 18px}
 .ticket .actions .btn{flex:1}
 .ticket .actions{flex-wrap:wrap}
-.linkask{background:var(--surface);border-radius:var(--r3);box-shadow:var(--e1);padding:14px 16px;margin:0 0 18px;text-align:left}
-.linkask p{margin:0 0 10px;font:var(--callout);color:var(--ink)}
-.linkask-row{display:flex;gap:8px}
-.linkask-row input{flex:1;min-width:0}
 .ticket .actions .btn svg{width:20px;height:20px}
 .ring-me[aria-pressed="true"]{text-decoration:none}
 .ring-me[aria-pressed="true"] svg{color:var(--go)}
-.tear{height:0;border-top:2px dashed var(--line);position:relative;margin:0 -1px}
-.tear::before,.tear::after{content:"";position:absolute;top:-11px;width:22px;height:22px;border-radius:50%;background:var(--bg)}
-.tear::before{left:-11px}.tear::after{right:-11px}
 
 
 /* the segmented control */
@@ -190,50 +227,57 @@ input.sw:disabled{opacity:.45;cursor:default}
 .seg-note{font:var(--caption);color:var(--ink-3)}
 
 /* the field: 52 tall, fully round, on a fill */
-.field-in,.name-row input,.linkask-row input,#shareSheet .linkrow input,.menu .field input,.composer input[type=text]{
+.field-in,#shareSheet .linkrow input,.menu .field input,.composer input[type=text]{
   font:var(--body);color:var(--ink);background:var(--fill);border:0;border-radius:var(--round);min-height:52px;padding:0 18px;-webkit-appearance:none;appearance:none}
-:is(.field-in,.name-row input,.linkask-row input,#shareSheet .linkrow input,.menu .field input,.composer input[type=text])::placeholder{color:var(--ink-3)}
-:is(.field-in,.name-row input,.linkask-row input,#shareSheet .linkrow input,.menu .field input,.composer input[type=text]):focus{outline:2px solid var(--ink);outline-offset:1px}
+:is(.field-in,#shareSheet .linkrow input,.menu .field input,.composer input[type=text])::placeholder{color:var(--ink-3)}
+:is(.field-in,#shareSheet .linkrow input,.menu .field input,.composer input[type=text]):focus{outline:2px solid var(--ink);outline-offset:1px}
 
 /* ───────────────────────── GUEST · join and waiting: you first, the other one in the corner dot ───────────────────────── */
-.prestage{position:fixed;inset:0;z-index:30;padding:0;background:var(--bg);color:var(--ink);overflow:hidden;
-  --pre-t:max(8px,env(safe-area-inset-top));--pre-dot:104px}
-.pre-pane{position:absolute;left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right));top:var(--pre-t);height:min(54dvh,calc(100dvh - 300px));border-radius:var(--r4);overflow:hidden;background:var(--surface)}
+/* one column: your picture takes the room that is left, so the words, the check and the buttons never meet */
+.prestage{position:fixed;inset:0;z-index:30;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);overflow:hidden auto;
+  --pre-l:max(8px,env(safe-area-inset-left));--pre-r:max(8px,env(safe-area-inset-right));--pre-t:max(8px,env(safe-area-inset-top));--pre-b:max(20px,env(safe-area-inset-bottom));--pre-dot:104px;
+  padding:var(--pre-t) var(--pre-r) var(--pre-b) var(--pre-l)}
+.pre-pane{position:relative;flex:0 1 54dvh;min-height:104px;border-radius:var(--r4);overflow:hidden;background:var(--surface)}
 .pre-pane video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
 .pre-pane video:not(.on){display:none}
-.pre-fig{position:absolute;inset:0;display:grid;place-items:center}
-.pre-fig svg{width:min(46%,220px);height:auto;border-radius:50%;background:color-mix(in srgb,var(--me) 26%,var(--surface))}
+.pre-fig{position:absolute;inset:0;display:grid;place-items:end center;background:var(--pt-me);container-type:size}
 .pre-pane video.on + .pre-fig{display:none}
 .pre-chip{position:absolute;left:14px;top:14px;display:inline-flex;align-items:center;gap:8px;min-height:34px;padding:0 13px 0 11px;border-radius:var(--round);font:var(--callout);font-weight:600}
 .pre-x{position:absolute;right:10px;top:10px}
-.pre-dot{position:absolute;right:calc(max(8px,env(safe-area-inset-right)) + 16px);top:calc(var(--pre-t) + min(54dvh,calc(100dvh - 300px)) - var(--pre-dot) + 22px);width:var(--pre-dot);height:var(--pre-dot);border-radius:50%;overflow:hidden;background:color-mix(in srgb,var(--them) 26%,var(--surface));box-shadow:0 0 0 6px var(--bg)}
-.pre-dot svg{display:block;width:100%;height:100%}
+/* the dot hangs over the picture's bottom right corner */
+.pre-dot{position:relative;flex:none;align-self:flex-end;margin:calc(22px - var(--pre-dot)) 16px 0 0;width:var(--pre-dot);height:var(--pre-dot);border-radius:50%;overflow:hidden;background:var(--pt-them);box-shadow:0 0 0 6px var(--bg)}
 .pre-dot.empty{background:var(--surface-2)}
-.pre-dot.empty svg{opacity:.55;animation:prepulse 2.4s ease-in-out infinite}
+.pre-dot.ringing{animation:dotring 1.8s ease-in-out infinite}
+@keyframes dotring{50%{box-shadow:0 0 0 6px var(--bg),0 0 0 11px var(--them)}}
+.pre-dot.empty .fig-head{background:none;opacity:.5;filter:saturate(.4);animation:prepulse 2.4s ease-in-out infinite}
 @keyframes prepulse{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}
-.pre-words{position:absolute;left:max(24px,env(safe-area-inset-left));right:max(24px,env(safe-area-inset-right));top:calc(var(--pre-t) + min(54dvh,calc(100dvh - 300px)) + 30px);display:flex;flex-direction:column;gap:6px}
+.pre-words{flex:none;margin:8px 16px 16px;display:flex;flex-direction:column;gap:6px}
 .pre-words h1{font:var(--display);letter-spacing:-.025em;padding-right:calc(var(--pre-dot) - 12px)}
-.pre-words p{font:var(--body);color:var(--ink-2)}
+.pre-words p{font:var(--body);color:var(--ink-2);text-wrap:pretty}
 .pre-words .pre-status:empty,.pre-words p:empty{display:none}
 .pre-words .pre-status{font:var(--callout);color:var(--ink-3)}
-.pre-bar{position:absolute;left:max(16px,env(safe-area-inset-left));right:max(16px,env(safe-area-inset-right));bottom:max(20px,env(safe-area-inset-bottom));display:flex;align-items:center;gap:12px}
+.pre-bar{flex:none;order:1;margin:auto 8px 0;display:flex;align-items:center;gap:12px}
 .pre-bar .btn{flex:1;min-height:56px}
 .pre-bar .btn.primary{flex:1.6}
-.pre-check{position:absolute;right:max(8px,env(safe-area-inset-right));bottom:calc(max(20px,env(safe-area-inset-bottom)) + 66px);font:var(--callout);font-weight:600}
-@media (min-width:700px){
-  .prestage{--pre-dot:132px}
-  .pre-pane{left:50%;right:auto;width:min(720px,calc(100% - 48px));transform:translateX(-50%);top:calc(var(--pre-t) + 16px)}
-  .pre-dot{right:calc(50% - min(360px,calc(50% - 24px)) + 16px);top:calc(var(--pre-t) + 16px + min(54dvh,calc(100dvh - 300px)) - var(--pre-dot) + 22px)}
-  .pre-words{left:calc(50% - min(360px,calc(50% - 24px)) + 8px);right:calc(50% - min(360px,calc(50% - 24px)) + 8px);top:calc(var(--pre-t) + 16px + min(54dvh,calc(100dvh - 300px)) + 30px)}
-  .pre-bar{left:50%;right:auto;width:min(480px,calc(100% - 48px));transform:translateX(-50%)}
-  .pre-check{right:auto;left:50%;transform:translateX(-50%);bottom:calc(max(20px,env(safe-area-inset-bottom)) + 70px)}
+.pre-check{flex:none;align-self:flex-start;margin:auto 0 10px 2px;font:var(--callout);font-weight:600}
+.pre-bar:has(~ .pre-check){margin-top:0}
+@media (min-width:700px) and (min-height:521px){
+  .prestage{--pre-dot:132px;--pre-w:min(720px,calc(100% - 32px))}
+  .pre-pane{align-self:center;width:var(--pre-w);margin-top:16px}
+  .pre-dot{margin-right:calc((100% - var(--pre-w)) / 2 + 16px)}
+  .pre-words{align-self:center;width:calc(var(--pre-w) - 16px)}
+  .pre-bar{align-self:center;width:min(480px,calc(100% - 32px))}
+  .pre-check{align-self:center}
 }
+@media (max-width:359px) and (min-height:521px),(max-width:599px) and (max-height:520px){.pre-words h1{font:var(--title)}.pre-words p{font:var(--callout);line-height:1.45}.prestage{--pre-dot:80px}}
+/* a phone on its side: your picture on the left, the words and buttons on the right */
 @media (max-height:520px){
-  .pre-pane{right:auto;width:44%;height:auto;bottom:max(8px,env(safe-area-inset-bottom));left:max(8px,env(safe-area-inset-left));transform:none}
-  .pre-dot{--pre-dot:80px;right:auto;left:calc(max(8px,env(safe-area-inset-left)) + 44% - 92px);top:auto;bottom:calc(max(8px,env(safe-area-inset-bottom)) + 12px)}
-  .pre-words{left:calc(44% + 32px);right:max(24px,env(safe-area-inset-right));top:var(--pre-t)}
+  .prestage{--pre-dot:80px;--pre-w:calc((100% - var(--pre-l) - var(--pre-r)) * .46);padding:0;overflow:hidden}
+  .pre-pane{position:absolute;left:var(--pre-l);width:calc(var(--pre-w) - 16px);top:var(--pre-t);bottom:max(8px,env(safe-area-inset-bottom))}
+  .pre-dot{position:absolute;margin:0;left:calc(var(--pre-l) + var(--pre-w) - 108px);bottom:calc(max(8px,env(safe-area-inset-bottom)) + 12px)}
+  .pre-words{position:absolute;margin:0;left:calc(var(--pre-l) + var(--pre-w) + 8px);right:max(24px,env(safe-area-inset-right));top:calc(var(--pre-t) + 12px);bottom:calc(var(--pre-b) + 64px);overflow-y:auto;scrollbar-width:none}
   .pre-words h1{padding-right:0}
-  .pre-bar{left:calc(44% + 24px);right:max(16px,env(safe-area-inset-right));width:auto;transform:none}
+  .pre-bar{position:absolute;margin:0;left:calc(var(--pre-l) + var(--pre-w));right:max(16px,env(safe-area-inset-right));bottom:var(--pre-b)}
   .pre-check{display:none}
 }
 .ripple{position:relative;width:14px;height:14px;flex:none}
@@ -247,7 +291,8 @@ input.sw:disabled{opacity:.45;cursor:default}
    stage (#watchRoot[data-view]). The call's sizes live here, so the pills, the dot and the bar always agree. */
 :root{
   --cg-t:calc(env(safe-area-inset-top,0px) + 8px);
-  --cg-l:max(8px,env(safe-area-inset-left));--cg-r:max(8px,env(safe-area-inset-right));
+  --sh-t:max(16px,env(safe-area-inset-top));--sh-b:max(16px,env(safe-area-inset-bottom));
+  --edge-r:max(8px,env(safe-area-inset-right));--cg-l:max(8px,env(safe-area-inset-left));--cg-r:var(--edge-r);
   --bar-b:max(16px,env(safe-area-inset-bottom));
   --cg-b:calc(var(--bar-b) + 84px);          /* the pane ends 28 px above the 56 px bar */
   --dot:116px;--faces-h:clamp(120px,22vh,220px);--faces-w:clamp(180px,22vw,320px);
@@ -263,12 +308,12 @@ body[data-toast=faces]{--toast-b:calc(var(--cg-b) + var(--faces-h) + 12px)}
 .hud{position:absolute;inset:0;pointer-events:none;transition:opacity var(--move) var(--ease)}
 .hud > *{pointer-events:auto}
 /* glass: only for things that float over a face, a film or the sky */
-.pillbox,.cb,.tray,.sharebar,.peek,.linkbanner,.tile > .label,.ytchip,.pre-chip,.fw-tile .label,.mini-peek,.fw-bar{background:var(--glass);color:var(--on-glass);box-shadow:var(--glass-edge);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur)}
+.pillbox,.cb,.tray,.sharebar,.peek,.linkbanner,.tile > .label,.ytchip,.pre-chip,.pre-x,.fw-tile .label,.mini-peek,.fw-bar{background:var(--glass);color:var(--on-glass);box-shadow:var(--glass-edge);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur)}
 .pillbox{display:inline-flex;align-items:center;gap:8px;min-height:34px;padding:0 13px 0 11px;border-radius:var(--round);font:var(--callout);font-weight:600;white-space:nowrap}
 .hear{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:inline-flex;align-items:center;gap:10px;min-height:52px;padding:0 24px;border-radius:var(--round);background:var(--them);color:var(--on-them);font:var(--headline);white-space:nowrap;box-shadow:var(--e2)}
 .hear svg{width:22px;height:22px}
 .stage.watch{padding:0}
-.stage.watch .viewport{position:fixed;inset:0;height:auto;max-width:none;border-radius:0;box-shadow:none;container-type:size;transition:right var(--move) var(--ease),bottom var(--move) var(--ease)}
+.stage.watch .viewport{position:fixed;inset:0;height:auto;max-width:none;border-radius:0;box-shadow:none;container:call / size;transition:right var(--move) var(--ease),bottom var(--move) var(--ease)}
 .stage.watch .hud{z-index:4}
 /* A double tap never zooms the page or selects text; no green outlines on any picture. */
 #watchRoot{touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
@@ -283,8 +328,8 @@ body[data-toast=faces]{--toast-b:calc(var(--cg-b) + var(--faces-h) + 12px)}
 .tile > .label{position:absolute;z-index:2;left:14px;bottom:14px;max-width:calc(100% - 28px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:5px 12px;border-radius:var(--round);font:var(--caption);font-weight:600;display:none}
 .tile > .label:empty{display:none !important}
 /* your own picture with the camera off: your figure's head on your colour */
-.self-fig{position:absolute;inset:0;display:none;place-items:center;background:color-mix(in srgb,var(--me) 26%,var(--surface))}
-.self-fig svg{width:min(62%,240px);height:auto}
+.self-fig{position:absolute;inset:0;display:none;place-items:end center;background:var(--pt-me);container-type:size}
+:is(.self-fig,.pre-fig) .fig-head{width:min(92cqw,92cqh,440px);height:auto;background:none}
 .tile.self.nocam video{display:none}
 .tile.self.nocam .self-fig{display:grid}
 
@@ -319,12 +364,12 @@ body[data-toast=faces]{--toast-b:calc(var(--cg-b) + var(--faces-h) + 12px)}
 .who-face{display:flex;flex-direction:column;align-items:center;gap:14px;color:var(--ink);text-align:center;padding:16px}
 .who-face b{width:clamp(104px,24vmin,156px);aspect-ratio:1;border-radius:50%;display:grid;place-items:center;background:var(--them);color:var(--on-them);font:var(--display);box-shadow:0 0 0 12px var(--fill)}
 .who-face b svg{width:46%;height:46%}
-.who-face span{font:var(--title);margin-top:6px}
+.who-face > span:not(.who-fig){font:var(--title);margin-top:6px}
 .who-face small{font:var(--callout);color:var(--ink-2)}
 /* in the dot or a small picture, their camera off: only their head */
 :is(.dotslot,.bubbles) .tile.avatar .who-sky{display:none}
 :is(.dotslot,.bubbles) .tile.avatar .who-face{display:flex;position:absolute;inset:0;padding:0;gap:0;justify-content:center}
-:is(.dotslot,.bubbles) .who-face :is(span,small){display:none}
+:is(.dotslot,.bubbles) .who-face > :is(span:not(.who-fig),small){display:none}
 :is(.dotslot,.bubbles) .who-face b{width:100%;box-shadow:none;font:var(--title)}
 :is(.dotslot,.bubbles) .who-fig{width:100%;box-shadow:none}
 
@@ -333,6 +378,7 @@ body[data-toast=faces]{--toast-b:calc(var(--cg-b) + var(--faces-h) + 12px)}
 .hud .top > *{pointer-events:auto;max-width:100%}
 .whochip{min-width:0}
 .whochip #callTitle{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+@container call ((max-width:353px) or ((max-width:410px) and (max-height:520px))){.whochip .ct-w{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
 .whochip .calltime{color:color-mix(in srgb,var(--on-glass) 62%,transparent);font-weight:500;font-variant-numeric:tabular-nums}
 .whochip .calltime:empty{display:none}
 .talkdot{width:8px;height:8px;border-radius:50%;flex:none;background:var(--go)}
@@ -347,16 +393,18 @@ body[data-toast=faces]{--toast-b:calc(var(--cg-b) + var(--faces-h) + 12px)}
 /* the bar: mic, camera, share, more and a red End that is wider. 56 px, glass, one icon family (slashed when off). */
 .dock{position:absolute;left:calc(var(--cg-l) + 8px);right:calc(var(--cg-r) + 8px);bottom:var(--bar-b);max-width:400px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:8px}
 .cb{position:relative;flex:none;width:56px;height:56px;min-width:56px;min-height:56px;padding:0;border-radius:50%;display:grid;place-items:center;font:var(--headline);transition:transform var(--press) var(--ease),background-color var(--press) var(--ease)}
+.dock .cb:not(.leave),.pre-bar .cb{background:color-mix(in srgb,var(--on-glass) 15%,var(--glass));box-shadow:none}
 .cb:active{transform:scale(.94)}
+@media (hover:hover){.dock .cb:not(.leave):hover{background:color-mix(in srgb,var(--on-glass) 24%,var(--glass))}}
 .cb svg{width:24px;height:24px}
 .cb .slash{display:none}
 .cb .label-t{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 /* off is a solid light button with the slash: a muted mic (pressed), a camera that is off (not pressed) */
-.cb[aria-pressed="true"]:not(.cam):not(.share),.cb.cam:not([aria-pressed="true"]){background:var(--on-glass);color:var(--bg);box-shadow:none}
+:is(.dock,.pre-bar) .cb[aria-pressed="true"]:not(.cam):not(.share),:is(.dock,.pre-bar) .cb.cam:not([aria-pressed="true"]),.cb[aria-pressed="true"]:not(.cam):not(.share),.cb.cam:not([aria-pressed="true"]){background:var(--on-glass);color:var(--bg);box-shadow:none}
 .cb[aria-pressed="true"]:not(.cam):not(.share) .slash,.cb.cam:not([aria-pressed="true"]) .slash{display:inline}
-.cb.share[aria-pressed="true"]{background:var(--me);color:var(--on-me);box-shadow:none}
-#moreBtn[aria-expanded="true"]{background:var(--on-glass);color:var(--bg);box-shadow:none}
-.cb.leave{width:76px;border-radius:var(--round);background:var(--end);color:var(--on-end);box-shadow:none}
+.dock .cb.share[aria-pressed="true"]{background:var(--me);color:var(--on-me);box-shadow:none}
+.dock #moreBtn[aria-expanded="true"]{background:var(--on-glass);color:var(--bg);box-shadow:none}
+.cb.leave{width:76px;border-radius:var(--round);background:var(--end-fill);color:var(--on-end);box-shadow:none}
 .cb.leave svg{width:28px;height:28px}
 .mdot{position:absolute;top:4px;right:4px;width:12px;height:12px;border-radius:50%;background:var(--them);box-shadow:0 0 0 2px var(--bg)}
 /* ringing: mic, camera and a red Cancel with its word (waiting for the link to be opened keeps the usual bar) */
@@ -370,22 +418,27 @@ body.idle .hud .top,body.idle .hud .dock{opacity:0;pointer-events:none}
 body.idle .hud .top > *{pointer-events:none}
 body.idle .stage.watch{cursor:none}
 
-/* More: the tray. Glass, corners 34, three columns, a 52 px circle with its name under it. */
-.tray{position:absolute;z-index:6;left:calc(var(--cg-l) + 8px);right:calc(var(--cg-r) + 8px);bottom:calc(var(--bar-b) + 70px);max-width:440px;margin:0 auto;border-radius:var(--r4);padding:18px 8px 16px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px 0;animation:fade var(--move) var(--ease)}
-.tb{display:flex;flex-direction:column;align-items:center;gap:7px;min-height:44px;padding:0 4px;color:var(--on-glass);font:var(--caption);font-weight:600;text-align:center}
+/* More: the tray. Glass, corners 34, a 52 px circle with its name under it; seven make a row of four and one of three, in the middle. */
+.tray{position:absolute;z-index:6;left:calc(var(--cg-l) + 8px);right:calc(var(--cg-r) + 8px);bottom:calc(var(--bar-b) + 70px);max-width:440px;margin:0 auto;border-radius:var(--r4);padding:20px 8px 18px;display:flex;flex-wrap:wrap;justify-content:center;gap:18px 0;animation:fade var(--move) var(--ease)}
+.tray > .tb{width:33.33%}
+.tray:is([data-n="4"],[data-n="7"],[data-n="8"]) > .tb{width:25%}
+@container call (min-width:620px) and (max-height:520px){.tray{max-width:660px;flex-wrap:nowrap;padding:16px 10px 14px}.tray > .tb,.tray:is([data-n="4"],[data-n="7"],[data-n="8"]) > .tb{width:auto;flex:1 1 0;min-width:0}}
+.tb{display:flex;flex-direction:column;align-items:center;gap:7px;min-height:44px;padding:0 1px;color:var(--on-glass);font:var(--caption);font-weight:600;text-align:center}
 .tb > i{position:relative;width:52px;height:52px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--on-glass) 13%,transparent);transition:background-color var(--press) var(--ease),transform var(--press) var(--ease)}
 .tb:active > i{transform:scale(.94)}
+.tb:focus-visible{outline:0}
+.tb:focus-visible > i{outline:2px solid var(--on-glass);outline-offset:3px}
 .tb svg{width:22px;height:22px}
 .tb[aria-pressed="true"] > i,.tb[aria-expanded="true"] > i{background:var(--on-glass);color:var(--bg)}
 .tb .badge{position:absolute;top:-4px;right:-6px;min-width:20px;height:20px;padding:0 5px;border-radius:var(--round);background:var(--them);color:var(--on-them);font:var(--caption);font-weight:700;line-height:20px;text-align:center;box-shadow:0 0 0 2px var(--bg)}
 
 /* Side by side: stacked when tall, side by side when wide, a small name on each */
 #watchRoot[data-view=split] .bigslot{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(0,1fr);gap:8px;background:none;border-radius:0;overflow:visible}
-@media (min-aspect-ratio:1/1){#watchRoot[data-view=split] .bigslot{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr)}}
+@container call (min-aspect-ratio:1/1){#watchRoot[data-view=split] .bigslot{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr)}}
 .tile.half{position:relative;min-width:0;min-height:0;border-radius:var(--r4);cursor:pointer}
 .tile.half video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .tile.half > .label{display:block}
-@media (max-aspect-ratio:1/1){#watchRoot[data-view=split] .tile.half:last-child > .label{bottom:auto;top:14px}}
+@container call (max-aspect-ratio:1/1){#watchRoot[data-view=split] .tile.half:last-child > .label{bottom:auto;top:14px}}
 #watchRoot:is([data-view=split],[data-view=share],[data-view=film]) .whochip{display:none}
 
 /* someone shares: a glass bar across the top says what, with Stop; the shared thing on top, the faces below */
@@ -401,8 +454,11 @@ body.idle .stage.watch{cursor:none}
 #watchRoot[data-view=share] .bubbles > .tile{flex:1 0 min(46%,320px);width:auto;height:auto;aspect-ratio:auto;border-radius:var(--r4);box-shadow:none;overflow:hidden}
 #watchRoot[data-view=share] .bubbles > .tile > :is(video,.self-fig,.who-face){border-radius:0}
 #watchRoot[data-view=share] .bubbles > .tile > .label{display:block;left:12px;bottom:12px;transform:none;max-width:calc(100% - 24px)}
-#watchRoot[data-view=share] .bubbles .tile.avatar .who-face b,#watchRoot[data-view=share] .bubbles .tile.avatar .who-fig{width:min(70%,120px);border-radius:50%}
-@media (min-aspect-ratio:1/1){
+#watchRoot[data-view=share] .bubbles .tile.avatar .who-face b{width:min(70%,120px);border-radius:50%}
+#watchRoot[data-view=share] .bubbles .tile.avatar .who-fig{position:absolute;inset:0;width:auto;aspect-ratio:auto;border-radius:0}
+#watchRoot[data-view=share] .bubbles .who-fig-in{display:grid;place-items:end center;border-radius:0;container-type:size}
+#watchRoot[data-view=share] .bubbles .who-fig .fig-head{width:min(92cqw,92cqh,440px);height:auto}
+@container call (min-aspect-ratio:1/1){
   #watchRoot[data-view=share] .bigslot{bottom:var(--cg-b);right:calc(var(--cg-r) + var(--faces-w) + 8px)}
   #watchRoot[data-view=share][data-faces=""] .bigslot{right:var(--cg-r)}
   #watchRoot[data-view=share] .bubbles{top:calc(var(--cg-t) + 64px);left:auto;width:var(--faces-w);height:auto;flex-direction:column;overflow-x:hidden;overflow-y:auto}
@@ -413,13 +469,12 @@ body.idle .stage.watch{cursor:none}
 #watchRoot[data-view=alone] .bigslot{inset:0;border-radius:0;background:var(--bg)}
 #watchRoot[data-view=alone] .whochip{display:none}
 .tile.invitecard{position:absolute;inset:0;display:grid;place-items:center;padding:calc(var(--cg-t) + 24px) 16px calc(var(--bar-b) + 80px);overflow:auto;background:var(--bg)}
-.alone-bg{position:absolute;inset:-40px;overflow:hidden;pointer-events:none}
-.alone-bg video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1);filter:blur(26px) brightness(.45) saturate(1.2)}
+.alone-bg{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.alone-bg video{position:absolute;inset:-40px;width:calc(100% + 80px);height:calc(100% + 80px);object-fit:cover;transform:scaleX(-1);filter:blur(26px) brightness(.45) saturate(1.2)}
 .alone-bg video:not(.on){display:none}
 .alone{position:relative;display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;width:min(100%,460px)}
 .alone-head{position:relative;width:148px;height:148px;margin-bottom:28px;display:grid;place-items:center}
-.alone-fig{position:relative;z-index:1;width:148px;height:148px;border-radius:50%;overflow:hidden;background:color-mix(in srgb,var(--them) 26%,var(--surface));box-shadow:0 0 0 3px var(--them)}
-.alone-fig svg{display:block;width:100%;height:100%}
+.alone-fig{position:relative;z-index:1;width:148px;height:148px;border-radius:50%;overflow:hidden;background:var(--pt-them);box-shadow:0 0 0 3px var(--them)}
 .alone-head .ring{position:absolute;inset:0;border-radius:50%;border:2px solid var(--them);opacity:0}
 .alone.ringing .alone-head .ring{animation:ringp 2.4s ease-out infinite}
 .alone.ringing .alone-head .r2{animation-delay:.8s}.alone.ringing .alone-head .r3{animation-delay:1.6s}
@@ -428,27 +483,30 @@ body.idle .stage.watch{cursor:none}
 .alone > p{font:var(--body);color:var(--ink-2)}
 .alone > p:empty{display:none}
 .alone .ticket{margin-top:26px;width:100%;text-align:left;background:color-mix(in srgb,var(--surface) 86%,transparent)}
-.alone.ringing .ticket{display:none}
+.alone:is(.ringing,.out,.dropped,.cut) .ticket,.alone:not(.out) .alone-out,.alone.ringing .alone-out{display:none}
+.alone-out{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:26px}
+.alone-out .btn{min-height:52px;padding:0 24px}
 .alone .ticket .actions .btn{padding:0 14px;flex:1 1 auto}
 .waitrow{display:flex;align-items:center;gap:14px;padding:4px 20px 18px;font:var(--callout);color:var(--ink-2)}
 .waitrow .ripple{margin:0 4px}
 
 /* short messages in a call: glass pills just above the bar (above the dot when it sits low), clear of the faces */
 #watchRoot .peek{position:absolute;left:50%;transform:translateX(-50%);bottom:var(--toast-b);width:max-content;max-width:min(calc(100% - 32px),460px);min-height:44px;padding:12px 18px;border-radius:var(--r3);font:var(--callout);font-weight:600;text-align:center;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;animation:fade var(--move) var(--ease)}
-.peek b{font-weight:700;margin-right:6px}
+.peek b{font-weight:700;margin-right:2px}
 .note.dark{bottom:var(--toast-b)}
 
 /* a phone (or any window under 900 px) with the chat open: the call shrinks above it, the bar steps aside */
-@media (max-width:899px){
-  body.chat-open #watchRoot{--cg-b:8px;--dot:72px}
-  body.chat-open #watchRoot .dotslot{--dt:calc(var(--cg-t) + 8px)}
+@media (max-width:899px) and (min-height:521px),(max-width:599px){
+  body.chat-open #watchRoot{--cg-b:8px;--dot:72px;--faces-h:110px;--faces-w:clamp(140px,24cqw,320px)}
+  body.chat-open #watchRoot .dotslot{--dt:calc(var(--cg-t) + 12px);--db:calc(100% - var(--cg-b) - 12px - var(--dot))}
+  body.chat-open #watchRoot .dotslot > .tile{box-shadow:0 0 0 3px var(--bg)}
 }
 /* ───────────────────────── check panel ───────────────────────── */
-.check{background:var(--surface);box-shadow:var(--e2);overflow:hidden}
+.check{background:color-mix(in srgb,var(--surface) 99.6%,transparent);box-shadow:var(--e2);overflow:hidden}
 .check header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 20px 12px}
 .check header > div{display:flex;flex-direction:column;gap:2px;min-width:0}
 .check header .sum{font:var(--callout);color:var(--ink-2)}
-.check header .sum b{color:var(--go);font-weight:600}
+.check header .sum b{color:var(--go-ink);font-weight:600}
 .checks{list-style:none;padding:0 8px 10px}
 .checks li{border-radius:var(--r2)}
 .checks li > button{width:100%;display:grid;grid-template-columns:28px 1fr auto;gap:12px;align-items:center;min-height:52px;padding:6px 12px;text-align:left;font:var(--body);border-radius:var(--r2)}
@@ -471,24 +529,24 @@ body.idle .stage.watch{cursor:none}
 
 /* ───────────────────────── ended: a sheet over the dimmed stage ───────────────────────── */
 .endsheet{z-index:55;background:none}
-.endbg{position:fixed;inset:0;overflow:hidden;background:var(--bg)}
+.endbg{position:fixed;inset:0;overflow:hidden;background:var(--sky,var(--bg))}
 .endbg canvas{position:absolute;inset:-40px;width:calc(100% + 80px);height:calc(100% + 80px);object-fit:cover;filter:blur(26px) brightness(.5) saturate(1.1)}
 .endmenu{position:relative;display:flex;flex-direction:column;gap:12px;padding:8px 20px calc(20px + env(safe-area-inset-bottom));text-align:center}
 .grab{width:38px;height:5px;border-radius:var(--round);background:var(--ink-3);opacity:.5;margin:0 auto 4px}
-.endheads{display:flex;justify-content:center;padding-top:8px}
+.endheads{display:flex;justify-content:center;margin:-2px 0 -6px}
 .endheads:empty{display:none}
-.endheads > span{width:64px;height:64px;border-radius:50%;overflow:hidden;background:color-mix(in srgb,var(--me) 26%,var(--surface))}
-.endheads > span + span{margin-left:-14px;box-shadow:0 0 0 4px var(--surface);background:color-mix(in srgb,var(--them) 26%,var(--surface))}
-.endheads svg{display:block;width:100%;height:100%}
+.endheads img{width:148px;height:auto}
 .endmenu h2{font:var(--title);margin-top:4px}
 .endmenu p{font:var(--body);color:var(--ink-2);margin-top:-8px;margin-bottom:6px}
 .endmenu .btn{width:100%}
-@media (min-width:700px){.endmenu .grab{display:none}.endmenu{padding:24px 24px 22px;max-width:420px}}
+.sheet.endsheet > .menu{padding:10px 20px calc(20px + env(safe-area-inset-bottom))}
+@media (min-width:600px){.endmenu .grab{display:none}.sheet.endsheet > .menu{padding:20px 24px 24px;max-width:400px}}
+@media (max-height:460px){.endheads img{width:104px}.endmenu{gap:8px}.sheet.endsheet > .menu{padding:12px 24px 16px}}
 
 /* ───────────────────────── a ring while Beside is open on a computer or an iPad ───────────────────────── */
 .ringbanner{position:fixed;z-index:95;left:50%;top:calc(env(safe-area-inset-top,0px) + 12px);transform:translateX(-50%);width:min(calc(100% - 24px),520px);display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:12px;border-radius:var(--r4);background:var(--surface);color:var(--ink);box-shadow:var(--e2);animation:fade var(--move) var(--ease)}
-.rb-head{flex:none;width:56px;height:56px;border-radius:50%;overflow:hidden;background:color-mix(in srgb,var(--them) 26%,var(--surface));box-shadow:0 0 0 3px var(--them);animation:rbpulse 2.4s ease-in-out infinite}
-.rb-head svg{display:block;width:100%;height:100%}
+@media (min-width:600px) and (max-height:520px){.ringbanner{left:calc(var(--side-w,0px) + 10px);right:max(12px,env(safe-area-inset-right));top:8px;transform:none;width:auto;padding:8px 10px}}
+.rb-head{flex:none;width:56px;height:56px;border-radius:50%;overflow:hidden;background:var(--pt-them);box-shadow:0 0 0 3px var(--them);animation:rbpulse 2.4s ease-in-out infinite}
 @keyframes rbpulse{50%{box-shadow:0 0 0 3px var(--them),0 0 0 10px color-mix(in srgb,var(--them) 22%,transparent)}}
 .rb-words{flex:1 1 150px;min-width:0;display:flex;flex-direction:column;gap:2px}
 .rb-words b{font:var(--headline);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -499,23 +557,27 @@ body.idle .stage.watch{cursor:none}
 /* mic chip is a real button */
 button.chip{cursor:pointer}
 /* waiting / invite */
-.name-row{display:flex;align-items:center;gap:8px;flex:1 1 220px}
-.name-row input{width:min(180px,100%)}
 /* sheets: from the bottom on phones, top corners 34; a card in the middle on wide screens. A sheet fades in where it
    stands (no slide or grow), so it never pokes past the screen or shrinks a tap target while it arrives. */
 .sheet{position:fixed;inset:0;z-index:50;display:flex;align-items:flex-end;justify-content:center;padding:max(16px,env(safe-area-inset-top)) 0 0;background:var(--scrim);animation:fade var(--move) var(--ease)}
-.sheet > .menu,.sheet > .check{width:100%;max-width:560px;max-height:calc(100dvh - 32px);overflow:auto;border-radius:var(--r4) var(--r4) 0 0;padding-bottom:env(safe-area-inset-bottom);animation:fade var(--move) var(--ease)}
-@media (min-width:700px){.sheet{align-items:center;padding:16px}.sheet > .menu,.sheet > .check{border-radius:var(--r4);padding-bottom:0}}
+.sheet > .menu,.sheet > .check{width:100%;max-height:calc(100dvh - var(--sh-t) - 16px);overflow:auto;overscroll-behavior:contain;border-radius:var(--r4) var(--r4) 0 0;padding-bottom:env(safe-area-inset-bottom);animation:up .34s var(--ease)}
+.sheet > .check{max-width:560px}
+@media (max-width:599px){.sheet > .menu{max-width:none}}
+@media (min-width:600px){.sheet{align-items:center;padding:var(--sh-t) max(16px,env(safe-area-inset-right)) var(--sh-b) max(16px,env(safe-area-inset-left))}.sheet > .menu,.sheet > .check{max-height:calc(100dvh - var(--sh-t) - var(--sh-b));border-radius:28px;padding-bottom:0}}
+@media (max-height:520px){:root{--sh-t:10px;--sh-b:max(10px,env(safe-area-inset-bottom))}}
 @keyframes fade{from{opacity:0}}
+@keyframes up{from{transform:translateY(28px);opacity:0}}
 .checks li > div.rowline{width:100%;display:grid;grid-template-columns:28px 1fr auto;gap:12px;align-items:center;min-height:52px;padding:6px 12px;font:var(--body)}
 .checks li[data-st="skip"] .st{box-shadow:inset 0 0 0 2px var(--line)}
 .checks li[data-st="ok"] .why:not(:empty){display:block;padding-top:0}
 /* short messages are pills: near the bottom, above the bar, and they leave by themselves */
 .live-hint{margin-top:6px;min-height:1.4em}
 .live-hint:empty{display:none}
-.note{position:fixed;left:50%;bottom:calc(max(18px,env(safe-area-inset-bottom)) + 76px);transform:translateX(-50%);z-index:60;width:max-content;max-width:min(calc(100% - 32px),520px);min-height:44px;display:flex;align-items:center;gap:4px;padding:4px 0 4px 18px;border-radius:var(--r3);background:var(--ink);color:var(--bg);font:var(--callout);font-weight:600;box-shadow:var(--e2);animation:pillin var(--move) var(--ease)}
+.note{position:fixed;left:50%;bottom:calc(max(18px,env(safe-area-inset-bottom)) + 76px);transform:translateX(-50%);z-index:76;width:max-content;max-width:min(calc(100% - 32px),520px);min-height:44px;display:flex;align-items:center;gap:4px;padding:4px 0 4px 18px;border-radius:var(--r3);background:var(--ink);color:var(--bg);font:var(--callout);font-weight:600;box-shadow:var(--e2);animation:pillin var(--move) var(--ease)}
 .note.dark{background:var(--glass);color:var(--on-glass);box-shadow:var(--glass-edge),var(--e2);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur)}
-.note[data-kind="stay"]{background:var(--end);color:var(--on-end)}
+.note[data-kind="stay"]{padding-left:10px}
+.note[data-kind="stay"]::before{content:"!";flex:none;width:24px;height:24px;margin-right:6px;border-radius:50%;background:var(--end-fill);color:var(--on-end);font:700 15px/24px var(--font-ui);text-align:center}
+:root:has(.sheet:not([hidden])) .note{top:max(12px,calc(env(safe-area-inset-top) + 6px));bottom:auto!important}
 .note button{flex:none;width:44px;height:44px;margin:-4px 0;border-radius:50%;display:grid;place-items:center;color:inherit}
 .note button svg{width:18px;height:18px}
 @keyframes pillin{from{opacity:0;transform:translate(-50%,10px)}to{opacity:1;transform:translate(-50%,0)}}
@@ -527,6 +589,7 @@ button.chip{cursor:pointer}
 #shareSheet .why{display:none;padding:0 4px;font:var(--caption);color:var(--ink-2)}
 #shareSheet .opt.off > .why,#shareSheet .why.said{display:block}
 .sharegrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+@media (min-width:600px) and (max-height:520px){#shareSheet > .menu{max-width:700px}.sharegrid{grid-template-columns:repeat(4,minmax(0,1fr))}.sharegrid .stbtn{padding:14px}}
 #shareSheet .stile{gap:0;border-radius:var(--r3);background:var(--fill);overflow:hidden}
 .stbtn{width:100%;flex:1;display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-height:44px;padding:16px;text-align:left;color:var(--ink);transition:background-color var(--press) var(--ease)}
 button.stbtn:hover:not(:disabled){background:var(--fill)}
@@ -559,10 +622,26 @@ button.stbtn:hover:not(:disabled){background:var(--fill)}
 .linkbanner .words small{display:block;font:var(--caption);color:color-mix(in srgb,var(--on-glass) 70%,transparent);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .linkbanner .btn{flex:none}
 .linkbanner .close{background:color-mix(in srgb,var(--on-glass) 14%,transparent);color:var(--on-glass)}
-/* More and the other sheets: a Title heading and the close button */
-.menu{width:100%;max-width:440px;max-height:calc(100dvh - 32px);overflow:auto;border-radius:var(--r4);background:var(--surface);box-shadow:var(--e2)}
-.menu header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 16px 8px 20px}
-.menu .body{display:flex;flex-direction:column;gap:14px;padding:6px 20px 20px}
+/* Every window is this one shape, in three sizes: a picture of the thing, its name, a line about it, and the close
+   button, which stay put while the rest scrolls under them. On a phone it comes up from the bottom, and a pull on its
+   top puts it away (talk.js). */
+/* (a hair short of solid: a browser that takes a scrolling window for solid leaves its round corners unpainted) */
+.menu{width:100%;max-width:440px;max-height:calc(100dvh - 32px);overflow:auto;border-radius:var(--r4);background:color-mix(in srgb,var(--surface) 99.6%,transparent);box-shadow:var(--e2);outline:none}
+.menu.sz-m{max-width:580px}
+.menu.sz-l{max-width:760px}
+.menu > header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:12px;padding:18px 14px 8px 20px;background:linear-gradient(var(--surface) calc(100% - 10px),transparent)}
+.menu > header:has(> .pic){padding-left:16px}
+.menu > header > .pic{width:48px;height:48px;flex:none}
+.menu > header > div{flex:1;min-width:0}
+.menu > header h2{font:700 22px/27px var(--font-ui);letter-spacing:-.018em;overflow-wrap:anywhere}
+.menu > header p{font:500 14px/19px var(--font-ui);color:var(--ink-2);margin-top:1px}
+.menu > .body{display:flex;flex-direction:column;gap:16px;padding:10px 20px 22px}
+@media (max-width:599px){
+  .menu > header{padding-top:24px;touch-action:none}
+  .menu > header::before{content:"";position:absolute;left:50%;top:9px;width:38px;height:5px;margin-left:-19px;border-radius:var(--round);background:var(--ink-3);opacity:.42}
+}
+/* rows inside a window sit on the soft fill, never white on white */
+.menu .rows{border-radius:20px;background:var(--fill);box-shadow:none}
 .menu .label{font:var(--caption);color:var(--ink-2)}
 .menu .link{margin-top:4px}
 .menu .row .btn{flex:1}
@@ -574,16 +653,15 @@ button.stbtn:hover:not(:disabled){background:var(--fill)}
 .sheet.dark{color:var(--ink)}
 /* Share and Setup over a call float over a face: glass, with the grab bar on a phone */
 #shareSheet.dark > .menu,#moreSheet.dark > .menu{background:color-mix(in srgb,var(--surface) 88%,transparent);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);box-shadow:var(--glass-edge),var(--e2)}
-@media (max-width:699px){#shareSheet > .menu::before,#moreSheet > .menu::before{content:"";display:block;width:38px;height:5px;margin:8px auto 0;border-radius:var(--round);background:var(--ink-3);opacity:.5}}
+#shareSheet.dark > .menu > header,#moreSheet.dark > .menu > header{position:relative;background:none}
 /* Setup: grouped rows (an icon, the words, the value, a chevron); Screen sharing and Your name open in place.
    Each row draws its line on its own top edge, pulled up 1 px, so the first row shown never has one, whichever
    rows a guest or a host doesn't get. */
-#moreSheet .rows{background:var(--fill);box-shadow:none}
 .setrows > *{position:relative;margin-top:-1px}
 .setrows > *::before{content:"";position:absolute;left:51px;right:0;top:0;height:1px;background:var(--line)}
 .setrows .v{flex:none;margin-left:auto;font:var(--callout);font-style:normal;color:var(--ink-2);white-space:nowrap}
 .setrows .v b{font-weight:inherit}
-.setrows .v.good{color:var(--go)}
+.setrows .v.good{color:var(--go-ink)}
 .setrows .v.bad{color:var(--end)}
 .setrows .rowbtn svg:last-child{transition:transform var(--move) var(--ease)}
 .setrows .ring-me[aria-pressed="true"] .v-off,.setrows .ring-me:not([aria-pressed="true"]) .v-on{display:none}
@@ -649,21 +727,25 @@ button.stbtn:hover:not(:disabled){background:var(--fill)}
 .composer .btn.icon{min-height:52px;min-width:52px;flex:none}
 .composer .btn svg{width:22px;height:22px}
 .composer .send{background:var(--them);color:var(--on-them)}
-/* From 900 px wide the chat docks beside the video: a rounded column on the right, and the video (with its bar,
-   dot, tray and pills) moves over to make room, so nothing covers a face. Under 900 px it is the bottom sheet. */
+/* From 900 px wide, and on a phone held sideways, the chat docks beside the video: a rounded column on the right, and the
+   video (with its bar, dot, tray and pills) moves over to make room, so nothing covers a face. Otherwise it is the bottom sheet. */
 /* while the chat is open the video is smaller than the window: the rest of the window is the call's dark, not the page */
 body.chat-open .stage.watch::before{content:"";position:fixed;inset:0;background:var(--bg)}
-@media (min-width:900px){
-  .chat{top:var(--cg-t);right:var(--cg-r);bottom:max(var(--bar-b),calc(var(--kb,0px) + 8px));width:360px;border-left:0;border-radius:var(--r3);background:var(--surface);box-shadow:var(--e1);padding-top:6px;overflow:hidden}
+@media (min-width:900px),(min-width:600px) and (max-height:520px){
+  :root{--chat-w:min(360px,43vw)}
+  .chat{top:var(--cg-t);right:var(--edge-r);bottom:max(var(--bar-b),calc(var(--kb,0px) + 8px));width:var(--chat-w);border-left:0;border-radius:var(--r3);background:var(--surface);box-shadow:var(--e1);padding-top:6px;overflow:hidden}
   .chat .composer{background:var(--surface);padding:10px 12px 12px}
   .chat-list > .msg:first-of-type{margin-top:auto}
-  body.chat-open .stage.watch .viewport{right:calc(360px + var(--cg-r) + 4px)}
-  body.chat-open :is(.note.dark,.linkbanner){left:calc((100% - 364px - var(--cg-r)) / 2)}
+  body.chat-open .stage.watch .viewport{right:calc(var(--chat-w) + var(--edge-r) + 4px)}
+  body.chat-open #watchRoot{--cg-r:8px;--faces-w:clamp(140px,24cqw,320px)}
+  body.chat-open :is(.note.dark,.linkbanner){left:calc((100% - var(--chat-w) - 4px - var(--cg-r)) / 2)}
 }
-@media (max-width:899px){
-  .chat{top:auto;left:0;width:auto;border-left:0;bottom:var(--kb,0px);height:min(58dvh,calc(100dvh - var(--kb,0px) - 64px));border-radius:var(--r4) var(--r4) 0 0;background:var(--surface);box-shadow:var(--e2);padding-top:6px}
+@media (min-width:600px) and (max-height:520px){:root{--chat-w:clamp(286px,38vw,340px)}}
+@media (max-width:899px) and (min-height:521px),(max-width:599px){
+  :root{--chat-h:58dvh}
+  .chat{top:auto;left:0;width:auto;border-left:0;bottom:var(--kb,0px);height:min(var(--chat-h),calc(100dvh - var(--kb,0px) - 64px));border-radius:var(--r4) var(--r4) 0 0;background:var(--surface);box-shadow:var(--e2);padding-top:6px}
   .chat .composer{background:var(--surface)}
-  body.chat-open .stage.watch .viewport{right:0;bottom:58dvh}
+  body.chat-open .stage.watch .viewport{right:0;bottom:var(--chat-h)}
   body.chat-open .dock,body.chat-open .peek{display:none}
 }
 .peek b{font-weight:700}
@@ -696,7 +778,7 @@ body.dropping #watchRoot::after{content:"Drop to send";position:absolute;inset:1
 /* off is a solid light button with the slash, as in the call's bar: a muted mic, a camera that is off */
 .mini-btn[aria-pressed="true"]:not(.cam),.mini-btn.cam:not([aria-pressed="true"]){background:var(--on-glass);color:var(--bg)}
 .mini-btn[aria-pressed="true"]:not(.cam) .slash,.mini-btn.cam:not([aria-pressed="true"]) .slash{display:inline}
-.mini-btn.end{width:56px;border-radius:var(--round);background:var(--end);color:var(--on-end)}
+.mini-btn.end{width:56px;border-radius:var(--round);background:var(--end-fill);color:var(--on-end)}
 .mini-btn.end svg{width:24px;height:24px}
 .mini-btn.stop{width:auto;padding:0 16px;border-radius:var(--round);font:var(--callout);font-weight:600;white-space:nowrap}
 .fw{position:fixed;inset:0;background:var(--bg);color:var(--ink);font-family:var(--font-ui);overflow:hidden;--fw-dot:clamp(56px,38vh,132px)}
@@ -737,17 +819,15 @@ body.dropping #watchRoot::after{content:"Drop to send";position:absolute;inset:1
 /* who is talking: the chip's dot pulses (no outlines on any picture in the call) */
 .who-face b,.who-fig{position:relative}
 /* their character in place of the letter while their camera is off, on a tint of their colour */
-.who-fig{width:clamp(104px,24vmin,156px);aspect-ratio:1;border-radius:50%;background:color-mix(in srgb,var(--semal) 26%,var(--surface));box-shadow:0 0 0 12px var(--fill)}
-.who-fig[data-who=mo]{background:color-mix(in srgb,var(--mo) 22%,var(--surface))}
+.who-fig{width:clamp(104px,24vmin,156px);aspect-ratio:1;border-radius:50%;background:var(--pt-semal);box-shadow:0 0 0 12px var(--fill)}
+.who-fig[data-who=mo]{background:var(--pt-mo)}
 .who-fig:empty,.who-fig:not(:empty) + b{display:none}
 .who-fig-in{position:absolute;inset:0;border-radius:50%;overflow:hidden}
-/* paint:start (the figures' own motion stays as it is: "keep the figures the same", 11 Nov 2026) */
-.who-fig-in svg{display:block;width:100%;height:100%;animation:hello .7s var(--ease) both}
-.who-fig .fig-move{animation:figbob 4s ease-in-out infinite}
-.tile.avatar.talking .who-fig .fig-move{animation:figtalk .8s ease-in-out infinite}
+.who-fig-in{animation:hello .7s var(--ease) both}
+.who-fig .fig-head{background:none;transform-origin:50% 100%;animation:figtalk 5s ease-in-out infinite}
+.tile.avatar.talking .who-fig .fig-head{animation-duration:.9s}
 @keyframes hello{0%{opacity:0;transform:translateY(14%) scale(.9)}60%{opacity:1;transform:translateY(-3%) scale(1.02)}100%{opacity:1;transform:none}}
-@keyframes figtalk{0%,100%{transform:translateY(0)}50%{transform:translateY(-1.5px)}}
-/* paint:end */
+@keyframes figtalk{50%{transform:scale(1.018)}}
 /* Sound: one panel wherever it opens (the call, the Sound sheet outside a call, the faces window). A grouped card
    with the two sliders and the switch, the five mic chips with one line on the chosen one, then Hear myself and Fix
    sound side by side. In a call it is a bottom sheet on a phone and a card above the bar on a wider screen. */
@@ -770,7 +850,8 @@ body.dropping #watchRoot::after{content:"Drop to send";position:absolute;inset:1
 .sound-say{margin:-6px 0 0;padding:0 4px;min-height:17px;font:var(--caption);color:var(--ink-2)}
 .sound-acts{display:flex;gap:10px}
 .sound-testrow{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:stretch;gap:6px}
-.sound-testrow .btn{width:100%;padding:0 14px}
+.sound-testrow .btn{width:100%;padding:0 14px;white-space:nowrap}
+@media (max-width:359px){.sound-testrow .btn{padding:0 6px;gap:6px;font-size:14px}.sound-testrow .btn svg{width:18px;height:18px}}
 .sound-test-say:empty{display:none}
 .sound-fixrow[hidden]{display:none}
 .sndlog{margin:0 20px 12px;font:var(--caption)}
@@ -821,23 +902,31 @@ body.dropping #watchRoot::after{content:"Drop to send";position:absolute;inset:1
 .sound-test-say{padding:0 4px;font:var(--caption);color:var(--ink-2)}
 .sound-row.off{opacity:.45}
 /* the percent stays in the page for a screen reader (with the slider's own value), but is not drawn */
-.sound-pct{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.sound-pct,.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 /* the slider: a 6 px track, the filled part in ink, a 26 px white thumb (--pct is set as it moves) */
-:is(.sound,.ytbar) input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:44px;margin:0;background:transparent;cursor:pointer}
-:is(.sound,.ytbar) input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:var(--round);background:linear-gradient(var(--ink),var(--ink)) 0 0/var(--pct,50%) 100% no-repeat,var(--fill)}
-:is(.sound,.ytbar) input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:26px;height:26px;margin-top:-10px;border:0;border-radius:50%;background:var(--knob);box-shadow:var(--knob-shadow)}
-:is(.sound,.ytbar) input[type=range]::-moz-range-track{height:6px;border-radius:var(--round);background:var(--fill)}
-:is(.sound,.ytbar) input[type=range]::-moz-range-progress{height:6px;border-radius:var(--round);background:var(--ink)}
-:is(.sound,.ytbar) input[type=range]::-moz-range-thumb{width:26px;height:26px;border:0;border-radius:50%;background:var(--knob);box-shadow:var(--knob-shadow)}
-:is(.sound,.ytbar) input[type=range]:disabled{cursor:default}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:44px;margin:0;background:transparent;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:var(--round);background:linear-gradient(var(--ink),var(--ink)) 0 0/var(--pct,50%) 100% no-repeat,var(--fill)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:26px;height:26px;margin-top:-10px;border:0;border-radius:50%;background:var(--knob);box-shadow:var(--knob-shadow)}
+input[type=range]::-moz-range-track{height:6px;border-radius:var(--round);background:var(--fill)}
+input[type=range]::-moz-range-progress{height:6px;border-radius:var(--round);background:var(--ink)}
+input[type=range]::-moz-range-thumb{width:26px;height:26px;border:0;border-radius:50%;background:var(--knob);box-shadow:var(--knob-shadow)}
+input[type=range]:disabled{cursor:default}
 .sound-hint{margin:-4px 0 0;padding:0 4px;font:var(--caption);color:var(--ink-2)}
 .soundpop{max-height:calc(100dvh - 140px);overflow-y:auto;overscroll-behavior:contain}
 @media (max-width:699px){.soundpop{max-height:calc(100dvh - 48px)}}
+/* a phone on its side: the sliders on the left, the mic on the right, nothing to scroll for */
+@media (min-width:600px) and (max-height:520px){
+  .soundpop{left:var(--cg-l);right:var(--cg-r);bottom:max(8px,env(safe-area-inset-bottom));transform:none;width:auto;max-width:720px;margin:0 auto;max-height:calc(100dvh - 16px);padding:6px 18px 18px;border-radius:var(--r4)}
+  .soundpop::before{display:none}
+  .soundpop .sound:has(> .sound-modes){grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:18px;align-items:start}
+  .soundpop .sound:has(> .sound-modes) > *{grid-column:2}
+  .soundpop .sound:has(> .sound-modes) > .sound-card{grid-column:1;grid-row:1 / span 4}
+}
 .fw-sound{max-height:calc(100vh - 80px);overflow-y:auto}
 /* a film together: the real YouTube player on top in a rounded frame, one line of controls that works for both of
    you, their face below it and you in the corner (on a wide screen the film on the left, their face on the right) */
 .ytbox{position:absolute;z-index:2;top:var(--cg-t);left:var(--cg-l);right:var(--cg-r);display:flex;flex-direction:column;gap:8px}
-#watchRoot[data-view=film]{--film-h:min(calc((100cqw - var(--cg-l) - var(--cg-r)) * .5625),calc(56cqh - 68px))}
+#watchRoot[data-view=film]{--film-h:max(200px,min(calc((100cqw - var(--cg-l) - var(--cg-r)) * .5625),calc(56cqh - 68px)))}
 .ytwrap{display:grid;place-items:center}
 .ytfit{position:relative;height:var(--film-h);aspect-ratio:16/9;max-width:100%;border-radius:var(--r3);overflow:hidden;background:var(--surface)}
 .ytframe{position:absolute;inset:0}
@@ -853,19 +942,31 @@ body.dropping #watchRoot::after{content:"Drop to send";position:absolute;inset:1
 .ytbar .btn{flex:none}
 #watchRoot[data-view=film] .bigslot{top:calc(var(--cg-t) + var(--film-h) + 68px)}
 #watchRoot[data-view=film] .hud .top{top:calc(var(--cg-t) + var(--film-h) + 82px)}
-@media (min-aspect-ratio:1/1){
+@container call (min-aspect-ratio:1/1){
   /* the film and its controls sit together in the middle of the left side, no gap between them */
-  #watchRoot[data-view=film]{--side:clamp(220px,30cqw,420px);--film-h:min(calc((100cqw - var(--cg-l) - var(--cg-r) - var(--side) - 8px) * .5625),calc(100cqh - var(--cg-t) - var(--cg-b) - 60px))}
+  #watchRoot[data-view=film] > *{--side:clamp(220px,30cqw,420px);--film-h:max(200px,min(calc((100cqw - var(--cg-l) - var(--cg-r) - var(--side) - 8px) * .5625),calc(100cqh - var(--cg-t) - var(--cg-b) - 60px)))}
   #watchRoot[data-view=film] .ytbox{bottom:var(--cg-b);right:calc(var(--cg-r) + var(--side) + 8px);justify-content:center}
   #watchRoot[data-view=film] .bigslot{top:var(--cg-t);left:auto;width:var(--side)}
   #watchRoot[data-view=film] .hud .top{top:calc(var(--cg-t) + 14px);left:auto;width:calc(var(--side) - 28px)}
 }
+/* a phone with the chat or a game open beside the call: what is being shared keeps the room and the faces step aside;
+   your two faces stand next to each other, so both stay upright */
+@media (max-width:599px),(max-height:520px){
+  body:is(.chat-open,.play-open) #watchRoot:is([data-view=share],[data-view=film]) :is(.bubbles,.dotslot),body:is(.chat-open,.play-open) #watchRoot[data-view=film] .bigslot{display:none}
+  body:is(.chat-open,.play-open) #watchRoot[data-view=share] .bigslot{right:var(--cg-r);bottom:var(--cg-b)}
+  body:is(.chat-open,.play-open) #watchRoot[data-view=film] > *{--side:0px;--film-h:max(200px,min(calc((100cqw - var(--cg-l) - var(--cg-r)) * .5625),calc(100cqh - var(--cg-t) - var(--cg-b) - 60px)))}
+  body:is(.chat-open,.play-open) #watchRoot[data-view=film] .ytbox{right:var(--cg-r)}
+  body:is(.chat-open,.play-open) #watchRoot[data-view=split] .bigslot{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+  body:is(.chat-open,.play-open) #watchRoot[data-view=split] .tile.half > .label{left:10px;top:10px;bottom:auto}
+}
+@media (max-width:599px){body.chat-open:has(#watchRoot[data-view=film]){--chat-h:min(58dvh,calc(100dvh - var(--cg-t) - 284px))}}
 .msg .ytgo{display:flex;margin-top:8px;min-height:44px;padding:0 16px;font:var(--callout);font-weight:600}
 .menu.boardsheet{max-width:1100px}
+.menu.boardsheet[data-part=count]{max-width:440px}
 /* ───────────────────────── TABS: Home, Plans, Hearts (not in a call) ───────────────────────── */
-/* the page scrolls behind the floating bar, so it ends well above it */
-.shell{min-height:100dvh;padding:calc(max(12px,env(safe-area-inset-top)) + 6px) max(16px,env(safe-area-inset-right)) calc(112px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
-.tabpanel{max-width:1100px;margin:0 auto;display:flex;flex-direction:column;gap:14px;min-width:0}
+/* the page scrolls behind the floating bar, so it ends above it */
+.shell{--page-b:calc(var(--tabbar-top) + 10px);display:flex;flex-direction:column;min-height:100dvh;padding:calc(max(12px,env(safe-area-inset-top)) + 6px) max(16px,env(safe-area-inset-right)) var(--page-b) max(16px,env(safe-area-inset-left))}
+.tabpanel{width:100%;max-width:1100px;margin:0 auto;display:flex;flex-direction:column;gap:14px;min-width:0}
 .tabpanel.tab-in{animation:tabin var(--move) var(--ease) both}
 @keyframes tabin{from{opacity:0;transform:translateX(calc(var(--dir,1) * 14px))}to{opacity:1;transform:none}}
 .tabhead{display:flex;flex-direction:column;gap:2px;min-height:56px;justify-content:center}
@@ -873,9 +974,6 @@ body.dropping #watchRoot::after{content:"Drop to send";position:absolute;inset:1
 /* Plans and Hearts: the title with its round add button, or today's count, on the right */
 .tabhead-row{flex-direction:row;align-items:center;justify-content:space-between;gap:12px}
 .tabhead-row .hint{font:var(--callout);color:var(--ink-2);font-variant-numeric:tabular-nums}
-.tabhead-add{width:44px;height:44px}
-.tabhead-add svg{width:22px;height:22px}
-.tophead{min-height:56px}
 button:disabled{opacity:.55;cursor:default}
 /* one floating capsule of three, near the bottom and clear of the home bar; the current tab sits on a soft fill */
 /* where the floating bar's top edge is, measured up from the bottom of the screen: what floats above it (Say it on Plans) reads this */
@@ -887,7 +985,7 @@ button:disabled{opacity:.55;cursor:default}
 .tabbar button[aria-selected="true"]{color:var(--ink)}
 .tabbar button:focus-visible{outline-offset:-2px}
 .tabpill{position:absolute;z-index:0;top:0;bottom:0;width:calc(100% / 3);border-radius:var(--round);background:var(--fill);left:calc(var(--i,0) * 100% / 3);transition:left var(--move) var(--ease)}
-@media (max-width:340px){.tabbar button{gap:5px;padding:0 4px}.tabbar button svg{width:20px;height:20px}}
+@media (max-width:359px){.tabbar button{gap:5px;padding:0 2px;font-size:13px}.tabbar button svg{width:19px;height:19px}}
 /* iPad and Mac (700 px wide and up): the same three tabs become a sidebar on the left, an icon rail up to 900 px and
    then with words, the mark at the top and Calls and setup at the bottom. --side-w is what the page keeps clear of it:
    its width while it shows, 0 when a call, the join screen or the ended screen fills the window. There is no bar at
@@ -897,7 +995,7 @@ button:disabled{opacity:.55;cursor:default}
 @media (min-width:700px){
   :root{--side-size:calc(80px + env(safe-area-inset-left))}
   :root:has(#boardZone:not([hidden])):not(:has(#joinStage:not([hidden]),.endsheet:not([hidden]))){--side-w:var(--side-size);--tabbar-top:env(safe-area-inset-bottom,0px)}
-  .shell{padding:max(24px,calc(env(safe-area-inset-top) + 8px)) max(24px,env(safe-area-inset-right)) calc(32px + env(safe-area-inset-bottom)) calc(var(--side-w) + 24px)}
+  .shell{--page-b:calc(24px + env(safe-area-inset-bottom));padding:max(24px,calc(env(safe-area-inset-top) + 8px)) max(24px,env(safe-area-inset-right)) var(--page-b) calc(var(--side-w) + 24px)}
   .tabbar{left:0;top:0;bottom:0;transform:none;width:var(--side-size);display:flex;flex-direction:column;gap:4px;padding:max(20px,calc(env(safe-area-inset-top) + 8px)) 12px max(16px,env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));border:0;border-right:1px solid var(--line);border-radius:0;box-shadow:none;--side-bg:color-mix(in srgb,var(--surface) 60%,var(--bg));background:var(--side-bg);-webkit-backdrop-filter:none;backdrop-filter:none;overflow-y:auto;overscroll-behavior:contain}
   .tabbar .brand{display:flex;justify-content:center;height:44px;margin-bottom:14px}
   .tabbar .brand .mark .dot{box-shadow:0 0 0 3px var(--side-bg)}
@@ -914,8 +1012,7 @@ button:disabled{opacity:.55;cursor:default}
   #homeSetupBtn{display:none}
   /* sheets and short messages sit over the page, clear of the sidebar */
   .sheet{padding-left:calc(16px + var(--side-w))}
-  .note,#bNote .bb-note{left:calc(50% + var(--side-w) / 2)}
-  :root:has(#boardZone:not([hidden])):not(:has(#joinStage:not([hidden]),.endsheet:not([hidden]))) :is(.note,#bNote .bb-note){bottom:max(24px,calc(env(safe-area-inset-bottom) + 12px),calc(var(--kb,0px) + 12px))}
+  .note{left:calc(50% + var(--side-w) / 2)}
 }
 @media (min-width:900px){
   :root{--side-size:calc(240px + env(safe-area-inset-left))}
@@ -925,14 +1022,7 @@ button:disabled{opacity:.55;cursor:default}
   .tabbar button{justify-content:flex-start;gap:12px;padding:0 12px}
   .tabbar button span{position:static;width:auto;height:auto;overflow:visible;clip-path:none}
 }
-/* the call has ended: a card above whichever tab you're on */
-.endcard{max-width:1100px;margin:0 auto 14px;position:relative;display:flex;align-items:center;gap:12px 16px;flex-wrap:wrap;padding:16px 60px 16px 18px;border-radius:var(--r3);background:var(--surface);box-shadow:var(--e1);animation:rise var(--arrive) var(--ease) both}
-.endcard-words{flex:1 1 220px;min-width:0}
-.endcard p{font:var(--callout);margin-top:2px}
-.endcard-x{position:absolute;top:10px;right:10px}
-.movecard{padding-right:18px}
 .movecard-acts{display:flex;align-items:center;gap:6px 14px;flex-wrap:wrap}
-.movecard-not{min-height:44px;min-width:44px;padding:0 10px;font:var(--callout);color:var(--ink-2);text-decoration:underline;text-underline-offset:3px}
 /* trusted devices: the calm full screen for a device that isn't let in, and the list in Calls and setup */
 .lockout{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;padding:max(24px,env(safe-area-inset-top)) 24px max(24px,env(safe-area-inset-bottom));background:var(--bg);text-align:center}
 .lockout-in{max-width:420px;display:flex;flex-direction:column;align-items:center;gap:14px}
@@ -953,100 +1043,37 @@ button:disabled{opacity:.55;cursor:default}
 .trust-confirm .movecard-acts{margin-top:4px}
 .lockout-code{font:var(--callout);font-weight:600}
 .lockout-rec{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
-.lockout-rec input,.trust-ask input{min-height:44px;width:12em;padding:0 12px;border:1px solid var(--line);border-radius:var(--r2);background:var(--bg);color:var(--ink);font:var(--callout);text-transform:uppercase;letter-spacing:.06em}
+.lockout-rec input,.trust-ask input{min-height:44px;width:12em;padding:0 12px;border:1px solid var(--line);border-radius:var(--r2);background:var(--bg);color:var(--ink);font:var(--body);text-transform:uppercase;letter-spacing:.06em}
 .lockout-in .lockout-rec .btn{margin-top:0}
 .rec-code{letter-spacing:.08em;font-variant-numeric:tabular-nums}
 .note button.note-act{width:auto;padding:0 10px;border-radius:var(--r2);font:inherit;text-decoration:underline;text-underline-offset:3px}
 #trustLockBtn{align-self:flex-start}
 @keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
-/* Home: how they are, the house, both places in one line, one Ring button with a heart, and their latest note */
-#tabHome{max-width:460px;gap:10px}
-/* iPad and Mac: the phone layout, centred, narrow enough that the Ring button shows without a scroll */
-@media (min-width:600px){#tabHome{max-width:clamp(360px,calc((100vh - 270px) / 1.44),460px)}}
-.hometop{display:flex;align-items:flex-start;gap:12px;padding:0 4px;min-height:56px}
-.hometop-words{flex:1;min-width:0}
-.hometop h1{font:var(--title);letter-spacing:-.015em;overflow-wrap:anywhere}
-.hometop p{font:var(--callout);color:var(--ink-2);margin-top:2px}
 .rb.rb44{width:44px;height:44px}
 .rb.rb44 svg{width:20px;height:20px}
-.home-acts{display:flex;flex-direction:column;gap:10px;min-width:0}
-.ringrow{display:flex;gap:10px;align-items:center}
-/* the main button is the other person's colour */
-.ringrow .ringmain{flex:1;min-width:0;padding:0 18px}
-.ringrow .ringmain span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ringrow .rb svg{width:22px;height:22px}
-.ringrow .rb:disabled,.ringrow .ringmain:disabled{opacity:.55}
-.namefield{display:flex;align-items:center;gap:6px;min-height:52px;padding:0 6px 0 18px;border-radius:var(--round);background:var(--fill);font:var(--callout);font-weight:600;color:var(--ink-2)}
-.namefield span{flex:none}
-.namefield input{flex:1;min-width:0;font:var(--body);color:var(--ink);background:transparent;border:0;min-height:48px;padding:0 10px}
-.namefield input::placeholder{color:var(--ink-3)}
-.namefield input:focus{outline:none}
-.namefield:focus-within{box-shadow:0 0 0 2px var(--ink)}
-.linkask{margin:0}
-/* their latest note, in their own words (the voice font); no note in the last day, no card. The ids win over the
-   board's own button reset. */
-#bHomeThink:not(:has(.hnote)){display:none}
-#bHomeThink > .bb-hthink{display:block;padding:0;background:none;box-shadow:none}
-#bHomeThink .hnote{width:100%;display:flex;align-items:center;gap:12px;padding:12px 16px 12px 12px;border-radius:var(--r3);background:var(--surface);box-shadow:var(--e1);text-align:left;color:var(--ink)}
-#bHomeThink .hnote-fig{width:44px;height:44px;border-radius:50%;overflow:hidden;flex:none;background:color-mix(in srgb,var(--mo) 20%,var(--surface))}
-#bHomeThink .hnote-fig.bb-fig-semal{background:color-mix(in srgb,var(--semal) 26%,var(--surface))}
-#bHomeThink .hnote-fig svg{width:100%;height:100%;display:block}
-#bHomeThink .hnote-words{display:flex;flex-direction:column;gap:2px;min-width:0}
-#bHomeThink .hnote-from{font:var(--caption);color:var(--ink-2)}
-#bHomeThink .hnote-text{font:var(--body);font-family:var(--font-voice);font-style:italic;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow-wrap:anywhere}
-#bHomeThink .hnote:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
-/* on a phone the cards' box is not drawn: its parts are the line, the Ring row and the note, as above */
-.home-cards{display:contents}
-.nd-wx2,#homeHeartBtn span{display:none}
-/* iPad and Mac (with the sidebar): Home lays out by its own width. Up to 840 px of it (an iPad held upright) the
-   phone's tall house, bigger and centred, the cards in two columns under it; from 840 px (an iPad on its side, a Mac)
-   one long roof over three rooms in a row and the cards in one row: Ring with Send a heart, each place with its time
-   and weather, and their note. */
-@media (min-width:700px){
-  #tabHome{max-width:1100px;gap:16px;container:home / inline-size}
-  .hometop{padding:0} /* its title lines up with the Plans and Hearts titles */
-  .home-cards{display:grid;gap:14px;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"ring note" "lon la"}
-  .home-cards:not(:has(#bHomeThink .hnote)){grid-template-areas:"ring lon" "ring la"}
-  .home-cards .nd-words{display:contents}
-  .home-cards .nd-words p,.home-cards .home-acts{border-radius:var(--r3);background:var(--surface);box-shadow:var(--e1)}
-  .home-cards .nd-words p{grid-area:lon;display:flex;flex-direction:column;justify-content:center;gap:2px;min-width:0;margin:0;padding:14px 18px}
-  .home-cards .nd-words p + p{grid-area:la}
-  .home-cards .nd-words b{font:var(--caption);color:var(--ink-2)}
-  .home-cards .nd-words span[id^=ndTime]{font:var(--title);color:var(--ink);font-variant-numeric:tabular-nums}
-  .home-cards .nd-words :is(#ndWxMo,#ndWxSemal){display:none}
-  .home-cards .nd-words .nd-wx2{display:block;font:var(--callout);color:var(--ink-2);overflow:hidden;text-overflow:ellipsis}
-  .home-cards .home-acts{grid-area:ring;justify-content:center;padding:16px}
-  .ringrow{flex-direction:column;align-items:stretch}
-  .ringrow .ringmain{flex:none}
-  /* the heart beside Ring becomes Send a heart, in words */
-  .ringrow #homeHeartBtn{width:auto;height:auto;min-height:52px;display:flex;align-items:center;justify-content:center;gap:9px;padding:0 18px;border-radius:var(--round);font:var(--headline)}
-  #homeHeartBtn span{display:inline}
-  /* their note: a card of its own, their words bigger, without the little figure */
-  #bHomeThink{grid-area:note;display:grid}
-  #bHomeThink > .bb-hthink{display:grid;align-items:stretch}
-  #bHomeThink .hnote{padding:16px 18px}
-  #bHomeThink .hnote-fig{display:none}
-  #bHomeThink .hnote-words{gap:6px}
-  #bHomeThink .hnote-text{font:var(--title);font-family:var(--font-voice);font-style:italic;font-weight:400;letter-spacing:0}
-}
-@container home (max-width:839.98px){
-  /* one column, centred, as big as the page allows while Ring stays in view */
-  #tabHome > :is(.hometop,.linkask,.house,.home-cards){width:100%;max-width:max(460px,calc((100vh - 628px) * 1.72));margin-inline:auto}
-}
-@container home (min-width:840px){
-  .home-cards{grid-template-columns:minmax(0,1.25fr) minmax(0,.8fr) minmax(0,.8fr) minmax(0,1.35fr);grid-template-areas:"ring lon la note"}
-  .home-cards:not(:has(#bHomeThink .hnote)){grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr);grid-template-areas:"ring lon la"}
-}
-}
+.lostpart{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px;text-align:center;font:var(--headline)}
+.lostpart p{max-width:22em}
 /* Calls and setup: grouped rows that each show their state */
 .setupsheet .body{gap:12px}
+/* the look of the app: like the light outside, or held to one of the two; each is a little sky */
+.looks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:6px;border-radius:20px;background:var(--fill)}
+.looks button{display:flex;flex-direction:column;align-items:center;gap:7px;min-width:0;padding:6px 6px 9px;border-radius:15px;font:600 14px/18px var(--font-ui);color:var(--ink-2);transition:background-color var(--press) var(--ease),color var(--press) var(--ease)}
+.looks button[aria-checked=true]{background:var(--raised);color:var(--ink);box-shadow:var(--e1)}
+.looks i{position:relative;width:100%;height:44px;border-radius:10px;overflow:hidden;background:linear-gradient(#90C0F0,#C3DDF5 60%,#EBF3FA)}
+.looks i::after{content:"";position:absolute;left:50%;top:13px;width:18px;height:18px;margin-left:-9px;border-radius:50%;background:#FFF6DC;box-shadow:0 0 0 5px rgba(255,246,220,.3)}
+.looks [data-look=dark] i{background:linear-gradient(#0C1230,#20265A 60%,#4A4078)}
+.looks [data-look=dark] i::after{background:none;box-shadow:inset -5px -2px 0 0 #F4EFDD}
+.looks [data-look=sky] i{background:linear-gradient(100deg,#9AC4EE 48%,#141C46 52%)}
+.looks [data-look=sky] i::after{background:linear-gradient(100deg,#FFF6DC 50%,#F4EFDD 50%);box-shadow:none}
 .rowbtn .rv{flex:none;max-width:45%;font:var(--callout);color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.rowbtn .rv[data-ok]{color:var(--go)}
-.rowbtn .rv[data-bad]{color:var(--end)}
+.rowbtn .rv[data-ok]{color:var(--go-ink)}
+.rowbtn .rv[data-bad]{color:var(--end);max-width:52%}
 .rowbtn .rv:empty{display:none}
+.rowin input{flex:none;width:54%;min-height:40px;padding:0;border:0;background:none;color:var(--ink);font:var(--body);text-align:right}
+.rowin input:focus{outline:none}
+.rowin:focus-within{box-shadow:inset 0 0 0 2px var(--ink);border-radius:var(--r2)}
 .rowbtn .rv + svg{margin-left:-6px}
 /* the calendar sheet: the month with full-size days, a dot in each person's colour for their plans */
-.hsheet .body{gap:12px}
 .hcal-names,.hcal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
 .hcal-names span{display:grid;place-items:center;height:24px;font:var(--caption);color:var(--ink-3)}
 .hcal-day{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:48px;border-radius:var(--r2);color:var(--ink);transition:background-color var(--press) var(--ease)}
@@ -1064,7 +1091,7 @@ button:disabled{opacity:.55;cursor:default}
 .hnext small{display:block;font:var(--caption);color:var(--ink-2);margin-top:2px}
 .hnext span{min-width:0;flex:1}
 .hnext svg{width:18px;height:18px;align-self:center;color:var(--ink-3);flex:none}
-.hwide{max-width:none}
+.menu .btn.big{max-width:none}
 /* the to-do sheet: each row one full-size tap to tick it; swipe a row left to delete it */
 .hlist{background:var(--surface-2);box-shadow:none}
 .hlist:empty{display:none}
@@ -1081,20 +1108,28 @@ button:disabled{opacity:.55;cursor:default}
 .hrow-words b{display:block;font:var(--body);overflow-wrap:anywhere}
 .hrow-words small{display:block;font:var(--caption);color:var(--ink-2)}
 .hrow.done .hrow-words b{color:var(--ink-3);text-decoration:line-through}
-.hrow-del{position:absolute;z-index:0;right:0;top:0;bottom:0;width:96px;display:grid;place-items:center;background:var(--end);color:var(--on-end);font:var(--callout);font-weight:600}
+.hrow-del{position:absolute;z-index:0;right:0;top:0;bottom:0;width:96px;display:grid;place-items:center;background:var(--end-fill);color:var(--on-end);font:var(--callout);font-weight:600}
 .hrow-del svg{display:none}
-.hrow:not(.open):not(:has(:focus-visible)) .hrow-del{visibility:hidden}
-/* with a keyboard, Delete shows under the row instead */
-.hrow:has(:focus-visible):not(.open) .hrow-del{position:static;width:100%;min-height:44px;visibility:visible}
-/* with a mouse there is no swipe: a quiet cross at the row's end, on hover */
+.hrow:not(.open):not(:has(:focus-visible)) .hrow-del{opacity:0;pointer-events:none} /* unseen, yet Tab still reaches it */
+/* with a mouse or a keyboard there is no swipe: a quiet cross at the row's end */
+.hrow:not(.open):has(:focus-visible) .hrow-del{opacity:1;pointer-events:auto;left:auto;right:6px;top:50%;bottom:auto;z-index:2;width:44px;height:44px;margin-top:-22px;border-radius:50%;background:none;color:var(--ink-3)}
+.hrow:not(.open):has(:focus-visible) .hrow-del svg{display:block;width:20px;height:20px}
+.hrow:not(.open):has(:focus-visible) .hrow-del span{display:none}
+.hrow:has(:focus-visible) .hrow-go{padding-right:56px}
 @media (hover:hover) and (pointer:fine){
-  .hrow:not(.open):hover .hrow-del{visibility:visible;left:auto;right:6px;top:50%;bottom:auto;z-index:2;width:44px;height:44px;margin-top:-22px;border-radius:50%;background:none;color:var(--ink-3)}
+  .hrow:not(.open):hover .hrow-del{opacity:1;pointer-events:auto;left:auto;right:6px;top:50%;bottom:auto;z-index:2;width:44px;height:44px;margin-top:-22px;border-radius:50%;background:none;color:var(--ink-3)}
   .hrow:not(.open):hover .hrow-del:hover{background:var(--fill);color:var(--ink)}
   .hrow:not(.open):hover .hrow-del svg{display:block;width:20px;height:20px}
   .hrow:not(.open):hover .hrow-del span{display:none}
   .hrow:hover .hrow-go{padding-right:56px}
 }
-#todoSheet .menu{margin-bottom:var(--kb,0px)}
+/* the phone's keyboard is up: a window sits in what is left of the screen, and the box you type in stays in view with its button */
+.kb-up .sheet:not(.gm-sheet){padding-top:calc(var(--vt,0px) + 8px);padding-bottom:var(--kb,0px)}
+.kb-up .sheet:not(.gm-sheet) > .menu,.kb-up .sheet:not(.gm-sheet) > .check{max-height:100%;padding-bottom:0}
+.sheet :is(textarea,input:not([type=range],[type=checkbox])){scroll-margin:16px 0 84px}
+.kb-up .sheet .bb-form{display:flex;flex-direction:column}
+.kb-up .sheet :is(.bb-form > .bb-primary,.btn.primary.wide):not(.gm-sheet *){position:sticky;bottom:12px;z-index:2;box-shadow:0 0 0 12px var(--surface)}
+.kb-up .sheet .bb-form > .bb-acts{position:sticky;bottom:0;z-index:2;margin:-12px 0;padding:12px 0;background:linear-gradient(color-mix(in srgb,var(--surface) 0%,transparent),var(--surface) 12px)}
 .hadd{position:relative;display:flex;align-items:center;gap:8px;min-height:52px;padding:0 4px 0 48px;border-radius:var(--round);background:var(--fill)}
 .hadd > svg{position:absolute;left:16px;top:50%;width:22px;height:22px;margin-top:-11px;color:var(--ink-2)}
 .hadd input{flex:1;min-width:0;min-height:48px;font:var(--body);color:var(--ink);background:transparent;border:0}
@@ -1117,300 +1152,75 @@ button:disabled{opacity:.55;cursor:default}
 .rowbtn + .rowbtn{position:relative}
 .rowbtn + .rowbtn::before{content:"";position:absolute;left:51px;right:0;top:0;height:1px;background:var(--line)}
 .rowbtn[aria-pressed="true"] svg:first-child{color:var(--go)}
-/* paint:start (the figures and the TV room keep their own motion and paint) */
-/* the figures: motion lives on their outer groups, never in the drawings */
+/* the figures: a head is a picture on its own light */
 .fig{display:block;overflow:visible}
-.fig-move,.fig-pose,.fig-hands{transform-box:fill-box;transform-origin:50% 100%}
-.fig-pose{transition:transform 1.1s var(--ease)}
-.bb-sky .fig-move,.fig-pair .fig-move,.fig-pair .fig-hands,.fig-sofa .fig-move,.fig-sofa .fig-hands,.tv-room .fig-move{animation:figbob 4s ease-in-out infinite}
-.bb-sky + .bb-sky .fig-move,.tv-room .fig-semal{animation-delay:-2s}
-.fig-sofa .fig-mo > .fig-pose{animation:leanr 7s ease-in-out infinite}
-.fig-sofa .fig-semal > .fig-pose{animation:leanl 7s ease-in-out infinite}
-.fig-lean-r > .fig-pose{transform:rotate(4deg)}
-.fig-lean-l > .fig-pose{transform:rotate(-4deg)}
-.fig-move.fig-glad{animation:glad .9s var(--ease)}
-@keyframes figbob{0%,100%{transform:translateY(0)}50%{transform:translateY(-2px)}}
-@keyframes leanr{0%,100%{transform:rotate(0)}50%{transform:rotate(2.5deg)}}
-@keyframes leanl{0%,100%{transform:rotate(0)}50%{transform:rotate(-2.5deg)}}
-@keyframes glad{0%,100%{transform:translateY(0)}35%{transform:translateY(-6px)}65%{transform:translateY(0)}82%{transform:translateY(-2px)}}
-/* the Calls room: he lifts the remote, the TV clicks on, she leans on his shoulder */
-.tv-room .tv-on{opacity:0}
-.tv-room .tv-glow{opacity:0;transition:opacity .6s ease}
-/* the remote rests low in his lap, behind the sofa back, and lifts up toward the TV */
-.tv-arm{transform-box:fill-box;transform-origin:50% 92%;transform:rotate(-80deg);transition:transform .55s var(--ease)}
-.tv-room.tv-go .tv-arm{transform:rotate(18deg)}
-.tv-room.tv-go .tv-on{animation:tvclick .5s .42s both}
-.tv-room.tv-go .tv-glow{opacity:.55;transition-delay:.5s}
-.tv-room.tv-go .fig-semal > .fig-pose{transform:rotate(-5deg);transition-delay:.3s}
-@keyframes tvclick{0%{opacity:0}30%{opacity:1}45%{opacity:.7}60%,100%{opacity:1}}
+.fig-head{width:100%;height:100%;object-fit:cover;object-position:50% 100%;background:var(--pt-semal)}
+.fig-head[data-fig=mo]{background:var(--pt-mo)}
 .tvfx{position:fixed;inset:0;z-index:90;pointer-events:none}
-.tvfx-pane{position:absolute;inset:0;background:var(--bg);overflow:hidden}
 .tvfx-screen{position:absolute;inset:0;background:var(--bg);will-change:clip-path}
 /* paint:end */
-/* paint:start (the house drawing keeps its own paint) */
-/* ───────────────────────── Home A, "a kitchen downstairs": one house ───────────────────────── */
-/* Upstairs, two rooms side by side: Mo's London room on the left, Semal's LA room on the right, each with its clock,
-   its city picture, a window with that city's weather and day or night, a lamp that is off from 11 pm to 6 am there,
-   and its figure. Downstairs, one shared kitchen: the calendar on the wall and the To do note on the fridge, big
-   enough to read. Nothing stands in front of anything and nothing hides behind a figure. ("the house style i like
-   becaise the calender/ the to do list ect has functionality, keep that functionality", 11 Nov 2026.)
-   The house keeps its own paint, all in --house-* variables here; around the frame is the system. In dark mode it is
-   a night house: a dark roof and frame, lit rooms warm and a little dimmer. A room with its lamp off is moonlit blue. */
-.house{position:relative;min-width:0;
-  --house-roof:#8C4B3B;--house-roof-edge:#6F3A2E;--house-chim:#8A5A48;--house-chim-cap:#6F4537;--house-smoke:#D8CFC3;
-  --house-frame:#5A4236;--house-frame-edge:#4A3329;--house-under:0 0 0 transparent;
-  --house-wall-mo:#CBD4D0;--house-wall-semal:#E8D3B5;--house-wall-kit:#E6DECD;--house-tile:rgba(90,66,54,.08);
-  --house-floor:#B98E67;--house-floor-kit:#A98561;--house-trim:#EEE6DA;--house-wf:#F1EBE1;
-  --house-glow:rgba(255,226,170,.62);--house-glow-end:transparent;
-  --house-off-wall:#2C3252;--house-off-floor:#463C57;--house-off-trim:#4E4766;--house-off-wf:#4D4766;--house-off-shade:#544C6C;
-  --house-shade:#F6D9AE;--house-shade-glow:rgba(255,214,140,.9);--house-cord:#5A4236;
-  --house-paper:#FFF9EF;--house-note:#FFFDF6;--house-ink:#3B2C24;--house-red:#A8462A;--house-on-red:#FFFFFF;--house-magnet:#C8573C;
-  --house-fridge-a:#F3F1EC;--house-fridge-b:#E1DDD5;--house-clock:#FFFDF8;--house-tag:#FFF6E6;--house-tag-ink:#6B3B2A;
-  --house-lit:none;--house-dim:brightness(.66) saturate(.85);--house-fig-dim:brightness(.7) saturate(.85)}
-@media (prefers-color-scheme:dark){
-  .house{--house-roof:#5E352C;--house-roof-edge:#48271F;--house-chim:#573A30;--house-chim-cap:#43291F;--house-smoke:#6B6158;
-    --house-frame:#2E221D;--house-frame-edge:#221814;--house-under:0 34px 60px -26px rgba(255,186,104,.34);
-    --house-wall-mo:#B3B8AE;--house-wall-semal:#CDB796;--house-wall-kit:#C9BFAB;
-    --house-floor:#9C7654;--house-floor-kit:#8E6E4E;--house-trim:#D2C8B8;--house-wf:#D8CFC0;
-    --house-glow:rgba(255,214,140,.8);--house-glow-end:rgba(40,24,10,.16);
-    --house-off-wall:#1D2240;--house-off-floor:#2E2740;--house-off-trim:#383250;--house-off-wf:#373150;
-    --house-paper:#F3EAD8;--house-note:#F3EAD8;--house-lit:brightness(.94)}
-}
-/* the roof and its chimney */
-.nd-top{position:relative;height:46px}
-.nd-roof{position:absolute;left:0;bottom:0;width:100%;height:46px;display:block}
-.nd-roof-a{fill:var(--house-roof)}
-.nd-roof-b{stroke:var(--house-roof-edge)}
-.nd-chimney{position:absolute;top:5px;right:16%;width:20px;height:30px;background:var(--house-chim);box-shadow:0 -5px 0 -1px var(--house-chim-cap)}
-.nd-smoke{position:absolute;top:-20px;right:calc(16% + 1px);width:18px;height:22px}
-.nd-smoke i{position:absolute;left:4px;bottom:0;width:10px;height:10px;border-radius:50%;background:var(--house-smoke);animation:ndsmoke 5s ease-out infinite}
-.nd-smoke i + i{animation-delay:-2.5s}
-@keyframes ndsmoke{0%{transform:translate(0,0) scale(.6);opacity:0}20%{opacity:.9}100%{transform:translate(6px,-22px) scale(1.5);opacity:0}}
-/* the frame: one line weight, one soft shadow (and at night, warm light spilling below) */
-.nd-frame{position:relative;padding:6px;border-radius:0 0 6px 6px;background:var(--house-frame);box-shadow:0 8px 0 -2px var(--house-frame-edge),var(--house-under)}
-.nd-up{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
-/* a room: everything is placed in widths of the room, so the room keeps its shape at any phone size */
-.nd-room{--wall:var(--house-wall-mo);--floor:var(--house-floor);--trim:var(--house-trim);--wf:var(--house-wf);--lx:22%;
-  position:relative;aspect-ratio:169/196;container-type:inline-size;overflow:hidden;border-radius:2px;background-color:var(--wall);
-  background-image:repeating-linear-gradient(90deg,rgba(255,255,255,.2) 0 2px,transparent 2px 14px)}
-/* London: sage stripes; Los Angeles: warm sand with little dots */
-.nd-room[data-who=semal]{--wall:var(--house-wall-semal);--lx:78%;background-image:radial-gradient(circle,rgba(255,255,255,.36) 1.6px,transparent 2.2px);background-size:16px 16px}
-.nd-room::before,.nd-kit::before{content:"";position:absolute;inset:0;background:radial-gradient(circle at var(--lx,50%) 4%,var(--house-glow),var(--house-glow-end) 62%);pointer-events:none}
-/* lamp off (11 pm to 6 am there): moonlit blue, the shade dark, no glow */
-.nd-room[data-light=off]{--wall:var(--house-off-wall);--floor:var(--house-off-floor);--trim:var(--house-off-trim);--wf:var(--house-off-wf);background-image:none}
-.nd-room[data-light=off]::before{opacity:0}
-.nd-floor{position:absolute;left:0;right:0;bottom:0;height:13cqw;background:var(--floor);border-top:3cqw solid var(--trim)}
-/* the light: a lamp hanging from the ceiling, lit or not, toward the outer wall so the paper chain hangs between the
-   two lamps and never in front of one */
-.nd-lamp{position:absolute;top:0;left:var(--lx);width:15.4cqw;margin-left:-7.7cqw;height:16.6cqw;pointer-events:none}
-.nd-lamp::before{content:"";position:absolute;left:50%;top:0;width:2px;margin-left:-1px;height:8.3cqw;background:var(--house-cord)}
-/* the shade's rim in the house's line colour, so a lit shade still reads on the warm Los Angeles wall */
-.nd-lamp::after{content:"";position:absolute;left:0;bottom:0;width:100%;height:8.3cqw;background:linear-gradient(var(--house-shade) calc(100% - 2px),var(--house-cord) 0);clip-path:polygon(25% 0,75% 0,100% 100%,0 100%);filter:drop-shadow(0 4px 6px var(--house-shade-glow))}
-.nd-room[data-light=off] .nd-lamp::after{background:linear-gradient(var(--house-off-shade) calc(100% - 2px),var(--house-cord) 0);filter:none}
-/* The heart wall: each heart sent in the last 24 hours, on the wall of the one it was sent to, only ever on bare wall.
-   A strong red with a paper edge, so it reads at phone size on either wallpaper and with the light off. */
-.nd-hearts{position:absolute;inset:0;pointer-events:none}
-.nd-heart{position:absolute;display:block;aspect-ratio:24/22;transform:rotate(var(--r,0deg));color:#D63C2C}
-.nd-heart svg{display:block;width:100%;height:100%;overflow:visible;fill:currentColor;stroke:#FFF6E6;stroke-width:2.4;stroke-linejoin:round;paint-order:stroke}
-.nd-room[data-light=off] .nd-heart{filter:brightness(.82)}
-.nd-heart.pop{animation:ndheartpop .7s cubic-bezier(.3,1.5,.5,1) both}
-@keyframes ndheartpop{0%{transform:rotate(var(--r,0deg)) scale(0);opacity:0}100%{transform:rotate(var(--r,0deg)) scale(1);opacity:1}}
-/* the window, low on the wall beside the figure */
-.nd-win{position:absolute;top:53.2cqw;left:5.9cqw;width:47.3cqw;height:43.8cqw;overflow:hidden;border:5px solid var(--wf);border-radius:3px;box-shadow:0 3px 0 -1px rgba(0,0,0,.14);
-  --house-sky:#9CC3DD;--house-low:#D5E6EC;--far:#7F8C95;--cloud:#F2F4F5;background:linear-gradient(var(--house-sky),var(--house-low))}
-.nd-room[data-who=semal] .nd-win{left:auto;right:5.9cqw}
-.nd-win::before,.nd-win::after{content:"";position:absolute;z-index:3;background:var(--wf)}
-.nd-win::before{left:calc(50% - 2px);top:0;bottom:0;width:4px}
-.nd-win::after{top:calc(50% - 2px);left:0;right:0;height:4px}
-.nd-win > *{position:absolute;display:block;pointer-events:none}
-.nd-win[data-sky=grey]{--house-sky:#AEB9BE;--house-low:#CDD4D6;--cloud:#DDE2E4}
-.nd-win[data-wx=thunder]{--house-sky:#717986;--house-low:#99A0A8;--cloud:#B4BAC0}
-.nd-win[data-sky=night]{--house-sky:#1C2342;--house-low:#323B63;--far:#141932;--cloud:#545B78}
-.w-sun,.w-moon{top:12%;right:14%;width:clamp(12px,26%,40px);aspect-ratio:1;display:none}
-.w-sun{fill:#F2C46F}
-.w-moon{fill:#F1E6C8}
-.w-stars{inset:0 0 50% 0;width:100%;height:50%;fill:#F1E6C8;display:none}
-.nd-win[data-sky=day]:is([data-wx=clear],[data-wx=part],[data-wx=none]) .w-sun{display:block}
-.nd-win[data-sky=night]:is([data-wx=clear],[data-wx=part],[data-wx=none]) :is(.w-moon,.w-stars){display:block}
-.w-cloud{top:16%;left:4%;width:62%;height:auto;fill:var(--cloud);display:none;animation:nddrift 14s ease-in-out infinite alternate}
-.w-cloud.c2{top:34%;left:auto;right:-8%;width:54%;animation-duration:18s;animation-direction:alternate-reverse}
-.nd-win[data-wx=part] .w-cloud.c1,.nd-win:is([data-wx=cloud],[data-wx=drizzle],[data-wx=rain],[data-wx=thunder],[data-wx=snow]) .w-cloud{display:block}
-@keyframes nddrift{from{transform:translateX(-6%)}to{transform:translateX(8%)}}
-.w-far{left:0;bottom:0;width:100%;height:30%;fill:var(--far)}
-.w-palm{left:4%;bottom:0;height:62%;width:auto;aspect-ratio:60/90;fill:var(--far)}
-.w-palm.p2{left:auto;right:8%;height:46%}
-.w-fall{inset:0;width:100%;height:100%;display:none}
-.w-fall rect{animation:ndfall 1s linear infinite}
-.nd-win:is([data-wx=rain],[data-wx=thunder]) .w-rain,.nd-win[data-wx=drizzle] .w-drizzle,.nd-win[data-wx=snow] .w-snow{display:block}
-.w-drizzle rect{animation-duration:2.6s}
-.w-snow rect{animation-duration:12s}
-@keyframes ndfall{from{transform:translateY(0)}to{transform:translateY(240px)}}
-.w-fog{left:-30%;width:160%;height:14%;border-radius:999px;background:rgba(236,240,241,.7);display:none;animation:ndfog 16s ease-in-out infinite alternate}
-.w-fog.f1{top:38%}.w-fog.f2{top:64%;animation-direction:alternate-reverse}
-.nd-win[data-wx=fog] .w-fog{display:block}
-.nd-win[data-sky=night] .w-fog{background:rgba(120,128,160,.55)}
-@keyframes ndfog{from{transform:translateX(-10%)}to{transform:translateX(10%)}}
-.w-flash{inset:0;background:#FFFFFF;opacity:0;display:none;z-index:2;animation:ndflash 7s linear infinite}
-.nd-win[data-wx=thunder] .w-flash{display:block}
-@keyframes ndflash{0%,90%,94%,97%,100%{opacity:0}92%{opacity:.75}95.5%{opacity:.45}}
-/* the clock and the framed picture of the city, with its name under it, high on the wall */
-.nd-clock{position:absolute;top:20.1cqw;left:7.1cqw;width:17.75cqw;aspect-ratio:1}
-.nd-room[data-who=semal] .nd-clock{left:auto;right:5.9cqw}
-.nd-clock svg{display:block;width:100%;height:100%}
-.nd-clock circle{fill:var(--house-clock);stroke:var(--house-frame);stroke-width:3}
-.nd-room[data-light=off] .nd-clock circle{fill:#CFCBE0;stroke:#2A2440}
-.nd-clock path{stroke:var(--house-ink);stroke-width:2.6;stroke-linecap:round;transform-origin:20px 20px}
-.nd-clock .h-hr{stroke-width:3}
-.nd-pic{position:absolute;top:19.5cqw;left:28.4cqw;width:23.7cqw;pointer-events:none;display:flex;flex-direction:column;align-items:center;gap:3px}
-.nd-room[data-who=semal] .nd-pic{left:auto;right:27.2cqw;align-items:flex-end}
-.nd-pic svg{display:block;width:100%;height:auto;aspect-ratio:4/3;border:3px solid var(--house-frame);box-shadow:0 2px 4px -2px rgba(0,0,0,.45);background:#fff}
-.nd-pic b{font-size:10px;line-height:13px;font-weight:700;color:var(--house-ink);background:var(--house-paper);border-radius:2px;padding:0 5px;white-space:nowrap;box-shadow:0 1px 3px -1px rgba(0,0,0,.4)}
-.nd-room[data-light=off] :is(.nd-pic,.nd-heart){filter:var(--house-dim)}
-/* the two of you; tap yours and it waves. Their figure is never see-through: the lamp being off says it is late. */
-.nd-cal,.nd-fridge,.nd-chain,.nd-fig{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
-.nd-fig{position:absolute;top:36.1cqw;right:4.7cqw;height:74.6cqw;aspect-ratio:102/188;padding:0;transform-origin:50% 100%}
-.nd-room[data-who=semal] .nd-fig{right:auto;left:4.7cqw}
-.nd-fig svg.fig{display:block;width:100%;height:100%;filter:var(--house-lit)}
-.nd-room[data-light=off] .nd-fig svg.fig{filter:var(--house-fig-dim)}
-.nd-fig .fig-move{animation:figbob 4s ease-in-out infinite}
-.nd-room[data-who=semal] .nd-fig .fig-move{animation-delay:-2s}
-.nd-fig:disabled{cursor:default;opacity:1}
-.nd-fig.wave{animation:ndwave 1.4s var(--ease)}
-.nd-fig .nd-hand{position:absolute;right:-16%;top:30%;width:34%;height:auto;aspect-ratio:1;transform-origin:20% 90%;opacity:0;pointer-events:none}
-.nd-room[data-who=semal] .nd-fig .nd-hand{right:auto;left:-16%;transform-origin:80% 90%}
-.nd-fig.wave .nd-hand{animation:ndhand 1.4s var(--ease)}
-@keyframes ndwave{0%,100%{transform:rotate(0)}20%,60%{transform:rotate(3deg)}40%,80%{transform:rotate(-2deg)}}
-@keyframes ndhand{0%{opacity:0;transform:rotate(0)}12%{opacity:1}25%,55%{transform:rotate(-24deg)}40%,70%{transform:rotate(14deg)}85%{opacity:1;transform:rotate(0)}100%{opacity:0}}
-/* the paper chain across both rooms counts down the days; its tag says how many */
-.nd-chain{position:absolute;z-index:4;top:12px;left:50%;width:var(--chain,80%);max-width:calc(100% - 20px);height:44px;transform:translateX(-50%);display:block}
-.nd-chain svg{display:block;width:100%;height:18px}
-.nd-tag{position:absolute;left:50%;top:9px;transform:translateX(-50%) rotate(-4deg);padding:2px 9px;border-radius:3px;background:var(--house-tag);color:var(--house-tag-ink);font-family:var(--font-voice);font-style:italic;font-size:15px;line-height:20px;white-space:nowrap;box-shadow:0 2px 6px -3px rgba(0,0,0,.5)}
-/* downstairs: one shared kitchen across the whole width. The calendar hangs on the wall; the fridge stands on the floor. */
-.nd-kit{--lx:62%;position:relative;margin-top:8px;display:flex;align-items:flex-start;gap:14px;padding:8px 12px 20px;border-radius:2px;overflow:hidden;
-  background-color:var(--house-wall-kit);background-image:linear-gradient(var(--house-tile) 1px,transparent 1px),linear-gradient(90deg,var(--house-tile) 1px,transparent 1px);background-size:24px 24px}
-.nd-kit .nd-floor{height:22px;border-top-width:5px;--floor:var(--house-floor-kit);--trim:var(--house-trim)}
-/* the calendar: the month at 13 px, today ringed, a dot on days with plans, the next plan in a line under it */
-.nd-cal{position:relative;z-index:1;flex:0 1 59%;min-width:0;margin-bottom:7px;border-radius:4px;background:var(--house-paper);box-shadow:0 5px 12px -6px rgba(40,20,10,.6);color:var(--house-ink);text-align:center;overflow:hidden;line-height:1;display:block;transition:transform .25s var(--ease)}
-.nd-cal-m{display:grid;place-items:center;height:28px;background:var(--house-red);color:var(--house-on-red);font-size:15px;font-weight:700;white-space:nowrap}
-.nd-cal-g{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));padding:0 4px;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
-.nd-cal-g i{position:relative;display:grid;place-items:center;height:22px;font-style:normal}
-.nd-cal-g .wd{color:var(--house-red);font-weight:700}
-.nd-cal-g .t{color:var(--house-red)}
-.nd-cal-g .t::before{content:"";position:absolute;left:50%;top:50%;width:23px;height:23px;transform:translate(-50%,-50%);border-radius:50%;box-shadow:inset 0 0 0 2px var(--house-red)}
-.nd-cal-g .p::after{content:"";position:absolute;left:50%;bottom:0;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:var(--house-red)}
-.nd-cal-next{display:grid;place-items:center;height:30px;margin-top:3px;padding:0 6px;border-top:1px solid rgba(59,44,36,.14);font-family:var(--font-voice);font-style:italic;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.nd-cal-next:empty{visibility:hidden}
-/* the fridge, and the To do note held on it by a magnet */
-.nd-fridge{position:relative;z-index:1;flex:0 1 36.6%;min-width:0;margin-left:auto;margin-top:16px;align-self:stretch;min-height:150px;border-radius:10px 10px 4px 4px;background:linear-gradient(90deg,var(--house-fridge-a),var(--house-fridge-b));box-shadow:inset 0 0 0 1px rgba(90,66,54,.2),inset 0 -3px 0 rgba(0,0,0,.08),0 4px 10px -6px rgba(0,0,0,.5);transition:transform .25s var(--ease)}
-.nd-fridge::before{content:"";position:absolute;left:0;right:0;top:68%;height:2px;background:rgba(0,0,0,.12)}
-.nd-fridge::after{content:"";position:absolute;right:7px;top:calc(68% + 10px);width:4px;height:26px;border-radius:2px;background:rgba(0,0,0,.22)}
-.nd-note{position:absolute;z-index:1;left:6%;top:7%;width:88%;max-height:86%;overflow:hidden;display:flex;flex-direction:column;gap:4px;padding:11px 8px 9px;background:var(--house-note);box-shadow:0 2px 5px -2px rgba(0,0,0,.45);transform:rotate(-1.5deg);text-align:left;color:var(--house-ink);font-size:13px;line-height:16px}
-.nd-magnet{position:absolute;left:50%;top:-5px;width:11px;height:11px;margin-left:-5px;border-radius:50%;background:var(--house-magnet);box-shadow:0 1px 2px rgba(0,0,0,.3)}
-.nd-note b{display:block;font-size:15px;line-height:19px;font-weight:700}
-.nd-notes{display:flex;flex-direction:column;gap:4px}
-.nd-todo{display:flex;align-items:flex-start;gap:6px;min-width:0;font-weight:500}
-.nd-todo i{flex:none;width:.8em;height:.8em;margin-top:.2em;border:1.5px solid var(--house-ink);border-radius:2px}
-.nd-todo span{min-width:0;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}
-.nd-more,.nd-none{font-weight:600;opacity:.6}
-.nd-cal:active,.nd-fridge:active{transform:scale(.97)}
-.nd-cal:focus-visible,.nd-fridge:focus-visible,.nd-chain:focus-visible,.nd-fig:focus-visible{outline:2px solid var(--ink);outline-offset:3px;border-radius:6px}
-/* iPad and Mac: a bigger house, so the calendar's dates are 15 px in taller rows */
-@media (min-width:700px){
-  .nd-cal-m{height:32px;font-size:17px}
-  .nd-cal-g{font-size:15px}
-  .nd-cal-g i{height:28px}
-  .nd-cal-g .t::before{width:29px;height:29px}
-  .nd-cal-next{height:34px;font-size:16px}
-}
-/* From 840 px of Home's width (an iPad on its side, a Mac): one long roof over three rooms in a row, Mo's room, the
-   shared kitchen, Semal's room, and the paper chain across the top of all three. A room keeps its pieces; when the
-   kitchen needs more height, or the window has room to spare, the rooms grow a little taller and the window and the
-   figure stay on the floor, so there is more bare wall for hearts. The kitchen's floor lines up with the rooms'. */
-@container home (min-width:840px){
-  .house{--rw:calc((100cqw - 28px) / 3.45)}
-  .nd-top,.nd-roof{height:60px}
-  .nd-chimney{top:14px}
-  .nd-smoke{top:-11px}
-  .nd-frame{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.45fr) minmax(0,1fr);gap:8px}
-  .nd-up{display:contents}
-  #ndRoomMo{grid-area:1/1}
-  #ndRoomSemal{grid-area:1/3}
-  .nd-room{aspect-ratio:auto;align-self:stretch;min-height:max(calc(var(--rw) * 196 / 169),min(calc(100vh - 380px),calc(var(--rw) * 1.32)))}
-  .nd-fig{top:auto;bottom:5.28cqw}
-  .nd-win{top:auto;bottom:18.98cqw}
-  /* the kitchen: the calendar starts under the paper chain and its tag, the fridge stands on the floor */
-  .nd-kit{grid-area:1/2;margin-top:0;padding:50px 14px calc(var(--rw) * .13 - 4px)}
-  .nd-kit .nd-floor{height:calc(var(--rw) * .13);border-top-width:calc(var(--rw) * .03)}
-}
-/* paint:end */
-/* under the house: both places in one line */
-/* each place stays on one line; when both don't fit side by side, Los Angeles goes under London, to the right */
-.nd-words{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 12px;padding:4px 4px 0;font:var(--caption);color:var(--ink-2)}
-.nd-words p{font:inherit;color:inherit;white-space:nowrap}
-.nd-words p + p{margin-left:auto}
-.nd-words b{color:var(--ink);font-weight:600}
-/* paint:start (their sky in a call keeps its own paint) */
-/* ───────────────────────── their camera is off, or a voice call: the sky where they are ───────────────────────── */
-/* Day or night and the weather come from the same data as the house windows. The two of you sit on one sofa, seen
-   from behind (figures.js sofaBack), looking at it together. */
-.who-sky{background:linear-gradient(180deg,#3F8BDD 0%,#8FC4F1 52%,#FCE4BE 100%)}
-.who-sky[data-sky=grey]{background:linear-gradient(180deg,#7E97B4 0%,#A9BDD2 55%,#D6DCE3 100%)}
-.who-sky[data-sky=night]{background:linear-gradient(180deg,#0B1030 0%,#1A2152 48%,#383C78 100%)}
+/* ───────────────────────── their camera is off, or a voice call: the sky over their city ───────────────────────── */
+/* app.js skyDraw() paints it from their sun and their weather (BesideLook.over). The city is one flat shape in the
+   colour of the haze behind it. The two of you sit on one sofa, seen from behind, looking at it together. */
+.who-sky{--sw:min(90cqw,92cqh,640px);--cl:#fff}
 .who-sky > *{position:absolute;pointer-events:none}
-.sky-sun{right:18%;top:14%;width:clamp(52px,15cqmin,110px);aspect-ratio:1;border-radius:50%;background:#FFF6DC;box-shadow:0 0 0 clamp(24px,8cqmin,60px) rgba(255,243,208,.22),0 0 clamp(60px,24cqmin,170px) clamp(30px,10cqmin,80px) rgba(255,243,208,.4)}
-.who-sky[data-sky=grey] .sky-sun{opacity:.55;box-shadow:0 0 clamp(40px,14cqmin,100px) clamp(16px,6cqmin,40px) rgba(255,250,235,.35)}
-.who-sky[data-sky=night] .sky-sun{width:clamp(40px,11cqmin,84px);background:#F1E6C8;box-shadow:0 0 clamp(40px,14cqmin,100px) clamp(10px,4cqmin,30px) rgba(241,230,200,.25)}
-.sky-stars{left:0;top:0;width:100%;height:55%;display:none}
-.who-sky[data-sky=night] .sky-stars{display:block}
-.sky-stars{color:#F4EFDC}
-.sky-cloud{width:clamp(110px,32%,320px);height:auto;color:#FFFFFF;opacity:.82}
-.sky-cloud.c1{left:9%;top:24%}
-.sky-cloud.c2{right:12%;top:42%;width:clamp(80px,22%,220px);opacity:.6}
-.sky-cloud.c3{left:38%;top:11%;width:clamp(90px,26%,260px);opacity:.7}
-.who-sky[data-sky=night] .sky-cloud{color:#5A6290;opacity:.55}
-.who-sky[data-sky=grey] .sky-cloud{color:#EEF1F5}
-.who-sky:not([data-wx=part]):not([data-wx=cloud]):not([data-wx=fog]):not([data-wx=drizzle]):not([data-wx=rain]):not([data-wx=thunder]):not([data-wx=snow]) .sky-cloud,
-.who-sky[data-wx=part] .sky-cloud.c3{display:none}
-.sky-wx{left:0;top:0;width:100%;height:78%;display:none}
-.who-sky:is([data-wx=drizzle],[data-wx=rain],[data-wx=thunder],[data-wx=snow]) .sky-wx{display:block}
-.sky-fog{left:0;right:0;top:30%;height:40%;display:none;background:linear-gradient(180deg,rgba(238,241,245,0),rgba(238,241,245,.55) 50%,rgba(238,241,245,0))}
-.who-sky[data-wx=fog] .sky-fog{display:block}
-.sky-hills{left:0;bottom:0;width:100%;height:36%}
-.sky-hills .h1{fill:#2E7D6B;opacity:.55}.sky-hills .h2{fill:#235E58;opacity:.75}
-.who-sky[data-sky=grey] .sky-hills .h1{fill:#5E7A72}.who-sky[data-sky=grey] .sky-hills .h2{fill:#4A645F}
-.who-sky[data-sky=night] .sky-hills .h1{fill:#232B5E;opacity:.9}.who-sky[data-sky=night] .sky-hills .h2{fill:#151B42;opacity:1}
-.sky-sofa{bottom:-2px;left:4%;width:min(72%,440px)}
-.sky-sofa svg{display:block;width:100%;height:auto}
-.sky-sofa .tv-arm{display:none}
-.sky-sofa .fig-move{animation:figbob 4s ease-in-out infinite}
-.sky-sofa .fig-semal{animation-delay:-2s}
-.sky-sofa .fig-semal > .fig-pose{transform:rotate(-4deg);transform-box:fill-box;transform-origin:50% 100%}
-@media (min-width:700px){.sky-sofa{left:50%;width:min(46%,460px);transform:translateX(-50%)}}
-.tile.half .sky-sofa,#watchRoot[data-view=film] .sky-sofa{left:50%;width:min(80%,420px);transform:translateX(-50%)}
-/* paint:end */
+.sk-stars{left:0;right:0;top:0;opacity:var(--stars,0)}
+.sk-orb{left:var(--sun-x,74%);top:var(--sun-y,15%);width:0;height:0;opacity:calc(1 - var(--grey,0)*.8)}
+.sk-orb::before,.sk-orb::after{content:"";position:absolute;border-radius:50%;aspect-ratio:1;transform:translate(-50%,-50%)}
+.sk-orb::before{width:min(84cqmin,520px);background:radial-gradient(closest-side,rgba(255,250,232,.8),rgba(255,248,226,.28) 36%,rgba(255,248,226,0))}
+.sk-orb::after{width:clamp(38px,11cqmin,74px);background:radial-gradient(closest-side,#FFFEFA 66%,#FFF4D0);box-shadow:0 0 26px 8px rgba(255,249,224,.75)}
+.who-sky[data-sky=night]{--cl:#4B5488}
+.who-sky[data-sky=night] .sk-orb::before{width:min(70cqmin,400px);background:radial-gradient(closest-side,rgba(208,218,255,.34),rgba(190,204,255,.11) 46%,rgba(190,204,255,0))}
+.who-sky[data-sky=night] .sk-orb::after{width:clamp(34px,9.5cqmin,64px);background:radial-gradient(28% 23% at 37% 42%,rgba(150,140,140,.2) 20%,transparent),radial-gradient(20% 17% at 62% 60%,rgba(150,140,140,.18) 20%,transparent),radial-gradient(15% 13% at 60% 28%,rgba(150,140,140,.15) 20%,transparent),radial-gradient(circle at 36% 32%,#FFFEFA,#F3ECDF 58%,#D5CBC0);box-shadow:0 0 30px 6px rgba(224,231,255,.3)}
+.sk-cloud{display:none;left:-10%;top:19%;width:64%;max-width:600px;aspect-ratio:2.5;opacity:.92;background:linear-gradient(var(--cl) 40%,color-mix(in srgb,var(--cl) 70%,var(--low)));-webkit-mask:url(things/cloud.webp) 0 0/100% 100%;mask:url(things/cloud.webp) 0 0/100% 100%;animation:skdrift 80s ease-in-out infinite alternate}
+.sk-cloud.sk-c2{left:56%;top:33%;width:52%;opacity:.7;animation-duration:120s;animation-direction:alternate-reverse}
+.sk-cloud.sk-c3{left:32%;top:4%;width:48%;opacity:.6;animation-duration:100s}
+@keyframes skdrift{from{transform:translateX(-5%)}to{transform:translateX(9%)}}
+.who-sky[data-wx=part] .sk-cloud:not(.sk-c3),.who-sky:is([data-wx=cloud],[data-wx=fog],[data-wx=drizzle],[data-wx=rain],[data-wx=thunder],[data-wx=snow]) .sk-cloud{display:block}
+.who-sky[data-sky=night] .sk-cloud{opacity:.5}
+.sk-city,.sk-lit{left:0;right:0;bottom:0;height:calc(var(--sw)*.8);-webkit-mask:var(--town) 50% 100%/auto 100% repeat-x;mask:var(--town) 50% 100%/auto 100% repeat-x}
+.sk-city{background:linear-gradient(color-mix(in srgb,var(--low) 50%,#5C7CB2),color-mix(in srgb,var(--low) 74%,#5C7CB2) 62%,color-mix(in srgb,var(--low) 88%,#7E98C4))}
+.who-sky[data-sky=night] .sk-city{background:linear-gradient(color-mix(in srgb,var(--low) 30%,#070B22),color-mix(in srgb,var(--low) 12%,#070B22) 64%)}
+.sk-lit{display:none;background:#FFD79A;-webkit-mask-image:var(--townlit);mask-image:var(--townlit)}
+.who-sky[data-sky=night] .sk-lit{display:block}
+.sk-wet{left:0;top:-240px;width:100%;height:calc(100% + 240px);display:none;opacity:.6;background:url(things/rain.svg);animation:skfall .62s linear infinite}
+.who-sky:is([data-wx=drizzle],[data-wx=rain],[data-wx=thunder],[data-wx=snow]) .sk-wet{display:block}
+.who-sky[data-wx=drizzle] .sk-wet{animation-duration:1.3s;opacity:.36}.who-sky[data-wx=snow] .sk-wet{background-image:url(things/snow.svg);animation-duration:9s;opacity:.9}
+@keyframes skfall{to{transform:translateY(240px)}}
+.sk-fog{left:0;right:0;bottom:0;height:72%;display:none;opacity:.7;background:linear-gradient(transparent,var(--low) 50%,transparent)}
+.who-sky[data-wx=fog] .sk-fog{display:block}
+.sk-sofa{left:50%;bottom:0;width:var(--sw);aspect-ratio:960/538;transform:translateX(-50%)}
+.sk-sofa img{position:absolute;inset:0;width:100%;height:100%}
+.sk-folk{transform-origin:50% 100%;animation:skbreathe 5.5s ease-in-out infinite}
+.tile.avatar.talking .sk-folk{animation-duration:1.4s}
+@keyframes skbreathe{50%{transform:translateY(-.9%)}}
 body[data-role=host] [data-role=guest],body[data-role=guest] [data-role=host]{display:none !important}
 @media (prefers-reduced-motion: reduce){*,*::before,*::after{animation:none !important;transition:none !important}}
 /* nobody is looking (window minimised, another tab, phone locked): every animation waits, to save battery */
 html.is-hidden *,html.is-hidden *::before,html.is-hidden *::after{animation-play-state:paused !important;transition:none !important}
 </style>
-<link rel="stylesheet" href="us.css?v=3">
-<style>#pre{display:none}#pre.on{display:block;position:fixed;inset:0;z-index:90;background:#0B0E2A}#pre i{position:absolute;inset:0}#pre i:nth-of-type(2){-webkit-mask-image:linear-gradient(97deg,transparent 34%,#000 70%);mask-image:linear-gradient(97deg,transparent 34%,#000 70%)}</style>
-<!-- the house on the front page (home.js draws it): fetched at once, beside the page's own code -->
-<link rel="preload" href="vendor/three.r128.min.js" as="script">
-<link rel="preload" href="house3d.js?v=2" as="script">
-<link rel="stylesheet" href="games.css?v=3">
+<style>
+/* The first picture (below): the sky, and the house where it will stand. home.js takes both over. */
+#pre{display:none}
+#pre.on{display:block;position:fixed;inset:0;z-index:90;background:var(--bg)}
+#pre img{position:absolute;object-fit:contain}
+#pre .first{--t:calc(max(16px,env(safe-area-inset-top) + 8px) + 93px);--h:calc(100dvh - var(--t) - var(--tabbar-top) - 157px);left:calc(6px + (100vw - 12px) * .0175);width:calc((100vw - 12px) * .965);top:calc(var(--t) + var(--h) * .015);height:calc(var(--h) * .97)}
+</style>
 </head>
 <body>
-<!-- The house as it looked last time, at once, while the page's own code is on its way (home.js keeps the picture and takes this over). -->
-<div id="pre" aria-hidden="true"><script>try{const q=JSON.parse(localStorage.getItem('beside.still')),p=document.getElementById('pre');if(q&&q.u&&q.s){p.className='on';for(const s of q.s.slice(0,2)){const i=document.createElement('i');i.style.background=s;p.append(i)}if(q.v[0]===innerWidth&&q.v[1]===innerHeight){const m=new Image();m.src=q.u;m.alt='';m.style.cssText='position:absolute;left:'+q.at[0]+'px;top:'+q.at[1]+'px;width:'+q.at[2]+'px;height:'+q.at[3]+'px';p.append(m)}addEventListener('load',()=>setTimeout(()=>p.remove(),5000))}}catch(e){}</script></div>
-<!-- paint:start (the house's weather and paper chain patterns) -->
-<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
-        <pattern id="ndRain" width="22" height="24" patternUnits="userSpaceOnUse"><path d="M6 2l-2 7M17 14l-2 7" stroke="#EEF3F5" stroke-opacity=".85" stroke-width="1.4" stroke-linecap="round"/></pattern>
-        <pattern id="ndDrizzle" width="26" height="30" patternUnits="userSpaceOnUse"><path d="M7 4l-1 4M20 19l-1 4" stroke="#EEF3F5" stroke-opacity=".8" stroke-width="1.1" stroke-linecap="round"/></pattern>
-        <pattern id="ndSnow" width="24" height="30" patternUnits="userSpaceOnUse"><circle cx="6" cy="6" r="1.8" fill="#FFFFFF"/><circle cx="17" cy="20" r="1.5" fill="#FFFFFF"/></pattern>
-        <pattern id="ndChainP" width="64" height="18" patternUnits="userSpaceOnUse"><g fill="none" stroke-width="2.6"><ellipse cx="8" cy="9" rx="6.5" ry="3.6" stroke="#C8573C"/><ellipse cx="24" cy="9" rx="3.4" ry="5.6" stroke="#E2B04A"/><ellipse cx="40" cy="9" rx="6.5" ry="3.6" stroke="#7FA07A"/><ellipse cx="56" cy="9" rx="3.4" ry="5.6" stroke="#D98F6B"/></g></pattern>
-      </defs></svg>
-<!-- paint:end -->
+<!-- The house as it looked last time (or, the first time, as it looks to everyone), at once, while the page's own code and
+     looks are on their way: that is why the two style sheets come after it. home.js keeps the picture and takes this over. -->
+<div id="pre" aria-hidden="true"><script>
+try {
+  const p = document.getElementById('pre'), m = new Image(), h = new Date().getUTCHours(), phone = innerWidth < 600 && innerHeight > 600; let q = null;
+  try { q = JSON.parse(localStorage.getItem('beside.still')); } catch (e) { /* none kept */ }
+  p.className = 'on'; p.style.background = BesideLook.sky().base; addEventListener('load', () => setTimeout(() => p.remove(), 5000)); m.alt = '';
+  if (q && q.u && q.v[0] === innerWidth && q.v[1] === innerHeight) { m.src = q.u; m.style.cssText = 'left:' + q.at[0] + 'px;top:' + q.at[1] + 'px;width:' + q.at[2] + 'px;height:' + q.at[3] + 'px'; p.append(m); }
+  else { m.fetchPriority = 'high'; m.src = 'house-' + (h > 7 && h < 16 ? 'd' : 'n') + (phone ? 'p' : '') + '.webp?v=3'; if (phone) { m.className = 'first'; p.append(m); } }
+} catch (e) { /* the page draws itself a moment later */ }
+</script></div>
+<link rel="stylesheet" href="us.css?v=4">
+<link rel="stylesheet" href="games.css?v=4">
 <div class="note" id="note" role="status" aria-live="polite" hidden></div>
 <!-- NOT LET IN (trusted devices): Beside is locked and this device isn't on its list yet -->
 <section class="lockout" id="lockOut" role="dialog" aria-modal="true" aria-labelledby="lockOutTitle" hidden>
@@ -1420,7 +1230,7 @@ html.is-hidden *,html.is-hidden *::before,html.is-hidden *::after{animation-play
     <p id="lockOutText">Beside only opens on devices that are let in.</p>
     <p class="lockout-code" id="lockOutCode" hidden></p>
     <button class="btn primary" id="lockAskBtn">Ask to come in</button>
-    <button class="movecard-not" id="lockRecLink">Use a recovery code</button>
+    <button class="btn ghost sm" id="lockRecLink">Use a recovery code</button>
     <form class="lockout-rec" id="lockRecForm" autocomplete="off" hidden>
       <input id="lockRecInput" type="text" maxlength="20" placeholder="Recovery code" aria-label="Recovery code" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go">
       <button type="submit" class="btn" id="lockRecGo">Use code</button>
@@ -1430,120 +1240,45 @@ html.is-hidden *,html.is-hidden *::before,html.is-hidden *::after{animation-play
 </section>
 
 <!-- NOT IN A CALL: the house, Messages and Plans (calls and setup are a sheet). The board (board.js) draws its parts into the b* boxes. -->
-<section class="boardzone shell" id="boardZone" hidden>
-  <div class="cardstack">
+<main class="boardzone shell" id="boardZone" hidden>
+  <div class="cardstack" id="cardStack">
   <!-- Move the call here: this room is in a call on another of your devices (or theirs, for a guest) -->
-  <div class="endcard movecard" id="moveCard" role="region" aria-label="Move the call here" hidden>
-    <div class="endcard-words"><h2 class="display" id="moveTitle">You’re in a call on your other device.</h2><p id="moveText">Move it here and carry on. Nobody is dropped.</p></div>
-    <div class="movecard-acts"><button class="btn primary" id="moveBtn">Move the call here</button><button class="movecard-not" id="moveNot">Not now</button></div>
+  <div class="topcard" id="moveCard" role="region" aria-label="Move the call here" hidden>
+    <img class="pic" src="things/sofa.webp?v=1" width="48" height="48" alt="" loading="lazy">
+    <p class="topcard-say"><b id="moveTitle">In a call on your other device</b><small id="moveText">Move it here and carry on. Nobody is dropped.</small></p>
+    <div class="topcard-acts"><button class="btn primary" id="moveBtn">Move it here</button><button class="tk-ic" id="moveNot" aria-label="Not now" title="Not now"><i data-icon="x" data-size="18"></i></button></div>
   </div>
   <!-- A device that isn't let in asked to come in (trusted devices, while Beside is locked) -->
-  <div class="endcard movecard" id="askCard" role="region" aria-label="A device asks to come in" hidden>
-    <div class="endcard-words"><h2 class="display" id="askTitle">A device wants to come in.</h2><p id="askText">Only let it in if they tell you its code.</p></div>
-    <div class="movecard-acts"><button class="btn primary" id="askLetIn">Let in</button><button class="movecard-not" id="askNo">No</button></div>
+  <div class="topcard" id="askCard" role="region" aria-label="A device asks to come in" hidden>
+    <img class="pic" src="things/lock.webp?v=1" width="48" height="48" alt="" loading="lazy">
+    <p class="topcard-say"><b id="askTitle">A device wants to come in</b><small id="askText">Only let it in if they tell you its code.</small></p>
+    <div class="topcard-acts"><button class="btn" id="askNo">No</button><button class="btn primary" id="askLetIn">Let in</button></div>
   </div>
-  <label class="namefield" id="nameRow" data-role="guest"><span>Your name</span><input id="nameInput" maxlength="20" autocomplete="given-name" placeholder="so they know it’s you"></label>
-    <div class="linkask" id="linkAsk" hidden>
-      <p><b>First, paste your Beside link.</b> Use the link you were sent, or your own room link (on your Mac: Calls and setup, then Use my room on another device).</p>
-      <div class="linkask-row"><input id="linkAskInput" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://sitbeside.pages.dev/#…" aria-label="Your Beside link"><button class="btn primary" id="linkAskGo">Open</button></div>
-    </div>
-  </div>
-  <!-- Home: the house in 3D (home.js fills this). Below it, the drawn house, for a device that can't show 3D. -->
-  <div class="tabpanel" id="tabHome" data-tab="home" role="tabpanel" aria-labelledby="tb-home">
-  <div id="flatHome">
-    <!-- how the other person is, by their clock: asleep (their lamp is off, 11 pm to 6 am there) or awake -->
-    <header class="hometop">
-      <div class="hometop-words"><h1 id="homeTitle">Beside</h1><p id="homeSub"></p></div>
-      <button class="rb rb44" id="homeSetupBtn" data-setup-open aria-label="Calls and setup" aria-haspopup="dialog"><i data-icon="sliders" data-size="20"></i></button>
-    </header>
-    <!-- paint:start (the house drawing) -->
-    <div class="house" id="house">
-      <div class="nd-top" aria-hidden="true">
-        <svg class="nd-roof" viewBox="0 0 400 60" preserveAspectRatio="none"><path class="nd-roof-a" d="M0 60 L200 3 L400 60 Z"/><path class="nd-roof-b" d="M0 60 L200 3 L400 60" fill="none" stroke-width="6" vector-effect="non-scaling-stroke"/></svg>
-        <span class="nd-chimney"></span><span class="nd-smoke"><i></i><i></i></span>
-      </div>
-      <div class="nd-frame bb-figs">
-       <div class="nd-up">
-        <div class="nd-room" id="ndRoomMo" data-who="mo">
-          <span class="nd-lamp" aria-hidden="true"></span>
-          <span class="nd-hearts" aria-hidden="true"></span>
-          <div class="nd-win" aria-hidden="true">
-            <svg class="w-sun" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9"/></svg>
-            <svg class="w-moon" viewBox="0 0 20 20"><path d="M11 2 A8 8 0 1 0 18 13 A6.3 6.3 0 1 1 11 2 Z"/></svg>
-            <svg class="w-stars"><circle cx="14%" cy="30%" r="1.3"/><circle cx="34%" cy="62%" r="1"/><circle cx="52%" cy="22%" r="1.2"/><circle cx="24%" cy="84%" r="1"/><circle cx="62%" cy="74%" r="1.1"/></svg>
-            <svg class="w-cloud c1" viewBox="0 0 120 50"><path d="M24 44 a14 14 0 0 1 2-28 a20 20 0 0 1 38-6 a16 16 0 0 1 30 10 a12 12 0 0 1 2 24 Z"/></svg>
-            <svg class="w-cloud c2" viewBox="0 0 120 50"><path d="M24 44 a14 14 0 0 1 2-28 a20 20 0 0 1 38-6 a16 16 0 0 1 30 10 a12 12 0 0 1 2 24 Z"/></svg>
-            <svg class="w-far" viewBox="0 0 94 50" preserveAspectRatio="none"><path d="M0 50 V30 H10 V18 H16 V30 H30 V24 H44 V14 H50 V24 H60 V10 L63 3 L66 10 V30 H72 V26 H86 V20 H92 V30 H94 V50 Z"/></svg>
-            <svg class="w-fall w-rain"><rect y="-240" width="100%" height="1400" fill="url(#ndRain)"/></svg>
-            <svg class="w-fall w-drizzle"><rect y="-240" width="100%" height="1400" fill="url(#ndDrizzle)"/></svg>
-            <svg class="w-fall w-snow"><rect y="-240" width="100%" height="1400" fill="url(#ndSnow)"/></svg>
-            <span class="w-fog f1"></span><span class="w-fog f2"></span><span class="w-flash"></span>
-          </div>
-          <span class="nd-clock" aria-hidden="true"><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17"/><path class="h-hr" d="M20 20 V11"/><path class="h-mn" d="M20 20 V7"/></svg></span>
-          <span class="nd-pic" aria-hidden="true"><svg viewBox="0 0 40 30"><rect width="40" height="30" fill="#BFD6E2"/><rect y="24" width="40" height="6" fill="#8A8F94"/><path d="M8 24 V9 L10 4 L12 9 V24 Z" fill="#C9A66B"/><circle cx="10" cy="11.5" r="1.6" fill="#FFF6E6"/><rect x="17" y="14" width="20" height="10" rx="2" fill="#C8382D"/><path d="M19 16h4v2.5h-4zM24.5 16h4v2.5h-4zM30 16h4v2.5h-4zM19 20h4v2h-4zM24.5 20h4v2h-4z" fill="#FFF6E6"/><circle cx="21" cy="24.5" r="1.8" fill="#2A2420"/><circle cx="33" cy="24.5" r="1.8" fill="#2A2420"/></svg><b>London</b></span>
-          <span class="nd-floor" aria-hidden="true"></span>
-          <button type="button" class="nd-fig" id="ndFigMo" data-who="mo" disabled></button>
-        </div>
-        <div class="nd-room" id="ndRoomSemal" data-who="semal">
-          <span class="nd-lamp" aria-hidden="true"></span>
-          <span class="nd-hearts" aria-hidden="true"></span>
-          <div class="nd-win" aria-hidden="true">
-            <svg class="w-sun" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9"/></svg>
-            <svg class="w-moon" viewBox="0 0 20 20"><path d="M11 2 A8 8 0 1 0 18 13 A6.3 6.3 0 1 1 11 2 Z"/></svg>
-            <svg class="w-stars"><circle cx="18%" cy="26%" r="1.2"/><circle cx="40%" cy="58%" r="1.3"/><circle cx="30%" cy="18%" r="1"/><circle cx="56%" cy="40%" r="1"/><circle cx="12%" cy="70%" r="1.1"/></svg>
-            <svg class="w-cloud c1" viewBox="0 0 120 50"><path d="M24 44 a14 14 0 0 1 2-28 a20 20 0 0 1 38-6 a16 16 0 0 1 30 10 a12 12 0 0 1 2 24 Z"/></svg>
-            <svg class="w-cloud c2" viewBox="0 0 120 50"><path d="M24 44 a14 14 0 0 1 2-28 a20 20 0 0 1 38-6 a16 16 0 0 1 30 10 a12 12 0 0 1 2 24 Z"/></svg>
-            <svg class="w-far" viewBox="0 0 94 50" preserveAspectRatio="none"><path d="M0 50 V38 Q14 28 30 35 Q46 24 62 33 Q78 26 94 35 V50 Z"/></svg><svg class="w-palm" viewBox="0 0 60 90"><path d="M15 90 Q18 56 27 31 L30 32 Q22 58 20 90 Z"/><path d="M28 30 Q10 22 0 32 Q14 26 28 33 Z M28 30 Q44 18 58 24 Q42 26 29 33 Z M28 30 Q18 10 6 8 Q20 16 27 31 Z M28 30 Q38 10 52 6 Q38 16 29 31 Z"/></svg><svg class="w-palm p2" viewBox="0 0 60 90"><path d="M15 90 Q18 56 27 31 L30 32 Q22 58 20 90 Z"/><path d="M28 30 Q10 22 0 32 Q14 26 28 33 Z M28 30 Q44 18 58 24 Q42 26 29 33 Z M28 30 Q18 10 6 8 Q20 16 27 31 Z M28 30 Q38 10 52 6 Q38 16 29 31 Z"/></svg>
-            <svg class="w-fall w-rain"><rect y="-240" width="100%" height="1400" fill="url(#ndRain)"/></svg>
-            <svg class="w-fall w-drizzle"><rect y="-240" width="100%" height="1400" fill="url(#ndDrizzle)"/></svg>
-            <svg class="w-fall w-snow"><rect y="-240" width="100%" height="1400" fill="url(#ndSnow)"/></svg>
-            <span class="w-fog f1"></span><span class="w-fog f2"></span><span class="w-flash"></span>
-          </div>
-          <span class="nd-clock" aria-hidden="true"><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17"/><path class="h-hr" d="M20 20 V11"/><path class="h-mn" d="M20 20 V7"/></svg></span>
-          <span class="nd-pic" aria-hidden="true"><svg viewBox="0 0 40 30"><rect width="40" height="30" fill="#F4B27E"/><circle cx="27" cy="12" r="5" fill="#FBE3A6"/><path d="M0 22 Q8 14 16 19 Q24 12 32 18 Q36 15 40 17 V30 H0 Z" fill="#8E5A6E"/><path d="M9 30 Q10 20 13 13 M30 30 Q31 22 33 16" stroke="#3A2630" stroke-width="1.4" fill="none"/><path d="M13 13 Q8 11 5 14 M13 13 Q18 10 21 13 M13 13 Q10 8 7 8 M13 13 Q16 8 19 8 M33 16 Q29 14 27 16 M33 16 Q37 14 39 16 M33 16 Q31 12 29 12 M33 16 Q35 12 37 12" stroke="#3A2630" stroke-width="1.3" fill="none" stroke-linecap="round"/></svg><b>Los Angeles</b></span>
-          <span class="nd-floor" aria-hidden="true"></span>
-          <button type="button" class="nd-fig" id="ndFigSemal" data-who="semal" disabled></button>
-        </div>
-       </div>
-       <!-- downstairs: one shared kitchen. The calendar is one tap, the note on the fridge is one tap. -->
-       <div class="nd-kit">
-        <button type="button" class="nd-cal" id="ndCal" aria-label="Calendar" aria-haspopup="dialog"><b class="nd-cal-m" id="ndCalMonth">Calendar</b><span class="nd-cal-g" id="ndCalGrid"></span><span class="nd-cal-next" id="ndCalNext"></span></button>
-        <button type="button" class="nd-fridge" id="ndFridge" aria-label="To-do list" aria-haspopup="dialog"><span class="nd-note"><i class="nd-magnet"></i><b>To do</b><span class="nd-notes" id="ndNotes"></span></span></button>
-        <span class="nd-floor" aria-hidden="true"></span>
-       </div>
-        <button type="button" class="nd-chain" id="ndChain" aria-label="Countdown"><svg aria-hidden="true"><rect width="100%" height="18" fill="url(#ndChainP)"/></svg><span class="nd-tag" id="ndTag">Countdown</span></button>
-      </div>
-    </div>
-    <!-- paint:end -->
-    <!-- under the house: on a phone, one line, the Ring button and their note; on an iPad or a Mac, cards (each place
-         with its time and weather, Ring with Send a heart, their note) -->
-    <div class="home-cards">
-    <!-- both places in one line, under the house -->
-    <div class="nd-words"><p><b>London</b> <span id="ndTimeMo"></span><span id="ndWxMo"></span><span class="nd-wx2" id="ndWx2Mo"></span></p><p><b>Los Angeles</b> <span id="ndTimeSemal"></span><span id="ndWxSemal"></span><span class="nd-wx2" id="ndWx2Semal"></span></p></div>
-    <div class="home-acts">
-      <!-- one Ring button: a video call that rings their devices (voice is chosen inside the call), and a heart -->
-      <div class="ringrow">
-        <button class="btn primary ringmain" id="homeRingBtn"><i data-icon="video"></i><span id="homeRingText">Ring them</span></button>
-        <button class="rb" id="homeHeartBtn" aria-label="Send a heart"><i data-icon="heart"></i><span>Send a heart</span></button>
-      </div>
-      <!-- the board still draws these; the house shows them now, and the chain opens the countdown -->
-      <div hidden><div id="bSkies"></div><div id="bHomeCount"></div><div id="bHomeNext"></div></div>
-    </div>
-    <div id="bHomeThink"></div>
-    </div>
+  <form class="topcard" id="nameRow" data-role="guest" novalidate>
+    <img class="pic" src="things/semal.webp?v=1" width="48" height="48" alt="" loading="lazy">
+    <input class="field-in" id="nameInput" maxlength="20" autocomplete="given-name" autocapitalize="words" enterkeyhint="done" aria-label="Your name" placeholder="Your name">
+    <div class="topcard-acts"><button class="btn primary" type="submit">Save</button></div>
+  </form>
+  <div class="topcard" id="linkAsk" role="region" aria-label="Your Beside link" hidden>
+    <img class="pic" src="things/door.webp?v=1" width="48" height="48" alt="" loading="lazy">
+    <p class="topcard-say"><b>Paste your Beside link</b><small>The one you were sent. Or, on your Mac: Setup, then Use my room on another device.</small></p>
+    <div class="topcard-row"><input class="field-in" id="linkAskInput" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://sitbeside.pages.dev/#…" aria-label="Your Beside link"><button class="btn primary" id="linkAskGo">Open</button></div>
   </div>
   </div>
+  <!-- Home: the house in 3D, or the picture of it where there is no 3D (home.js fills this) -->
+  <div class="tabpanel" id="tabHome" data-tab="home" role="tabpanel" aria-labelledby="tb-home"></div>
 
   <!-- Messages (talk.js). On a wide screen the same box sits beside the house instead. -->
   <div class="tabpanel" id="tabTalk" data-tab="talk" role="tabpanel" aria-labelledby="tb-talk" hidden><div id="talkRoot"></div></div>
 
   <div class="tabpanel" id="tabPlans" data-tab="plans" role="tabpanel" aria-labelledby="tb-plans" hidden>
-    <header class="tabhead tabhead-row"><h1 class="display">Plans</h1><span class="hint" id="bShared" hidden>Shared with them</span><button type="button" class="rb tabhead-add" id="bPlanAdd" aria-label="Add a plan" aria-haspopup="dialog"><i data-icon="plus"></i></button></header>
+    <header class="tabhead tabhead-row"><h1 class="display">Plans</h1><span class="hint" id="bShared" hidden>Shared with them</span></header>
     <div class="boardin" id="boardMount"></div>
+    <div hidden><div id="bHomeCount"></div></div><!-- the countdown waits here for its window -->
   </div>
 
   <div class="tabpanel" id="tabHearts" data-tab="hearts" role="region" aria-label="Hearts" hidden>
-    <header class="tabhead tabhead-row"><button type="button" class="rb rb44" data-go="talk" aria-label="Back to messages"><i data-icon="chevl" data-size="20"></i></button><h1 class="display hearts-h">Hearts</h1><span class="hint" id="bHeartsToday"></span></header>
+    <header class="tabhead tabhead-row"><button type="button" class="rb rb44" id="heartsBack" data-go="home" aria-label="Back"><i data-icon="chevl" data-size="20"></i></button><h1 class="display hearts-h">Hearts</h1><span class="hint" id="bHeartsToday"></span></header>
     <div id="bHearts"></div>
   </div>
 
@@ -1558,11 +1293,10 @@ html.is-hidden *,html.is-hidden *::before,html.is-hidden *::after{animation-play
     </div>
     <button type="button" class="side-setup" id="sideSetupBtn" data-setup-open aria-haspopup="dialog"><i data-icon="sliders"></i><span>Setup</span></button>
   </nav>
-</section>
-<div class="bb-notewrap" id="bNote"></div>
+</main>
 
 <!-- GUEST · WAITING -->
-<section class="stage prestage dark" data-state="waiting" hidden>
+<section role="main" class="stage prestage dark" data-state="waiting" hidden>
   <!-- you first: your own camera (or your figure), and the empty dot that shows who is missing -->
   <div class="pre-pane" id="waitPane"><video id="waitCam" muted playsinline autoplay></video><span class="pre-fig" id="waitFig" aria-hidden="true"></span></div>
   <span class="pre-dot empty" id="waitDot" aria-hidden="true"></span>
@@ -1572,14 +1306,14 @@ html.is-hidden *,html.is-hidden *::before,html.is-hidden *::after{animation-play
     <p class="pre-status" id="waitingText">Connecting…</p>
   </div>
   <div class="pre-bar">
-    <button class="btn primary" id="gRingBtn"><i data-icon="bell"></i><span>Ring them</span></button>
+    <button class="btn primary" id="gRingBtn"><i data-icon="bell"></i><span id="gRingWord">Ring them</span></button>
     <button class="btn" id="waitLeaveBtn">Leave</button>
   </div>
   <button class="btn ghost pre-check" data-check-open>Check my setup</button>
 </section>
 
 <!-- GUEST · JOIN: the link opened. You see yourself first, the host waits in the corner, one button. -->
-<section class="stage prestage dark" id="joinStage" hidden>
+<section role="main" class="stage prestage dark" id="joinStage" hidden>
   <div class="pre-pane"><video id="joinCam" muted playsinline autoplay></video><span class="pre-fig" id="joinFig" aria-hidden="true"></span>
     <span class="pre-chip" id="joinChip"><i data-icon="video" data-size="18"></i><span id="joinChipText">This is how you look</span></span>
     <button class="close pre-x" id="joinX" aria-label="Not now, show Home"><i data-icon="x"></i></button>
@@ -1597,7 +1331,8 @@ html.is-hidden *,html.is-hidden *::before,html.is-hidden *::after{animation-play
 </section>
 
 <!-- CALL: host (live) and guest (watching) share one stage -->
-<section class="stage watch dark" data-state="live watching" hidden>
+<section role="main" class="stage watch dark" data-state="live watching" hidden>
+  <h1 class="vh">Your call</h1>
   <div class="viewport" id="watchRoot" data-view="">
     <div class="bigslot" id="bigSlot"></div>
     <div class="ytbox" id="ytBox" hidden>
@@ -1636,6 +1371,7 @@ html.is-hidden *,html.is-hidden *::before,html.is-hidden *::after{animation-play
             </div>
             <div class="waitrow"><span class="ripple"></span><span id="inviteStatus">Send this link to the person you want to talk to.</span></div>
           </div>
+          <div class="alone-out"><button class="btn primary" id="againBtn"><i data-icon="bell"></i>Ring again</button><button class="btn" id="sayBtn">Send a message</button></div>
         </div>
       </div>
       <div class="tile face peer" id="camBubble" data-key="host" data-role="guest"><video muted playsinline autoplay></video><span class="label" id="camName">Them</span></div>
@@ -1680,7 +1416,7 @@ html.is-hidden *,html.is-hidden *::before,html.is-hidden *::after{animation-play
   </div>
   <aside class="chat" id="chat" aria-label="Chat" hidden>
     <header><h2 class="display">Chat</h2><button class="close" id="chatClose" aria-label="Close chat"><i data-icon="x"></i></button></header>
-    <div class="chat-list" id="chatList" aria-live="polite"><p class="chat-empty" id="chatEmpty">Messages and files go straight to the people in this call. Nothing is kept.</p></div>
+    <div class="chat-list" id="chatList" aria-live="polite" tabindex="0" role="log" aria-label="Chat"><p class="chat-empty" id="chatEmpty">Messages and files go straight to the people in this call. Nothing is kept.</p></div>
     <form class="composer" id="chatForm" autocomplete="off">
       <button type="button" class="btn icon attach" id="attachBtn" aria-label="Send a file or photo" title="Send a file or photo"><i data-icon="plus"></i></button>
       <input type="file" id="fileInput" multiple hidden>
@@ -1716,7 +1452,7 @@ html.is-hidden *,html.is-hidden *::before,html.is-hidden *::after{animation-play
 <!-- CALLS AND SETUP: what the Calls tab was, one sheet from the small button on Home. Each row shows its state. -->
 <div class="sheet" id="setupSheet" hidden>
   <div class="menu setupsheet" role="dialog" aria-modal="true" aria-labelledby="setupTitle">
-    <header><h2 class="display" id="setupTitle">Calls and setup</h2><button class="close" id="setupClose" aria-label="Close"><i data-icon="x"></i></button></header>
+    <header><div><h2 id="setupTitle">Calls and setup</h2></div><button class="close" id="setupClose" aria-label="Close"><i data-icon="x"></i></button></header>
     <div class="body">
       <div class="card rows">
         <button class="rowbtn" data-check-open><i data-icon="check"></i><span>Check my setup</span><span class="rv" id="setupCheckVal"></span><i data-icon="chev"></i></button>
@@ -1725,10 +1461,17 @@ html.is-hidden *,html.is-hidden *::before,html.is-hidden *::after{animation-play
         <button class="rowbtn" id="mineIdleBtn" data-role="host"><i data-icon="device"></i><span>Use my room on another device</span><i data-icon="chev"></i></button>
         <button class="rowbtn" id="inviteRowBtn" data-role="host" aria-haspopup="dialog"><i data-icon="link"></i><span>Invite someone else</span><i data-icon="chev"></i></button>
         <button class="rowbtn" id="nameRowBtn" data-role="guest"><i data-icon="person"></i><span>Your name</span><span class="rv" id="nameRowVal"></span><i data-icon="chev"></i></button>
+        <label class="rowbtn rowin" id="nameEdit" data-role="guest" hidden><i data-icon="person"></i><span>Your name</span><input id="nameIn" maxlength="20" autocomplete="given-name" autocapitalize="words" enterkeyhint="done"></label>
       </div>
       <!-- the quiet way in: open the room without ringing anyone (your camera starts off) -->
       <div class="card rows" data-role="host"><button class="rowbtn" id="startBtn"><i data-icon="phone"></i><span>Start a call without ringing</span><i data-icon="chev"></i></button></div>
       <div class="card rows" data-role="guest"><button class="rowbtn" id="joinBtn"><i data-icon="phone"></i><span>Start a call without ringing</span><i data-icon="chev"></i></button></div>
+      <!-- the look: light and dark like the sky outside, or held to one -->
+      <div class="looks" id="lookRow" role="radiogroup" aria-label="How Beside looks">
+        <button type="button" role="radio" data-look="sky"><i aria-hidden="true"></i><span>Like outside</span></button>
+        <button type="button" role="radio" data-look="light"><i aria-hidden="true"></i><span>Light</span></button>
+        <button type="button" role="radio" data-look="dark"><i aria-hidden="true"></i><span>Dark</span></button>
+      </div>
       <!-- Trusted devices: folded, as the list is long -->
       <div class="card rows setrows" id="trustCard" hidden>
         <details class="setmore">
@@ -1744,7 +1487,7 @@ html.is-hidden *,html.is-hidden *::before,html.is-hidden *::after{animation-play
               <ul id="trustStay"></ul>
               <p>Any other device has to ask, and one of these lets it in. You get a recovery code to keep.</p>
               <p id="trustStrays" hidden>Some devices that ring haven’t opened Beside since the update. They stop ringing until opened once.</p>
-              <div class="movecard-acts"><button class="btn sm primary" id="trustLockNow">Lock now</button><button class="movecard-not" id="trustLockCancel">Cancel</button></div>
+              <div class="movecard-acts"><button class="btn sm primary" id="trustLockNow">Lock now</button><button class="btn ghost sm" id="trustLockCancel">Cancel</button></div>
             </div>
           </div>
         </details>
@@ -1755,13 +1498,13 @@ html.is-hidden *,html.is-hidden *::before,html.is-hidden *::after{animation-play
 <!-- THE RECOVERY CODE (trusted devices): shown once, when Beside is locked -->
 <div class="sheet" id="recSheet" hidden>
   <div class="menu invitesheet" role="dialog" aria-modal="true" aria-labelledby="recTitle">
-    <header><h2 class="display" id="recTitle">Recovery code</h2></header>
+    <header><img class="pic" src="things/lock.webp?v=1" width="48" height="48" alt="" loading="lazy" decoding="async"><div><h2 id="recTitle">Recovery code</h2><p>Keep it somewhere safe.</p></div></header>
     <div class="body">
       <p>Save this recovery code. It lets one of your devices back in if you both get locked out.</p>
       <div class="link rec-code" id="recCode"></div>
       <div class="row linkcard-acts">
         <button class="btn quiet" id="recCopy"><i data-icon="copy"></i><span class="label-t">Copy</span></button>
-        <button class="btn primary" id="recDone">Done</button>
+        <button class="btn ink" id="recDone">Done</button>
       </div>
     </div>
   </div>
@@ -1769,7 +1512,7 @@ html.is-hidden *,html.is-hidden *::before,html.is-hidden *::after{animation-play
 <!-- THE CALENDAR ON THE WALL, opened: the month with full-size days, the next plan, Add a plan. One more tap goes to Plans. -->
 <div class="sheet" id="calSheet" hidden>
   <div class="menu hsheet" role="dialog" aria-modal="true" aria-labelledby="calTitle">
-    <header><h2 class="display" id="calTitle">Calendar</h2><button class="close" id="calClose" aria-label="Close"><i data-icon="x"></i></button></header>
+    <header><img class="pic" src="things/cal.webp?v=1" width="48" height="48" alt="" loading="lazy" decoding="async"><div><h2 id="calTitle">Calendar</h2><p>Tap a day to open it.</p></div><button class="close" id="calClose" aria-label="Close"><i data-icon="x"></i></button></header>
     <div class="body">
       <div class="hcal-names" aria-hidden="true" id="calNames"></div>
       <div class="hcal-grid" id="calGrid" role="group" aria-label="This month"></div>
@@ -1781,7 +1524,7 @@ html.is-hidden *,html.is-hidden *::before,html.is-hidden *::after{animation-play
 <!-- THE NOTE ON THE FRIDGE, opened: the list, each row one tap to tick it, and a field to add one -->
 <div class="sheet" id="todoSheet" hidden>
   <div class="menu hsheet" role="dialog" aria-modal="true" aria-labelledby="todoTitle">
-    <header><h2 class="display" id="todoTitle">To do</h2><button class="close" id="todoClose" aria-label="Close"><i data-icon="x"></i></button></header>
+    <header><img class="pic" src="things/todo.webp?v=1" width="48" height="48" alt="" loading="lazy" decoding="async"><div><h2 id="todoTitle">To do</h2><p id="todoSub">One list for both of you.</p></div><button class="close" id="todoClose" aria-label="Close"><i data-icon="x"></i></button></header>
     <div class="body">
       <div class="card rows hlist" id="todoList"></div>
       <form class="hadd" id="todoForm" autocomplete="off">
@@ -1796,9 +1539,8 @@ html.is-hidden *,html.is-hidden *::before,html.is-hidden *::after{animation-play
 <!-- INVITE: the link for someone else, from Calls and setup -->
 <div class="sheet" id="inviteSheet" hidden>
   <div class="menu invitesheet" role="dialog" aria-modal="true" aria-labelledby="inviteTitle">
-    <header><h2 class="display" id="inviteTitle">Invite someone else</h2><button class="close" id="inviteClose" aria-label="Close"><i data-icon="x"></i></button></header>
+    <header><img class="pic" src="things/door.webp?v=1" width="48" height="48" alt="" loading="lazy" decoding="async"><div><h2 id="inviteTitle">Invite someone else</h2><p>Your link, the same every time.</p></div><button class="close" id="inviteClose" aria-label="Close"><i data-icon="x"></i></button></header>
     <div class="body">
-      <p class="label">Your link, the same every time</p>
       <div class="link" id="idleLinkText"></div>
       <div class="row linkcard-acts">
         <button class="btn quiet" id="idleCopyBtn"><i data-icon="copy"></i><span class="label-t">Copy</span></button>
@@ -1810,13 +1552,13 @@ html.is-hidden *,html.is-hidden *::before,html.is-hidden *::after{animation-play
 <!-- SOUND AND MIC outside a call: the same panel as in a call -->
 <div class="sheet" id="soundSheet" hidden>
   <div class="menu soundsheet" role="dialog" aria-modal="true" aria-labelledby="soundTitle">
-    <header><h2 class="display" id="soundTitle">Sound</h2><button class="close" id="soundClose" aria-label="Close"><i data-icon="x"></i></button></header>
+    <header><div><h2 id="soundTitle">Sound</h2></div><button class="close" id="soundClose" aria-label="Close"><i data-icon="x"></i></button></header>
     <div class="body" id="soundSheetBody"></div>
   </div>
 </div>
 <div class="sheet" id="boardSheet" hidden>
   <div class="menu boardsheet" role="dialog" aria-modal="true" aria-labelledby="boardTitle">
-    <header><h2 class="display" id="boardTitle">Together</h2><button class="close" id="boardClose" aria-label="Close"><i data-icon="x"></i></button></header>
+    <header><img class="pic" src="things/chain.webp?v=1" width="48" height="48" alt="" loading="lazy" decoding="async" id="boardPic" hidden><div><h2 id="boardTitle">Together</h2><p id="boardSub" hidden>The paper chain in the corner of the house.</p></div><button class="close" id="boardClose" aria-label="Close"><i data-icon="x"></i></button></header>
     <div class="body" id="boardSheetBody"></div>
   </div>
 </div>
@@ -1857,7 +1599,7 @@ html.is-hidden *,html.is-hidden *::before,html.is-hidden *::after{animation-play
 <!-- SHARE (sheet over the call): only the choices that work on this device; the others say why -->
 <div class="sheet" id="shareSheet" hidden>
   <div class="menu" role="dialog" aria-modal="true" aria-labelledby="shareTitle">
-    <header><h2 class="display" id="shareTitle">Share</h2><button class="close" id="shareClose" aria-label="Close"><i data-icon="x"></i></button></header>
+    <header><div><h2 id="shareTitle">Share</h2></div><button class="close" id="shareClose" aria-label="Close"><i data-icon="x"></i></button></header>
     <div class="body">
       <div class="now" id="shareNow" hidden>
         <span id="shareNowText">You’re sharing.</span>
@@ -1907,7 +1649,7 @@ html.is-hidden *,html.is-hidden *::before,html.is-hidden *::after{animation-play
 <!-- MORE (sheet over the call) -->
 <div class="sheet" id="moreSheet" hidden>
   <div class="menu" role="dialog" aria-modal="true" aria-labelledby="moreTitle">
-    <header><h2 class="display" id="moreTitle">Setup</h2><button class="close" id="moreClose" aria-label="Close"><i data-icon="x"></i></button></header>
+    <header><div><h2 id="moreTitle">Setup</h2></div><button class="close" id="moreClose" aria-label="Close"><i data-icon="x"></i></button></header>
     <!-- grouped rows: an icon, the words, the current value and a chevron. Screen sharing and Your name open in
          place. Make a new link, the one risky action, stands apart. -->
     <div class="body">
@@ -1953,16 +1695,17 @@ html.is-hidden *,html.is-hidden *::before,html.is-hidden *::after{animation-play
   </div>
 </div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js" integrity="sha512-iFU+yF1keEaLDC9HEwPfLMSRaS0unBHE14GEgx6pQKJXjp5v0tvX8xpfp2lgJ62XEjbYp/M5C3CAmej/PWXMyA==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-<script src="figures.js?v=6"></script>
+<script src="figures.js?v=7"></script>
 <script src="icons.js?v=3"></script>
-<script src="board.js?v=23"></script>
-<script src="us.js?v=1"></script>
-<script src="talk.js?v=2"></script>
-<script src="tunes.js?v=1"></script>
-<script src="home.js?v=3"></script>
-<script src="games.js?v=3"></script>
+<script src="board.js?v=24"></script>
+<script src="us.js?v=2"></script>
+<script src="talk.js?v=3"></script>
+<script src="tunes.js?v=2"></script>
+<script src="home.js?v=4"></script>
+<script src="games.js?v=4"></script>
+<!-- PeerJS 1.5.4 (MIT), kept here so that Beside opens without waiting for anyone else -->
+<script src="vendor/peer.1.5.4.min.js"></script>
 <script src="voiceiso.js?v=2"></script>
-<script src="app.js?v=60"></script>
+<script src="app.js?v=61"></script>
 </body>
 </html>

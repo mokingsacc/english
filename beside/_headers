@@ -3,3 +3,38 @@
   Cache-Control: public, max-age=31536000, immutable
 /vendor/three.*
   Cache-Control: public, max-age=31536000, immutable
+/vendor/peer.*
+  Cache-Control: public, max-age=31536000, immutable
+/fonts/*
+  Cache-Control: public, max-age=31536000, immutable
+# The little pictures are kept for a week, then checked quietly while the old one shows.
+/things/*
+  Cache-Control: public, max-age=604800, stale-while-revalidate=31536000
+/house-*
+  Cache-Control: public, max-age=604800, stale-while-revalidate=31536000
+# The page's own code and looks: always asked for by number (?v=), so a device opens Beside from what it has and the
+# page itself, checked every time, says when there is something new. Change a file here, change its number too.
+/app.js
+  Cache-Control: public, max-age=604800
+/board.js
+  Cache-Control: public, max-age=604800
+/figures.js
+  Cache-Control: public, max-age=604800
+/flat*.js
+  Cache-Control: public, max-age=604800
+/games*
+  Cache-Control: public, max-age=604800
+/home.js
+  Cache-Control: public, max-age=604800
+/house3d.js
+  Cache-Control: public, max-age=604800
+/icons.js
+  Cache-Control: public, max-age=604800
+/talk.js
+  Cache-Control: public, max-age=604800
+/tunes.js
+  Cache-Control: public, max-age=604800
+/us.*
+  Cache-Control: public, max-age=604800
+/voiceiso.js
+  Cache-Control: public, max-age=604800

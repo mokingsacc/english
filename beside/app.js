@@ -97,10 +97,16 @@
     ? 'iPhone and iPad can watch and talk, but can’t share. Open this page in Chrome on your Mac to share.'
     : 'This browser can’t share its screen, only watch. Open this page in Chrome on a computer to share.';
 
+  // A try-out address (something.sitbeside.pages.dev): the next Beside before it goes live. It has never been home, so it
+  // asks for the link once, and it leaves the rings to the Beside in use, or every ring would come twice.
+  const TRIAL = /\.sitbeside\.pages\.dev$/.test(location.host);
   const store = {
     get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
     set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* private mode */ } },
   };
+  // A browser set to save nothing forgets the home at every visit: said out loud (boot) and in Check my setup.
+  const KEEPS = (() => { try { localStorage.setItem('beside.keeps', '1'); const ok = localStorage.getItem('beside.keeps') === '1'; localStorage.removeItem('beside.keeps'); return ok; } catch (e) { return false; } })();
+  const FORGETS = 'This browser saves nothing for Beside, so it forgets your home when you close it.';
   function code8() {
     const a = new Uint32Array(8);
     crypto.getRandomValues(a);
@@ -168,12 +174,12 @@
     if (state !== 'join') joinStage(false);
     if (state === 'live' || state === 'watching') { ringBanner(''); layout(); wakeControls(); clockRun(true); }
     else { closeMore(); shareOpen(false); soundOpen(false); document.body.classList.remove('idle'); if (SHELL.includes(state)) callReset(); }
-    if (!isGuest) hostTitle();
+    docTitle();
   }
   function text(id, s) { const el = $(id); if (el) el.textContent = s; }
   // Calls are always dark: the sheets, banners and notes that open over a call take the call's dark set.
   function callDark(on) {
-    ['note', 'moreSheet', 'shareSheet', 'boardSheet', 'linkBanner', 'bNote'].forEach((id) => { const el = $(id); if (el) el.classList.toggle('dark', on); });
+    ['note', 'moreSheet', 'shareSheet', 'boardSheet', 'linkBanner'].forEach((id) => { const el = $(id); if (el) el.classList.toggle('dark', on); });
     const ck = document.querySelector('.sheet[data-state="check"]');
     if (ck) ck.classList.toggle('dark', on);
   }
@@ -188,7 +194,8 @@
   function boardMountNow() {
     window.BesideBoard.mount($('boardMount'), {
       room: boardRoom(), name: boardName(), them: isGuest ? theirName : '', role: isGuest ? 'guest' : 'host', go: (t) => setTab(t), onRender: boardRendered, onLock: lockSet, onDenied: lockDenied, key: () => LK.key, photoKey: () => LK.p,
-      targets: { hello: $('bHello'), skies: $('bSkies'), homeThink: $('bHomeThink'), countdown: $('bHomeCount'), next: $('bHomeNext'), plans: $('boardMount'), hearts: $('bHearts'), note: $('bNote'), shared: $('bShared') },
+      targets: { countdown: $('bHomeCount'), plans: $('boardMount'), hearts: $('bHearts'), shared: $('bShared') },
+      say: (words, act) => note(words, 'info', act ? [[act.label, act.fn]] : []),
     });
   }
   function boardPlace(state) {
@@ -200,14 +207,13 @@
     if (home) {
       boardSheetBack();
       try { boardMountNow(); boardOn = true; } catch (e) { boardOn = false; }
-      houseDraw(); // the clocks and times, even with no board
     }
     if (!home && state !== 'live' && state !== 'watching') boardSheet(false);
   }
   // In a call, More opens the countdown, to-dos and calendar: those parts move into the sheet, then back. On Home,
   // the house's calendar, fridge and paper chain each open just their part the same way.
   const SHEET_PARTS = { all: ['bHomeCount', 'boardMount'], count: ['bHomeCount'], cal: ['[data-sec=cal]'], todo: ['[data-sec=todo]'] };
-  const SHEET_TITLE = { all: 'Together', count: 'Countdown', cal: 'Calendar', todo: 'To-do' };
+  const SHEET_TITLE = { all: 'Together', count: 'Countdown', cal: 'Calendar', todo: 'To do' };
   const partEl = (k) => (k.charAt(0) === '[' ? document.querySelector('#boardMount ' + k + ', #boardSheetBody ' + k) : $(k));
   const sheetMarks = new Map();
   function boardSheetBack() {
@@ -221,6 +227,8 @@
       boardSheetBack();
       const which = SHEET_PARTS[part] ? part : 'all';
       text('boardTitle', SHEET_TITLE[which]);
+      sh.firstElementChild.dataset.part = which;
+      $('boardPic').hidden = $('boardSub').hidden = which !== 'count';
       body.classList.toggle('bboard', which !== 'all'); // one part alone keeps the board's own look
       body.classList.toggle('bb-tabs', which !== 'all');
       SHEET_PARTS[which].forEach((k) => {
@@ -230,16 +238,23 @@
         body.appendChild(el);
       });
       try { boardMountNow(); window.BesideBoard.refresh(); } catch (e) {}
+      if (sh.hidden) boardSheet.back = document.activeElement;
       sh.hidden = false;
-    } else {
+      sh.firstElementChild.tabIndex = -1;
+      sh.firstElementChild.focus({ preventScroll: true });
+    } else if (!sh.hidden) {
       sh.hidden = true;
       boardSheetBack();
+      const b = boardSheet.back;
+      boardSheet.back = null;
+      if (b && b.isConnected && b.focus && b.getClientRects().length) b.focus({ preventScroll: true });
     }
   }
   // Who is who: Mo's figure lives in London, Semal's in LA. The top of Home and the Ring button say their name.
   function boardRendered(pp) {
     app.people = pp;
-    houseDraw();
+    if (HS.cal) calDraw(); // the calendar and the list, if open, follow the board
+    if (HS.todo) todoDraw();
     if (US.on) {
       window.BesideUs.setThem(themName());
       const hs = window.BesideBoard.house();
@@ -247,204 +262,6 @@
       const k = (window.BesideBoard.hearts() || []).map((x) => x.id).join();
       if (k !== US.hearts) { US.hearts = k; window.BesideTalk.draw(); }
     }
-  }
-
-  // ---------- HOME: the house (Next Door), version A: a kitchen downstairs ----------
-  // Upstairs, two rooms side by side, each with its own clock, a window with that city's weather and day or night, and a
-  // light that is off late at night there. Downstairs, one shared kitchen: the calendar opens the month, the note on the
-  // fridge opens the list, and the paper chain opens the countdown. Tap your own figure and it waves (only on this
-  // screen: the board has no wave message to send).
-  const ROOM_ID = { mo: 'ndRoomMo', semal: 'ndRoomSemal' };
-  const HAND = { mo: ['#1B1D23', '#E2AE88'], semal: ['#1C1D22', '#E7B48F'] }; // paint: the figures' own sleeve and skin
-  let houseOn = false;
-  function houseBoot() {
-    if (houseOn || !$('house') || !window.BesideFigures) return;
-    houseOn = true;
-    ['mo', 'semal'].forEach((who) => {
-      const b = $(who === 'mo' ? 'ndFigMo' : 'ndFigSemal');
-      b.innerHTML = window.BesideFigures.figure(who, { label: '' }) + '<svg class="nd-hand" viewBox="0 0 30 30" aria-hidden="true"><rect x="3" y="12" width="9" height="17" rx="4.5" fill="' + HAND[who][0] + '"/><circle cx="7.5" cy="9" r="6" fill="' + HAND[who][1] + '"/></svg>';
-      b.addEventListener('click', () => { b.classList.remove('wave'); void b.offsetWidth; b.classList.add('wave'); });
-      b.addEventListener('animationend', (e) => { if (e.target === b) b.classList.remove('wave'); });
-    });
-    on('ndCal', 'click', () => calSheet(true));
-    on('ndFridge', 'click', () => todoSheet(true));
-    on('ndChain', 'click', () => boardSheet(true, 'count'));
-    let rz = 0;
-    addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(houseDraw, 150); }); // the hearts find room again
-    // The house also changes size without the window doing so: the sidebar comes and goes, Home comes back from
-    // another tab, the house turns wide. The hearts and the chain are placed again then too.
-    if (window.ResizeObserver) new ResizeObserver(() => { clearTimeout(rz); rz = setTimeout(houseDraw, 150); }).observe($('house'));
-  }
-  // The top of Home: how the other person is, by their own clock. Asleep is the same 11 pm to 6 am that turns their
-  // lamp off. The guest's phone says the same about the host.
-  const dayPart = (h) => (h < 12 ? 'in the morning' : h < 17 ? 'in the afternoon' : h < 21 ? 'in the evening' : 'at night');
-  function homeTop(hs) {
-    const r = hs.rooms.find((x) => !x.mine);
-    if (!r) return;
-    const nm = r.name || (r.who === 'mo' ? 'Mo' : 'Semal');
-    text('homeTitle', nm + (r.late ? ' is asleep' : ' is awake'));
-    text('homeRingText', 'Ring ' + nm);
-    text('homeSub', r.late ? 'It is night for them. A heart will wait.' : 'It is ' + r.clock + ' ' + dayPart(r.h) + ' for them.');
-  }
-  function houseDraw() {
-    houseBoot();
-    const hs = houseOn && window.BesideBoard && window.BesideBoard.house ? window.BesideBoard.house() : null;
-    if (!hs) return;
-    hs.rooms.forEach((r) => {
-      const room = $(ROOM_ID[r.who]);
-      if (!room) return;
-      room.dataset.light = r.late ? 'off' : 'on';
-      const win = room.querySelector('.nd-win');
-      win.dataset.sky = r.night ? 'night' : /^(cloud|fog|drizzle|rain|snow|thunder)$/.test(r.kind) ? 'grey' : 'day';
-      win.dataset.wx = r.kind;
-      const hr = room.querySelector('.h-hr'), mn = room.querySelector('.h-mn');
-      hr.style.transform = 'rotate(' + ((r.h % 12) * 30 + r.mi / 2) + 'deg)';
-      mn.style.transform = 'rotate(' + r.mi * 6 + 'deg)';
-      const nm = r.name || (r.who === 'mo' ? 'Mo' : 'Semal');
-      const id = r.who === 'mo' ? 'Mo' : 'Semal';
-      // under the house, one line: "London 12:24, 11° drizzle"
-      text('ndTime' + id, r.clock);
-      text('ndWx' + id, r.wx ? ', ' + r.wx : '');
-      text('ndWx2' + id, r.wx || ''); // the same weather on its own line, in that place's card (iPad and Mac)
-      const fig = $('ndFig' + id);
-      fig.disabled = !r.mine;
-      fig.setAttribute('aria-label', r.mine ? 'Wave' : nm + ' in ' + r.place + (r.late ? ', asleep' : ''));
-    });
-    homeTop(hs);
-    const c = hs.countdown;
-    const tag = !c ? 'Countdown' : c.today ? 'Today' : c.past ? c.title : c.days === 1 ? '1 day' : c.days + ' days';
-    text('ndTag', tag);
-    const ch = $('ndChain');
-    if (ch) {
-      // longer the more days are left, but always between the two lamps, so it hangs in front of neither
-      let cap = 96;
-      const box = ch.offsetParent && ch.offsetParent.getBoundingClientRect();
-      const lamps = [...document.querySelectorAll('#house .nd-lamp')].map((l) => l.getBoundingClientRect()).filter((r) => r.width);
-      if (box && box.width && lamps.length === 2) {
-        const mid = box.left + box.width / 2;
-        const half = Math.min(mid - Math.min(lamps[0].right, lamps[1].right), Math.max(lamps[0].left, lamps[1].left) - mid) - 6;
-        cap = Math.max(20, (half * 2) / box.width * 100);
-      }
-      ch.style.setProperty('--chain', Math.min(cap, c && !c.past && !c.today ? Math.max(26, Math.min(96, 26 + c.days * 1.2)) : 60).toFixed(1) + '%');
-      ch.setAttribute('aria-label', !c ? 'Countdown: set one' : c.past ? 'Countdown: ' + c.title + ' has been' : 'Countdown: ' + tag + ' to ' + c.title);
-    }
-    // the calendar on the kitchen wall: the month at 13 px, today ringed, a dot on days with plans, the next plan
-    const m = hs.month;
-    text('ndCalMonth', m.name);
-    text('ndCalNext', hs.next ? hs.next.day + ', ' + hs.next.title : hs.loaded ? 'No plans yet' : '');
-    const grid = $('ndCalGrid');
-    const gk = [m.name, m.first, m.count, m.today, m.plans.join(',')].join('|');
-    if (grid && grid.dataset.k !== gk) {
-      grid.dataset.k = gk;
-      const cell = (t, cls) => { const i = document.createElement('i'); i.textContent = t; if (cls) i.className = cls; return i; };
-      const cells = 'MTWTFSS'.split('').map((d) => cell(d, 'wd'));
-      for (let i = 0; i < m.first; i++) cells.push(cell('', ''));
-      for (let d = 1; d <= m.count; d++) cells.push(cell(d, [d === m.today ? 't' : '', m.plans.includes(d) ? 'p' : ''].filter(Boolean).join(' ')));
-      grid.replaceChildren(...cells);
-    }
-    if ($('ndCal')) $('ndCal').setAttribute('aria-label', 'Calendar, ' + m.name + (hs.next ? '. Next: ' + hs.next.title + ', ' + hs.next.day : ''));
-    // the note on the fridge: the first three, and how many more
-    const notes = $('ndNotes');
-    if (notes) {
-      // newest first, as in the list it opens
-      const top = hs.todos.slice().reverse().slice(0, 3);
-      const more = hs.todos.length - top.length;
-      const key = top.join('|') + '|' + more + '|' + hs.loaded;
-      if (notes.dataset.k !== key) {
-        notes.dataset.k = key;
-        const line = (cls, t) => { const n = document.createElement('span'); n.className = cls; n.textContent = t; return n; };
-        if (!top.length) notes.replaceChildren(line('nd-none', hs.loaded ? 'Nothing yet. Tap to add.' : ''));
-        else {
-          notes.replaceChildren(...top.map((t) => {
-            const row = document.createElement('span'); row.className = 'nd-todo';
-            const sp = document.createElement('span'); sp.textContent = t;
-            row.append(document.createElement('i'), sp);
-            return row;
-          }), ...(more > 0 ? [line('nd-more', 'and ' + more + ' more')] : []));
-        }
-      }
-      $('ndFridge').setAttribute('aria-label', 'To-do list: ' + (hs.todos.length ? hs.todos.length + ' to do' : 'nothing yet'));
-    }
-    if (hs.loaded) {
-      ['mo', 'semal'].forEach((who) => heartWall($(ROOM_ID[who]), (hs.hearts || []).filter((x) => x.who === who).slice(-30)));
-      heartsReady = true; // the hearts already there on opening just sit; later ones pop on
-    }
-    // the calendar and the list, if open, follow the board too
-    if (HS.cal) calDraw();
-    if (HS.todo) todoDraw();
-  }
-  // The heart wall (Mo, 5 Nov 2026): each heart sent in the last 24 hours is a heart on the wall of the one it was sent to.
-  // It only ever sits on bare wall (Mo, 10 Nov 2026: "now they kinda go and hide behind the person"). The rule: a heart
-  // keeps clear of the drawn paper chain and its tag, of both figures (the whole body, with room to wave and lean), and
-  // of everything drawn or tapped on the wall: the window, clock, picture and its name, and the lamp. (The calendar and
-  // the fridge are downstairs in the kitchen, where no hearts go.) The chain's tap area reaches a little below the drawn
-  // chain; a heart may sit there, as it covers nothing. The bare wall is cut into heart-sized places and each heart
-  // takes the place its id picks, so it stays put. More hearts than places: they shrink a little, and past that the
-  // newest ones show. A new one pops on (not with reduced motion).
-  const HEART_SVG = '<svg viewBox="0 0 24 22" aria-hidden="true"><path d="M12 21.2C5.6 16.4 1 12.5 1 7.4 1 3.9 3.7 1.2 7 1.2c2 0 3.8 1 5 2.6 1.2-1.6 3-2.6 5-2.6 3.3 0 6 2.7 6 6.2 0 5.1-4.6 9-11 13.8z"/></svg>';
-  const heartSeen = new Set();
-  let heartsReady = false;
-  function seeded(str) {
-    let h = 2166136261;
-    for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
-    return () => { h = Math.imul(h ^ (h >>> 15), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); h ^= h >>> 16; return (h >>> 0) / 4294967296; };
-  }
-  function heartWall(room, list) {
-    const layer = room && room.querySelector('.nd-hearts');
-    if (!layer) return;
-    const fresh = new Set(heartsReady ? list.filter((x) => !heartSeen.has(x.id)).map((x) => x.id) : []);
-    list.forEach((ht) => heartSeen.add(ht.id));
-    const W = room.clientWidth, H = room.clientHeight;
-    if (!W) return;
-    // The room's own pieces by where they stand (a wave or a press moves them for a moment; the hearts stay put).
-    const own = (e, px, py) => ({ l: e.offsetLeft - px, t: e.offsetTop - py, r: e.offsetLeft + e.offsetWidth + px, b: e.offsetTop + e.offsetHeight + py });
-    const R = room.getBoundingClientRect();
-    const box = (e, pad) => { const r = e.getBoundingClientRect(); return { l: r.left - R.left - pad, t: r.top - R.top - pad, r: r.right - R.left + pad, b: r.bottom - R.top + pad }; };
-    const keep = [...room.querySelectorAll('.nd-clock, .nd-pic, .nd-lamp')].map((e) => own(e, 5, 5));
-    const win = room.querySelector('.nd-win');
-    if (win) { const w = own(win, 5, 5); w.b += 3; keep.push(w); } // with its shadow
-    const fig = room.querySelector('.nd-fig');
-    if (fig) keep.push(own(fig, Math.max(6, fig.offsetWidth * 0.18), 6)); // the whole body, and the room its wave and lean take
-    // the picture's name can be wider than the picture; the chain crosses both rooms (its rings and its tag)
-    [...room.querySelectorAll('.nd-pic b'), ...document.querySelectorAll('#ndChain svg, #ndTag')].forEach((e) => keep.push(box(e, 4)));
-    const floor = room.querySelector('.nd-floor');
-    const bottom = (floor ? floor.offsetTop : H * 0.88) - 5;
-    // Drawn again only when the hearts, or anything they must stay clear of, have changed (the calendar grows with a plan).
-    const key = list.map((x) => x.id).join(',') + '|' + W + 'x' + H + '|' + bottom + '|' + keep.map((b) => [b.l, b.t, b.r, b.b].map(Math.round).join(' ')).join(',');
-    if (layer.dataset.k === key) return;
-    layer.dataset.k = key;
-    if (!list.length) { layer.replaceChildren(); return; }
-    // The places at one heart size: the bare wall, row by row, each a heart and a small gap from the next.
-    const places = (s) => {
-      const h = s * 22 / 24, gap = s * 0.34, out = [];
-      for (let y = 6; y + h <= bottom; y += 2) {
-        let x = 6;
-        while (x + s <= W - 6) {
-          const b = keep.find((k) => x < k.r && x + s > k.l && y < k.b && y + h > k.t);
-          const p = b ? null : out.find((q) => Math.abs(q.x - x) < s + gap - 0.01 && Math.abs(q.y - y) < h + gap);
-          if (b) x = Math.max(x + 1, b.r); else if (p) x = Math.max(x + 1, p.x + s + gap); else { out.push({ x, y }); x += s + gap; }
-        }
-      }
-      return out;
-    };
-    const full = Math.max(15, Math.min(28, W * 0.095)); // big enough to read on a phone
-    let s = full, spots = [];
-    for (const k of [1, 0.9, 0.8, 0.72, 0.66]) { s = full * k; spots = places(s); if (spots.length >= list.length) break; }
-    const taken = [];
-    const out = (spots.length ? list.slice(-spots.length) : []).map((ht) => {
-      const rnd = seeded(ht.id);
-      let i = Math.floor(rnd() * spots.length);
-      while (taken[i]) i = (i + 1) % spots.length;
-      taken[i] = true;
-      const nudge = () => (rnd() * 2 - 1) * s * 0.06; // a little off the row, never enough to touch a neighbour
-      const el = document.createElement('i');
-      el.className = 'nd-heart' + (fresh.has(ht.id) ? ' pop' : '');
-      el.dataset.id = ht.id;
-      el.style.cssText = 'left:' + ((spots[i].x + nudge()) / W * 100).toFixed(2) + '%;top:' + ((spots[i].y + nudge()) / H * 100).toFixed(2) + '%;width:' + s.toFixed(1) + 'px;--r:' + Math.round(rnd() * 24 - 12) + 'deg';
-      el.innerHTML = HEART_SVG;
-      return el;
-    });
-    layer.replaceChildren(...out);
   }
 
   // ---------- TABS ----------
@@ -461,7 +278,8 @@
     if (prev !== name) tabScroll[prev] = window.scrollY;
     app.tab = name;
     document.body.dataset.tab = name;
-    const lit = name === 'hearts' ? 'talk' : name;
+    if (name === 'hearts' && prev !== 'hearts') $('heartsBack').dataset.go = prev; // Hearts is opened from any of the three, and goes back there
+    const lit = name === 'hearts' ? $('heartsBack').dataset.go : name;
     PAGES.forEach((t) => {
       const p = tabEl(t), b = $('tb-' + t);
       if (p) p.hidden = t !== name;
@@ -511,7 +329,7 @@
   function talkPlace() {
     if (!US.on) return;
     const el = $('talkRoot'), T = window.BesideTalk, B = window.BesideHome, out = SHELL.includes(app.state), home = out && app.tab === 'home';
-    const dock = home && WIDE.matches && !B.isFlat() && !B.playing() && B.side(), to = dock || $('tabTalk');
+    const dock = home && WIDE.matches && !B.playing() && B.side(), to = dock || $('tabTalk');
     if (el.parentNode !== to) { T.show(false); to.append(el); }
     T.show(!!dock || (out && app.tab === 'talk'));
     B.show(home);
@@ -520,18 +338,17 @@
     const b = $('talkBadge'), n = window.BesideUs.unread(), t = $('tb-talk');
     if (b) { b.hidden = !n; b.textContent = n > 99 ? '99+' : n; }
     if (t) t.setAttribute('aria-label', 'Messages' + (n ? ', ' + n + ' new' : ''));
+    docTitle();
     try { if (n) { if (navigator.setAppBadge) navigator.setAppBadge(n).catch(() => {}); } else if (navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {}); } catch (e) { /* no badge here */ }
   }
-  // A device that can't draw the 3D house gets the drawn one, as before.
-  function flatHome() { document.body.classList.add('flat-home'); document.querySelectorAll('#talkRoot .tk-face').forEach((f) => { f.innerHTML = headSvg(whoThem()); }); houseDraw(); talkPlace(); }
   // One quiet card over the message box: Lock Beside (the host, while the link alone still opens it), then notifications.
   function talkCard() {
     const later = (k) => { store.set('beside.card.' + k, String(Date.now())); }, asked = (k) => Date.now() - (Number(store.get('beside.card.' + k)) || 0) < 7 * 864e5;
     const L = LK.lock;
     if (!isGuest && L && !L.on && !asked('lock') && ['host', 'guest'].every((r) => L.devices.some((d) => d.role === r)))
-      return { icon: 'lock', title: 'Make it yours alone', words: 'Lock Beside, so only your devices get in.', label: 'Lock', go: () => { setupSheet(true); const d = document.querySelector('#trustCard details'); if (d) d.open = true; lockToggle(); const c = $('trustConfirm'); if (c) c.scrollIntoView({ block: 'center' }); }, no: () => later('lock') };
-    if (!NATIVE() && !store.get(ringKey()) && !asked('ring'))
-      return { icon: 'bell', title: 'Know when they write or ring', words: 'Get notifications on this device.', label: 'Turn on', go: () => ringMe().then(() => window.BesideTalk.cards()), no: () => later('ring') };
+      return { pic: 'lock', title: 'Make it yours alone', words: 'Only your own devices get in.', label: 'Lock', go: () => { setupSheet(true); const d = document.querySelector('#trustCard details'); if (d) d.open = true; lockToggle(); const c = $('trustConfirm'); if (c) c.scrollIntoView({ block: 'center' }); }, no: () => later('lock') };
+    if (!NATIVE() && !TRIAL && !store.get(ringKey()) && !asked('ring'))
+      return { pic: 'bell', title: 'Rings and messages', words: 'Off on this device', label: 'Turn on', go: () => ringMe().then(() => window.BesideTalk.cards()), no: () => later('ring') };
     return null;
   }
   // Each call leaves one line in Messages: how long you were together (the host writes it), or that a ring went unanswered.
@@ -539,7 +356,7 @@
     if (!US.on) return;
     const s = V.since ? Math.round((V.lastWith - V.since) / 1000) : 0, rang = RG.rang;
     if (rang && !V.since) window.BesideUs.do('ringoff');
-    RG.rang = 0;
+    RG.rang = RG.ringAt = 0; RG.out = ''; clearTimeout(RG.t);
     if (MV.away) return;
     if (s >= 5) { if (!isGuest) window.BesideUs.send({ t: 'c', s }, { tell: '' }); } else if (rang && !V.since) window.BesideUs.send({ t: 'c', miss: 1 }, { tell: '' });
   }
@@ -550,22 +367,32 @@
     b.hidden = !US.on || !V.pair || !inCallWithSomeone(); b.setAttribute('aria-pressed', open ? 'true' : 'false');
     b.setAttribute('aria-label', hot ? 'Games, your turn' : 'Games'); $('gamesDot').hidden = !hot;
   }
+  // A part of the page that never arrived (the connection dropped while it opened): say so, with the one thing to do.
+  function lostPart() {
+    const d = document.createElement('div'), p1 = document.createElement('p'), b = document.createElement('button');
+    d.className = 'lostpart'; d.setAttribute('role', 'alert'); p1.textContent = 'Part of Beside didn’t arrive. Check your internet, then open it again.';
+    b.type = 'button'; b.className = 'btn primary'; b.textContent = 'Open it again'; b.addEventListener('click', () => location.reload());
+    d.append(p1, b); return d;
+  }
   function usBoot() {
     const U = window.BesideUs, T = window.BesideTalk, B = window.BesideHome, root = $('talkRoot');
-    if (!U || !T || !B || !root) { $('tabHome').classList.add('flat'); flatHome(); return; }
+    if (!U || !T || !B || !root) { const u = $('tabHome'); if (u) u.append(lostPart()); return; }
     US.on = true;
-    const say = (m) => note(m, 'info'), busy = () => !SHELL.includes(app.state) || !!H.starting || !!G.joining;
+    const say = (m, act) => note(m, 'info', act ? [[act.label, act.fn]] : []), busy = () => !SHELL.includes(app.state) || !!H.starting || !!G.joining;
     T.mount(root, { them: themName, who: whoThem, place: theirRoom, busy, note: say, sealed: () => !!(LK.lock && LK.lock.on), heart: quickHeart, call: homeRing, card: talkCard, unwrap: B.unwrap, gift: B.wrap, draw: B.draw, frame: B.hang, hearts: () => (window.BesideBoard ? window.BesideBoard.hearts() : []) });
     B.boot($('tabHome'), {
-      role: ringRole(), them: themName, note: say, flat: flatHome, ring: homeRing, heart: quickHeart, cal: () => calSheet(true), todo: () => todoSheet(true), count: () => boardSheet(true, 'count'), setup: () => setupSheet(true), hearts: () => setTab('hearts'), place: talkPlace, busy, ios: IS_IOS || NATIVE(),
-      talk: () => { if ($('talkRoot').closest('.hs-side')) T.focus(); else setTab('talk'); }, face: () => {}, sheetOpen: () => !!document.querySelector('.sheet:not([hidden])'),
+      role: ringRole(), them: themName, note: say, ring: homeRing, heart: quickHeart, cal: () => calSheet(true), todo: () => todoSheet(true), count: () => boardSheet(true, 'count'), setup: () => setupSheet(true), hearts: () => setTab('hearts'), place: talkPlace, busy, ios: IS_IOS || NATIVE(),
+      talk: () => { if ($('talkRoot').closest('.hs-side')) T.focus(); else setTab('talk'); }, sheetOpen: () => !!document.querySelector('.sheet:not([hidden])'),
     });
     ['rows', 'state', 'loaded', 'who', 'things'].forEach((ev) => U.on(ev, talkBadge));
     if (window.BesideGames) window.BesideGames.mount({
       role: ringRole(), them: themName, room: boardRoom, note: say, inCall: () => !SHELL.includes(app.state), stage: () => document.querySelector('.stage.watch'), changed: gamesUi,
       panel: (open, focus) => { if (open) { chatOpen(false); closeMore(); soundOpen(false); } document.body.classList.toggle('play-open', open); gamesUi(); wakeControls(); if (!open && focus && $('gamesBtn')) $('gamesBtn').focus({ preventScroll: true }); },
     });
-    U.on('do', (role, k) => { if (role === ringRole()) return; if (k === 'ring') ringBanner('./'); else if (k === 'ringoff') ringBanner(''); });
+    U.on('do', (role, k) => { // Not now on one of my devices quiets the others too
+      if (k === 'callover') { if (role === ringRole() || isGuest) { MV.liveAt = 0; moveCardHide(); } else if (!$('moveCard').hidden) movePoll(900, true); return; }
+      if (role === ringRole()) { if (k === 'notnow') ringBanner(''); } else if (k === 'ring') ringBanner('./'); else if (k === 'ringoff') ringBanner(''); else if (k === 'notnow') ringNo();
+    });
     if (WIDE.addEventListener) WIDE.addEventListener('change', talkPlace);
     if ($('linkAsk') && !$('linkAsk').hidden) { talkPlace(); return; } // no room yet: nothing to keep in it
     U.start({ room: boardRoom(), role: ringRole(), key: () => LK.key, base: ringBase, name: boardName, them: themName(), denied: lockDenied });
@@ -579,7 +406,7 @@
   // that functionality").
   const HS = { setup: false, cal: false, todo: false, back: {}, todoKey: '', calKey: '' };
   const HOME_SHEETS = { setup: 'setupSheet', cal: 'calSheet', todo: 'todoSheet' };
-  // A sheet from Home fades in with its close button focused; closing it gives focus back to what opened it.
+  // A sheet from Home takes the focus; closing it gives focus back to what opened it.
   function homeSheet(k, open, back) {
     const sh = $(HOME_SHEETS[k]);
     if (!sh || HS[k] === !!open) return;
@@ -587,8 +414,8 @@
     sh.hidden = !open;
     if (open) {
       HS.back[k] = back || document.activeElement;
-      const x = sh.querySelector('.close');
-      if (x) x.focus({ preventScroll: true });
+      const w = sh.querySelector('.menu'); // the window itself, so no button starts with a ring round it
+      if (w) { w.tabIndex = -1; w.focus({ preventScroll: true }); w.scrollTop = 0; }
     } else {
       let b = HS.back[k];
       HS.back[k] = null;
@@ -596,12 +423,30 @@
       if (b && b.focus && b.getClientRects().length) b.focus({ preventScroll: true });
     }
   }
+  // While a window is open, Tab goes round inside it. (The house's own windows, in talk.js, do the same.)
+  addEventListener('keydown', (e) => {
+    if (e.key !== 'Tab' || document.querySelector('.us-sheet:not(.going)')) return;
+    const sh = [...document.querySelectorAll('.sheet:not([hidden])')].filter((s) => s.getClientRects().length).pop();
+    if (!sh) return;
+    const f = [...sh.querySelectorAll('button,input,textarea,select,a[href],summary,[tabindex="0"]')].filter((x) => !x.disabled && x.tabIndex >= 0 && x.getClientRects().length);
+    if (!f.length) return;
+    const at = document.activeElement, to = e.shiftKey ? f[f.length - 1] : f[0], end = e.shiftKey ? f[0] : f[f.length - 1];
+    if (at === end || !sh.contains(at) || (e.shiftKey && !f.includes(at))) { e.preventDefault(); to.focus(); }
+  });
   function homeSheetsClose() { Object.keys(HOME_SHEETS).forEach((k) => homeSheet(k, false)); }
   // whichever button opens Calls and setup on this screen size (Home's round one, or the sidebar's)
   const setupBtn = () => [...document.querySelectorAll('[data-setup-open]')].find((b) => b.getClientRects().length) || $('homeSetupBtn');
-  function setupSheet(open) { if (open) homeSetupVals(); homeSheet('setup', open, $('homeSetupBtn')); }
-  function calSheet(open) { homeSheet('cal', open, $('ndCal')); if (open) calDraw(); }
-  function todoSheet(open) { homeSheet('todo', open, $('ndFridge')); if (open) todoDraw(true); }
+  function setupSheet(open) { if (open) { homeSetupVals(); lookUi(); } homeSheet('setup', open, $('homeSetupBtn')); }
+  // The look: like the light outside, or held to light or dark. In the iPhone app the clock and the battery are drawn in
+  // the phone's own black or white, so there Beside goes with the phone and there is nothing to choose.
+  function lookUi() {
+    const row = $('lookRow'), L = window.BesideLook;
+    if (!row || !L) return;
+    row.hidden = !!window.BesideNative && window.BesideNative.app === 'ios';
+    row.querySelectorAll('[data-look]').forEach((b) => { const yes = b.dataset.look === L.get(); b.setAttribute('aria-checked', String(yes)); b.tabIndex = yes ? 0 : -1; });
+  }
+  function calSheet(open) { homeSheet('cal', open); if (open) calDraw(); }
+  function todoSheet(open) { homeSheet('todo', open); if (open) todoDraw(true); }
   // Each row says how things are: the last check, the mic's way, rings on or off, the guest's name.
   function homeSetupVals() {
     text('setupSoundVal', MODE_TEXT[CLEAR.mode] ? MODE_TEXT[CLEAR.mode][0] : '');
@@ -613,7 +458,7 @@
   }
   // "All good" once Check my setup found nothing wrong, or what it found. Before a check, only what is plain without
   // one: a browser that can't make calls, or a mic that is blocked.
-  const CHECK_SHORT = { basics: 'Calls can’t work here', mic: 'Mic problem', server: 'Can’t reach Beside', net: 'Network problem', relay: 'Network problem', link: 'Connection problem' };
+  const CHECK_SHORT = { basics: 'Can’t call here', keep: 'Forgets your home', mic: 'Mic problem', server: 'Can’t reach Beside', net: 'Network problem', relay: 'Network problem', link: 'Connection problem' };
   function setupHealth() {
     const el = $('setupCheckVal');
     if (!el) return;
@@ -634,15 +479,18 @@
   function homeRing() {
     homeSheetsClose();
     if (isGuest) {
-      G.ringOnMiss = Date.now();
-      guestJoin(true).then(() => { if (!G.left && !G.cam && G.peer) guestCam(); });
+      G.ringOnMiss = RG.ringAt = RG.pressed = Date.now();
+      guestJoin(true).then(() => {
+        if (!G.left && !G.cam && G.peer) guestCam();
+        // In the room already, they answer the knock at once. If not, ring without waiting for the knock to time out.
+        setTimeout(() => { if (G.ringOnMiss && !G.left && app.state === 'waiting' && !G.lost && !answered(G.conn) && !answered(G.spare)) notLiveYet(); }, 1500);
+      });
       return;
     }
     H.ringOnReady = Date.now();
     RG.ringAt = Date.now();
     hostStart('video');
   }
-  // The round heart beside it: the same quick heart as before, with a tick for a moment.
   // Any heart button in Messages or over the house: the same heart, with a tick for a moment.
   function quickHeart(b) {
     if (b && b.disabled) return false;
@@ -654,17 +502,6 @@
       setTimeout(() => { b.disabled = false; b.innerHTML = was; }, 1600);
     }
     return true;
-  }
-  function homeHeart() {
-    const b = $('homeHeartBtn');
-    if (!b || b.disabled || !window.BesideBoard || !window.BesideBoard.heart) return;
-    if (!window.BesideBoard.heart()) { note('Your hearts open in a moment. Try again.', 'info'); return; }
-    b.disabled = true;
-    const ico = (n) => (window.BesideIcons ? window.BesideIcons.svg(n, 22) : '');
-    // the words show on an iPad or a Mac, where it is a button with words
-    b.innerHTML = ico('check') + '<span>Sent</span>';
-    b.setAttribute('aria-label', 'Sent');
-    setTimeout(() => { b.disabled = false; b.innerHTML = ico('heart') + '<span>Send a heart</span>'; b.setAttribute('aria-label', 'Send a heart'); }, 2500);
   }
   // The calendar, opened: this month with a dot in each person's colour on their plan days, and the next plan.
   const WEEK_NAMES = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
@@ -714,10 +551,9 @@
         t.textContent = m.next.title;
         const l = document.createElement('small');
         l.textContent = m.next.line;
-        w.append(t, l);
+        w.append(t, ' ', l);
         b.append(bar, w);
         b.insertAdjacentHTML('beforeend', window.BesideIcons ? window.BesideIcons.svg('chev', 18) : '');
-        b.setAttribute('aria-label', 'Next plan: ' + m.next.title + ', ' + m.next.line + '. Open Plans');
         b.addEventListener('click', () => { calSheet(false); B.planDay(m.next.key); });
         nx.append(b);
       } else if (m.loaded) {
@@ -786,6 +622,7 @@
     const open = t.items.filter((x) => !x.done).length;
     empty.textContent = !t.loaded ? 'Opening the list…' : !t.items.length ? 'Nothing on the list yet.' : !open ? 'All done.' : '';
     empty.hidden = !empty.textContent;
+    text('todoSub', open ? open + ' to go' : 'One list for both of you.');
     if (hadId && hadId.id) {
       const r = list.querySelector('.hrow[data-id="' + CSS.escape(hadId.id) + '"]');
       const f = r && r.querySelector('.hrow-go');
@@ -833,9 +670,15 @@
   function homeBoot() {
     // Calls and setup: the round button on Home (phone) or the sidebar's row (iPad and Mac); closing gives focus back to it
     document.querySelectorAll('[data-setup-open]').forEach((b) => b.addEventListener('click', () => { setupSheet(true); HS.back.setup = b; }));
-    on('homeRingBtn', 'click', homeRing);
-    on('homeHeartBtn', 'click', homeHeart);
     on('setupClose', 'click', () => setupSheet(false));
+    on('lookRow', 'click', (e) => { const b = e.target.closest('[data-look]'); if (b) { window.BesideLook.set(b.dataset.look); lookUi(); } });
+    on('lookRow', 'keydown', (e) => {
+      const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key], bs = [...$('lookRow').children], i = bs.indexOf(document.activeElement);
+      if (!d || i < 0) return;
+      e.preventDefault();
+      const b = bs[(i + d + bs.length) % bs.length];
+      b.click(); b.focus();
+    });
     on('calClose', 'click', () => calSheet(false));
     on('todoClose', 'click', () => todoSheet(false));
     on('calAdd', 'click', () => { calSheet(false); if (window.BesideBoard && window.BesideBoard.planDay) window.BesideBoard.planDay(''); });
@@ -849,10 +692,26 @@
     // The rows that open a sheet of their own close this one first; Ring this phone and Use my room stay in it.
     const setupRows = $('setupSheet');
     if (setupRows) setupRows.addEventListener('click', (e) => {
-      const r = e.target.closest && e.target.closest('[data-check-open], [data-sound-open], #inviteRowBtn, #nameRowBtn, #startBtn, #joinBtn');
+      const r = e.target.closest && e.target.closest('[data-check-open], [data-sound-open], #inviteRowBtn, #startBtn, #joinBtn');
       if (r) homeSheet('setup', false);
     }, true);
-    on('nameRowBtn', 'click', () => { setTab('home', true); const row = $('nameRow'), inp = $('nameInput'); if (row) row.hidden = false; if (inp) { inp.focus(); inp.select(); } });
+    // Your name turns into a field where it stands: Enter or a tap elsewhere keeps it, Escape leaves it as it was.
+    const nameEdit = (open, back) => {
+      const inp = $('nameIn');
+      if (open) inp.value = cleanName(store.get('beside.name') || '');
+      $('nameEdit').hidden = !open; $('nameRowBtn').hidden = open;
+      if (open) { inp.focus(); inp.select(); } else if (back) $('nameRowBtn').focus();
+    };
+    const nameKeep = () => {
+      const n = cleanName($('nameIn').value), inp = $('nameInput');
+      if (n && inp && n !== cleanName(store.get('beside.name') || '')) { inp.value = n; inp.dispatchEvent(new Event('change')); homeSetupVals(); }
+    };
+    on('nameRowBtn', 'click', () => nameEdit(true));
+    on('nameIn', 'blur', () => { nameKeep(); if (!$('nameEdit').hidden) nameEdit(false); });
+    on('nameIn', 'keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); nameKeep(); nameEdit(false, true); }
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); $('nameIn').value = ''; nameEdit(false, true); }
+    });
     Object.keys(HOME_SHEETS).forEach((k) => {
       const sh = $(HOME_SHEETS[k]);
       if (!sh) return;
@@ -871,39 +730,13 @@
   // ---------- MOTION: the TV opens into the call, and the call shrinks back into it ----------
   const still = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
   const rectOf = (r) => ({ left: r.left, top: r.top, width: r.width, height: r.height });
-  // A copy of what's on screen, with nothing in it a person (or a test) could find or press.
-  let copies = 0;
-  function quietCopy(el) {
-    const c = el.cloneNode(true);
-    // Pictures keep their knit and check patterns, under new names so they never clash with the originals.
-    const tag = '-q' + (++copies);
-    c.querySelectorAll('pattern[id]').forEach((x) => { x.id += tag; });
-    c.querySelectorAll('[fill^="url(#"]').forEach((x) => { x.setAttribute('fill', x.getAttribute('fill').replace(/\)$/, tag + ')')); });
-    [c, ...c.querySelectorAll('*')].forEach((x) => {
-      if (x.tagName === 'pattern') return;
-      ['id', 'data-state', 'data-shell', 'data-check-open', 'data-go', 'for', 'name'].forEach((a) => x.removeAttribute(a));
-      if (x.classList) x.classList.remove('ring-me', 'tab-in');
-      // A copy of a busy button would show greyed out; the picture should look like the page did.
-      if ('disabled' in x) x.disabled = false;
-    });
-    c.setAttribute('aria-hidden', 'true');
-    c.inert = true;
-    return c;
-  }
+  // Into a call: the button you pressed opens out into the call's dark room. Out of it, the room closes again.
   function tvSnap() {
     if (still()) return null;
-    const box = $('tvBox');
-    const scr = box && box.querySelector('.tv-screen');
-    const panel = tabEl(app.tab);
-    if (app.tab === 'calls' && scr && box.getClientRects().length) {
-      const pr = panel.getBoundingClientRect();
-      const bar = document.querySelector('.tabbar');
-      return { panel: quietCopy(panel), panelRect: rectOf(pr), bar: bar ? quietCopy(bar) : null, screen: rectOf(scr.getBoundingClientRect()), tv: true };
-    }
     // Safari does not focus a tapped button, so the button's place is noted when the finger goes down.
     const a = document.activeElement;
     const r = lastTap && Date.now() - lastTap.at < 4000 ? lastTap.r : a && a !== document.body && a.getBoundingClientRect ? a.getBoundingClientRect() : null;
-    return { screen: r && r.width ? rectOf(r) : { left: innerWidth / 2 - 60, top: innerHeight / 2 - 40, width: 120, height: 80 } };
+    return r && r.width ? { ...rectOf(r), round: 32 } : { left: innerWidth / 2 - 60, top: innerHeight / 2 - 40, width: 120, height: 80, round: 32 };
   }
   let lastTap = null;
   document.addEventListener('pointerdown', (e) => {
@@ -914,64 +747,34 @@
   const FULL = () => ({ left: 0, top: 0, width: innerWidth, height: innerHeight, round: 0.01 });
   let tvFx = null;
   function tvDone() { if (tvFx) { tvFx.remove(); tvFx = null; } }
-  function tvOpen(snap) {
+  function tvRoom() {
     tvDone();
-    if (!snap || !document.body.animate) return;
-    const fx = document.createElement('div');
+    const fx = document.createElement('div'), scr = document.createElement('div');
     fx.className = 'tvfx';
     fx.setAttribute('aria-hidden', 'true');
-    tvFx = fx;
-    let lead = 0;
-    if (snap.tv) {
-      const pane = document.createElement('div');
-      pane.className = 'tvfx-pane';
-      const pr = snap.panelRect;
-      Object.assign(snap.panel.style, { position: 'absolute', left: pr.left + 'px', top: pr.top + 'px', width: pr.width + 'px', margin: '0' });
-      snap.panel.hidden = false;
-      pane.append(snap.panel);
-      if (snap.bar) pane.append(snap.bar);
-      fx.append(pane);
-      lead = 820; // he lifts the remote, the TV clicks on, she leans in
-      requestAnimationFrame(() => { const room = snap.panel.querySelector('.tv-room'); if (room) room.classList.add('tv-go'); });
-      pane.animate([{ opacity: 1 }, { opacity: 1, offset: 0.6 }, { opacity: 0 }], { duration: lead + 500, easing: 'ease-in-out', fill: 'forwards' });
-    }
-    const scr = document.createElement('div');
     scr.className = 'tvfx-screen dark';
     fx.append(scr);
     document.body.append(fx);
-    const ground = getComputedStyle(scr).getPropertyValue('--bg').trim();
-    const from = { ...snap.screen, round: snap.tv ? 3 : 32 };
-    scr.animate([
-      // paint:start (the TV's warm glow and its switched-off grey belong to the drawing)
-      { clipPath: clip(from), opacity: snap.tv ? 0 : 1, backgroundColor: '#E8A87C' },
-      { clipPath: clip(from), opacity: 1, backgroundColor: '#E8A87C', offset: lead ? lead / (lead + 700) : 0.001 },
-      { clipPath: clip(FULL()), opacity: 1, backgroundColor: ground },
-      // paint:end
-    ], { duration: lead + 700, easing: 'cubic-bezier(.65,0,.35,1)', fill: 'forwards' });
-    const end = fx.animate([{ opacity: 1 }, { opacity: 1, offset: (lead + 700) / (lead + 1050) }, { opacity: 0 }], { duration: lead + 1050, fill: 'forwards' });
-    end.onfinish = () => { if (tvFx === fx) tvDone(); };
+    tvFx = fx;
+    const look = getComputedStyle(scr);
+    return { fx, scr, ground: look.getPropertyValue('--bg').trim(), warm: look.getPropertyValue('--them').trim() };
+  }
+  function tvOpen(from) {
+    if (!from || !document.body.animate) return;
+    const { fx, scr, ground, warm } = tvRoom();
+    scr.animate([{ clipPath: clip(from), backgroundColor: warm }, { clipPath: clip(FULL()), backgroundColor: ground }], { duration: 620, easing: 'cubic-bezier(.65,0,.35,1)', fill: 'forwards' });
+    fx.animate([{ opacity: 1 }, { opacity: 1, offset: 0.66 }, { opacity: 0 }], { duration: 940, fill: 'forwards' }).onfinish = () => { if (tvFx === fx) tvDone(); };
   }
   function tvClose() {
     tvDone();
     if (still() || !document.body.animate) return;
-    const fx = document.createElement('div');
-    fx.className = 'tvfx';
-    fx.setAttribute('aria-hidden', 'true');
-    tvFx = fx;
-    const scr = document.createElement('div');
-    scr.className = 'tvfx-screen dark';
-    fx.append(scr);
-    document.body.append(fx);
-    const ground = getComputedStyle(scr).getPropertyValue('--bg').trim();
-    const tv = app.tab === 'calls' && $('tvBox') && $('tvBox').querySelector('.tv-screen');
-    const r = tv && tv.getClientRects().length ? { ...rectOf(tv.getBoundingClientRect()), round: 3 } : { left: innerWidth / 2 - 50, top: innerHeight / 2 - 32, width: 100, height: 64, round: 18 };
+    const { fx, scr, ground } = tvRoom();
+    const to = { left: innerWidth / 2 - 50, top: innerHeight / 2 - 32, width: 100, height: 64, round: 18 };
     scr.animate([
-      // paint:start
       { clipPath: clip(FULL()), backgroundColor: ground, opacity: 1 },
-      { clipPath: clip(r), backgroundColor: tv ? '#2A2D35' : ground, opacity: 1, offset: 0.8 },
-      { clipPath: clip(r), backgroundColor: '#2A2D35', opacity: 0 },
-      // paint:end
-    ], { duration: 760, easing: 'cubic-bezier(.65,0,.35,1)', fill: 'forwards' }).onfinish = () => { if (tvFx === fx) tvDone(); };
+      { clipPath: clip(to), backgroundColor: ground, opacity: 1, offset: 0.8 },
+      { clipPath: clip(to), backgroundColor: ground, opacity: 0 },
+    ], { duration: 640, easing: 'cubic-bezier(.65,0,.35,1)', fill: 'forwards' }).onfinish = () => { if (tvFx === fx) tvDone(); };
   }
 
   function on(id, ev, fn) { const el = $(id); if (el) el.addEventListener(ev, fn); }
@@ -992,14 +795,18 @@
       b.onclick = () => { el.hidden = true; fn(); };
       el.appendChild(b);
     });
-    const x = document.createElement('button');
-    x.setAttribute('aria-label', 'Close');
-    x.innerHTML = window.BesideIcons ? window.BesideIcons.svg('x', 18) : '';
-    x.onclick = () => { el.hidden = true; };
-    el.appendChild(x);
+    const asks = kind === 'stay' || !!(acts && acts.length); // it waits to be read; anything else leaves by itself, or with a tap
+    if (asks || el.classList.contains('dark')) {
+      const x = document.createElement('button');
+      x.setAttribute('aria-label', 'Close');
+      x.innerHTML = window.BesideIcons ? window.BesideIcons.svg('x', 18) : '';
+      x.onclick = () => { el.hidden = true; };
+      el.appendChild(x);
+    }
+    el.onclick = asks ? null : () => { el.hidden = true; };
     el.dataset.kind = kind || 'info';
-    el.hidden = false;
-    if (kind !== 'stay') noteTimer = setTimeout(() => { el.hidden = true; }, 7000);
+    el.hidden = true; void el.offsetWidth; el.hidden = false; // a second one is seen to be new
+    if (kind !== 'stay') noteTimer = setTimeout(() => { el.hidden = true; }, asks ? 9000 : Math.min(8000, 2200 + 55 * msg.length));
   }
   // The call shows no speed number (Check my setup keeps the numbers). "Weak connection" shows only once the round
   // trip has been bad (200 ms or more) for a few seconds, and goes a few seconds after it is fine again.
@@ -1502,7 +1309,6 @@
     });
     return CLEAR.q;
   }
-  function setClear(on) { return setMicMode(on ? 'clear' : 'natural'); }
   const MIC_KEYS = ['echoCancellation', 'noiseSuppression', 'autoGainControl', 'voiceIsolation'];
   function micFits(tr, want) {
     let s = {};
@@ -1607,7 +1413,6 @@
   function savedVol(k, max) { const v = parseFloat(store.get(k)); return v >= 0 && v <= max ? v : 1; }
   const SND = { voice: savedVol('beside.vol.voice', 1.5), media: savedVol('beside.vol.media', 1), duck: store.get('beside.duck') !== '0' };
   const OUT = { map: new Map(), duck: 1, duckT: 1, clocks: new Map(), timer: 0, rest: false, idleAt: 0 };
-  function voiceEls() { return isGuest ? [$('voice')] : [...H.guests.values()].map((g) => g.audio); }
   function outEls() {
     const els = isGuest ? [[$('voice'), 'voice', G.lift]] : [...H.guests.values()].map((g) => [g.audio, 'voice', g.lift]);
     const me = $('media');
@@ -2278,7 +2083,10 @@
     V.view = view;
     root.dataset.view = view;
     root.dataset.faces = smalls.length ? '1' : '';
-    root.dataset.ring = view === 'alone' && ringingNow() ? '1' : '';
+    const word = view !== 'alone' ? '' : ringingNow() ? 'Cancel' : rangOut() ? 'Close' : '';
+    root.dataset.ring = word ? '1' : '';
+    const stop1 = $('stopBtn'), says = (word || 'End') + ' the call'; // the same button, by the word it shows
+    if (stop1 && stop1.title !== says) { stop1.title = says; stop1.setAttribute('aria-label', says); stop1.querySelector('.label-t').textContent = word || 'End'; }
     // the dot stays clear of the small pictures down the right and of the film's controls
     const corner = view === 'film' || (smalls.length && view !== 'share') ? 'b' + V.corner.charAt(1) : V.corner;
     dot.dataset.corner = corner;
@@ -2317,14 +2125,16 @@
     // the chip: who, and how long; their camera off says so
     const camOff = V.pair && them === avatar;
     const n = isGuest ? 2 + G.people.length : watchers().length + 1;
-    text('callTitle', !V.pair ? n + ' people' : camOff ? (name ? name + '’s camera is off' : 'Their camera is off') : name || 'In the call');
+    const title = !V.pair ? [n + ' people'] : camOff ? (name ? [name, '’s camera is off'] : ['Their camera is off']) : [name || 'In the call'];
+    const ct = $('callTitle');
+    if (ct && ct.textContent !== title.join('')) { ct.textContent = title[0]; if (title[1]) { const w = document.createElement('span'); w.className = 'ct-w'; w.textContent = title[1]; ct.appendChild(w); } } // where there is little room the struck-out camera says the rest
     const chatEl = $('chat');
     if (chatEl) chatEl.classList.toggle('many', n > 2); // the chat names who wrote only when three or more are in
     const chip = $('callChip');
     if (chip) chip.classList.toggle('camoff', camOff);
     if (inCallWithSomeone() && !(isGuest ? G.left : H.stopping)) { // not while the call is being taken down
       const now = Date.now();
-      if (!V.since || now - V.lastWith > 60000) { V.since = now; snapClear(); if (RG.rang && US.on) window.BesideUs.do('ringoff'); setTimeout(songOffer, 1800); } // answered: their other devices stop ringing
+      if (!V.since || now - V.lastWith > 60000) { V.since = now; RG.ringAt = 0; RG.out = ''; clearTimeout(RG.t); snapClear(); if (RG.rang && US.on) window.BesideUs.do('ringoff'); setTimeout(songOffer, 1800); } // answered: their other devices stop ringing
       V.lastWith = now;
       if (name && V.pair) V.withName = name;
     }
@@ -2392,22 +2202,29 @@
     if (ic && ic.dataset.k !== kind) { ic.dataset.k = kind; ic.innerHTML = ico(kind, 22); }
   }
   // The host alone: ringing them, or waiting for someone to open the link. Their head, and the time where they are.
-  function ringingNow() { return !isGuest && Date.now() - (RG.ringAt || 0) < 45000; }
+  function ringingNow() { return Date.now() - (RG.ringAt || 0) < 45000; }
+  // It rang and nobody came: 'none' (no answer) or 'no' (they pressed Not now).
+  function rangOut() { return !ringingNow() && !V.since && RG.rang ? RG.out || 'none' : ''; }
+  function outWords(nm) { return RG.out === 'no' ? (nm || 'They') + ' can’t talk right now' : 'No answer'; }
+  function timeThere() { const r = theirRoom(); return r ? 'It is ' + clock12(r.h, r.mi) + ' for them.' : ''; }
   function clock12(h, mi) {
     const part = h < 5 ? 'at night' : h < 12 ? 'in the morning' : h < 17 ? 'in the afternoon' : h < 21 ? 'in the evening' : 'at night';
     return (h % 12 || 12) + ':' + pad2(mi) + ' ' + part;
   }
+  const cutWords = () => (navigator.onLine === false ? ['No connection', 'It carries on by itself when the connection is back.']
+    : ['Can’t reach Beside', 'Check your internet connection. On work or hospital Wi-Fi, try mobile data.']);
   function aloneDraw() {
-    const ring = ringingNow();
+    const cut = H.cut && ![...H.guests.values()].some((g) => !g.live); // no line to the server: nothing rings yet
+    const ring = ringingNow() && !cut, out = rangOut(), dropped = !!V.since;
     const box = document.querySelector('#inviteTile .alone');
-    if (box) box.classList.toggle('ringing', ring);
+    if (box) { box.classList.toggle('ringing', ring); box.classList.toggle('out', !!out); box.classList.toggle('dropped', dropped); box.classList.toggle('cut', !!cut); }
     const room = theirRoom();
     const nm = RG.name || (room && room.name) || '';
     const joining = [...H.guests.values()].filter((g) => !g.live);
     text('aloneTitle', joining.length === 1 ? (joining[0].name || 'Someone') + ' is joining…'
       : joining.length ? joining.length + ' people are joining…'
-        : ring ? 'Ringing ' + (nm || 'them') : nm ? 'Waiting for ' + nm : 'Waiting for someone');
-    text('aloneTime', room ? 'It is ' + clock12(room.h, room.mi) + ' for them.' : '');
+        : cut ? cutWords()[0] : ring ? 'Ringing ' + (nm || 'them') : dropped ? 'The connection dropped' : out ? outWords(nm) : nm ? 'Waiting for ' + nm : 'Waiting for someone');
+    text('aloneTime', cut ? (H.ringOnReady ? 'It rings ' + (nm || 'them') + ' by itself when the connection is back.' : cutWords()[1]) : dropped && !ring && !joining.length ? (nm || 'They') + (nm ? ' comes' : ' come') + ' back by themselves in a moment. Keep this open.' : timeThere());
     putHead($('aloneFig'), whoThem());
     const v = $('aloneCam'), cam = H.cam ? H.camSlot : null;
     if (!v) return;
@@ -2415,29 +2232,24 @@
     else if (v.srcObject) v.srcObject = null;
     v.classList.toggle('on', !!cam);
   }
-  // Their camera is off: the sky where they are (day or night, and the weather, the same as their window on Home),
-  // and the two of you on one sofa, seen from behind, looking at it together.
-  const SKY_CLOUD = (c) => '<svg class="sky-cloud ' + c + '" viewBox="0 0 120 42"><g fill="currentColor"><rect y="16" width="120" height="26" rx="13"/><rect x="30" width="60" height="32" rx="16"/></g></svg>';
-  const SKY_STARS = [[18, 22, 1.4], [52, 60, 1], [80, 14, 1.2], [118, 40, 1], [150, 18, 1.5], [176, 70, 1], [210, 30, 1.2], [240, 58, 1], [268, 16, 1.3], [290, 48, 1], [32, 96, 1], [132, 92, 1.1], [228, 100, 1]];
-  const SKY_FALL = { rain: 'ndRain', thunder: 'ndRain', drizzle: 'ndDrizzle', snow: 'ndSnow' };
+  // Their camera is off: the sky over their city, by the sun and the weather there right now, and the two of you on
+  // one sofa, seen from behind, looking at it together. Pictures: things/ (the city is one flat shape, so it takes the
+  // colour of the sky behind it; its lit windows are a second one).
   function skyDraw() {
-    const el = $('avatarSky');
-    if (!el || (el.firstChild && Date.now() - V.skyAt < 60000)) return;
+    const el = $('avatarSky'), L = window.BesideLook;
+    if (!el || !L || (el.firstChild && Date.now() - V.skyAt < 60000)) return;
     V.skyAt = Date.now();
-    const r = theirRoom() || { kind: 'none', night: false };
-    const kind = r.kind || 'none';
-    el.dataset.sky = r.night ? 'night' : ['cloud', 'fog', 'drizzle', 'rain', 'thunder', 'snow'].includes(kind) ? 'grey' : '';
-    el.dataset.wx = kind;
+    const r = theirRoom() || {}, kind = r.kind || 'none', zone = r.zone || (whoThem() === 'mo' ? 'Europe/London' : 'America/Los_Angeles');
+    const o = L.over(zone, kind), t = o.day ? 'd' : 'n', town = zone === 'Europe/London' ? 'london' : 'la';
     if (!el.firstChild) {
-      el.innerHTML = '<svg class="sky-stars" viewBox="0 0 300 120" preserveAspectRatio="xMidYMid slice"><g fill="currentColor">' +
-        SKY_STARS.map((s) => '<circle cx="' + s[0] + '" cy="' + s[1] + '" r="' + s[2] + '"/>').join('') + '</g></svg>' +
-        '<span class="sky-sun"></span>' + SKY_CLOUD('c1') + SKY_CLOUD('c2') + SKY_CLOUD('c3') +
-        '<svg class="sky-wx"><rect width="100%" height="100%"/></svg><span class="sky-fog"></span>' +
-        '<svg class="sky-hills" viewBox="0 0 374 200" preserveAspectRatio="none"><path class="h1" d="M0 64q90 -40 190 -10t184 -16V200H0z"/><path class="h2" d="M0 114q120 -30 220 0t154 -10V200H0z"/></svg>' +
-        '<div class="sky-sofa">' + (window.BesideFigures ? window.BesideFigures.sofaBack({ label: '' }) : '') + '</div>';
+      el.innerHTML = '<i class="sk-stars"></i><i class="sk-orb"></i><i class="sk-cloud"></i><i class="sk-cloud sk-c2"></i><i class="sk-cloud sk-c3"></i><i class="sk-city"></i><i class="sk-lit"></i>' +
+        '<i class="sk-wet"></i><i class="sk-fog"></i><div class="sk-sofa"><img class="sk-folk" alt=""><img alt=""></div>';
     }
-    const fall = el.querySelector('.sky-wx rect');
-    if (fall) fall.setAttribute('fill', 'url(#' + (SKY_FALL[kind] || 'ndRain') + ')');
+    Object.assign(el.dataset, { sky: o.day ? 'day' : 'night', wx: kind, town });
+    el.style.background = o.base;
+    [['--low', o.low], ['--grey', o.grey], ['--stars', o.stars], ['--sun-x', o.x + '%'], ['--sun-y', o.y + '%'], ['--town', 'url("' + new URL('things/' + town + '.svg', document.baseURI) + '")'], ['--townlit', 'url("' + new URL('things/' + town + '-lit.svg', document.baseURI) + '")']].forEach(([k, v]) => el.style.setProperty(k, v));
+    const im = el.querySelectorAll('.sk-sofa img');
+    ['folk', 'couch'].forEach((n, i) => { const src = 'things/' + n + '-' + t + '.webp'; if (im[i].getAttribute('src') !== src) im[i].src = src; });
   }
   // The waiting stage (a guest): your own camera, or your figure; their head in the empty dot.
   function preCam() {
@@ -2513,6 +2325,7 @@
     t.hidden = !on;
     if (b) b.setAttribute('aria-expanded', on ? 'true' : 'false');
     if (on) {
+      t.dataset.n = t.querySelectorAll('.tb:not([hidden])').length;
       soundOpen(false);
       wakeControls();
       const f = t.querySelector('.tb:not([hidden])');
@@ -2736,12 +2549,15 @@
     const css = document.querySelector('style');
     const st = d.createElement('style');
     st.textContent = css ? css.textContent : '';
-    // the tokens come with the page's styles; the fonts are their own links
-    document.querySelectorAll('link[rel=stylesheet]').forEach((l) => d.head.appendChild(d.importNode(l, false)));
     const meta = d.createElement('meta');
     meta.name = 'color-scheme';
     meta.content = 'light dark';
-    d.head.append(meta, st);
+    // this window has no address of its own, so its looks, pictures and typefaces come from Beside's: that is said first
+    const base = d.createElement('base');
+    base.href = document.baseURI;
+    d.head.append(base, meta);
+    document.querySelectorAll('link[rel=stylesheet]').forEach((l) => d.head.appendChild(d.importNode(l, false)));
+    d.head.append(st); // the tokens come with the page's own styles
     d.title = 'Beside';
     d.documentElement.className = 'dark ' + (isGuest ? 'as-semal' : 'as-mo');
     d.body.className = 'mini-body';
@@ -3168,11 +2984,11 @@
     if (b) b.hidden = !okNow;
     if (!okNow && C.open) chatOpen(false);
   }
-  function unreadPrefix() { return C.unread ? '(' + C.unread + ') ' : ''; }
+  // The browser tab: how many messages wait, and in a call who it is with. The same words on both sides.
   function docTitle() {
-    if (!isGuest) { hostTitle(); return; }
-    const n = hostLabel();
-    document.title = unreadPrefix() + (n ? n + ' · Beside' : 'Beside');
+    const n = C.unread || (US.on && SHELL.includes(app.state) ? window.BesideUs.unread() : 0);
+    const now = inCallWithSomeone() ? '● ' + themName() : ringingNow() ? 'Ringing ' + themName() : app.state === 'live' ? 'Waiting' : '';
+    document.title = (n ? '(' + n + ') ' : '') + (now ? now + (amSharing() ? ', sharing' : '') + ' · ' : '') + 'Beside';
   }
   function badge() {
     const b = $('chatBadge');
@@ -3299,13 +3115,13 @@
     if (C.open) return;
     C.unread++;
     badge();
-    peekLine(rest, name || 'Someone');
+    peekLine(rest.replace(/^:?\s+/, ''), name || 'Someone'); // the name is bold there, so no colon
   }
   function peekLine(rest, name) {
     const p = $('peek');
     if (!p) return;
     p.textContent = '';
-    if (name) { const b = document.createElement('b'); b.textContent = name; p.appendChild(b); }
+    if (name) { const b = document.createElement('b'); b.textContent = name; p.append(b, ' '); }
     p.append(rest);
     p.dataset.chat = name ? '1' : ''; // a message preview opens the chat when tapped; a tip just goes away
     p.hidden = false;
@@ -3386,6 +3202,7 @@
   }
   async function ringMe() {
     if (RG.busy) return;
+    if (TRIAL) { note('This is a try-out. Rings stay with the Beside you use now.', 'info'); return; }
     if (store.get(ringKey())) { // on: turn it off
       RG.busy = true;
       try {
@@ -3404,7 +3221,7 @@
       const perm = await Notification.requestPermission(); // first, while the tap still counts
       if (perm !== 'granted') throw Object.assign(new Error('Rings need notifications. Turn them on for Beside in Settings, then tap this again.'), { steps: 'notify' });
       const k = await fetch((srv ? 'http://' + srv : '') + '/peerjs/push/key', { cache: 'no-store' }).then((r) => r.json()).catch(() => ({}));
-      if (!k.key) throw new Error('Rings aren’t switched on at Beside’s server yet.');
+      if (!k.key) throw new Error('Rings can’t be turned on just now. Try again later.');
       const reg = await ringSw();
       if (!reg) throw new Error('This browser can’t ring.');
       let s = await reg.pushManager.getSubscription();
@@ -3438,6 +3255,7 @@
   async function ringThem(btn) {
     if (Date.now() < RG.until) { note('Still ringing…', 'info'); return; }
     RG.until = Date.now() + 8000;
+    RG.out = '';
     if (btn) btn.disabled = true;
     const open = US.on && window.BesideUs.here[isGuest ? 'host' : 'guest'] > 0; // Beside is open there: it rings on that page at once
     if (open) window.BesideUs.do('ring');
@@ -3445,20 +3263,34 @@
       const j = await ringPost('/ring', { role: ringRole(), name: isGuest ? boardName() : (myName() || 'Your person') }).catch((e) => { if (open) return { sent: 0, devices: 0 }; throw e; });
       const who = isGuest ? (theirName || 'them') : ((j.names && j.names[0]) || 'them');
       if (!isGuest && j.names && j.names[0]) RG.name = cleanName(j.names[0]);
-      // The host's call screen says "Ringing" itself (their head, pulsing); the guest's waiting screen gets a note.
-      if (j.sent > 0 || open) { RG.rang = Date.now(); if (isGuest) note('Ringing ' + who + '…', 'info'); else ringing(true); }
+      if (j.sent > 0 || open) { RG.rang = Date.now(); ringing(true); }
       else { ringing(false); if (j.devices > 0) note('The ring couldn’t reach ' + who + '’s device. Try again in a minute, or send them a message.', 'stay');
       else note((isGuest && theirName ? theirName + ' hasn’t' : 'They haven’t') + ' let Beside ring them yet. ' + (isGuest ? 'Send them a message instead.' : 'Send the link instead.'), 'stay'); }
     } catch (e) { ringing(false); note(e.message || 'The ring didn’t go through. Try again.', 'stay'); }
     setTimeout(() => { if (btn) btn.disabled = false; }, 8000);
   }
-  // The host's screen while it rings: for 45 s, or until someone comes in.
+  // The screen while it rings: for 45 s, or until they come in. Then it says so, and after a while the call is put
+  // away by itself, so no camera stays on for nobody.
   function ringing(on) {
     RG.ringAt = on ? Date.now() : 0;
     clearTimeout(RG.t);
-    if (on) RG.t = setTimeout(layout, 45100);
-    if (app.state === 'live') layout();
+    if (on) RG.t = setTimeout(ringOver, 45100);
+    ringUi();
   }
+  function ringUi() { if (app.state === 'live') layout(); else if (app.state === 'waiting' && !G.lost) notLiveYet(); }
+  function ringOver() {
+    clearTimeout(RG.t);
+    ringUi();
+    RG.t = setTimeout(() => { if (rangOut() && !['idle', 'ended', 'join'].includes(app.state) && (isGuest || !H.guests.size)) { if (isGuest) guestLeave(); else hostStop(); } }, 90000);
+  }
+  // They pressed Not now.
+  function ringNo() {
+    if (!ringingNow() || !['live', 'waiting'].includes(app.state) || inCallWithSomeone()) return;
+    RG.out = 'no'; RG.until = 0; RG.ringAt = 0;
+    ringOver();
+  }
+  function ringAgain() { RG.until = 0; RG.out = ''; ringing(true); ringThem(null); }
+  function ringSay() { if (isGuest) guestLeave(); else hostStop(); setTab('talk'); if (window.BesideTalk) window.BesideTalk.focus(); }
   // A ring while Beside is open in a browser (a computer, an iPad): the same look as the call, with Answer and Not
   // now. The notification shows as well; either one answers.
   function ringHere(url) {
@@ -3506,7 +3338,12 @@
     navigator.serviceWorker.getRegistration().then((r) => (r ? r.getNotifications({ tag: 'beside-ring' }) : [])).then((ns) => ns.forEach((n) => n.close())).catch(() => {});
   }
   // A message's notification opens Messages; one about the house opens the house.
-  function goTo(where) { if (SHELL.includes(app.state)) { homeSheetsClose(); setTab(where === 'chat' && !(WIDE.matches && app.tab === 'home' && !document.body.classList.contains('flat-home')) ? 'talk' : 'home', true); } }
+  function goTo(where) {
+    if (!SHELL.includes(app.state)) return;
+    homeSheetsClose(); boardSheet(false); closeMore(); if (window.BesideBoard) window.BesideBoard.closeSheet();
+    if (US.on) { window.BesideTalk.ui.closeSheet(); window.BesideGames.close(); if (window.BesideHome.playing()) window.BesideHome.leave(true); }
+    setTab(where === 'chat' && !(WIDE.matches && app.tab === 'home') ? 'talk' : 'home', true);
+  }
   function ringAnswer() {
     let q;
     try { q = new URLSearchParams(location.search); } catch (e) { return; }
@@ -3546,15 +3383,15 @@
   function ringLinkAsk() {
     const box = $('linkAsk');
     if (!box) return;
-    box.hidden = !(NATIVE() && !isGuest && !store.get('beside.room.linked'));
+    box.hidden = !((NATIVE() || TRIAL) && !isGuest && !store.get('beside.room.linked'));
   }
   function ringLinkGo() {
     const v = String(($('linkAskInput') || {}).value || '').trim();
     let u = null;
     try { u = new URL(v); } catch (e) {}
-    const ok = u && (u.host === location.host) && (/^#[a-z0-9]{8}/.test(u.hash) || /^[a-z0-9]{8}$/.test(u.searchParams.get('room') || ''));
+    const ok = u && (u.host === location.host || (TRIAL && u.host === location.host.replace(/^[^.]+\./, ''))) && (/^#[a-z0-9]{8}/.test(u.hash) || /^[a-z0-9]{8}$/.test(u.searchParams.get('room') || ''));
     if (!ok) { note('That isn’t a Beside link. It looks like ' + location.host + '/#abcd1234-Mo or ' + location.host + '/?room=abcd1234.', 'stay'); return; }
-    location.href = u.href;
+    location.href = location.origin + u.pathname + u.search + u.hash;
     if (u.pathname === location.pathname && u.search === location.search) location.reload(); // only the #part changed
   }
   function ringBoot() {
@@ -3564,11 +3401,13 @@
     window.addEventListener('besidenative', ringLinkAsk);
     document.querySelectorAll('.ring-me').forEach((b) => b.addEventListener('click', ringMe));
     on('ringBtn', 'click', (e) => ringThem(e.currentTarget));
-    on('gRingBtn', 'click', (e) => ringThem(e.currentTarget));
+    on('gRingBtn', 'click', ringAgain);
     const gr = $('gRingBtn') && $('gRingBtn').querySelector('span');
     if (gr && theirName) gr.textContent = 'Ring ' + theirName;
     on('ringBannerAnswer', 'click', () => { ringBanner(''); ringNoteClose(); ringAnswerNow(); });
-    on('ringBannerNot', 'click', () => { ringBanner(''); ringNoteClose(); });
+    on('ringBannerNot', 'click', () => { ringBanner(''); ringNoteClose(); if (US.on) window.BesideUs.do('notnow'); });
+    on('againBtn', 'click', ringAgain);
+    on('sayBtn', 'click', ringSay);
     ringMeUi();
     window.addEventListener('besidenative', () => { ringMeUi(); ringNative(); });
     on('nameInput', 'change', ringNative);
@@ -3713,7 +3552,7 @@
     if (!LK.out) {
       LK.out = true;
       if (US.on) window.BesideUs.stop(); // let in, the page opens afresh
-      if (isGuest && !G.left) guestLeave();
+      if (isGuest && !G.left) guestLeave(true);
       else if (!isGuest && ['waiting', 'live'].includes(app.state)) hostStop();
       box.hidden = false;
       // The list kept on this device goes, with the call id in it.
@@ -3894,7 +3733,7 @@
     if (!a) return;
     c.dataset.id = a.id;
     const say = 'Code ' + askCode(a.id) + '. Only let it in if they tell you this code.';
-    text('askTitle', a.label + ' wants to come in.');
+    text('askTitle', a.label + ' wants to come in');
     text('askText', say);
     if (LK.out || !['waiting', 'live', 'watching'].includes(app.state) || LK.noted === a.id + a.at) return;
     LK.noted = a.id + a.at;
@@ -4024,7 +3863,7 @@
   }
   // The guest: the link was answered by a device that isn't one of ours, or by one on an older Beside.
   function gateEnd(why) {
-    guestLeave();
+    guestLeave(true);
     if (why === 'old') ended('The other device is on an older Beside.', 'Reload Beside there.', 'Join again');
     else ended('This link isn’t answered by one of your own devices.', 'The call didn’t start.', 'Join again');
   }
@@ -4883,12 +4722,6 @@
       el.append(dim, (last ? last + '/' : ''), em);
     });
   }
-  function hostTitle() {
-    if (app.state !== 'live') { document.title = unreadPrefix() + 'Beside'; return; }
-    const n = watchers().length;
-    document.title = unreadPrefix() + '● ' + (n ? n + ' in call' : 'Waiting') + (amSharing() ? ' · sharing' : '') + ' · Beside';
-  }
-
   async function getDisplay(withAudio) {
     const v = { frameRate: { ideal: 30, max: 60 }, width: { max: 1920 }, height: { max: 1080 } };
     // Safari and Firefox: a plain request, made straight inside the click as Safari requires.
@@ -4951,7 +4784,7 @@
     });
     H.video = track;
   }
-  function setStartBusy(b) { ['startBtn', 'endedAction', 'homeRingBtn'].forEach((id) => { const el = $(id); if (el) el.disabled = b; }); }
+  function setStartBusy(b) { ['startBtn', 'endedAction'].forEach((id) => { const el = $(id); if (el) el.disabled = b; }); }
 
   // The host's audio engine: a silent sink that keeps meters measuring, a silent track for empty lanes, and the
   // mic's level control with its meter.
@@ -5104,6 +4937,7 @@
     }
   }
 
+  const RING_WAITS = 10 * 60000; // how long a ring pressed with no connection waits for one
   function openHostPeer() {
     if (H.peer && !H.peer.destroyed) { try { H.peer.destroy(); } catch (e) {} }
     H.stopping = false;
@@ -5135,6 +4969,7 @@
       if (H.peer !== peer) return;
       wasOpen = true;
       H.ownDown = false;
+      const wasCut = H.cut; H.cut = false;
       MV.liveAt = 0; // the link is ours now: what was live elsewhere has ended or moved here
       if (!H.liveSince) H.liveSince = Date.now();
       H.idRetries = 0;
@@ -5145,12 +4980,14 @@
       // before that another of my devices may hold it, and a spare must never take guests for a call that isn't ours.
       if (NET.own && !H.spare) openSparePeer();
       text('liveHint', '');
-      if (H.ringOnReady && Date.now() - H.ringOnReady < 30000) {
+      if (H.ringOnReady && Date.now() - H.ringOnReady < RING_WAITS) {
         // Ring them: if they are already waiting in the room, they come straight in, so give them a moment and
         // only ring when nobody has arrived.
         H.ringOnReady = 0;
-        setTimeout(() => { if (H.peer === peer && !H.guests.size && app.state === 'live') ringThem($('ringBtn')); }, 2500);
+        RG.ringAt = Date.now();
+        setTimeout(() => { if (H.peer === peer && !H.guests.size && app.state === 'live') ringThem($('ringBtn')); }, 1000);
       }
+      if (wasCut && V.view === 'alone') layout();
       if (bc) bc.postMessage('live!');
     });
     peer.on('connection', (conn) => {
@@ -5213,7 +5050,10 @@
       } else if (t === 'browser-incompatible') {
         note('This browser can’t make calls. Use Chrome or Safari.', 'stay');
       } else if (NET_ERR.test(t || '')) {
-        text('liveHint', 'Can’t reach the call server. Trying again… Anyone already in the call stays connected.');
+        text('liveHint', 'Can’t reach Beside. Trying again… Anyone already in the call stays connected.');
+        H.cut = true;
+        if (H.ringOnReady) { if (Date.now() - H.ringOnReady < RING_WAITS) RG.ringAt = Date.now(); else H.ringOnReady = 0; } // Ring was pressed: it goes when the line is back
+        if (V.view === 'alone') layout();
         // The own server is down: the spare on the free server carries the call meanwhile (there, too, the link
         // is only ours if no other device holds it).
         if (!wasOpen) H.ownDown = true;
@@ -5370,6 +5210,7 @@
       if (!d.t && 'cam' in d) { g.camOn = !!d.cam; hostFace(g); return; }
       if (d.t === 'lift') { g.lift = liftMode(d.mode); applyVolumes(); return; }
       if (d.t === 'snd') { soundAsked(d, g); return; }
+      if (d.t === 'bye') { hostBye(g); return; }
       if (d.t === 'hello') {
         liftTell(g);
         g.ver = +d.v || 0;
@@ -5406,6 +5247,13 @@
       } else if (d.t === 'file') hostFile(g, d);
       else if (d.t === 'part') filePart(g.id + ':' + String(d.id).slice(0, 12), d);
     } catch (e) { /* a bad message never breaks the call */ }
+  }
+  // They pressed Leave: with nobody else in, the call is over here too.
+  function hostBye(g) {
+    if (H.stopping) return;
+    const still = (x) => { const pc = x.call && x.call.peerConnection; return x !== g && x.live && !!pc && pc.connectionState === 'connected'; };
+    if (g.live && ![...H.guests.values()].some(still)) hostStop();
+    else for (const [k, x] of H.guests) if (x === g) { hostDropGuest(k); break; }
   }
   function hostDropGuest(id) {
     const g = H.guests.get(id);
@@ -5702,6 +5550,7 @@
   function hostCleanup() {
     const wasLive = app.state === 'live';
     H.stopping = true;
+    H.cut = false;
     H.ringOnReady = 0;
     ytClose(true);
     canvasStop();
@@ -5721,8 +5570,7 @@
     H.sharer = '';
     T.last.clear();
     setTalk([]);
-    const me = $('media');
-    if (me) me.srcObject = null;
+    ['media', 'aloneCam'].forEach((id) => { const el = $(id); if (el) el.srcObject = null; });
     V.pin = '';
     miniClose();
     autoPip(false);
@@ -5746,7 +5594,7 @@
     if (hb) { hb.hidden = !heart; hb.disabled = false; const t = hb.querySelector('span'); if (t) t.textContent = 'Send a heart'; }
     if (ab) ab.hidden = heart;
     const heads = $('endHeads');
-    if (heads) heads.innerHTML = window.BesideFigures ? '<span>' + headSvg(whoMe()) + '</span><span>' + headSvg(whoThem()) + '</span>' : '';
+    if (heads) heads.innerHTML = '<img src="things/wave.webp" alt="" width="256" height="256">';
     const c = document.querySelector('#endBg canvas');
     if (c) c.hidden = !together;
     show('ended');
@@ -5844,7 +5692,7 @@
   //        is coming, stops hosting (which ends any screen share it was running) and frees the link; the new one
   //        claims it with quick retries; the guests knock again by themselves.
   //  guest: the new device joins first (with {move:1}); once it is in, the host tells the old device to leave.
-  const MV = { probing: false, waiting: [], dismissed: false, cam: false, away: false, liveAt: 0, yieldAt: 0 };
+  const MV = { me: rid(), probing: false, waiting: [], dismissed: false, cam: false, away: false, liveAt: 0, yieldAt: 0 };
   function moveProbe(then, ms) {
     if (MV.probing) { if (then) MV.waiting.push(then); return; } // one probe at a time: share its answer
     if (!window.Peer || !roomy()) { if (then) then(null); return; }
@@ -5884,13 +5732,24 @@
     MV.cam = !!r.cam;
     const c = $('moveCard');
     if (c) c.hidden = false;
+    movePoll(10000);
     if (typeof setTab === 'function') setTab('home', true);
   }
-  function moveCardHide() { const c = $('moveCard'); if (c) c.hidden = true; }
+  function moveCardHide() { clearTimeout(MV.poll); const c = $('moveCard'); if (c) c.hidden = true; }
+  function moveLive(r) { return !!r && !!r.live && (!isGuest || !!r.here); }
+  // That call may end while the card stands: look again now and then, and twice before believing it.
+  function movePoll(ms, missed) {
+    clearTimeout(MV.poll);
+    MV.poll = setTimeout(() => {
+      if (document.hidden) { movePoll(ms, missed); return; }
+      moveProbe((r) => { const c = $('moveCard'); if (!c || c.hidden) return; if (moveLive(r)) movePoll(10000); else if (!missed) movePoll(2500, true); else moveCardHide(); });
+    }, ms);
+  }
   // The live device: a probe or a move request on its link (never counted as a guest).
   function moveConn(conn) {
     const m = conn.metadata;
     if (!m || (m.beside !== 'probe' && m.beside !== 'move' && m.beside !== 'yield')) return false;
+    if (m.beside === 'move' && m.from === MV.me) { try { conn.close(); } catch (e) {} return true; } // my own question, come back to me: the link was free
     gateWire(conn);
     // Locked: only a listed device may look, move the call or ask this one to step back.
     conn.on('open', () => gateRun(conn, () => moveAnswer(conn, m), () => { try { conn.close(); } catch (e) {} }));
@@ -5958,7 +5817,7 @@
     const bye = () => setTimeout(() => { try { if (p) p.destroy(); } catch (e) {} }, 300);
     try { p = new Peer(opts()); } catch (e) { return; }
     p.on('open', () => {
-      const c = p.connect(callId(H.code), { reliable: true, metadata: { beside: 'move', as: 'host' } });
+      const c = p.connect(callId(H.code), { reliable: true, metadata: { beside: 'move', as: 'host', from: MV.me } });
       gateWire(c);
       c.on('data', (d) => { if (!gateMsg(d)) bye(); });
       c.on('close', bye);
@@ -5966,6 +5825,17 @@
     });
     p.on('error', bye);
     setTimeout(bye, 4000);
+  }
+  // Is that call still on? Only then does it move.
+  function moveTap() {
+    const bs = ['moveBtn', 'endedAction'].map($).filter(Boolean);
+    bs.forEach((b) => { b.disabled = true; });
+    moveProbe((r) => {
+      bs.forEach((b) => { b.disabled = false; });
+      if (moveLive(r)) { moveHere(); return; }
+      moveCardHide(); MV.away = false; endClose();
+      note('That call has ended.', 'info');
+    });
   }
   function moveHere() {
     moveCardHide();
@@ -5983,7 +5853,7 @@
   // The guest's old device, told by the host that the new one is in.
   function guestMovedAway() {
     MV.cam = !!G.cam;
-    guestLeave();
+    guestLeave(true);
     nativeEnd();
     MV.away = true;
     ended('Moved to your other device.', 'The call carries on there.', 'Bring it back');
@@ -6007,9 +5877,21 @@
     try { const mh = window.webkit && window.webkit.messageHandlers; if (mh && mh.beside) mh.beside.postMessage({ t: 'ended', why: 'moved' }); } catch (e) {}
     try { window.dispatchEvent(new CustomEvent('beside:ended', { detail: { why: 'moved' } })); } catch (e) {}
   }
+  function callOver() { if (US.on) window.BesideUs.do('callover'); } // for a card on another device that says this call is on
   function hostStop(msg) {
+    const met = !!V.since;
     hostCleanup();
+    callOver();
     ended('Call ended.', msg || 'Your link stays the same for next time.', 'Start a call');
+    if (!met && !msg) endClose(); // nobody came: straight back to the house
+  }
+  // The red button. The other side is told, so it ends there too.
+  function hostEnd() {
+    if (H.stopping || H.ending) return;
+    if (!H.guests.size) { hostStop(); return; }
+    H.ending = true;
+    toGuests({ t: 'bye' });
+    setTimeout(() => { H.ending = false; if (!H.stopping) hostStop(); }, 100);
   }
   async function copyLink(btn, what) {
     const link = what || hostLink();
@@ -6079,7 +5961,7 @@
   const hostId = PREFIX + guestCode; // the host as this page names it in the call; dialled as G.dial (callId)
   const MIC_BLOCKED = 'Your microphone is blocked, so you can watch and listen but they can’t hear you. Allow the microphone for this site to talk. If this link opened inside another app (WhatsApp, Instagram…), open it in Safari or Chrome instead.';
 
-  function setJoinBusy(b) { ['joinBtn', 'homeRingBtn'].forEach((id) => { const el = $(id); if (el) el.disabled = b; }); }
+  function setJoinBusy(b) { ['joinBtn'].forEach((id) => { const el = $(id); if (el) el.disabled = b; }); }
   async function guestJoin(withMic) {
     if (LK.out) return; // not let in (trusted devices)
     if (!peerLibOk() || G.joining || (G.peer && !G.peer.destroyed)) return; // double tap
@@ -6120,7 +6002,9 @@
       setPressed('gMuteBtn', G.muted, 'Unmute my mic', 'Mute my mic');
       if (!G.blank) G.blank = blankTrack();
       if ($('nameInput')) store.set('beside.name', cleanName($('nameInput').value));
-      wait('Connecting…', 'Looking for ' + (theirName || 'them') + '…', '');
+      waitBar(ringingNow());
+      if (ringingNow()) wait('Ringing ' + (theirName || 'them'), '', timeThere());
+      else wait('Connecting…', 'Looking for ' + (theirName || 'them') + '…', '');
       openGuestPeer();
     } finally {
       G.joining = false;
@@ -6191,7 +6075,9 @@
             if (wasFree) { openGuestPeer(); return; }
           }
           G.serverDown = true;
-          wait('Can’t reach the call server.', 'Trying again…', 'Check your internet connection. On work or hospital Wi-Fi, try mobile data.');
+          if (G.ringOnMiss && Date.now() - (RG.pressed || 0) < RING_WAITS) G.ringOnMiss = Date.now(); // Ring was pressed: it goes when the line is back
+          else G.ringOnMiss = 0;
+          wait(cutWords()[0], 'Trying again…', G.ringOnMiss ? 'It rings ' + (theirName || 'them') + ' by itself when the connection is back.' : cutWords()[1]);
           guestRetry();
         }
       }
@@ -6365,6 +6251,8 @@
         guestTalk();
       } else if (d.t === 'snd') {
         soundAsked(d);
+      } else if (d.t === 'bye') {
+        guestLeave(true); // they ended it
       } else if (d.t === 'chat') {
         if (typeof d.text !== 'string') return;
         const t = d.text.slice(0, 2000).trim();
@@ -6385,18 +6273,28 @@
   function answered(conn) { const pc = conn && conn.peerConnection; return !!(pc && pc.remoteDescription); }
   function notLiveYet() {
     if (app.state === 'watching') return;
-    if (G.serverDown || (G.peer && !G.peer.open)) return; // "Can't reach the call server" stays until we're back
+    if (G.serverDown || (G.peer && !G.peer.open)) return; // "Can't reach Beside" stays until we're back
     if (G.lost) { lostText(); return; }
-    wait('Waiting for ' + (theirName || 'them'), '',
-      'Stay here. You join the moment ' + (theirName ? theirName + ' arrives' : 'they arrive') + '.');
+    const ring = ringingNow(), out = rangOut();
+    waitBar(ring, out);
+    if (ring || out) wait(ring ? 'Ringing ' + (theirName || 'them') : outWords(theirName), '', timeThere());
+    else wait('Waiting for ' + (theirName || 'them'), '', 'Stay here. You join the moment ' + (theirName ? theirName + ' arrives' : 'they arrive') + '.');
     // Home's Ring button: they aren't in, so their devices ring (once, and only just after the tap).
-    if (G.ringOnMiss && Date.now() - G.ringOnMiss < 30000) { G.ringOnMiss = 0; ringThem($('gRingBtn')); }
+    if (G.ringOnMiss && Date.now() - G.ringOnMiss < 30000) { G.ringOnMiss = 0; ringThem(null); }
   }
   // After a call: a dropped connection keeps saying so until it's back; an end says they ended it.
+  function waitBar(ring, out) {
+    const d = $('waitDot'), b = $('gRingBtn');
+    if (d) d.classList.toggle('ringing', !!ring);
+    if (b) b.hidden = !!ring;
+    text('gRingWord', out ? 'Ring again' : 'Ring ' + (theirName || 'them'));
+    text('waitLeaveBtn', ring ? 'Cancel' : 'Leave');
+  }
   function lostText() {
+    waitBar();
     if (G.movingAt && Date.now() - G.movingAt < 15000) wait('Moving the call…', 'Back in a moment…', (theirName || 'They') + ' is moving the call to another device.');
     else if (G.dropped) wait('The connection dropped.', 'Reconnecting…', 'Usually a Wi-Fi hiccup. Keep this open.');
-    else wait((theirName || 'They') + ' ended the call.', 'Waiting for ' + (theirName || 'them') + ' to start again…', 'Keep this open and it reconnects by itself.');
+    else wait((theirName || 'They') + ' ended the call.', '', 'Keep this open and you are back together the moment ' + (theirName ? theirName + ' starts' : 'they start') + ' again.');
   }
   function wait(title, status, hint) {
     if (app.state !== 'waiting') G.waitSince = Date.now();
@@ -6677,7 +6575,10 @@
     tell(G.conn, { cam: !!G.cam });
     layout();
   }
-  function guestLeave() {
+  // Leaving says goodbye first, so the call ends on the other side too: a line that only drops is waited for instead.
+  // quiet: nothing to say (the host ended it, or the call moved to another device), and the caller has its own words.
+  function guestLeave(quiet) {
+    const met = !!V.since, bye = quiet !== true && app.state === 'watching' && G.conn && G.conn.open ? G.conn : null, call = G.call, peer = G.peer;
     G.left = true;
     ytClose(true);
     guestUnshare(true);
@@ -6685,9 +6586,11 @@
     autoPip(false);
     clearTimeout(G.retry);
     clearInterval(G.lagTimer);
+    const shut = () => { [bye, call].forEach((c) => { try { if (c) c.close(); } catch (e) {} }); try { if (peer) peer.destroy(); } catch (e) {} };
+    if (bye) { tell(bye, { t: 'bye' }); G.conn = null; setTimeout(shut, 120); } // a moment for the word to go out; the mic and the camera stop now
     dropKnocks();
-    try { if (G.call) G.call.close(); } catch (e) {}
-    try { if (G.peer) G.peer.destroy(); } catch (e) {}
+    G.call = null;
+    if (!bye) shut();
     guestVoiceClose();
     if (IS_IOS) { [...OUT.map.values()].forEach(outDrop); if (G.ctx) { G.ctx.close().catch(() => {}); G.ctx = null; } } // closed, not paused (see outRest)
     else if (G.ctx && G.ctx.state === 'running') G.ctx.suspend().catch(() => {}); // joining again resumes it inside the tap
@@ -6705,7 +6608,9 @@
     ['voice', 'media'].forEach((id) => { const el = $(id); if (el) el.srcObject = null; });
     tapHide();
     stayAwake(false);
-    ended('You left.', 'Open the link again any time.', 'Join again');
+    ended(met ? 'Call ended.' : 'You left.', 'Open the link again any time.', 'Join again');
+    if (quiet !== true) callOver();
+    if (!met && quiet !== true) endClose(); // nobody came: straight back to the house
   }
   function fullscreen() {
     const v = $('screenVideo');
@@ -6793,11 +6698,12 @@
 
     const basics = checkRow('basics', 'Calls work here');
     const micRow = checkRow('mic', 'Microphone');
-    const server = checkRow('server', 'Can reach the call server');
+    const server = checkRow('server', 'Can reach Beside');
     const net = checkRow('net', 'Network allows direct calls');
     const relayRow = checkRow('relay', 'Relay for blocked networks');
     const link = checkRow('link', isGuest ? 'Connection to ' + (theirName || 'them') : 'Connection to your friend');
     [basics, micRow, server, net, relayRow, link].forEach((r) => r.set('wait'));
+    if (!KEEPS) checkRow('keep', 'Remembers your home').set('bad', FORGETS + ' Allow cookies for this page, then open your link again.');
 
     if (!window.isSecureContext) basics.set('bad', 'This page must be opened with https:// at the start. Use the link exactly as it was sent.');
     else if (!window.RTCPeerConnection) basics.set('bad', 'This browser is too old for calls. Update it, or use Chrome or Safari.');
@@ -6835,7 +6741,7 @@
         await withTimeout(new Promise((res, rej) => { peer.on('open', res); peer.on('error', rej); }), 9000);
         server.set('ok', '', (Date.now() - t0) + ' ms' + (OWN && !NET.own ? ' (spare)' : ''));
       } catch (e) {
-        server.set('bad', 'Can’t reach the call server. Check your internet. A firewall or blocker on this network may be stopping it.');
+        server.set('bad', 'Can’t reach Beside. Check your internet. A firewall or blocker on this network may be stopping it.');
       } finally { peer.destroy(); }
     })();
 
@@ -6937,7 +6843,8 @@
   const CHECK_WORDS = {
     basics: () => 'Calls do not work in this browser',
     mic: (c) => (c.meta === 'Blocked' ? 'Your microphone is blocked' : c.meta === 'None' ? 'No microphone found' : 'The microphone is not working'),
-    server: () => 'Beside cannot reach its call server',
+    server: () => 'Can’t reach Beside',
+    keep: () => 'This browser forgets your home',
     net: () => 'This network blocks calls',
     relay: (c) => (c.meta === 'Blocked' ? 'This network blocks the relay' : 'The relay is not ready'),
     link: () => (isGuest ? 'The call with ' + (theirName || 'them') + ' is not right yet' : 'The call with your friend is not right yet'),
@@ -6949,7 +6856,7 @@
     let st = 'checking', title = 'Checking', sum = 'This takes a few seconds.';
     if (how) how.hidden = true;
     if (r) {
-      const order = ['basics', 'mic', 'server', 'net', 'relay', 'link'];
+      const order = ['basics', 'keep', 'mic', 'server', 'net', 'relay', 'link'];
       const badKey = order.find((k) => app.checks[k] && app.checks[k].state === 'bad');
       const warnKey = order.find((k) => app.checks[k] && app.checks[k].state === 'warn');
       if (badKey) {
@@ -6993,12 +6900,16 @@
         steps: [['Open System Settings', 'From the Apple menu.'], ['Privacy and Security, then Camera', 'Turn ' + br + ' on.'], ['Reopen ' + br, 'Quit it and open it again.']] },
       screenMac: { icon: 'screen', title: 'Your Mac is blocking screen sharing', why: 'The Mac itself is not letting ' + br + ' share windows.',
         steps: [['Open System Settings', 'From the Apple menu.'], ['Privacy and Security, then Screen and System Audio Recording', 'Turn ' + br + ' on.'], ['Reopen ' + br, 'Quit it and open it again.']], more: 'Sharing a tab works without this.' },
+      keep: { icon: 'home', title: 'This browser forgets your home', why: 'It is set to save nothing for Beside, so every visit starts with an empty house.',
+        steps: ios
+          ? [['Open Settings', 'On this ' + deviceWord() + ', open the Settings app.'], ['Apps, Safari, then Advanced', 'Turn off Block All Cookies.'], ['Come back', 'Open your Beside link again.']]
+          : [['Click the icon at the left of the address bar', 'It shows what this site may use.'], ['Allow cookies', 'Let this site save data on this device.'], ['Reload', 'Then open your Beside link again.']], go: reload },
       homescreen: { icon: 'bell', title: 'Add Beside to your Home Screen', why: 'On iPhone and iPad, rings need Beside on your Home Screen.',
-        steps: [['Tap Share', 'The Share button in Safari.'], ['Tap Add to Home Screen', 'Scroll down the list to find it.'], ['Open Beside from there', 'Then tap Let Beside ring me again.']] },
+        steps: [['Tap Share', 'The Share button in Safari.'], ['Tap Add to Home Screen', 'Scroll down the list to find it.'], ['Open Beside from there', 'Then press Rings and messages here again.']] },
       notify: { icon: 'bell', title: 'Turn on notifications', why: 'Rings need notifications, and they are off for Beside.',
         steps: ios
-          ? [['Open Settings', 'On this ' + deviceWord() + ', open the Settings app.'], ['Notifications, then Beside', 'Turn on Allow Notifications.'], ['Come back', 'Then tap Let Beside ring me again.']]
-          : [['Click the icon at the left of the address bar', 'It shows what this site may use.'], ['Allow notifications', 'Turn Notifications on for this site.'], ['Come back', 'Then tap Let Beside ring me again.']] },
+          ? [['Open Settings', 'On this ' + deviceWord() + ', open the Settings app.'], ['Notifications, then Beside', 'Turn on Allow Notifications.'], ['Come back', 'Then press Rings and messages here again.']]
+          : [['Click the icon at the left of the address bar', 'It shows what this site may use.'], ['Allow notifications', 'Turn Notifications on for this site.'], ['Come back', 'Then press Rings and messages here again.']] },
     };
     return P[kind] || null;
   }
@@ -7053,6 +6964,7 @@
     // The guest's name field shows on Home until there is a name (Calls and setup's Your name brings it back).
     if ($('nameRow')) $('nameRow').hidden = !!cleanName(saved || '');
     on('nameInput', 'change', () => { const n = cleanName($('nameInput').value); if (n) { store.set('beside.name', n); $('nameRow').hidden = true; } });
+    on('nameRow', 'submit', (e) => { e.preventDefault(); const i = $('nameInput'); if (cleanName(i.value)) i.blur(); else i.focus(); });
     // Calls and setup's quiet way in: the room opens and nobody is rung (the camera starts off).
     on('startBtn', 'click', () => hostStart('voice'));
     on('endedClose', 'click', endClose);
@@ -7110,7 +7022,7 @@
     on('gScreenBtn', 'click', () => { if (G.display) guestUnshare(); else shareOpen(true); });
     shareWire();
     on('changeBtn', 'click', () => { closeMore(); hostChange(); });
-    on('stopBtn', 'click', () => hostStop());
+    on('stopBtn', 'click', hostEnd);
     document.querySelectorAll('#modeToggle [data-mode]').forEach((b) => b.addEventListener('click', () => { hostMode(b.dataset.mode); setupVals(); }));
     on('hostName', 'change', (e) => { setHostName(e.target.value); setupVals(); });
     on('newLinkBtn', 'click', newLink);
@@ -7157,10 +7069,14 @@
       // Phones: keep the chat's typing line above the on-screen keyboard.
       const kb = () => {
         const vv = window.visualViewport;
+        if (vv.scale > 1.01) return; // pinched bigger: that is no keyboard
         const el = document.documentElement, up = Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop));
         el.style.setProperty('--kb', up + 'px');
         el.style.setProperty('--vt', Math.max(0, Math.round(vv.offsetTop)) + 'px'); // how far the page slid up under it
+        const was = el.classList.contains('kb-up');
         el.classList.toggle('kb-up', up > 120);
+        const a = document.activeElement;
+        if (!was && up > 120 && a && a.closest('.sheet')) requestAnimationFrame(() => a.scrollIntoView({ block: 'nearest' })); // the window just got shorter
       };
       visualViewport.addEventListener('resize', kb);
       visualViewport.addEventListener('scroll', kb);
@@ -7201,6 +7117,7 @@
       if (st && !st.hidden) stepsClose();
       else if (vw && !vw.hidden) vw.hidden = true;
       else if (sheet && !sheet.hidden) closeSheet();
+      else if (document.querySelector('.bb-psheet:not([hidden])')) window.BesideBoard.closeSheet();
       else if (HS.setup || HS.cal || HS.todo) homeSheetsClose();
       else if ($('boardSheet') && !$('boardSheet').hidden) { e.stopPropagation(); boardSheet(false); }
       else if (sp && !sp.hidden) soundOpen(false);
@@ -7215,8 +7132,8 @@
     if (sheet) sheet.addEventListener('click', (e) => { if (e.target === sheet) closeSheet(); });
     const more = $('moreSheet');
     if (more) more.addEventListener('click', (e) => { if (e.target === more) closeMore(); });
-    on('endedAction', 'click', () => { if (MV.away) moveHere(); else if (isGuest) { show('join'); joinStage(true); } else hostStart(store.get('beside.start') === 'video' ? 'video' : 'voice'); });
-    on('moveBtn', 'click', moveHere);
+    on('endedAction', 'click', () => { if (MV.away) moveTap(); else if (isGuest) { show('join'); joinStage(true); } else hostStart(store.get('beside.start') === 'video' ? 'video' : 'voice'); });
+    on('moveBtn', 'click', moveTap);
     on('moveNot', 'click', () => { MV.dismissed = true; moveCardHide(); });
     on('nameInput', 'change', () => { if (app.state === 'join') moveProbe(moveFound); });
     document.addEventListener('pointerdown', () => {
@@ -7274,7 +7191,6 @@
       if (n) {
         text('tapToHearText', 'Tap to hear ' + n);
         text('camName', n);
-        document.title = n + ' · Beside';
       }
       show('join');
       if (joinFirst()) joinStage(true);
@@ -7298,6 +7214,7 @@
     // The Voice focus noise remover (voiceiso.js) plugs in here: fn(ctx, mode) gives the node that goes first.
     app.setVoicePre = (fn) => { CLEAR.pre = typeof fn === 'function' ? fn : null; clearRebuild(); };
     if (LOCAL) app.debug = { H, G, V, C, T, SND, OUT, CLEAR, ENGINE_OUT, MV, RG, J, mini, ringBanner, ringing, layout, setVol, setDuck, setMicMode, micWant, renderVoice, setTalk, clearChain, clearNodes, clearGate, clearRebuild, clearEss, CLEAR_TUNE, FOCUS_TUNE, FAR_TUNE, ISO, isoOff, W, ytWatch, ytClose, SW, soundCheck, soundFix, soundAsked, soundNative, laneWatch, engineUp, engineDown, outRest, sndLog, LK, US }; // automated tests only
+    if (!KEEPS) setTimeout(() => note(FORGETS, 'stay', [['Fix it', () => steps('keep')]]), 1200);
     app.booted = true;
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();

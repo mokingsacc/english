@@ -1,7 +1,7 @@
 /* Two cities (games-town.js): the board from above, the two on it, the dice, the postcard, and the sheets about places and swaps. */
 [data-game=town]{position:relative}
 .gt{--sea:#A9D6E6;--wave:rgba(255,255,255,.6);--deep:rgba(30,84,116,.22);position:absolute;inset:0;border-radius:24px;overflow:hidden;background:var(--sea);font-family:var(--font-ui);box-shadow:inset 0 0 0 1px var(--line)}
-@media (prefers-color-scheme:dark){.gt{--sea:#1C4358;--wave:rgba(140,196,218,.26);--deep:rgba(4,16,28,.4)}}
+.dark .gt{--sea:#1C4358;--wave:rgba(140,196,218,.26);--deep:rgba(4,16,28,.4)}
 .gt-map{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab;outline:0;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .gt-map:active{cursor:grabbing}
 .busy .gt-map{cursor:pointer}
@@ -109,20 +109,32 @@
 @container gm (max-width:900px) and (min-aspect-ratio:11/10) and (min-height:481px){[data-game=town] .gm-n b{font-size:13px;line-height:16px;color:var(--ink-2)}[data-game=town] .gm-p{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:9px;align-content:center}[data-game=town] .gm-p .gm-face{grid-row:1/3}[data-game=town] .gm-x1{display:none}[data-game=town] .gm-n{align-self:end}[data-game=town] .gm-p strong{align-self:start;font-size:19px;line-height:22px}}
 @container gm (max-width:370px){.gt-chips{grid-template-columns:1fr 1fr}.gt-cols{gap:8px}.gt-chip{gap:6px;padding-right:6px}.gt-sg{width:26px;border-radius:10px}.gt-chip b{font-size:13px}:is(.gt-in,.gt-low,.gt-sheet > .gm-lay-acts){padding-inline:12px}.gt-dh{margin-inline:-12px}.gt-two{gap:10px}.gt-rent div{padding-inline:7px}}
 @container gm (min-aspect-ratio:11/10){
-  [data-game=town] .gm-foot{align-content:start}[data-game=town] .gm-acts{flex-direction:column;align-items:stretch}[data-game=town] .gm-acts .btn{flex:none}
+  [data-game=town] .gm-foot{grid-template-rows:auto 1fr;align-items:start}[data-game=town] .gm-acts{align-self:end;flex-direction:column;align-items:stretch}[data-game=town] .gm-acts .btn{flex:none}
   [data-game=town].gm-game:has(> .gm-tray:not(:empty)){grid-template-rows:auto auto minmax(0,1fr);row-gap:12px}
   [data-game=town].gm-game:has(> .gm-tray:not(:empty)) .gm-board{grid-row:1/-1}
   [data-game=town] .gm-tray:not(:empty){grid-column:2;grid-row:2}[data-game=town]:has(> .gm-tray:not(:empty)) .gm-foot{grid-row:3}
 }
+/* what each has bought, under their name, where there is room for it */
+.gt-hand{display:none}
+@container gm (min-aspect-ratio:11/10) and (min-height:540px){
+  .gt-hand:not([hidden]){display:flex;flex-wrap:wrap;align-content:center;justify-self:stretch;gap:6px;min-height:44px;margin:-6px 0 0;padding:6px 8px;border-radius:14px}
+  .gt-hand > span{display:flex;gap:2px}
+  .gt-hand > .all{margin:-3px;padding:3px;border-radius:12px;background:color-mix(in srgb,var(--k) 34%,transparent)}
+  .gt-hand .gt-sg{width:29px;height:32px;border-radius:10px}
+  .gt-hand .got{animation:gt-got .4s var(--ease)}
+  .gt-hand .low{opacity:.4}
+}
+@keyframes gt-got{from{transform:scale(.4);opacity:0}}
 /* little height */
 @container gm (max-height:640px) and (max-aspect-ratio:11/10){[data-game=town] .gm-acts .btn{min-height:44px}[data-game=town]:has(.gt-slide) .gm-who{display:none}.gt-slide output{font-size:22px;line-height:26px}.gt-slide{gap:0}}
 @container gm (max-height:470px){.gt-in{gap:8px;padding-top:12px}.gt-dh{margin-top:-12px;padding:8px 16px}:is(.gt-sheet > .gm-lay-acts,.gt-low){padding-block:6px 10px}.gt-slide{flex-direction:row;gap:10px}.gt-slide > div{flex:1;width:auto;min-width:0}.gt-slide output{flex:none;min-width:86px;text-align:center;font-size:20px;line-height:24px}[data-game=town] .gm-acts .btn{min-height:44px}}
-@container gm (max-width:900px) and (min-aspect-ratio:11/10) and (min-height:481px){[data-game=town] .gm-foot{grid-template-columns:minmax(0,1fr)}.gt-tools{order:3}.gt-tools .gm-ic{flex:1;border-radius:22px}}
+@container gm (max-width:900px) and (min-aspect-ratio:11/10) and (min-height:481px){[data-game=town] .gm-foot{grid-template-columns:minmax(0,1fr)}.gt-tools{order:3;align-self:end}.gt-tools .gm-ic{flex:1;border-radius:22px}}
 /* a phone on its side: the two in one line, the small buttons last */
 @container gm (min-aspect-ratio:11/10) and (max-height:480px){
   [data-game=town] .gm-who{grid-template-columns:1fr 1fr}[data-game=town] .gm-p{display:flex;gap:6px;padding:2px 8px 2px 4px}[data-game=town] .gm-face{width:32px;height:32px}[data-game=town] .gm-n{display:none}[data-game=town] .gm-p strong{flex:1;text-align:center;align-self:center;font-size:17px;line-height:22px}
-  [data-game=town] .gm-foot{grid-template-columns:minmax(0,1fr);gap:8px;padding-inline:2px}[data-game=town] .gm-words small{font-size:14px;line-height:17px}[data-game=town] .gm-acts{gap:6px}.gt-tools{order:3}.gt-tools .gm-ic{flex:1;border-radius:22px}
+  [data-game=town] .gm-foot{grid-template-columns:minmax(0,1fr);gap:8px;padding-inline:2px}[data-game=town] .gm-words small{font-size:14px;line-height:17px}[data-game=town] .gm-acts{gap:6px}.gt-tools{order:3;align-self:end}.gt-tools .gm-ic{flex:1;border-radius:22px}
   [data-game=town].gm-game:has(> .gm-tray:not(:empty)){row-gap:8px}[data-game=town]:has(.gt-slide) .gt-tools{display:none}[data-game=town]:has(.gt-slide) .gm-acts{flex-direction:row}
   .gm-tray .gt-slide{flex-direction:column;gap:0}.gm-tray .gt-slide > div{flex:none;width:100%;gap:6px}
 }
-@media (prefers-reduced-motion:reduce){.gt-spot::after,.gt-dice.ask::before,.gt-post{animation:none}.gt-spot::after{box-shadow:0 0 0 3px #fff,0 0 0 7px #23355F}}
+@container gm (min-aspect-ratio:11/10) and (max-height:480px) and (max-width:520px){[data-game=town] .gm-p{gap:3px;padding:2px 6px 2px 4px}[data-game=town] .gm-face{width:28px;height:28px}[data-game=town] .gm-p strong{letter-spacing:-.02em}}
+@media (prefers-reduced-motion:reduce){.gt-spot::after,.gt-dice.ask::before,.gt-post,.gt-hand .got{animation:none}.gt-spot::after{box-shadow:0 0 0 3px #fff,0 0 0 7px #23355F}}

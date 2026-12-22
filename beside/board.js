@@ -219,6 +219,7 @@
       S.fails = 0;
       S.loaded = true;
       if (accept(b) || S.offline) { S.offline = false; render(); }
+      if (S.pending.length) pump();
     } catch (e) {
       if (me !== S) return;
       S.fails++;
@@ -238,35 +239,54 @@
   }
   function onVisible() { if (S && document.visibilityState === 'visible') { poll(); schedule(); } }
 
-  // One change: shown at once, sent in order, and taken back with a plain note if it can't be saved.
-  // If the line drops or the server stumbles it is sent once more by itself: the change's own id (or its plain
-  // yes or no) makes a repeat harmless, so a heart sent on a patchy signal is neither lost nor saved twice.
+  // One change: shown at once and sent in order. With no connection it stays on this device and goes by itself later,
+  // even if Beside was closed in between; only a plain no from the server takes it back. The change's own id (or its
+  // plain yes or no) makes a repeat harmless, so nothing written on a patchy signal is lost or saved twice.
+  const outAt = (room) => 'bboard.out.' + room;
+  const keepOut = () => store.set(outAt(S.room), S.pending.length ? S.pending : null);
   function send(o, what) {
     o.by = S.name;
     S.pending.push(o);
+    S.words.set(o, what);
+    keepOut();
     render();
+    pump();
+  }
+  async function pump() {
     const me = S;
-    S.chain = S.chain.then(async () => {
-      let msg = '';
-      for (let tries = 0; tries < 2 && me === S; tries++) {
-        if (tries) await new Promise((r) => setTimeout(r, 1500));
-        try {
-          const r = await api('', { method: 'POST', headers: { 'content-type': 'text/plain;charset=UTF-8' }, body: JSON.stringify(o) }, 30000);
-          if (r.ok) { accept(await r.json()); msg = ''; break; }
-          msg = r.status === 400 || r.status === 403 ? (await r.text()).slice(0, 200) : 'The board isn’t answering. Please try again.';
-          if (r.status < 500) break; // the server said no: asking again won't change that
-        } catch (e) {
-          msg = 'The connection dropped. Please try again.';
-        }
+    if (!me || me.pumping || !me.pending.length) return;
+    me.pumping = true;
+    clearTimeout(me.pumpT);
+    for (let miss = 0; me === S && me.pending.length;) {
+      const o = me.pending[0];
+      let no = '', down = false;
+      try {
+        const r = await api('', { method: 'POST', headers: { 'content-type': 'text/plain;charset=UTF-8' }, body: JSON.stringify(o) }, 30000);
+        if (r.ok) { const b = await r.json(); if (me === S) accept(b); }
+        else if (r.status < 500 && r.status !== 429) no = (await r.text()).slice(0, 200) || 'Please try again.';
+        else if (++me.bad > 5) no = 'Beside isn’t answering. Please try again.'; // it answers, but never takes this one
+        else down = true;
+      } catch (e) { down = true; }
+      if (me !== S) break;
+      if (down && !miss++) { await new Promise((r) => setTimeout(r, 1500)); continue; }
+      if (down) {
+        if (!me.stuck) { me.stuck = true; note('No connection. It’s kept here and goes by itself when you’re back online.'); }
+        me.pumpT = setTimeout(pump, 8000);
+        break;
       }
-      if (me !== S) return;
-      S.pending = S.pending.filter((p) => p !== o);
-      if (msg) note('Couldn’t save ' + what + '. ' + msg);
+      miss = me.bad = 0;
+      me.stuck = false;
+      me.pending.shift();
+      keepOut();
+      if (no) note('Couldn’t save ' + (me.words.get(o) || 'that') + '. ' + no);
       render();
-    });
+    }
+    me.pumping = false;
+    if (me === S) render();
   }
 
   function note(text, action) {
+    if (S.opts.say) { S.opts.say(text, action); return; } // the page says it, in its own place
     const n = S.ui.note;
     n.replaceChildren(...[h('span', { text }), action ? h('button', { type: 'button', class: 'bb-note-act', onclick: () => { action.fn(); n.hidden = true; } }, action.label) : null,
       h('button', { type: 'button', class: 'bb-note-x', 'aria-label': 'Close', html: I.x, onclick: () => { n.hidden = true; } })].filter(Boolean));
@@ -279,14 +299,14 @@
   const SECTIONS = [
     { id: 'countdown', title: 'Countdown', icon: I.clock },
     { id: 'think', title: 'Thinking of you', icon: I.spark },
-    { id: 'todo', title: 'To-do', icon: I.list },
+    { id: 'todo', title: 'To do', icon: I.list },
     { id: 'cal', title: 'Calendar', icon: I.cal },
   ];
   function section(s) {
     if (S.split) { // tabs: each section is a plain card, always open
       const sum = h('span', { class: 'bb-sum' });
       const body = h('div', { class: 'bb-body', id: 'bb-' + s.id });
-      const sec = h('section', { class: 'bb-sec bb-card', 'data-sec': s.id }, h('div', { class: 'bb-head bb-head-static' }, h('h3', { text: s.title }), sum), body);
+      const sec = h('section', { class: 'bb-sec bb-card', 'data-sec': s.id }, h('div', { class: 'bb-head bb-head-static' }, h('h2', { text: s.title }), sum), body);
       return { sec, sum, body };
     }
     const closed = (store.get('bboard.closed') || []).includes(s.id);
@@ -299,17 +319,22 @@
       const list = (store.get('bboard.closed') || []).filter((x) => x !== s.id);
       if (!open) list.push(s.id);
       store.set('bboard.closed', list);
-    } }, h('span', { class: 'bb-ico', html: s.icon }), h('h3', { text: s.title }), sum, h('span', { html: I.chev }));
+    } }, h('span', { class: 'bb-ico', html: s.icon }), h('h2', { text: s.title }), sum, h('span', { html: I.chev }));
     const sec = h('section', { class: 'bb-sec' + (closed ? ' bb-closed' : ''), 'data-sec': s.id }, head, body);
     return { sec, sum, body };
   }
   // A "Show 4 more" / "Done (3)" fold that stays open or shut across refreshes.
-  function fold(key, label, kids) {
+  function fold(key, label, kids, end) {
     const open = !!S.folds[key];
-    const wrap = h('div', { class: 'bb-fold' + (open ? ' bb-open' : '') });
-    wrap.append(h('button', { type: 'button', class: 'bb-fold-btn', 'aria-expanded': String(open), 'data-fold': key, onclick: () => { S.folds[key] = !S.folds[key]; render(); } },
-      open ? label[1] : label[0], h('span', { html: I.chev })));
-    if (open) wrap.append(...[].concat(kids));
+    const wrap = h('div', { class: 'bb-fold' + (open ? ' bb-open' : '') + (end ? ' bb-fold-end' : '') });
+    const btn = h('button', { type: 'button', class: 'bb-fold-btn', 'aria-expanded': String(open), 'data-fold': key, onclick: () => {
+      const own = btn.closest('.bb-fold'), was = own.previousElementSibling; // closing a long list from its end: back to where it folds
+      S.folds[key] = !S.folds[key]; render();
+      const x = document.querySelector('.bboard [data-fold="' + key + '"]') || document.querySelector('[data-fold="' + key + '"]');
+      if (x) { x.focus({ preventScroll: true }); if (end && was && !S.folds[key]) x.scrollIntoView({ block: 'nearest', behavior: reduced() ? 'auto' : 'smooth' }); }
+    } }, open ? label[1] : label[0], h('span', { html: I.chev }));
+    if (open && end) wrap.append(...[].concat(kids), btn);
+    else { wrap.append(btn); if (open) wrap.append(...[].concat(kids)); }
     return wrap;
   }
 
@@ -344,7 +369,7 @@
       const w = read();
       const them = themName();
       if (!w) return '';
-      if (w.allDay) return 'No time means all day, on the same date for both of you.';
+      if (w.allDay) return 'No time means all day, for both of you.';
       const [mz, tz] = zones();
       const [a, b, an, bn] = zone === tz ? [tz, mz, 'for ' + them, 'for you'] : [mz, tz, 'for you', 'for ' + them];
       const pb = parts(w.at, b);
@@ -489,7 +514,7 @@
         ui.thEmpty = h('div', { class: 'bb-empty-pat', hidden: true });
         ui.thWeek = h('div', { class: 'bb-hweek bb-card', role: 'img' });
         ui.thNotes = h('button', { type: 'button', class: 'bb-rowbtn bb-card', 'aria-haspopup': 'dialog', onclick: () => notesOpen() },
-          h('span', { class: 'bb-ri', html: svg('note') }), h('span', { class: 'bb-rl', text: 'Notes and photos' }), h('span', { class: 'bb-rv' }), h('span', { class: 'bb-rc', html: svg('chev') }));
+          h('span', { class: 'bb-ri', html: svg('note') }), h('span', { class: 'bb-rl', text: 'Notes and photos' }), ' ', h('span', { class: 'bb-rv' }), h('span', { class: 'bb-rc', html: svg('chev') }));
         // two groups, so a wide panel can set them side by side: the note and the button, then the week and the row
         s.body.append(ui.thEmpty, h('div', { class: 'bb-hcol' }, ui.thTop, h('div', { class: 'bb-th-send' }, go, more, extra)), h('div', { class: 'bb-hcol' }, ui.thWeek, ui.thNotes));
       } else s.body.append(ui.thTop, h('div', { class: 'bb-th-send' }, go, more, extra, ui.thSent), ui.thList);
@@ -540,10 +565,10 @@
         h('span', { html: I.plus }), h('span', { text: 'Add an event' }));
       ui.calAddOn = (t) => { when.set(t, true); form.hidden = false; open.hidden = true; title.focus(); };
       if (S.split) {
-        // tabs: a new plan is a sheet (the round add button, a tap on a free day, or "Add a plan" under the list)
+        // tabs: a new plan is a sheet (the round button while the bar is empty, or a tap on a free day)
         form.hidden = false;
         form.querySelector('[type=submit]').textContent = 'Add to plans';
-        form.querySelector('[type=submit]').className = 'bb-btn bb-ink bb-wide';
+        form.querySelector('[type=submit]').className = 'bb-btn bb-primary bb-wide';
         form.querySelector('.bb-btn.bb-quiet').remove();
         title.placeholder = 'What is the plan?';
         title.setAttribute('aria-label', 'Plan title');
@@ -551,22 +576,28 @@
         ui.planOpen = (t) => { when.set(t == null ? null : t, t != null); title.value = ''; sheetOpen('New plan', form, title); };
         ui.calAddOn = (t) => ui.planOpen(t);
         ui.week = h('div', { class: 'bb-cal bb-card', role: 'group', 'aria-label': 'Calendar' });
-        ui.calAdd = h('button', { type: 'button', class: 'bb-btn bb-quiet bb-wide bb-cal-add', onclick: () => ui.planOpen() }, h('span', { html: I.plus }), h('span', { text: 'Add a plan' }));
-        s.body.append(ui.week, ui.calList, ui.calAdd);
+        s.body.append(ui.week, ui.calList);
       } else s.body.append(ui.calList, open, form);
     }
 
     // Say it: one sentence becomes to-dos, events or a countdown (the keyboard's mic does the listening).
     {
       const inp = h('input', { type: 'text', class: 'bb-in', maxlength: 300, placeholder: 'Say it: dinner Friday 7pm', 'aria-label': 'Add by saying it', autocomplete: 'off', autocapitalize: 'sentences', enterkeyhint: 'send' });
-      const go = h('button', { type: 'submit', class: 'bb-btn bb-primary bb-add-btn', 'aria-label': 'Add it' }, h('span', { html: I.plus }), h('span', { class: 'bb-add-word', text: 'Add' }));
+      const go = h('button', { type: 'submit', class: 'bb-btn bb-primary bb-add-btn', 'aria-label': S.split ? 'New plan' : 'Add it' }, h('span', { html: I.plus }), h('span', { class: 'bb-add-word', text: 'Add' }));
       ui.talkIn = inp; ui.talkGo = go;
       ui.talk = h('form', { class: 'bb-add bb-talk', onsubmit: (e) => {
         e.preventDefault();
         const t = inp.value.trim();
-        if (!t) { inp.focus(); return; }
-        talk(t);
+        if (t) talk(t);
+        else if (S.split && !typed) ui.planOpen();
+        else inp.focus();
       } }, inp, go);
+      // the return key on an empty line does nothing; the round button opens the New plan window
+      let typed = false;
+      inp.addEventListener('keydown', (e) => { typed = e.key === 'Enter'; });
+      inp.addEventListener('keyup', () => { typed = false; });
+      const goSays = () => go.setAttribute('aria-label', S && S.split && !inp.value.trim() ? 'New plan' : 'Add it');
+      inp.addEventListener('input', goSays); ui.talkSays = goSays;
     }
 
     ui.status = h('p', { class: 'bb-status', role: 'status' });
@@ -599,6 +630,7 @@
   const whoSent = (t) => (t.role === 'host' ? 'mo' : t.role === 'guest' ? 'semal' : whoOf(t.from));
   const mine = (t) => (t.role && S.role ? t.role === S.role : isMe(t.from));
   const placeholderName = (n) => !n || /^(host|guest|someone)$/i.test(n.trim());
+  const nameOf = (n) => (placeholderName(n) ? theirName(S.lastView) || 'them' : n); // never "Host" or "Guest" on the page
   // Their name: from the app, else the latest name on the board that isn't mine, else the figure's own name.
   function theirName(b) {
     if (S.them) return S.them;
@@ -613,9 +645,7 @@
   // The other person's name, for words like "for Semal" and "Semal's time".
   const themName = () => nameFor(whoThem(), S && S.lastView) || 'them';
   const nameFor = (who, b) => (who === whoMe() ? (placeholderName(S.name) ? '' : S.name) : theirName(b)) || (FIG() ? FIG().NAME[who] : '');
-  const figHtml = (who, o) => (FIG() ? FIG().figure(who, { name: nameFor(who, S.lastView), ...(o || {}) }) : '');
   const reduced = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
-  const shown = (el) => !!el && el.getClientRects().length > 0;
 
   function buildSplit(ui, secs) {
     const T = S.t;
@@ -624,23 +654,12 @@
     ui.talk.prepend(h('span', { class: 'bb-ri', html: svg('mic') }));
     ui.talkIn.placeholder = 'Dinner Friday 7pm';
     ui.talkIn.setAttribute('aria-label', 'Say it. Type, or use your keyboard mic.');
-    // Home
-    ui.hello = h('div', { class: 'bb-hello' }, h('span', { class: 'bb-hello-day' }), h('h1', { class: 'bb-hello-hi' }));
-    ui.hThink = h('div', { class: 'bb-hcard bb-hthink' });
-    ui.hNext = h('button', { type: 'button', class: 'bb-hcard bb-hnext', onclick: () => go('plans') });
-    put('hello', ui.hello);
-    put('skies', ui.clocks);
-    ui.clocks.classList.add('bb-figs');
-    put('homeThink', ui.hThink);
     put('countdown', secs.countdown.sec);
-    put('next', ui.hNext);
     // Plans: the countdown leads (or, with nothing at all yet, the empty page), then the week and the plans, the
     // to-dos, and Say it above the tab bar.
     ui.pTop = h('div', { class: 'bb-ptop' });
     ui.pGrid = h('div', { class: 'bb-grid' }, h('div', { class: 'bb-col' }, secs.cal.sec), h('div', { class: 'bb-col' }, secs.todo.sec));
     put('plans', ui.pTop, ui.pGrid, ui.status, ui.talk);
-    const add = document.getElementById('bPlanAdd');
-    if (add && !add.dataset.wired) { add.dataset.wired = '1'; add.addEventListener('click', () => { if (S && S.ui && S.ui.planOpen) S.ui.planOpen(); }); }
     // Hearts: their latest note, one big button, the week, and the row to every note and photo
     put('hearts', secs.think.sec);
     put('note', ui.note);
@@ -652,27 +671,33 @@
   let SH = null;
   function sheetEl() {
     if (SH) return SH;
-    const title = h('h2', { id: 'bbSheetTitle', tabindex: '-1' });
+    const title = h('h2', { id: 'bbSheetTitle' });
+    const line = h('p');
+    const pic = h('img', { class: 'pic', width: 48, height: 48, alt: '' });
     const body = h('div', { class: 'body bboard bb-tabs bb-sheet-body' });
     const x = h('button', { type: 'button', class: 'close', 'aria-label': 'Close', html: svg('x'), onclick: () => sheetClose() });
     const el = h('div', { class: 'sheet bb-psheet', hidden: true, onclick: (e) => { if (e.target === el) sheetClose(); } },
-      h('div', { class: 'menu', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'bbSheetTitle', onkeydown: (e) => { if (e.key === 'Escape') { e.stopPropagation(); sheetClose(); } } },
-        h('header', {}, title, x), body));
+      h('div', { class: 'menu', role: 'dialog', tabindex: '-1', 'aria-modal': 'true', 'aria-labelledby': 'bbSheetTitle', onkeydown: (e) => { if (e.key === 'Escape') { e.stopPropagation(); sheetClose(); } } },
+        h('header', {}, pic, h('div', {}, title, line), x), body));
     document.body.append(el);
-    SH = { el, title, body, back: null, kind: '' };
+    SH = { el, title, line, pic, body, back: null, kind: '' };
     return SH;
   }
+  const LOOKS = { Countdown: ['chain', 'The paper chain in the corner of the house.'], 'New plan': ['cal', 'It goes on both calendars.'], 'Notes and photos': ['heart', 'Every heart that came with words or a picture.'] };
   function sheetOpen(title, content, focus, kind) {
     const sh = sheetEl();
     const bs = document.getElementById('boardSheet');
     sh.el.classList.toggle('dark', !!bs && bs.classList.contains('dark')); // in a call, sheets are dark
     if (sh.el.hidden) sh.back = document.activeElement;
     sh.title.textContent = title;
+    const [pic, line] = LOOKS[title] || ['cal', ''];
+    sh.pic.src = 'things/' + pic + '.webp?v=1';
+    sh.line.textContent = line;
     sh.kind = kind || '';
     sh.body.replaceChildren(content);
     sh.el.hidden = false;
     const fine = !!(window.matchMedia && matchMedia('(pointer: fine)').matches);
-    try { (fine && focus ? focus : sh.title).focus({ preventScroll: true }); } catch (e) { /* nothing to focus */ }
+    try { (fine && focus ? focus : sh.el.firstElementChild).focus({ preventScroll: true }); } catch (e) { /* nothing to focus */ }
   }
   function sheetClose() {
     if (!SH || SH.el.hidden) return;
@@ -741,48 +766,18 @@
 
   // ---------- empty moments: the two of you, one sentence, one button ----------
   function emptyPat(head, line, btnText, fn, big) {
-    const f = FIG();
     return h('div', { class: 'bb-empty-pat' + (big ? ' bb-big-empty' : '') },
-      h('span', { class: 'bb-pair bb-figs', html: f ? f.pair({ label: '' }) : '' }),
+      h('img', { class: 'bb-pair', src: 'things/wave.webp', alt: '', width: 256, height: 256 }),
       head ? h('p', { class: 'bb-empty-h', text: head }) : null,
       h('p', { class: 'bb-empty-line', text: line }),
       btnText ? h('button', { type: 'button', class: 'bb-btn bb-primary bb-empty-btn', onclick: fn }, h('span', { html: I.plus }), h('span', { text: btnText })) : null);
   }
 
-  // Thinking of you: sent at once, and on screen a soft heart floats from your figure to theirs as you both lean in.
+  // Thinking of you: sent at once. The house shows it land on their wall.
   function sendThink(noteText, photo) {
     // role: the server pings the other person's devices (host is Mo, guest is Semal).
     send({ op: 'think', id: newId(), from: S.name, note: noteText || '', photo: photo || undefined, role: S.role || undefined }, 'that');
-    celebrate();
   }
-  function celebrate() {
-    const me = whoMe(), them = whoThem();
-    const pick = (who) => [...document.querySelectorAll('.bb-figs [data-fig="' + who + '"]')].find(shown);
-    const a = pick(me), b = pick(them);
-    if (!a || !b || reduced()) return;
-    const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
-    const right = ra.left < rb.left;
-    a.classList.add(right ? 'fig-lean-r' : 'fig-lean-l');
-    b.classList.add(right ? 'fig-lean-l' : 'fig-lean-r');
-    const x0 = ra.left + ra.width / 2, y0 = ra.top + ra.height * 0.3, x1 = rb.left + rb.width / 2, y1 = rb.top + rb.height * 0.3;
-    const cx = (x0 + x1) / 2, cy = Math.min(y0, y1) - Math.max(40, Math.abs(x1 - x0) * 0.35);
-    const el = h('div', { class: 'bb-fly', html: FIG().softHeart() });
-    document.body.append(el);
-    const frames = [];
-    for (let i = 0; i <= 24; i++) {
-      const t = i / 24, u = 1 - t;
-      const x = u * u * x0 + 2 * u * t * cx + t * t * x1, y = u * u * y0 + 2 * u * t * cy + t * t * y1;
-      const sc = 0.55 + 0.6 * Math.sin(Math.PI * Math.min(1, t * 1.1)) * 0.8 + 0.25 * t;
-      frames.push({ transform: 'translate(' + (x - 14).toFixed(1) + 'px,' + (y - 14).toFixed(1) + 'px) scale(' + sc.toFixed(3) + ')', opacity: t < 0.12 ? t / 0.12 : t > 0.88 ? (1 - t) / 0.12 : 1 });
-    }
-    const done = () => {
-      el.remove();
-      b.classList.add('fig-glad');
-      setTimeout(() => { a.classList.remove('fig-lean-r', 'fig-lean-l'); b.classList.remove('fig-lean-r', 'fig-lean-l', 'fig-glad'); }, 1300);
-    };
-    try { el.animate(frames, { duration: 1900, easing: 'cubic-bezier(.4,0,.3,1)', fill: 'forwards' }).onfinish = done; } catch (e) { done(); }
-  }
-
   const short = (t) => (t.length > 40 ? t.slice(0, 38) + '…' : t);
 
   // "“Dinner”, Fri 6 Nov, 7:00 pm London"
@@ -807,11 +802,11 @@
         if (me !== S) return;
         accept(j.board);
         if (j.added && j.added.length) {
-          if (S.ui.talkIn.value.trim() === t) S.ui.talkIn.value = '';
+          if (S.ui.talkIn.value.trim() === t) { S.ui.talkIn.value = ''; S.ui.talkSays(); }
           const undo = j.undo || [];
           note('Added ' + j.added.map(said).join(', and ') + '.', undo.length ? { label: 'Undo', fn: () => undo.forEach((o) => send(o, 'the undo')) } : null);
-        } else note(j.reply || 'Nothing in that could go on the board.');
-      } else msg = [400, 429, 503].includes(r.status) ? (await r.text()).slice(0, 200) : 'The board isn’t answering. Please try again.';
+        } else note(j.reply || 'Nothing to add in that. Try a day, a time or a thing to do.');
+      } else msg = [400, 429, 503].includes(r.status) ? (await r.text()).slice(0, 200) : 'Beside isn’t answering. Please try again.';
     } catch (e) {
       msg = 'The connection dropped. Please try again.';
     } finally {
@@ -853,23 +848,6 @@
     }).catch(() => {}).finally(() => { WX.busy = false; });
   }
   function partOfDay(hr) { return hr < 5 ? 'night' : hr < 12 ? 'morning' : hr < 17 ? 'afternoon' : hr < 21 ? 'evening' : 'night'; }
-  // The two skies (tabs): built once, then only words, colours and the weather's little picture change, so the
-  // figures keep moving smoothly.
-  const wxKind = (c) => (typeof c !== 'number' ? '' : c <= 1 ? 'clear' : c <= 3 ? 'cloud' : c <= 48 ? 'fog' : c <= 67 || (c >= 80 && c <= 82) || c >= 95 ? 'rain' : 'snow');
-  let decoSeq = 0;
-  // paint:start (the weather pictures in the skies keep their own paint)
-  const DECO = {
-    sun: '<svg class="bb-deco bb-sun" viewBox="0 0 80 80" aria-hidden="true"><circle cx="40" cy="40" r="34" fill="#EDBE7A"/></svg>',
-    moon: '<svg class="bb-deco bb-moon" viewBox="0 0 80 80" aria-hidden="true"><path d="M52 10 A30 30 0 1 0 70 52 A24 24 0 1 1 52 10 Z" fill="#F1E6C8"/></svg><svg class="bb-deco bb-stars" viewBox="0 0 160 60" aria-hidden="true"><circle cx="20" cy="14" r="1.6" fill="#F1E6C8"/><circle cx="64" cy="30" r="1.2" fill="#F1E6C8"/><circle cx="110" cy="10" r="1.4" fill="#F1E6C8"/><circle cx="138" cy="40" r="1.1" fill="#F1E6C8"/><circle cx="40" cy="48" r="1" fill="#F1E6C8"/></svg>',
-    cloud: '<svg class="bb-deco bb-cloud" viewBox="0 0 120 50" aria-hidden="true"><path d="M24 44 a14 14 0 0 1 2-28 a20 20 0 0 1 38-6 a16 16 0 0 1 30 10 a12 12 0 0 1 2 24 Z" fill="currentColor"/></svg>',
-    // Rain and snow fill the whole card at any size: a tile of drops repeated, never stretched.
-    rain: () => { const id = 'bbrain' + (++decoSeq); return '<svg class="bb-deco bb-rain" aria-hidden="true"><defs><pattern id="' + id + '" width="58" height="46" patternUnits="userSpaceOnUse"><path d="M12 4l-4 9M40 18l-4 9M26 32l-4 9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></pattern></defs><rect width="100%" height="100%" fill="url(#' + id + ')"/></svg>'; },
-    snow: () => { const id = 'bbsnow' + (++decoSeq); return '<svg class="bb-deco bb-snow" aria-hidden="true"><defs><pattern id="' + id + '" width="56" height="50" patternUnits="userSpaceOnUse"><g fill="currentColor"><circle cx="10" cy="8" r="2"/><circle cx="38" cy="20" r="1.6"/><circle cx="22" cy="38" r="1.8"/></g></pattern></defs><rect width="100%" height="100%" fill="url(#' + id + ')"/></svg>'; },
-  };
-  // paint:end
-
-  const WX_ICON = { clear: 'sun', night: 'moon', cloud: 'cloud', fog: 'fog', rain: 'rain', snow: 'snow' };
-  const cap = (x) => x.charAt(0).toUpperCase() + x.slice(1);
   // "Drizzle, 11°C": the weather words for one place, or nothing before the weather has come.
   function wxWords(p, w) {
     if (!w || typeof w.temperature_2m !== 'number') return '';
@@ -885,66 +863,13 @@
     const s = sky(w.weather_code);
     return deg + '°' + (s ? ' ' + s.toLowerCase() : '');
   }
-  // What each window shows, finer than wxKind, so it matches the words: drizzle and thunder get their own.
+  // What each window shows, so it matches the words.
   const winKind = (c) => (typeof c !== 'number' ? 'none' : c <= 1 ? 'clear' : c === 2 ? 'part' : c === 3 ? 'cloud' : c <= 48 ? 'fog' : c <= 57 ? 'drizzle'
     : c <= 67 || (c >= 80 && c <= 82) ? 'rain' : c >= 95 ? 'thunder' : 'snow');
-  const clockText = (t, z) => fmt(z, { hour: 'numeric', minute: '2-digit' }).formatToParts(t).filter((x) => x.type !== 'dayPeriod').map((x) => x.value).join('').trim();
-  function drawSkies(now) {
-    const el = S.ui.clocks;
-    const b = S.lastView;
-    if (!S.ui.skies) {
-      S.ui.skies = PLACES.map((p) => {
-        const who = p.z === LA ? 'semal' : 'mo';
-        const r = {
-          place: h('span', { class: 'bb-clock-place', text: p.label }),
-          whoEl: h('span', { class: 'bb-clock-who' }),
-          time: h('b', { class: 'bb-clock-time' }),
-          part: h('span', { class: 'bb-clock-part' }),
-          wx: h('span', { class: 'bb-clock-wx' }),
-          deco: h('div', { class: 'bb-sky-deco', 'aria-hidden': 'true' }),
-          fig: h('div', { class: 'bb-sky-fig', html: figHtml(who) }),
-          key: '', p, who,
-        };
-        r.el = h('div', { class: 'bb-clock bb-sky' + (p.z === HERE ? ' bb-mine' : '') }, r.deco, h('div', { class: 'bb-sky-words' }, r.place, r.whoEl, r.time, r.part, r.wx), r.fig);
-        return r;
-      });
-      el.replaceChildren(...S.ui.skies.map((r) => r.el));
-    }
-    S.ui.skies.forEach((r) => {
-      const t = parts(now, r.p.z);
-      const pod = partOfDay(t.h);
-      const w = WX.now[r.p.z];
-      const kind = w ? wxKind(w.weather_code) : '';
-      const night = pod === 'night' || (w && w.is_day === 0);
-      const grey = !night && /^(rain|snow|fog|cloud)$/.test(kind);
-      const skyName = night ? 'night' : grey ? 'grey' : pod;
-      const wx = wxWords(r.p, w);
-      const mine = r.who === whoMe();
-      const nm = mine ? 'You' : nameFor(r.who, b);
-      if (r.whoEl.textContent !== nm) r.whoEl.textContent = nm;
-      const tm = clockText(now, r.p.z);
-      if (r.time.textContent !== tm) r.time.textContent = tm;
-      r.part.textContent = cap(pod);
-      const key = skyName + '|' + kind + '|' + wx;
-      if (key !== r.key) {
-        r.key = key;
-        r.el.dataset.sky = skyName;
-        r.el.dataset.wx = kind || 'none';
-        r.wx.replaceChildren();
-        if (wx) r.wx.append(h('span', { html: svg(WX_ICON[night && kind === 'clear' ? 'night' : kind] || WX_ICON.cloud) }), h('span', { text: wx }));
-        const deco = [];
-        if (night) deco.push(DECO.moon); else if (!grey) deco.push(DECO.sun);
-        if (kind === 'cloud' || kind === 'fog') deco.push(DECO.cloud);
-        if (kind === 'rain') deco.push(DECO.rain());
-        if (kind === 'snow') deco.push(DECO.snow());
-        r.deco.innerHTML = deco.join('');
-      }
-    });
-  }
   function drawClocks(now) {
     const el = S.ui.clocks;
     if (!el) return;
-    if (S.split) { drawSkies(now); return; }
+    if (S.split) return; // the house shows them
     el.replaceChildren(...PLACES.map((p) => {
       const t = parts(now, p.z);
       const wx = wxWords(p, WX.now[p.z]);
@@ -974,7 +899,7 @@
         ui.cdShow.hidden = false;
         if (!c) {
           sec.sum.textContent = '';
-          ui.cdShow.append(h('div', { class: 'bb-empty' }, h('p', { text: S.loaded ? 'Counting down to something? Pick the day.' : 'Opening the board…' })));
+          ui.cdShow.append(h('div', { class: 'bb-empty' }, h('p', { text: S.loaded ? 'Counting down to something? Pick the day.' : 'Opening…' })));
           if (S.split && S.loaded) ui.cdShow.prepend(meet(60));
           if (S.loaded) ui.cdShow.append(h('button', { type: 'button', class: 'bb-btn bb-quiet bb-wide', onclick: ui.cdOpen }, 'Set a countdown'));
         } else if (S.split) {
@@ -1015,17 +940,17 @@
         const who = whoSent(top), f = FIG();
         ui.thTop.append(h('div', { class: 'bb-latest bb-card' + (fresh ? ' bb-pulse' : '') },
           h('p', { class: 'bb-latest-who' }, h('span', { class: 'bb-head-fig bb-fig-' + who, html: f ? f.figure(who, { pose: 'head', label: '' }) : I.heart }),
-            h('span', { text: 'From ' + top.from + ', ' + ago(top.at) })),
-          h('p', { class: top.note ? 'bb-latest-note' : 'bb-latest-plain', text: top.note || top.from + ' is thinking of you' }),
-          top.photo ? h('button', { type: 'button', class: 'bb-th-photo', 'aria-label': 'Open photo', onclick: () => showPhoto(photoUrl(top)) }, h('img', { src: photoUrl(top), alt: 'Photo from ' + top.from, loading: 'lazy' })) : null));
-        sec.sum.textContent = top.from + ' · ' + ago(top.at);
+            h('span', { text: 'From ' + nameOf(top.from) + ', ' + ago(top.at) })),
+          h('p', { class: top.note ? 'bb-latest-note' : 'bb-latest-plain', text: top.note || nameOf(top.from) + ' is thinking of you' }),
+          top.photo ? h('button', { type: 'button', class: 'bb-th-photo', 'aria-label': 'Open photo', onclick: () => showPhoto(photoUrl(top)) }, h('img', { src: photoUrl(top), alt: 'Photo from ' + nameOf(top.from), loading: 'lazy' })) : null));
+        sec.sum.textContent = nameOf(top.from) + ' · ' + ago(top.at);
       } else if (top) {
         const fresh = S.seenThink && S.seenThink !== top.id;
         ui.thTop.append(h('div', { class: 'bb-th-card' + (fresh ? ' bb-pulse' : '') },
-          h('p', { class: 'bb-th-line' }, h('span', { html: I.heart, class: 'bb-th-heart' }), h('span', {}, h('b', { text: top.from }), ' is thinking of you'), h('span', { class: 'bb-ago', text: (S.split ? '' : ' · ') + ago(top.at) })),
+          h('p', { class: 'bb-th-line' }, h('span', { html: I.heart, class: 'bb-th-heart' }), h('span', {}, h('b', { text: nameOf(top.from) }), ' is thinking of you'), h('span', { class: 'bb-ago', text: (S.split ? '' : ' · ') + ago(top.at) })),
           top.note ? h('p', { class: 'bb-th-note', text: top.note }) : null,
-          top.photo ? h('button', { type: 'button', class: 'bb-th-photo', 'aria-label': 'Open photo', onclick: () => showPhoto(photoUrl(top)) }, h('img', { src: photoUrl(top), alt: 'Photo from ' + top.from, loading: 'lazy' })) : null));
-        sec.sum.textContent = top.from + ' · ' + ago(top.at);
+          top.photo ? h('button', { type: 'button', class: 'bb-th-photo', 'aria-label': 'Open photo', onclick: () => showPhoto(photoUrl(top)) }, h('img', { src: photoUrl(top), alt: 'Photo from ' + nameOf(top.from), loading: 'lazy' })) : null));
+        sec.sum.textContent = nameOf(top.from) + ' · ' + ago(top.at);
       } else sec.sum.textContent = '';
       if (top) S.seenThink = top.id; else if (!S.seenThink && S.loaded) S.seenThink = '-';
       const sent = b.thinks.find(mine);
@@ -1036,7 +961,7 @@
       else if (rest.length) {
         const row = (t) => h('div', { class: 'bb-row bb-th-row' },
           t.photo ? h('button', { type: 'button', class: 'bb-thumb', 'aria-label': 'Open photo', onclick: () => showPhoto(photoUrl(t)) }, h('img', { src: photoUrl(t), alt: '', loading: 'lazy' })) : h('span', { class: 'bb-dot', html: I.heart }),
-          h('div', { class: 'bb-row-main' }, h('p', {}, h('b', { text: mine(t) ? 'You' : t.from }), h('span', { class: 'bb-ago', text: ' · ' + ago(t.at) })), t.note ? h('p', { class: 'bb-sub', text: t.note }) : null));
+          h('div', { class: 'bb-row-main' }, h('p', {}, h('b', { text: mine(t) ? 'You' : nameOf(t.from) }), h('span', { class: 'bb-ago', text: ' · ' + ago(t.at) })), t.note ? h('p', { class: 'bb-sub', text: t.note }) : null));
         ui.thList.append(fold('think', ['Earlier (' + rest.length + ')', 'Hide earlier'], S.folds.think ? thRows(rest, row) : []));
       }
     }
@@ -1046,23 +971,23 @@
       const sec = ui.secs.todo;
       const open = b.todos.filter((t) => !t.done).reverse(); // newest first
       const done = b.todos.filter((t) => t.done).sort((x, y) => (y.doneAt || 0) - (x.doneAt || 0));
-      sec.sum.textContent = open.length ? open.length + ' to do' : done.length ? 'All done' : '';
+      sec.sum.textContent = open.length ? open.length + ' to go' : done.length ? 'All done' : '';
       if (S.split) todoSplit(open, done);
       else {
       const row = (t) => h('div', { class: 'bb-row bb-todo' + (t.done ? ' bb-done' : ''), 'data-id': t.id },
         h('button', { type: 'button', class: 'bb-tick', role: 'checkbox', 'aria-checked': String(!!t.done), 'aria-label': (t.done ? 'Not done: ' : 'Done: ') + t.text, html: I.tick, onclick: () => send({ op: 'todo.toggle', id: t.id, done: !t.done }, '“' + short(t.text) + '”') }),
-        h('div', { class: 'bb-row-main' }, h('p', { class: 'bb-todo-text', text: t.text }), t.by && !isMe(t.by) ? h('p', { class: 'bb-sub', text: S.split ? 'Added by ' + t.by : t.by }) : null),
+        h('div', { class: 'bb-row-main' }, h('p', { class: 'bb-todo-text', text: t.text }), t.by && !isMe(t.by) ? h('p', { class: 'bb-sub', text: S.split ? 'Added by ' + nameOf(t.by) : nameOf(t.by) }) : null),
         h('button', { type: 'button', class: 'bb-x', 'aria-label': 'Delete ' + t.text, html: I.x, onclick: () => {
           send({ op: 'todo.delete', id: t.id }, 'that');
           note('Deleted “' + short(t.text) + '”.', { label: 'Undo', fn: () => send({ op: 'todo.add', id: t.id, text: t.text }, '“' + short(t.text) + '”') });
         } }));
       ui.todoList.replaceChildren();
-      if (!open.length && S.split && S.loaded) ui.todoList.append(h('div', { class: 'bb-empty bb-empty-sofa' }, h('div', { class: 'bb-sofa', html: FIG() ? FIG().sofa() : '' }),
+      if (!open.length && S.split && S.loaded) ui.todoList.append(h('div', { class: 'bb-empty bb-empty-sofa' }, h('img', { class: 'bb-pair', src: 'things/sofa.webp', alt: '', width: 256, height: 256 }),
         h('p', { class: 'bb-empty-h', text: done.length ? 'All done for today' : 'Nothing on the list yet' }), h('p', { text: 'Say it at the top to add one.' })));
       else if (!open.length) ui.todoList.append(h('p', { class: 'bb-empty', text: S.loaded ? (done.length ? 'All done. Lovely.' : 'Nothing on the list yet.') : '' }));
       else {
         ui.todoList.append(h('div', { class: 'bb-list' }, open.slice(0, SHOW_TODOS).map(row)));
-        if (open.length > SHOW_TODOS) ui.todoList.append(fold('todoMore', ['Show ' + (open.length - SHOW_TODOS) + ' more', 'Show fewer'], h('div', { class: 'bb-list' }, open.slice(SHOW_TODOS).map(row))));
+        if (open.length > SHOW_TODOS) ui.todoList.append(fold('todoMore', ['Show ' + (open.length - SHOW_TODOS) + ' more', 'Show fewer'], h('div', { class: 'bb-list' }, open.slice(SHOW_TODOS).map(row)), true));
       }
       if (done.length) ui.todoList.append(fold('done', ['Done (' + done.length + ')', 'Hide done'], h('div', { class: 'bb-list' }, done.map(row))));
       }
@@ -1116,22 +1041,21 @@
       }
     }
 
-    ui.status.textContent = S.offline ? 'Can’t reach the board right now. It will keep trying.' : S.talking ? 'Reading that…' : S.pending.length ? 'Saving…' : '';
-    ui.status.classList.toggle('bb-off', !!S.offline);
-    if (S.split) { homeSplit(b, now); plansTop(b, now); }
+    ui.status.textContent = S.stuck && S.pending.length ? (S.pending.length === 1 ? 'One change is' : S.pending.length + ' changes are') + ' kept here until you’re back online.' : S.offline ? 'No connection. Beside keeps trying.' : S.talking ? 'Reading that…' : '';
+    if (S.split) { homeSplit(b); plansTop(b, now); }
     if (SH && !SH.el.hidden && SH.kind === 'notes') notesFill();
     if (S.opts.onRender) { try { S.opts.onRender({ me: whoMe(), them: theirName(b), theirFigure: whoThem() }); } catch (e) { /* the app's own business */ } }
   }
 
   // ---------- tabs: Home's cards, the countdown's two figures, the week, both clocks on each plan ----------
-  // Two small heads with a dotted path between them: the path shortens as the day comes.
+  // Two heads with a dotted path between them: the path shortens as the day comes (two months away is the whole width).
   function meet(days) {
     const f = FIG();
     const here = days <= 0;
-    const gap = here ? 0 : Math.round(8 + Math.min(1, days / 60) * 56);
+    const far = Math.round(8 + Math.min(1, days / 60) * 92);
     return h('div', { class: 'bb-meet' + (here ? ' bb-meet-here' : ''), role: 'img', 'aria-label': here ? 'The two of you, together' : 'The two of you, a little closer each day' },
       h('span', { class: 'bb-meet-h bb-meet-mo', html: f ? f.figure('mo', { pose: 'head', label: '' }) : '' }),
-      here ? h('span', { class: 'bb-meet-heart', html: f ? f.softHeart() : '' }) : h('span', { class: 'bb-meet-path', style: 'width:' + gap + 'px' }),
+      here ? h('span', { class: 'bb-meet-heart', html: f ? f.softHeart() : '' }) : h('span', { class: 'bb-meet-path', style: 'width:' + far + '%' }),
       h('span', { class: 'bb-meet-h bb-meet-semal', html: f ? f.figure('semal', { pose: 'head', label: '' }) : '' }));
   }
   function cdSplit(c, now, sec) {
@@ -1144,12 +1068,13 @@
       if (d > 0) { num = String(d); unit = (d === 1 ? 'day' : 'days') + ' to go'; } else if (hr > 0) { num = String(hr); unit = (hr === 1 ? 'hour' : 'hours') + ' to go'; } else { num = String(mn); unit = (mn === 1 ? 'minute' : 'minutes') + ' to go'; }
       sec.sum.textContent = num + ' ' + unit;
     }
+    const mz = zoneOf(whoMe()), at = parts(c.at, mz);
     ui.cdShow.append(
+      left <= 0 ? h('div', { class: 'bb-here', text: 'It’s here' }) : h('div', { class: 'bb-cd-num' }, h('b', { text: num }), h('span', { text: unit.replace('to go', 'until') })),
       h('p', { class: 'bb-cd-title', text: c.title }),
-      left <= 0 ? h('div', { class: 'bb-here', text: 'It’s here' }) : h('div', { class: 'bb-cd-num' }, h('b', { text: num }), h('span', { text: unit })),
       meet(Math.ceil(left / DAY)),
-      h('p', { class: 'bb-cd-when', text: fmt(HERE, { weekday: 'short', day: 'numeric', month: 'short' }).format(c.at) }),
-      h('button', { type: 'button', class: 'bb-link bb-cd-change', onclick: ui.cdOpen, 'aria-label': 'Change the countdown' }, 'Change'));
+      h('p', { class: 'bb-cd-when', text: fmt(mz, { weekday: 'long', day: 'numeric', month: 'long' }).format(c.at) + (at.h || at.mi ? ', ' + hm(c.at, mz) : '') }),
+      h('button', { type: 'button', class: 'bb-btn bb-quiet bb-wide', onclick: ui.cdOpen, 'aria-label': 'Change the countdown' }, 'Change'));
   }
   // A full month, with the months before and after a tap away. A dot marks a day with plans. Tapping a day goes
   // to its plans in the list below, or starts a new plan on that day.
@@ -1167,9 +1092,9 @@
     const title = fmt('UTC', { month: 'long', year: 'numeric' }).format(mid);
     const arrow = (d, label, n, off) => h('button', { type: 'button', class: 'bb-cal-go', 'aria-label': label, disabled: off, onclick: () => go(n), html: svg(d) });
     const head = h('div', { class: 'bb-cal-head' },
+      h('h2', { class: 'bb-cal-title', 'aria-live': 'polite', text: title }),
+      idx === nowIdx ? null : h('button', { type: 'button', class: 'bb-cal-today', onclick: () => go(nowIdx - idx), text: 'Today' }),
       arrow('chevl', 'Previous month', -1, idx <= nowIdx - CAL_BACK),
-      h('p', { class: 'bb-cal-title', 'aria-live': 'polite', text: title }),
-      idx === nowIdx ? h('span', { class: 'bb-cal-gap' }) : h('button', { type: 'button', class: 'bb-cal-today', onclick: () => go(nowIdx - idx), text: 'Today' }),
       arrow('chev', 'Next month', 1, idx >= nowIdx + CAL_AHEAD));
     // Weeks start on Monday.
     const names = [];
@@ -1183,7 +1108,7 @@
       const k = keyOf(noon, 'UTC');
       const past = k < today, plans = has.has(k);
       const long = fmt('UTC', { weekday: 'long', day: 'numeric', month: 'long' }).format(noon);
-      cells.push(h('button', { type: 'button', class: 'bb-cal-day' + (k === today ? ' bb-today' : '') + (plans ? ' bb-has' : '') + (past ? ' bb-past' : ''),
+      cells.push(h('button', { type: 'button', class: 'bb-cal-day' + (k === today ? ' bb-today' : '') + (past ? ' bb-past' : ''),
         'aria-label': long + (k === today ? ', today' : '') + (plans ? ', has plans' : ''), 'data-key': k, onclick: () => {
           dayTap(k, y, mo, d, plans, past);
         } }, h('span', { class: 'bb-dn', text: String(d) }), dotsFor(by[k])));
@@ -1195,7 +1120,7 @@
   function thRows(rest, row) {
     const more = rest.length - SHOW_THINKS;
     return [h('div', { class: 'bb-list' }, rest.slice(0, SHOW_THINKS).map(row)),
-      more > 0 ? fold('thinkMore', ['Show earlier hearts (' + more + ')', 'Hide earlier hearts'], S.folds.thinkMore ? h('div', { class: 'bb-list' }, rest.slice(SHOW_THINKS).map(row)) : []) : null].filter(Boolean);
+      more > 0 ? fold('thinkMore', ['Show earlier hearts (' + more + ')', 'Hide earlier hearts'], S.folds.thinkMore ? h('div', { class: 'bb-list' }, rest.slice(SHOW_THINKS).map(row)) : [], true) : null].filter(Boolean);
   }
   // Hearts (tabs): today's count in the heading, the week as dots in each person's colour, and the row to every
   // note and photo. With no hearts at all: the two of you, one sentence, and the big button.
@@ -1226,7 +1151,7 @@
       ui.thWeek.setAttribute('aria-label', 'This week you sent ' + sum[0] + (sum[0] === 1 ? ' heart' : ' hearts') + ' and ' + them + ' sent ' + sum[1] + '.');
       const dots = (n, c) => Array.from({ length: Math.min(MAX, n) }, () => h('i', { class: c }));
       ui.thWeek.replaceChildren(
-        h('div', { class: 'bb-hweek-head', 'aria-hidden': 'true' }, h('h3', { text: 'This week' }),
+        h('div', { class: 'bb-hweek-head', 'aria-hidden': 'true' }, h('h2', { text: 'This week' }),
           h('span', { class: 'bb-key' }, h('span', {}, h('i', { class: 'bb-me' }), 'You'), h('span', {}, h('i', { class: 'bb-them' }), them))),
         h('div', { class: 'bb-hweek-days', 'aria-hidden': 'true' }, days.map((d, i) => h('div', { class: 'bb-hday' + (i === 6 ? ' bb-today' : '') },
           h('div', { class: 'bb-hdots' }, dots(d.me, 'bb-me'), dots(d.them, 'bb-them')),
@@ -1234,7 +1159,7 @@
     }
     const notes = b.thinks.filter((t) => t.note || t.photo).length;
     ui.thNotes.querySelector('.bb-rv').textContent = String(notes);
-    ui.thNotes.setAttribute('aria-label', 'Notes and photos, ' + notes);
+    ui.thNotes.setAttribute('aria-label', 'Notes and photos ' + notes);
   }
   // Notes and photos: every heart with words or a photo, newest first, then every kept heart under one fold.
   function notesOpen() { sheetOpen('Notes and photos', h('div', { class: 'bb-notes' }), null, 'notes'); notesFill(); }
@@ -1245,12 +1170,12 @@
     const row = (t) => h('div', { class: 'bb-row bb-th-row' },
       t.photo ? h('button', { type: 'button', class: 'bb-thumb', 'aria-label': 'Open photo', onclick: () => showPhoto(photoUrl(t)) }, h('img', { src: photoUrl(t), alt: '', loading: 'lazy' }))
         : h('span', { class: 'bb-dot bb-dot-fig bb-fig-' + whoSent(t), html: f ? f.figure(whoSent(t), { pose: 'head', label: '' }) : I.heart }),
-      h('div', { class: 'bb-row-main' }, h('p', {}, h('b', { text: mine(t) ? 'You' : t.from }), h('span', { class: 'bb-ago', text: ', ' + ago(t.at) })), t.note ? h('p', { class: 'bb-th-note', text: t.note }) : null));
+      h('div', { class: 'bb-row-main' }, h('p', {}, h('b', { text: mine(t) ? 'You' : nameOf(t.from) }), h('span', { class: 'bb-ago', text: ', ' + ago(t.at) })), t.note ? h('p', { class: 'bb-th-note', text: t.note }) : null));
     const withWords = b.thinks.filter((t) => t.note || t.photo);
     const kids = [];
     if (withWords.length) kids.push(h('div', { class: 'bb-list' }, withWords.slice(0, 30).map(row)));
     else kids.push(h('p', { class: 'bb-hint', text: 'No notes or photos yet. Add one under Send a heart.' }));
-    if (withWords.length > 30) kids.push(fold('notesMore', ['Show earlier notes (' + (withWords.length - 30) + ')', 'Hide earlier notes'], S.folds.notesMore ? h('div', { class: 'bb-list' }, withWords.slice(30).map(row)) : []));
+    if (withWords.length > 30) kids.push(fold('notesMore', ['Show earlier notes (' + (withWords.length - 30) + ')', 'Hide earlier notes'], S.folds.notesMore ? h('div', { class: 'bb-list' }, withWords.slice(30).map(row)) : [], true));
     if (b.thinks.length) kids.push(fold('thinkAll', ['Every heart (' + b.thinks.length + ')', 'Hide every heart'], S.folds.thinkAll ? thRows(b.thinks, row) : []));
     const fk = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.fold : '';
     box.replaceChildren(...kids);
@@ -1321,7 +1246,7 @@
     }
     const toggle = h('button', { type: 'button', class: 'bb-month-go', 'aria-expanded': 'false', onclick: () => { S.folds.month = true; render(); const x = ui.week.querySelector('.bb-month-go'); if (x) x.focus(); } },
       h('span', { text: 'Whole month' }), h('span', { html: svg('chevd') }));
-    ui.week.replaceChildren(h('div', { class: 'bb-week-head' }, h('h3', { text: fmt('UTC', { month: 'long' }).format(noon) }), toggle), h('div', { class: 'bb-week' }, days));
+    ui.week.replaceChildren(h('div', { class: 'bb-week-head' }, h('h2', { text: fmt('UTC', { month: 'long' }).format(noon) }), toggle), h('div', { class: 'bb-week' }, days));
   }
   function calSplit(b, today, up, past) {
     const ui = S.ui;
@@ -1345,19 +1270,18 @@
       if (S.loaded) kids.push(emptyPat('', 'Nothing planned yet. Add the next time you will see each other.', 'Add a plan', () => ui.planOpen()));
     } else {
       kids.push(h('div', { class: 'bb-list' }, list.slice(0, SHOW).map((e) => row(e))));
-      if (list.length > SHOW) kids.push(fold('calMore', ['Show ' + (list.length - SHOW) + ' more', 'Show fewer'], h('div', { class: 'bb-list' }, list.slice(SHOW).map((e) => row(e)))));
+      if (list.length > SHOW) kids.push(fold('calMore', ['Show ' + (list.length - SHOW) + ' more', 'Show fewer'], h('div', { class: 'bb-list' }, list.slice(SHOW).map((e) => row(e))), true));
     }
     if (past.length) kids.push(fold('past', ['Past (' + past.length + ')', 'Hide past'], h('div', { class: 'bb-list bb-past' }, past.slice(0, 30).map((e) => row(e, true)))));
     ui.calList.classList.add('bb-card', 'bb-plist');
     ui.calList.classList.toggle('bb-none', !list.length);
     ui.calList.replaceChildren(...kids);
-    ui.calAdd.hidden = !list.length;
   }
   function todoSplit(open, done) {
     const ui = S.ui;
     const row = (t) => swipeRow('bb-todo' + (t.done ? ' bb-done' : ''), t.text, [
       h('button', { type: 'button', class: 'bb-tick', role: 'checkbox', 'aria-checked': String(!!t.done), 'aria-label': (t.done ? 'Not done: ' : 'Done: ') + t.text, html: I.tick, onclick: () => send({ op: 'todo.toggle', id: t.id, done: !t.done }, '“' + short(t.text) + '”') }),
-      h('div', { class: 'bb-row-main' }, h('p', { class: 'bb-todo-text', text: t.text }), t.by && !isMe(t.by) ? h('p', { class: 'bb-sub', text: 'From ' + t.by }) : null)],
+      h('div', { class: 'bb-row-main' }, h('p', { class: 'bb-todo-text', text: t.text }), t.by && !isMe(t.by) ? h('p', { class: 'bb-sub', text: 'From ' + nameOf(t.by) }) : null)],
     () => delTodo(t), { 'data-id': t.id });
     const none = !open.length && S.loaded;
     ui.todoList.replaceChildren();
@@ -1371,7 +1295,7 @@
     } else {
       ui.todoForm.hidden = false;
       ui.todoList.append(h('div', { class: 'bb-list' }, open.slice(0, SHOW_TODOS).map(row)));
-      if (open.length > SHOW_TODOS) ui.todoList.append(fold('todoMore', ['Show ' + (open.length - SHOW_TODOS) + ' more', 'Show fewer'], h('div', { class: 'bb-list' }, open.slice(SHOW_TODOS).map(row))));
+      if (open.length > SHOW_TODOS) ui.todoList.append(fold('todoMore', ['Show ' + (open.length - SHOW_TODOS) + ' more', 'Show fewer'], h('div', { class: 'bb-list' }, open.slice(SHOW_TODOS).map(row)), true));
     }
     ui.todoDone.replaceChildren();
     if (done.length) ui.todoDone.append(fold('done', [done.length + ' done', 'Hide done'], h('div', { class: 'bb-list' }, done.map(row))));
@@ -1379,7 +1303,7 @@
   // The top of Plans: the countdown leads; with nothing planned at all, the empty page instead.
   function plansTop(b, now) {
     const ui = S.ui;
-    const c = b.countdown;
+    const c = b.countdown && now < b.countdown.at + 2 * DAY ? b.countdown : null; // it has been and gone: room for the next one
     const nothing = S.loaded && !c && !b.todos.length && !b.events.some((e) => (e.allDay ? evKey(e) >= keyOf(now, HERE) : e.at >= now - 36e5));
     if (S.t.plans) S.t.plans.classList.toggle('bb-plans-empty', nothing);
     const key = nothing ? 'none' : !c ? (S.loaded ? 'set' : '') : JSON.stringify([c.title, c.at, Math.floor((c.at - now) / 6e4), themName()]);
@@ -1403,56 +1327,25 @@
     const mz = zoneOf(whoMe());
     const p = parts(c.at, mz);
     const when = fmt(mz, { weekday: 'short', day: 'numeric', month: 'short' }).format(c.at) + (p.h || p.mi ? ', ' + hm(c.at, mz) : '');
-    const words = left > 0 ? num + ' ' + unit + ' ' + c.title + ', ' + when : 'It’s here: ' + c.title;
+    const words = left > 0 ? [num, unit, c.title, when].join(' ') : 'It’s here ' + c.title + ' ' + when;
     ui.pTop.replaceChildren(h('button', { type: 'button', class: 'bb-hero', 'aria-label': words + '. Change the countdown', 'aria-haspopup': 'dialog', onclick: ui.cdSheet },
-      left > 0 ? h('b', { class: 'bb-hero-n', text: num }) : h('span', { class: 'bb-hero-n bb-hero-heart', html: I.heart }),
+      left > 0 ? h('b', { class: 'bb-hero-n', text: num }) : h('span', { class: 'bb-hero-n bb-hero-heart', html: I.heart }), ' ',
       h('span', { class: 'bb-hero-w' },
-        h('span', { class: 'bb-hero-t' }, left > 0 ? unit + ' ' : 'It’s here: ', h('span', { class: 'bb-voice', text: c.title })),
-        h('span', { class: 'bb-hero-d', text: when }))));
+        h('span', { class: 'bb-hero-t', text: left > 0 ? unit : 'It’s here' }), ' ',
+        h('span', { class: 'bb-voice', text: c.title }), ' ',
+        h('span', { class: 'bb-hero-d', text: when })),
+      meet(Math.ceil(left / DAY))));
   }
-  function homeSplit(b, now) {
-    const ui = S.ui;
+  function homeSplit(b) {
     const f = FIG();
-    // Hello
-    const hr = parts(now, HERE).h;
-    const hi = hr < 5 ? 'Hello' : hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening';
-    ui.hello.firstChild.textContent = fmt(HERE, { weekday: 'long', day: 'numeric', month: 'long' }).format(now);
-    ui.hello.lastChild.textContent = hi + (placeholderName(S.name) ? '' : ', ' + S.name);
-    // Their latest note, if one came in the last day: a card in their own words that opens Hearts. (The quick heart
-    // is Home's round heart button now.)
-    const top = b.thinks.find((t) => !mine(t) && t.note && t.at && now - t.at < DAY);
-    const nm = theirName(b) || (f ? f.NAME[whoThem()] : 'They');
-    const key = top ? top.id + ago(top.at) + nm + whoSent(top) : '-';
-    if (ui.hThink.dataset.k !== key) {
-      ui.hThink.dataset.k = key;
-      ui.hThink.replaceChildren();
-      if (top) {
-        const them = whoSent(top), from = placeholderName(top.from) ? nm : top.from;
-        ui.hThink.append(h('button', { type: 'button', class: 'hnote', onclick: () => go('hearts'), 'aria-label': 'From ' + from + ', ' + ago(top.at) + ': ' + top.note + '. Open Hearts' },
-          h('span', { class: 'hnote-fig bb-fig-' + them, html: f ? f.figure(them, { pose: 'head', label: '' }) : I.heart }),
-          h('span', { class: 'hnote-words' },
-            h('span', { class: 'hnote-from', text: 'From ' + from + ', ' + ago(top.at) }),
-            h('span', { class: 'hnote-text', text: top.note }))));
-      }
-    }
-    ui.hThink.hidden = !top;
-    // The next plan, in both clocks
-    const up = b.events.filter((e) => (e.allDay ? evKey(e) >= keyOf(now, HERE) : e.at >= now - 36e5)).sort((x, y) => x.at - y.at)[0];
-    const chev = h('span', { class: 'bb-hnext-chev', html: svg('chev') });
-    ui.hNext.replaceChildren(h('span', { class: 'bb-hnext-top' }, h('span', { class: 'bb-label', text: 'Next plan' }), chev),
-      ...(up ? [h('b', { class: 'bb-hnext-title', text: up.title + ', ' + fmt(up.allDay ? 'UTC' : HERE, { weekday: 'short', day: 'numeric', month: 'short' }).format(up.at) }),
-        h('span', { class: 'bb-hnext-times' }, ...(up.allDay ? [h('span', { text: 'All day' })] : ZONES.map(({ z, label }) => h('span', { text: timeIn(up.at, z) + ' ' + label }))))]
-        : [h('b', { class: 'bb-hnext-title', text: S.loaded ? 'Nothing planned yet' : 'Opening the board…' }), h('span', { class: 'bb-hnext-times' }, h('span', { text: 'Say it on Plans to add one.' }))]));
-    const said = [...ui.hNext.querySelectorAll('.bb-hnext-title, .bb-hnext-times > span')].map((x) => x.textContent.trim().replace(/[.]$/, '')).filter(Boolean);
-    ui.hNext.setAttribute('aria-label', 'Next plan: ' + said.join(', ') + '. Open Plans');
-    if (S.t.shared) S.t.shared.textContent = 'Shared with ' + nm;
+    if (S.t.shared) S.t.shared.textContent = 'Shared with ' + (theirName(b) || (f ? f.NAME[whoThem()] : 'them'));
   }
 
   // ---------- styles (all under .bboard; only Beside's system tokens, set in index.html) ----------
   const CSS = `
 .bboard{container-type:inline-size;position:relative;font:var(--body);color:var(--ink);-webkit-font-smoothing:antialiased;min-width:0}
 .bboard *,.bboard *::before,.bboard *::after{box-sizing:border-box}
-.bboard :where(p,h3){margin:0;padding:0}
+.bboard :where(p,h2){margin:0;padding:0}
 .bboard [hidden]{display:none !important}
 .bboard button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .bboard svg{width:20px;height:20px;flex:none;display:block}
@@ -1471,7 +1364,7 @@
 .bboard .bb-head{width:100%;display:flex;align-items:center;gap:10px;min-height:56px;padding:6px 16px 6px 18px;text-align:left}
 .bboard .bb-head:focus-visible,.bboard .bb-fold-btn:focus-visible,.bboard .bb-link:focus-visible{outline:2px solid var(--ink);outline-offset:-2px;border-radius:var(--r2)}
 .bboard .bb-ico{color:var(--ink-2);display:grid;place-items:center}
-.bboard .bb-head h3{font:var(--caption);font-weight:600;color:var(--ink-2);white-space:nowrap}
+.bboard .bb-head h2{font:var(--caption);font-weight:600;color:var(--ink-2);white-space:nowrap}
 .bboard .bb-sum{flex:1;min-width:0;text-align:right;font:var(--callout);color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:0;transition:opacity var(--press) var(--ease)}
 .bboard .bb-closed .bb-sum{opacity:1}
 .bboard .bb-chev{color:var(--ink-3);transition:transform var(--press) var(--ease);width:18px;height:18px}
@@ -1598,123 +1491,69 @@
 .bboard .bb-note .bb-note-act{min-height:44px;padding:0 14px;border-radius:var(--round);font:var(--callout);font-weight:700;color:var(--bg);background:color-mix(in srgb,var(--bg) 16%,transparent)}
 .bboard .bb-note .bb-note-x{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;flex:none}
 .bboard .bb-note .bb-note-x svg{width:18px;height:18px}
-.bboard.dark .bb-note,.dark .bb-note{background:var(--glass);color:var(--on-glass);box-shadow:var(--glass-edge),var(--e2);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur)}
+.bboard.dark .bb-note,.sheet.dark .bb-note{background:var(--glass);color:var(--on-glass);box-shadow:var(--glass-edge),var(--e2);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur)}
 @keyframes bb-fade{from{opacity:0}}
 .bboard .bb-status{min-height:1.4em;margin-top:10px;text-align:center;font:var(--caption);color:var(--ink-3)}
-.bboard .bb-status.bb-off{color:var(--end)}
 .bboard.bb-viewer{position:fixed;inset:0;z-index:80;display:grid;place-items:center;padding:16px;background:color-mix(in srgb,var(--bg) 94%,transparent);cursor:zoom-out;animation:bb-fade var(--move) var(--ease)}
 .bboard.bb-viewer img{max-width:100%;max-height:calc(100dvh - 32px);border-radius:var(--r1)}
 /* ---------- tabs: the parts the app spreads over Home, Plans and Hearts ---------- */
 .bb-tabs{font-family:var(--font-ui)}
 .bb-tabs .bb-sec.bb-card{background:var(--surface);box-shadow:var(--e1);border-radius:var(--r3)}
 .bb-tabs .bb-head-static{min-height:0;padding:16px 18px 8px;display:flex;align-items:baseline;gap:10px}
-.bb-tabs .bb-head-static h3{font:var(--headline);color:var(--ink)}
+.bb-tabs .bb-head-static h2{font:var(--headline);color:var(--ink)}
 .bb-tabs .bb-head-static .bb-sum{opacity:1;font:var(--caption);color:var(--ink-3)}
 .bb-tabs .bb-body{padding:0 16px 16px;gap:12px}
 .bb-tabs .bb-grid{gap:14px}
 @container (min-width:700px){.bb-tabs .bb-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px}}
-.bb-hello{display:flex;flex-direction:column;gap:2px;min-height:56px;justify-content:center}
-.bb-hello-day{font:var(--caption);color:var(--ink-2)}
-.bb-hello-hi{font:var(--title);letter-spacing:-.015em;margin:0;overflow-wrap:anywhere}
 /* paint:start (the two skies: hidden today; each sky keeps its own paint) */
-.bboard.bb-tabs .bb-clocks{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin:0}
-.bboard.bb-tabs .bb-sky{--sky-c:#F3D9B1;--sky-ink:#2A2420;--sky-sub:#5E4426;position:relative;display:block;height:clamp(236px,64vw,280px);padding:16px;border-radius:var(--r3);overflow:hidden;background:var(--sky-c);color:var(--sky-ink);box-shadow:none;transition:background-color 1.4s ease,color 1.4s ease}
-.bboard.bb-tabs .bb-sky[data-sky=afternoon]{--sky-c:#CFE0E8;--sky-ink:#22303A;--sky-sub:#3F5560}
-.bboard.bb-tabs .bb-sky[data-sky=evening]{--sky-c:#E9B49A;--sky-ink:#2A1A14;--sky-sub:#5A3226}
-.bboard.bb-tabs .bb-sky[data-sky=night]{--sky-c:#2F3550;--sky-ink:#FFFFFF;--sky-sub:#D5D9E8}
-.bboard.bb-tabs .bb-sky[data-sky=grey]{--sky-c:#4F5F6C;--sky-ink:#FFFFFF;--sky-sub:#DCE3E8}
-.bb-tabs .bb-sky-words{position:relative;z-index:2;display:flex;flex-direction:column;gap:2px;min-width:0}
-.bboard.bb-tabs .bb-clock-place{font:var(--callout);font-weight:600;color:inherit;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.bb-tabs .bb-clock-who{font:var(--caption);color:var(--sky-sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.bboard.bb-tabs .bb-clock-time{font:var(--display);margin-top:10px;color:inherit;font-variant-numeric:lining-nums tabular-nums}
-.bb-tabs .bb-clock-part{font:var(--callout);margin-top:6px}
-.bb-tabs .bb-clock-wx{font:var(--callout);display:flex;align-items:center;gap:6px;color:var(--sky-sub);min-height:20px}
-.bb-tabs .bb-clock-wx svg{width:18px;height:18px}
-.bb-tabs .bb-sky-fig{position:absolute;z-index:1;left:50%;bottom:-30px;width:66px;transform:translateX(-50%)}
-.bboard.bb-tabs .bb-sky-fig svg{width:100%;height:auto}
-@media (min-width:900px){.bboard.bb-tabs .bb-sky{height:340px}.bb-tabs .bb-sky-fig{width:84px;bottom:-36px}}
-.bb-tabs .bb-sky-deco{position:absolute;inset:0;z-index:0;pointer-events:none}
 /* the weather pictures: .bboard.bb-tabs beats the board's small-icon size (.bboard svg) */
-.bboard.bb-tabs .bb-deco{position:absolute;height:auto}
-.bboard.bb-tabs .bb-sun{right:-22px;top:112px;width:80px;height:80px;animation:bb-glow 7s ease-in-out infinite}
-.bboard.bb-tabs .bb-moon{right:14px;top:112px;width:42px;height:42px}
-.bboard.bb-tabs .bb-stars{left:0;top:96px;width:100%;height:auto;animation:bb-twinkle 5s ease-in-out infinite}
-.bboard.bb-tabs .bb-cloud{right:-14px;top:124px;width:96px;height:40px;color:rgba(255,255,255,.42);animation:bb-drift 14s ease-in-out infinite}
-.bboard.bb-tabs .bb-rain,.bboard.bb-tabs .bb-snow{left:0;top:-12px;width:100%;height:calc(100% + 24px)}
-.bboard.bb-tabs .bb-rain{color:#8C9BA7;animation:bb-rain 1.9s linear infinite}
-.bboard.bb-tabs .bb-snow{color:rgba(255,255,255,.8);animation:bb-snow 4s linear infinite}
-@keyframes bb-glow{0%,100%{transform:scale(1)}50%{transform:scale(1.05)}}
-@keyframes bb-twinkle{0%,100%{opacity:1}50%{opacity:.55}}
-@keyframes bb-drift{0%,100%{transform:translateX(0)}50%{transform:translateX(-10px)}}
-@keyframes bb-rain{0%{transform:translateY(-6px);opacity:0}30%{opacity:1}100%{transform:translateY(10px);opacity:0}}
-@keyframes bb-snow{0%{transform:translateY(-8px);opacity:0}25%{opacity:1}100%{transform:translateY(14px);opacity:0}}
 /* paint:end */
-.bboard.bb-tabs .bb-meet-h svg,.bboard.bb-tabs .bb-hthink-fig svg,.bboard.bb-tabs .bb-tz-fig svg,.bboard.bb-tabs .bb-th-row .bb-dot.bb-dot-fig svg{width:100%;height:100%}
 .bboard.bb-tabs .bb-meet-heart svg{width:14px;height:14px}
 /* Home: the latest heart, the countdown, the next plan */
-.bb-tabs .bb-hcard{width:100%;background:var(--surface);box-shadow:var(--e1);border-radius:var(--r3);color:var(--ink);text-align:left}
-.bb-tabs .bb-hthink{display:flex;align-items:center;gap:10px;padding:12px}
-.bb-tabs .bb-hthink-open{flex:1;min-width:0;display:flex;align-items:center;gap:12px;min-height:60px;text-align:left;border-radius:var(--r2)}
 /* a figure sits on a soft tint of that person's colour */
-.bb-tabs .bb-hthink-fig,.bb-tabs .bb-dot-fig,.bb-meet-h,.bb-tabs .bb-tz-fig{background:color-mix(in srgb,var(--mo) 20%,var(--surface))}
-.bb-tabs .bb-hthink-fig.bb-fig-semal,.bb-tabs .bb-dot-fig.bb-fig-semal,.bb-meet-semal,.bb-tabs .bb-tz + .bb-tz .bb-tz-fig{background:color-mix(in srgb,var(--semal) 26%,var(--surface))}
-.bb-tabs .bb-hthink-fig{width:60px;height:60px;border-radius:50%;overflow:hidden;flex:none}
-.bb-tabs .bb-hthink-fig svg{width:100%;height:100%}
-.bb-tabs .bb-hthink-words{display:flex;flex-direction:column;gap:1px;min-width:0}
-.bb-tabs .bb-hthink-words b{font:var(--callout);font-weight:600}
-.bb-tabs .bb-hthink-words .bb-sub{font:var(--caption);margin:0}
-.bb-tabs .bb-hthink-note{font:var(--callout);font-family:var(--font-voice);font-style:italic;font-weight:400;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .bb-tabs .bb-heart-btn{width:52px;height:52px;border-radius:50%;flex:none;display:grid;place-items:center;background:var(--them);color:var(--on-them);transition:transform var(--press) var(--ease)}
 .bb-tabs .bb-heart-btn:active{transform:scale(.92)}
 .bb-tabs .bb-heart-btn svg{width:22px;height:22px}
-.bb-tabs .bb-hthink-open:focus-visible,.bb-tabs .bb-hnext:focus-visible,.bb-tabs .bb-heart-btn:focus-visible,.bb-tabs .bb-cal-day:focus-visible,.bb-tabs .bb-cal-go:focus-visible,.bb-tabs .bb-cal-today:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 .bb-tabs[id=bHomeCount] .bb-sec{height:100%}
+.bb-tabs .bb-sec.bb-card[data-sec=countdown]{background:none;box-shadow:none;border-radius:0;overflow:visible}
 .bb-tabs [data-sec=countdown] .bb-head{display:none}
-.bb-tabs [data-sec=countdown] .bb-body{padding:16px;height:100%}
-.bb-tabs .bb-cd{text-align:left;gap:4px;padding:0;align-content:space-between;height:100%}
-.bb-tabs .bb-cd-title{font:var(--caption);font-family:var(--font-voice);color:var(--ink-2);text-wrap:pretty;overflow-wrap:anywhere}
-.bb-tabs .bb-cd-num{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
-.bb-tabs .bb-cd-num b{font:var(--display);font-variant-numeric:lining-nums}
-.bb-tabs .bb-cd-num span{font:var(--callout)}
-.bb-tabs .bb-here{font:var(--title)}
-.bb-tabs .bb-cd-when{font:var(--caption);color:var(--ink-2)}
-.bb-tabs .bb-cd-change{justify-self:start;min-height:44px;padding:0;margin:-8px 0 -12px;font:var(--callout)}
-.bb-tabs .bb-cd .bb-empty{text-align:left;padding:0;font:var(--callout)}
-.bb-meet{display:flex;align-items:center;gap:6px;min-height:28px}
-.bb-meet-h{width:26px;height:26px;border-radius:50%;overflow:hidden;flex:none}
+.bb-tabs [data-sec=countdown] .bb-body{padding:0}
+/* the countdown, opened: the number, the words, and the two of them a little closer each day */
+.bb-tabs .bb-cd{display:flex;flex-direction:column;align-items:center;gap:0;padding:0;text-align:center}
+.bb-tabs .bb-cd-num{display:flex;flex-direction:column;align-items:center}
+.bb-tabs .bb-cd-num b{font:700 92px/88px var(--font-ui);letter-spacing:-.055em;margin-left:-.04em;font-variant-numeric:lining-nums tabular-nums}
+.bb-tabs .bb-cd-num span{font:var(--headline);color:var(--ink-2);margin-top:4px}
+.bb-tabs .bb-cd-title{font:italic 400 25px/32px var(--font-voice);color:var(--ink);text-wrap:balance;overflow-wrap:anywhere}
+.bb-tabs .bb-here{font:700 40px/48px var(--font-ui);letter-spacing:-.03em}
+.bb-tabs .bb-cd .bb-meet{margin:20px 0 14px;--hd:44px}
+.bb-tabs .bb-cd-when{font:var(--callout);color:var(--ink-2)}
+.bb-tabs .bb-cd > .bb-btn{margin-top:18px}
+.bb-tabs .bb-cd .bb-empty{padding:0;font:var(--callout)}
+.bb-meet{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;--hd:30px}
+.bb-meet-h{width:var(--hd);height:var(--hd);border-radius:50%;overflow:hidden;flex:none}
 .bb-meet-h svg{width:100%;height:100%}
-.bb-meet-path{height:0;border-top:2px dotted var(--ink-3);transition:width var(--arrive) var(--ease)}
-.bb-meet-here{gap:0;position:relative}
-.bb-meet-here .bb-meet-mo{margin-right:-5px}
-.bb-meet-heart{position:absolute;left:19px;top:-12px;width:14px;height:14px}
+.bb-meet-path{flex:0 1 auto;height:4px;min-width:12px;background:radial-gradient(circle closest-side,currentColor 92%,transparent) 0 50%/11px 4px round;opacity:.32;transition:width var(--arrive) var(--ease)}
+.bb-meet-here{gap:0;position:relative;padding-top:12px}
+.bb-meet-here .bb-meet-mo{margin-right:-6px}
+.bb-meet-heart{position:absolute;left:50%;top:-4px;width:18px;height:18px;margin-left:-9px}
 .bb-meet-heart svg{width:100%;height:100%}
-.bb-tabs .bb-hnext{display:flex;flex-direction:column;justify-content:space-between;gap:8px;padding:16px;min-height:126px}
-.bb-tabs .bb-hnext-top{display:flex;align-items:center;justify-content:space-between;width:100%}
 .bb-tabs .bb-label{font:var(--caption);color:var(--ink-2)}
-.bb-tabs .bb-hnext-chev svg{width:18px;height:18px;color:var(--ink-3)}
-.bb-tabs .bb-hnext-title{font:var(--headline);overflow-wrap:anywhere}
-.bb-tabs .bb-hnext-times{display:flex;flex-direction:column;font:var(--caption);color:var(--ink-2)}
 /* Plans: the month (the week and the rest are under "Plans (tabs)" below) */
-/* the month calendar */
-.bb-tabs .bb-cal{margin:0 0 6px}
-.bb-tabs .bb-cal-head{display:flex;align-items:center;gap:6px;margin:0 0 8px}
-.bb-tabs .bb-cal-title{flex:1;margin:0;font:var(--headline)}
-.bb-tabs .bb-cal-gap{width:0}
-.bb-tabs .bb-cal-go{width:44px;height:44px;min-width:44px;border-radius:50%;display:grid;place-items:center;background:var(--fill);color:var(--ink)}
+/* the month calendar: each day drawn as in the week (a round today, a dot for each of you with a plan) */
+.bb-tabs .bb-cal-head{display:flex;align-items:center;gap:2px;min-height:44px;padding:0 0 0 6px}
+.bb-tabs .bb-cal-title{flex:1;min-width:0;font:var(--headline)}
+.bb-tabs .bb-cal-go{width:44px;height:44px;min-width:44px;border-radius:50%;display:grid;place-items:center;color:var(--ink-2)}
 .bb-tabs .bb-cal-go svg{width:20px;height:20px}
 .bb-tabs .bb-cal-go:disabled{opacity:.3}
-.bb-tabs .bb-cal-today{min-height:44px;padding:0 14px;border-radius:var(--round);background:var(--fill);color:var(--ink);font:var(--callout);font-weight:600}
-.bb-tabs .bb-cal-names,.bb-tabs .bb-cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
-.bb-tabs .bb-cal-names{margin:0 0 4px;font:var(--caption);color:var(--ink-2);text-align:center}
-@media (max-width:400px){.bb-tabs .bb-cal-names,.bb-tabs .bb-cal-grid{gap:2px}}
-.bb-tabs .bb-cal-day{position:relative;height:46px;min-width:0;border-radius:var(--r2);background:var(--surface-2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;transition:transform var(--press) var(--ease)}
+.bb-tabs .bb-cal-today{min-height:44px;padding:0 10px;font:var(--callout);font-weight:600;color:var(--ink)}
+.bb-tabs .bb-cal-names,.bb-tabs .bb-cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
+.bb-tabs .bb-cal-names{padding:2px 0;font:var(--caption);color:var(--ink-3);text-align:center}
+.bboard.bb-tabs .bb-cal-day{min-width:0;height:48px;display:flex;flex-direction:column;align-items:center;gap:2px;transition:transform var(--press) var(--ease)}
 .bb-tabs .bb-cal-day:active{transform:scale(.95)}
-.bb-tabs .bb-cal-day.bb-past{background:transparent;color:var(--ink-2)}
-.bb-tabs .bb-dn{font:var(--headline)}
-.bb-tabs .bb-wdot{width:6px;height:6px;border-radius:50%;background:transparent}
-.bb-tabs .bb-cal-day.bb-has{box-shadow:inset 0 0 0 1.5px var(--ink-3)}
-.bb-tabs .bb-cal-day.bb-has .bb-wdot{background:var(--them)}
-.bb-tabs .bb-cal-day.bb-today{background:var(--ink);color:var(--bg)}
+.bb-tabs .bb-dn{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;font:var(--headline);font-variant-numeric:tabular-nums}
+.bb-tabs .bb-cal-day.bb-past .bb-dn{color:var(--ink-3)}
+.bb-tabs .bb-cal-day.bb-today .bb-dn{background:var(--ink);color:var(--bg)}
+@media (hover:hover){.bb-tabs .bb-cal-go:not(:disabled):hover,.bb-tabs .bb-cal-day:not(.bb-today):hover .bb-dn,.bb-tabs .bb-wday:not(.bb-today):hover b{background:var(--fill)}}
 .bb-tabs .bb-day.bb-flash{animation:bb-flash var(--arrive) var(--ease)}
 @keyframes bb-flash{0%,100%{background:transparent}30%{background:var(--fill)}}
 .bb-tabs .bb-day{border-radius:var(--r2)}
@@ -1723,8 +1562,6 @@
 .bb-tabs .bb-ev::before{display:none}
 .bb-tabs .bb-past .bb-ev-title{font:var(--headline)}
 .bb-tabs .bb-empty-sofa{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 0 4px}
-.bb-tabs .bb-sofa{width:150px;margin-bottom:4px}
-.bb-tabs .bb-sofa svg{width:100%;height:auto;display:block}
 .bb-tabs .bb-empty-h{font:var(--headline);color:var(--ink)}
 /* Hearts */
 .bb-tabs .bb-dot-fig{overflow:hidden}
@@ -1740,14 +1577,15 @@
 .bb-tabs .bb-ptop{margin:0 0 14px}
 .bb-tabs .bb-ptop:empty{display:none}
 .bb-tabs.bb-plans-empty .bb-grid{display:none}
-.bboard.bb-tabs .bb-hero{width:100%;display:flex;align-items:center;gap:16px;min-height:96px;padding:18px;border-radius:var(--r3);text-align:left;color:var(--on-mo);background:linear-gradient(120deg,var(--mo),color-mix(in srgb,var(--mo) 72%,var(--semal)));box-shadow:var(--e1);transition:transform var(--press) var(--ease)}
-.bboard.bb-tabs .bb-hero:active{transform:scale(.98)}
-.bb-tabs .bb-hero-n{font:var(--display);font-variant-numeric:lining-nums tabular-nums;flex:none}
-.bboard.bb-tabs .bb-hero-heart svg{width:34px;height:34px}
-.bb-tabs .bb-hero-w{display:flex;flex-direction:column;gap:2px;min-width:0}
-.bb-tabs .bb-hero-t{font:var(--headline);overflow-wrap:anywhere}
-.bb-tabs .bb-voice{font-family:var(--font-voice);font-style:italic;font-weight:500}
-.bb-tabs .bb-hero-d{font:var(--callout);opacity:.86}
+.bboard.bb-tabs .bb-hero{width:100%;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:14px 16px;padding:16px 20px 18px;border-radius:var(--r3);text-align:left;color:var(--ink);background:var(--skyglow),var(--sky);box-shadow:var(--e1);transition:transform var(--press) var(--ease)}
+.bboard.bb-tabs .bb-hero:active{transform:scale(.985)}
+.bb-tabs .bb-hero-n{font:700 68px/64px var(--font-ui);letter-spacing:-.05em;font-variant-numeric:lining-nums tabular-nums}
+.bboard.bb-tabs .bb-hero-heart svg{width:44px;height:44px}
+.bb-tabs .bb-hero-w{display:flex;flex-direction:column;min-width:0}
+.bb-tabs .bb-hero-t{font:var(--headline)}
+.bb-tabs .bb-voice{font:italic 400 21px/27px var(--font-voice);overflow-wrap:anywhere}
+.bb-tabs .bb-hero-d{font:var(--callout);opacity:.8}
+.bb-tabs .bb-hero .bb-meet{grid-column:1 / -1}
 .bboard.bb-tabs .bb-rowbtn{width:100%;display:flex;align-items:center;gap:13px;min-height:56px;padding:8px 16px;text-align:left;font:var(--body);font-weight:500;color:var(--ink)}
 .bb-tabs .bb-ri{flex:none;color:var(--ink-2);display:grid;place-items:center}
 .bboard.bb-tabs .bb-ri svg{width:22px;height:22px}
@@ -1758,14 +1596,15 @@
 .bb-tabs .bb-hero:focus-visible,.bb-tabs .bb-rowbtn:focus-visible,.bb-tabs .bb-wday:focus-visible,.bb-tabs .bb-month-go:focus-visible,.bb-tabs .bb-send:focus-visible,.bb-tabs .bb-del:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 /* the calendar and the to-dos lose their card heads here: the page (or the sheet) names them */
 .bb-tabs .bb-sec[data-sec=cal],.bb-tabs .bb-sec[data-sec=think]{background:none;box-shadow:none;border-radius:0;overflow:visible}
-.bb-tabs [data-sec=cal] > .bb-head,.bb-tabs [data-sec=todo] > .bb-head,.bb-tabs [data-sec=think] > .bb-head{display:none}
+.bb-tabs [data-sec=cal] > .bb-head,.bb-tabs [data-sec=think] > .bb-head{display:none}
+.bb-tabs [data-sec=todo] > .bb-head{justify-content:space-between;padding:14px 18px 6px}
 .bb-tabs [data-sec=cal] > .bb-body,.bb-tabs [data-sec=think] > .bb-body{padding:0;gap:14px}
 .bb-tabs [data-sec=todo] > .bb-body{padding:0;gap:0}
 /* one week, and the month a tap away */
 .bb-tabs .bb-cal.bb-card{margin:0;padding:12px 12px 8px}
 .bb-tabs .bb-week-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 6px 4px}
-.bb-tabs .bb-week-head h3{font:var(--headline)}
-.bboard.bb-tabs .bb-month-go{display:inline-flex;align-items:center;gap:2px;min-height:44px;padding:0 6px;font:var(--caption);color:var(--ink-2)}
+.bb-tabs .bb-week-head h2{font:var(--headline)}
+.bboard.bb-tabs .bb-month-go{display:inline-flex;align-items:center;gap:2px;min-height:44px;padding:0 6px;border-radius:var(--r2);font:var(--caption);color:var(--ink-2)}
 .bboard.bb-tabs .bb-month-go svg{width:18px;height:18px}
 .bb-tabs .bb-up svg{transform:rotate(180deg)}
 .bb-tabs .bb-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
@@ -1778,24 +1617,30 @@
 .bb-tabs .bb-pdots i{display:block;width:6px;height:6px;border-radius:50%}
 .bb-tabs .bb-p-mo{background:var(--mo)}
 .bb-tabs .bb-p-semal{background:var(--semal)}
-.bb-tabs .bb-cal-day.bb-today .bb-pdots i{box-shadow:0 0 0 1px var(--bg)}
 /* the plans: title, both times in one line, the day on the right */
 .bb-tabs .bb-plist{gap:0;padding:0;overflow:hidden}
 .bb-tabs .bb-plist.bb-none{padding:4px 0}
 .bb-tabs .bb-plist > .bb-fold,.bb-tabs [data-sec=todo] .bb-fold{border-top:1px solid var(--line);padding:0 8px 0 16px}
 .bb-tabs .bb-plist > .bb-fold > .bb-list,.bb-tabs [data-sec=todo] .bb-fold > .bb-list{margin:0 -8px 0 -16px}
-.bboard.bb-tabs .bb-plist .bb-fold-btn,.bboard.bb-tabs [data-sec=todo] .bb-fold-btn{width:100%;justify-content:space-between;min-height:52px;padding:0;font:var(--callout);color:var(--ink-2)}
+.bboard.bb-tabs .bb-plist .bb-fold-btn,.bboard.bb-tabs [data-sec=todo] .bb-fold-btn{width:calc(100% + 24px);margin:0 -8px 0 -16px;justify-content:space-between;min-height:52px;padding:0 12px 0 16px;font:var(--callout);color:var(--ink-2)}
 .bb-tabs .bb-fold-btn .bb-chev{transform:none}
+/* the rest of a long list: the same hairline as between its rows, so an open list reads as one */
+.bb-tabs .bb-list-wrap{gap:0}
+.bb-tabs .bb-plist > .bb-fold-end,.bb-tabs [data-sec=todo] .bb-fold-end{position:relative;border-top:0}
+.bb-tabs .bb-fold-end::before,.bb-tabs .bb-fold-end.bb-open > .bb-fold-btn::before{content:"";position:absolute;z-index:2;left:16px;right:0;top:0;height:1px;background:var(--line)}
+.bb-tabs .bb-fold-end > .bb-fold-btn{position:relative}
+/* in the dark a card's edge is a fine line, and it runs over the rows too */
+.dark .bb-tabs :is(.bb-plist,[data-sec=todo]).bb-card{position:relative;box-shadow:none}
+.dark .bb-tabs :is(.bb-plist,[data-sec=todo]).bb-card::after{content:"";position:absolute;inset:0;z-index:3;border-radius:inherit;box-shadow:var(--e1);pointer-events:none}
 .bb-tabs .bb-fold.bb-open > .bb-fold-btn .bb-chev{transform:rotate(180deg)}
 .bb-tabs .bb-pbar{width:4px;align-self:stretch;border-radius:var(--round);flex:none}
 .bb-tabs .bb-dayw{font:var(--caption);color:var(--ink-2);white-space:nowrap;padding-top:3px}
 .bb-tabs .bb-prow .bb-face{align-items:flex-start;padding:12px 16px}
 .bb-tabs .bb-old .bb-ev-title{color:var(--ink-2)}
 .bb-tabs .bb-old .bb-pbar{opacity:.4}
-.tabpanel .bb-cal-add{display:none}
 /* a row you swipe: Delete waits underneath */
 .bb-tabs .bb-swipe{position:relative;overflow:hidden;border-radius:0}
-.bboard.bb-tabs .bb-del{position:absolute;top:0;right:0;bottom:0;width:96px;display:grid;place-items:center;background:var(--end);color:var(--on-end);font:var(--headline)}
+.bboard.bb-tabs .bb-del{position:absolute;top:0;right:0;bottom:0;width:96px;display:grid;place-items:center;background:var(--end-fill);color:var(--on-end);font:var(--headline)}
 .bb-tabs .bb-face{position:relative;z-index:1;display:flex;align-items:center;gap:12px;min-height:56px;padding:6px 16px;background:var(--surface);touch-action:pan-y;-webkit-user-select:none;user-select:none;transition:transform var(--move) var(--ease)}
 .bb-tabs .bb-swipe:not(.bb-open):not(.bb-drag) .bb-del{opacity:0}
 .bb-tabs .bb-cal-title,.bb-tabs .bb-ev-title,.bb-tabs .bb-todo-text,.bb-tabs .bb-latest-note,.bb-tabs .bb-latest-plain,.bb-tabs .bb-notes .bb-th-note{color:var(--ink)}
@@ -1812,11 +1657,12 @@
 .bboard.bb-tabs .bb-add-row .bb-in{flex:1;background:transparent;padding:0;min-height:44px;border-radius:0}
 .bboard.bb-tabs .bb-add-row .bb-in:focus{outline:none}
 .bboard.bb-tabs .bb-add-row:focus-within{box-shadow:inset 0 0 0 2px var(--ink);border-radius:var(--r2)}
-.bboard.bb-tabs .bb-add-row .bb-add-btn{min-height:44px;height:44px;padding:0 16px}
+.bboard.bb-tabs .bb-add-row .bb-add-btn{min-height:44px;height:44px;padding:0 18px}
+.bboard.bb-tabs .bb-add-row .bb-add-btn > :first-child,.bboard.bb-tabs .bb-add-row:has(.bb-in:placeholder-shown) .bb-add-btn{display:none}
 .bb-tabs .bb-add-row .bb-ri{color:var(--ink-3)}
 /* Say it: one line that stays above the tab bar */
 .bboard.bb-tabs .bb-talk{position:sticky;bottom:8px;z-index:4;display:flex;align-items:center;gap:8px;min-height:52px;padding:4px 4px 4px 16px;margin:14px 0 0;border-radius:var(--round);background:var(--surface);box-shadow:var(--e2)}
-.tabpanel .bboard.bb-tabs .bb-talk{bottom:calc(var(--tabbar-top,78px) + 10px)}
+.tabpanel .bboard.bb-tabs .bb-talk{bottom:var(--page-b,24px)}
 .bboard.bb-tabs .bb-talk .bb-in{flex:1;background:transparent;padding:0;min-height:44px;border-radius:0}
 .bboard.bb-tabs .bb-talk .bb-in:focus{outline:none}
 .bboard.bb-tabs .bb-talk:focus-within{box-shadow:0 0 0 2px var(--ink),var(--e2)}
@@ -1826,16 +1672,19 @@
 /* On the tab, Say it floats over the list: a soft fade of the page colour behind it, down to the bottom of the
    screen, so no row shows around it; and room above it, so the last row scrolls clear. The pill is drawn by
    ::after, because a sticky bar paints its own layers above its background. */
-.tabpanel .bboard.bb-tabs .bb-talk{margin-top:24px;background:none;box-shadow:none}
+/* However little there is, it stands at the bottom of the page. */
+#tabPlans{flex:1 0 auto}
+#tabPlans > #boardMount{flex:1 0 auto;display:flex;flex-direction:column}
+#tabPlans > #boardMount > .bb-grid{padding-bottom:24px}
+.tabpanel .bboard.bb-tabs .bb-talk{margin-top:auto;background:none;box-shadow:none}
 .tabpanel .bboard.bb-tabs .bb-talk::before,.tabpanel .bboard.bb-tabs .bb-talk::after{content:"";position:absolute;z-index:-1;pointer-events:none}
-.tabpanel .bboard.bb-tabs .bb-talk::before{left:calc(-1 * max(16px,env(safe-area-inset-left)));right:calc(-1 * max(16px,env(safe-area-inset-right)));top:-24px;bottom:calc(-1 * (var(--tabbar-top,78px) + 10px));background:linear-gradient(color-mix(in srgb,var(--bg) 0%,transparent),var(--bg) 24px)}
+.tabpanel .bboard.bb-tabs .bb-talk::before{left:calc(-1 * max(16px,env(safe-area-inset-left)));right:calc(-1 * max(16px,env(safe-area-inset-right)));top:-24px;bottom:calc(-1 * var(--page-b,24px));background:linear-gradient(color-mix(in srgb,var(--bg) 0%,transparent),var(--bg) 24px)}
 .tabpanel .bboard.bb-tabs .bb-talk::after{inset:0;border-radius:var(--round);background:var(--surface);box-shadow:var(--e2)}
 .tabpanel .bboard.bb-tabs .bb-talk:focus-within{box-shadow:none}
 .tabpanel .bboard.bb-tabs .bb-talk:focus-within::after{box-shadow:0 0 0 2px var(--ink),var(--e2)}
 /* empty moments: the two of you, one sentence, one button */
 .bb-tabs .bb-empty-pat{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;padding:20px 16px}
-.bboard.bb-tabs .bb-pair{display:block;width:104px;margin-bottom:6px}
-.bboard.bb-tabs .bb-pair svg{width:100%;height:auto;display:block}
+.bboard.bb-tabs .bb-pair{display:block;width:132px;height:auto;margin-bottom:2px}
 .bb-tabs .bb-empty-pat .bb-empty-h{font:var(--title);color:var(--ink)}
 .bb-tabs .bb-empty-line{font:var(--body);color:var(--ink-2);max-width:32ch;text-wrap:balance}
 .bb-tabs .bb-empty-btn{margin-top:10px}
@@ -1860,7 +1709,7 @@
 .bb-tabs .bb-th-extra{max-width:520px}
 .bb-tabs .bb-hweek{padding:16px 14px 12px}
 .bb-tabs .bb-hweek-head{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:0 4px 10px}
-.bb-tabs .bb-hweek-head h3{font:var(--headline)}
+.bb-tabs .bb-hweek-head h2{font:var(--headline)}
 .bb-tabs .bb-key{display:flex;gap:10px;font:var(--caption);color:var(--ink-2);min-width:0}
 .bb-tabs .bb-key > span{display:flex;align-items:center;gap:5px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bb-tabs .bb-key i,.bb-tabs .bb-hdots i{display:block;flex:none;width:9px;height:9px;border-radius:50%}
@@ -1883,7 +1732,7 @@
 @container bpanel (min-width:760px){
   /* Plans: the countdown, the week and the plans on the left, the to-dos on the right. Say it spans the whole
      grid from the bottom, so it can still float while you scroll; the last row keeps its place free. */
-  #boardMount.bb-tabs:not(.bb-plans-empty){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto 1fr auto 76px;column-gap:18px;align-items:start}
+  #tabPlans > #boardMount.bb-tabs:not(.bb-plans-empty){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto 1fr auto 76px;column-gap:18px;align-items:start}
   #boardMount.bb-tabs:not(.bb-plans-empty) > *{grid-column:1 / -1}
   #boardMount.bb-tabs:not(.bb-plans-empty) > .bb-ptop{grid-column:1;grid-row:1}
   #boardMount.bb-tabs:not(.bb-plans-empty) > .bb-grid{display:contents}
@@ -1896,16 +1745,9 @@
   #bHearts [data-sec=think] > .bb-body > .bb-empty-pat{grid-column:1 / -1}
   #bHearts [data-sec=think] > .bb-body:has(.bb-hweek[hidden]){grid-template-columns:minmax(0,1fr)}
 }
-.bb-psheet .menu{max-width:560px}
 .bb-psheet .bb-both{text-align:center}
 /* notes sit above the tab bar */
-.bboard.bb-notewrap,.bb-notewrap{container-type:normal}
-.bb-notewrap .bb-note{position:fixed;z-index:62;left:50%;top:auto;bottom:max(calc(86px + env(safe-area-inset-bottom)),calc(var(--kb,0px) + 12px));transform:translateX(-50%);width:max-content;max-width:min(calc(100% - 32px),520px);margin:0;animation:bb-up var(--move) var(--ease)}
-.bb-notewrap .bb-note .bb-note-act{color:var(--bg)}
-@keyframes bb-up{from{opacity:0;transform:translate(-50%,10px)}to{opacity:1;transform:translate(-50%,0)}}
-.bb-fly{position:fixed;left:0;top:0;z-index:95;width:28px;height:28px;pointer-events:none}
-.bb-fly svg{width:100%;height:100%;display:block}
-@media (prefers-reduced-motion:reduce){.bboard *,.bboard *::before,.bboard *::after,.bb-fly{animation:none !important;transition:none !important}}
+@media (prefers-reduced-motion:reduce){.bboard *,.bboard *::before,.bboard *::after{animation:none !important;transition:none !important}}
 html.is-hidden .bboard *,html.is-hidden .bboard *::before,html.is-hidden .bboard *::after{animation-play-state:paused !important;transition:none !important}
 `;
 
@@ -1916,12 +1758,12 @@ html.is-hidden .bboard *,html.is-hidden .bboard *::before,html.is-hidden .bboard
     const name = String(o.name || '').trim().slice(0, 40) || 'Someone';
     if (S && S.el === el && S.room === room) { S.name = name; if (o.them != null) S.them = String(o.them).trim().slice(0, 40); if (o.role) S.role = o.role; render(); return; }
     if (S) { clearTimeout(S.timer); S.el.classList.remove('bboard'); }
-    if (!document.getElementById('bboard-css')) document.head.append(h('style', { id: 'bboard-css', text: CSS }));
-    S = { el, room, name, server: empty(), pending: [], chain: Promise.resolve(), folds: {}, fails: 0, loaded: false, offline: false, timer: 0,
+    if (!document.getElementById('bboard-css')) document.body.append(h('style', { id: 'bboard-css', text: CSS })); // after us.css and games.css, which are in the body too
+    S = { el, room, name, server: empty(), pending: store.get(outAt(room)) || [], words: new Map(), bad: 0, folds: {}, fails: 0, loaded: false, offline: false, timer: 0,
       split: !!o.targets, t: o.targets || {}, opts: o, them: String(o.them || '').trim().slice(0, 40), role: o.role === 'host' || o.role === 'guest' ? o.role : '' };
     if (!ROOM_RE.test(room)) {
       el.classList.add('bboard');
-      el.replaceChildren(h('p', { class: 'bb-empty', text: 'The board opens once you’re on a Beside link.' }));
+      el.replaceChildren(h('p', { class: 'bb-empty', text: 'This opens once you’re on a Beside link.' }));
       S = null;
       return;
     }
@@ -1929,10 +1771,12 @@ html.is-hidden .bboard *,html.is-hidden .bboard *::before,html.is-hidden .bboard
     render();
     poll();
     schedule();
+    pump();
   }
 
   document.addEventListener('visibilitychange', onVisible);
   window.addEventListener('pageshow', onVisible);
+  window.addEventListener('online', onVisible);
   setInterval(() => { if (S && document.visibilityState === 'visible') render(); }, 30000); // "2 h ago", the countdown
   // Nobody looking: every animation waits (html.is-hidden), and the words catch up the moment they look again.
   function seen() {
@@ -1969,7 +1813,7 @@ html.is-hidden .bboard *,html.is-hidden .bboard *::before,html.is-hidden .bboard
       const t = parts(now, p.z);
       const w = WX.now[p.z];
       const night = w && typeof w.is_day === 'number' ? w.is_day === 0 : t.h < 6 || t.h >= 19;
-      return { who, mine: who === whoMe(), name: S ? nameFor(who, b) : F ? F.NAME[who] : '', place: p.label, time: timeIn(now, p.z), h: t.h, mi: t.mi,
+      return { who, zone: p.z, mine: who === whoMe(), name: S ? nameFor(who, b) : F ? F.NAME[who] : '', place: p.label, time: timeIn(now, p.z), h: t.h, mi: t.mi,
         words: wxWords(p, w), kind: w ? winKind(w.weather_code) : 'none', night, late: t.h >= 23 || t.h < 6,
         // Home's line under the house: "04:24" and "21° clear", both in this viewer's own degrees
         clock: pad(t.h) + ':' + pad(t.mi), wx: wxShort(w) };
@@ -2039,6 +1883,7 @@ html.is-hidden .bboard *,html.is-hidden .bboard *::before,html.is-hidden .bboard
   const todoById = (id) => (S ? (S.lastView || view()).todos.find((t) => String(t.id) === String(id)) : null);
 
   window.BesideBoard = {
+    closeSheet: () => sheetClose(),
     mount,
     refresh() { if (S) { poll(); schedule(); } },
     // Which figure is this person's (Mo's home is London, Semal's is LA), and the other one's name if known.

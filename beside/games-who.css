@@ -89,3 +89,5 @@
   .gw-big{max-height:34cqh}.gw-end span{max-height:34cqh;aspect-ratio:auto;height:30cqw}
 }
 @container gm (max-height:560px) and (max-width:359px){[data-game=who] .gm-foot{grid-template-columns:auto minmax(0,1fr);gap:6px 8px}[data-game=who] .gm-acts{grid-column:1/-1}}
+/* Safari before 18.2 has its own way to hide a scrollbar */
+[data-game=who] .gm-tray::-webkit-scrollbar,.gw-chips::-webkit-scrollbar{display:none}
