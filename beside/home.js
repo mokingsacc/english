@@ -77,7 +77,7 @@
     } catch (e) { ahead.on = false; /* no connection: it comes when they step in */ }
   }
   let moved = 0; for (const ev of ['pointermove', 'pointerdown', 'keydown']) addEventListener(ev, () => { moved = Date.now(); if (wanted && ev !== 'pointermove') want(false); }, { passive: true, capture: true });
-  const FLAT = ['vendor/three.r180.min.js', 'flat3d.js?v=2', 'flat-folk.js?v=2', 'flat-life.js?v=2'], scripts = async () => { for (const f of FLAT) await js(f); };
+  const FLAT = ['vendor/three.r180.min.js', 'flat3d.js?v=3', 'flat-folk.js?v=2', 'flat-life.js?v=3'], scripts = async () => { for (const f of FLAT) await js(f); };
   // Makes the flat (once). It stays made on a computer; a phone gives its memory back a minute after leaving.
   function flatReady() { return F ? Promise.resolve(F) : making || (making = make1().finally(() => { making = null; })); }
   async function make1() {
