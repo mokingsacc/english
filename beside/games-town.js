@@ -358,7 +358,15 @@ Gatwick|a||200`.split('\n').map((l) => { const [name, k, set, price] = l.split('
     const go = (o) => { const d = now(); if (!d || d.w || d.t !== me || anim) return; naming = false; step({ ...o, n: d.n }); }, any = () => Math.floor(Math.random() * 1e9), roll = () => { buzz(12); go({ k: 'roll', r: [1 + Math.floor(Math.random() * 6), 1 + Math.floor(Math.random() * 6)], z: any() }); };
 
     // ----- the money on the cards above, and coins on their way -----
-    const purse = (d, turn) => F.who(turn, { host: 'Worth ' + cash(worth(S, 'host')), guest: 'Worth ' + cash(worth(S, 'guest')) }, { host: cash(S.c.host), guest: cash(S.c.guest) });
+    const purse = (d, turn) => { F.who(turn, { host: 'Worth ' + cash(worth(S, 'host')), guest: 'Worth ' + cash(worth(S, 'guest')) }, { host: cash(S.c.host), guest: cash(S.c.guest) }); hands(); };
+    // On a wide screen the places each has bought stand under their name, set by set. Pressing them opens all the places.
+    const rack = {}; for (const r of ROLES) { rack[r] = h('button', { type: 'button', class: 'gt-hand', hidden: true, onclick: () => places() }); F.N[r].el.after(rack[r]); }
+    function hands() {
+      for (const r of ROLES) {
+        const e = rack[r], l = [...SETS, AIR].map((s) => s.filter((i) => own(S, i) === r)).filter((s) => s.length), n = l.flat().length, k = l.flat().map((i) => i + S.b[i]).join(); if (e.k === k) continue; const was = e.l; e.k = k; e.l = l.flat(); e.hidden = !n;
+        e.setAttribute('aria-label', (r === me ? 'Your ' : nm() + '’s ') + num(n) + (n === 1 ? ' place' : ' places')); fill(e, ...l.map((s) => h('span', { class: s.length === mates(s[0]).length ? 'all' : '', style: '--k:' + colour(s[0]) }, s.map((i) => h('i', { class: 'gt-sg' + (pawned(S, i) ? ' low' : '') + (was && !was.includes(i) ? ' got' : '') }, sign(i, 14))))));
+      }
+    }
     function coins(a, b, n) {
       if (calm() || fast || !F.el.animate) return; const R = F.el.getBoundingClientRect(), c = (e) => { const q = e.getBoundingClientRect(); return [q.left + q.width / 2 - R.left, q.top + q.height / 2 - R.top]; }, [ax, ay] = c(a), [bx, by] = c(b);
       for (let i = 0; i < n; i++) { const e = h('i', { class: 'gt-coin fly', 'aria-hidden': 'true' }), jx = (Math.random() - .5) * 34, jy = (Math.random() - .5) * 26; F.el.append(e); const m = e.animate([{ transform: `translate(${ax}px,${ay}px) scale(.4)`, opacity: 0 }, { transform: `translate(${ax + jx}px,${ay + jy - 18}px) scale(1)`, opacity: 1, offset: .25 }, { transform: `translate(${(ax + bx) / 2 + jx}px,${(ay + by) / 2 + jy - 30}px) scale(1)`, opacity: 1, offset: .65 }, { transform: `translate(${bx}px,${by}px) scale(.5)`, opacity: .2 }], { duration: 640, delay: i * 55, easing: 'ease-in-out', fill: 'both' }), end = () => e.remove(); m.finished.then(end, end); setTimeout(end, 1600); }
