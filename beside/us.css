@@ -463,6 +463,7 @@ body:is([data-tab=home],[data-tab=talk]) .cardstack{position:fixed;z-index:36;di
 body:is([data-tab=home],[data-tab=talk]) .cardstack > *{pointer-events:auto}
 body:is([data-tab=home],[data-tab=talk]) .cardstack .endcard{margin:0;box-shadow:var(--e2)}
 body[data-tab=home] .cardstack .namefield{background:var(--surface);box-shadow:var(--e2)}
+@media (min-width:700px) and (min-height:521px){body[data-tab=home] .cardstack{top:102px;left:calc(var(--side-w) + 24px)}}
 .hearts-h{flex:1}
 /* the on-screen keyboard: what you type in sits just above it */
 #tabTalk{top:var(--vt,0px);bottom:var(--kb,0px)}

@@ -341,7 +341,7 @@
     if (!US.on) return;
     const s = V.since ? Math.round((V.lastWith - V.since) / 1000) : 0, rang = RG.rang;
     if (rang && !V.since) window.BesideUs.do('ringoff');
-    RG.rang = 0;
+    RG.rang = RG.ringAt = 0; RG.out = ''; clearTimeout(RG.t);
     if (MV.away) return;
     if (s >= 5) { if (!isGuest) window.BesideUs.send({ t: 'c', s }, { tell: '' }); } else if (rang && !V.since) window.BesideUs.send({ t: 'c', miss: 1 }, { tell: '' });
   }
@@ -374,7 +374,10 @@
       role: ringRole(), them: themName, room: boardRoom, note: say, inCall: () => !SHELL.includes(app.state), stage: () => document.querySelector('.stage.watch'), changed: gamesUi,
       panel: (open, focus) => { if (open) { chatOpen(false); closeMore(); soundOpen(false); } document.body.classList.toggle('play-open', open); gamesUi(); wakeControls(); if (!open && focus && $('gamesBtn')) $('gamesBtn').focus({ preventScroll: true }); },
     });
-    U.on('do', (role, k) => { if (role === ringRole()) return; if (k === 'ring') ringBanner('./'); else if (k === 'ringoff') ringBanner(''); });
+    U.on('do', (role, k) => { // Not now on one of my devices quiets the others too
+      if (k === 'callover') { if (role === ringRole() || isGuest) { MV.liveAt = 0; moveCardHide(); } else if (!$('moveCard').hidden) movePoll(900, true); return; }
+      if (role === ringRole()) { if (k === 'notnow') ringBanner(''); } else if (k === 'ring') ringBanner('./'); else if (k === 'ringoff') ringBanner(''); else if (k === 'notnow') ringNo();
+    });
     if (WIDE.addEventListener) WIDE.addEventListener('change', talkPlace);
     if ($('linkAsk') && !$('linkAsk').hidden) { talkPlace(); return; } // no room yet: nothing to keep in it
     U.start({ room: boardRoom(), role: ringRole(), key: () => LK.key, base: ringBase, name: boardName, them: themName(), denied: lockDenied });
@@ -451,8 +454,12 @@
   function homeRing() {
     homeSheetsClose();
     if (isGuest) {
-      G.ringOnMiss = Date.now();
-      guestJoin(true).then(() => { if (!G.left && !G.cam && G.peer) guestCam(); });
+      G.ringOnMiss = RG.ringAt = Date.now();
+      guestJoin(true).then(() => {
+        if (!G.left && !G.cam && G.peer) guestCam();
+        // In the room already, they answer the knock at once. If not, ring without waiting for the knock to time out.
+        setTimeout(() => { if (G.ringOnMiss && !G.left && app.state === 'waiting' && !G.lost && !answered(G.conn) && !answered(G.spare)) notLiveYet(); }, 1500);
+      });
       return;
     }
     H.ringOnReady = Date.now();
@@ -2049,9 +2056,10 @@
     V.view = view;
     root.dataset.view = view;
     root.dataset.faces = smalls.length ? '1' : '';
-    root.dataset.ring = view === 'alone' && ringingNow() ? '1' : '';
-    const stop1 = $('stopBtn'), says = root.dataset.ring ? 'Cancel the call' : 'End the call'; // the same button, by the word it shows
-    if (stop1 && stop1.title !== says) { stop1.title = says; stop1.setAttribute('aria-label', says); }
+    const word = view !== 'alone' ? '' : ringingNow() ? 'Cancel' : rangOut() ? 'Close' : '';
+    root.dataset.ring = word ? '1' : '';
+    const stop1 = $('stopBtn'), says = (word || 'End') + ' the call'; // the same button, by the word it shows
+    if (stop1 && stop1.title !== says) { stop1.title = says; stop1.setAttribute('aria-label', says); if (word) stop1.querySelector('.label-t').textContent = word; }
     // the dot stays clear of the small pictures down the right and of the film's controls
     const corner = view === 'film' || (smalls.length && view !== 'share') ? 'b' + V.corner.charAt(1) : V.corner;
     dot.dataset.corner = corner;
@@ -2097,7 +2105,7 @@
     if (chip) chip.classList.toggle('camoff', camOff);
     if (inCallWithSomeone() && !(isGuest ? G.left : H.stopping)) { // not while the call is being taken down
       const now = Date.now();
-      if (!V.since || now - V.lastWith > 60000) { V.since = now; snapClear(); if (RG.rang && US.on) window.BesideUs.do('ringoff'); setTimeout(songOffer, 1800); } // answered: their other devices stop ringing
+      if (!V.since || now - V.lastWith > 60000) { V.since = now; RG.ringAt = 0; RG.out = ''; clearTimeout(RG.t); snapClear(); if (RG.rang && US.on) window.BesideUs.do('ringoff'); setTimeout(songOffer, 1800); } // answered: their other devices stop ringing
       V.lastWith = now;
       if (name && V.pair) V.withName = name;
     }
@@ -2165,22 +2173,26 @@
     if (ic && ic.dataset.k !== kind) { ic.dataset.k = kind; ic.innerHTML = ico(kind, 22); }
   }
   // The host alone: ringing them, or waiting for someone to open the link. Their head, and the time where they are.
-  function ringingNow() { return !isGuest && Date.now() - (RG.ringAt || 0) < 45000; }
+  function ringingNow() { return Date.now() - (RG.ringAt || 0) < 45000; }
+  // It rang and nobody came: 'none' (no answer) or 'no' (they pressed Not now).
+  function rangOut() { return !ringingNow() && !V.since && RG.rang ? RG.out || 'none' : ''; }
+  function outWords(nm) { return RG.out === 'no' ? (nm || 'They') + ' can’t talk right now' : 'No answer'; }
+  function timeThere() { const r = theirRoom(); return r ? 'It is ' + clock12(r.h, r.mi) + ' for them.' : ''; }
   function clock12(h, mi) {
     const part = h < 5 ? 'at night' : h < 12 ? 'in the morning' : h < 17 ? 'in the afternoon' : h < 21 ? 'in the evening' : 'at night';
     return (h % 12 || 12) + ':' + pad2(mi) + ' ' + part;
   }
   function aloneDraw() {
-    const ring = ringingNow();
+    const ring = ringingNow(), out = rangOut(), dropped = !!V.since;
     const box = document.querySelector('#inviteTile .alone');
-    if (box) box.classList.toggle('ringing', ring);
+    if (box) { box.classList.toggle('ringing', ring); box.classList.toggle('out', !!out); box.classList.toggle('dropped', dropped); }
     const room = theirRoom();
     const nm = RG.name || (room && room.name) || '';
     const joining = [...H.guests.values()].filter((g) => !g.live);
     text('aloneTitle', joining.length === 1 ? (joining[0].name || 'Someone') + ' is joining…'
       : joining.length ? joining.length + ' people are joining…'
-        : ring ? 'Ringing ' + (nm || 'them') : nm ? 'Waiting for ' + nm : 'Waiting for someone');
-    text('aloneTime', room ? 'It is ' + clock12(room.h, room.mi) + ' for them.' : '');
+        : ring ? 'Ringing ' + (nm || 'them') : dropped ? 'The connection dropped' : out ? outWords(nm) : nm ? 'Waiting for ' + nm : 'Waiting for someone');
+    text('aloneTime', dropped && !ring && !joining.length ? (nm || 'They') + (nm ? ' comes' : ' come') + ' back by themselves in a moment. Keep this open.' : timeThere());
     putHead($('aloneFig'), whoThem());
     const v = $('aloneCam'), cam = H.cam ? H.camSlot : null;
     if (!v) return;
@@ -3210,6 +3222,7 @@
   async function ringThem(btn) {
     if (Date.now() < RG.until) { note('Still ringing…', 'info'); return; }
     RG.until = Date.now() + 8000;
+    RG.out = '';
     if (btn) btn.disabled = true;
     const open = US.on && window.BesideUs.here[isGuest ? 'host' : 'guest'] > 0; // Beside is open there: it rings on that page at once
     if (open) window.BesideUs.do('ring');
@@ -3217,20 +3230,34 @@
       const j = await ringPost('/ring', { role: ringRole(), name: isGuest ? boardName() : (myName() || 'Your person') }).catch((e) => { if (open) return { sent: 0, devices: 0 }; throw e; });
       const who = isGuest ? (theirName || 'them') : ((j.names && j.names[0]) || 'them');
       if (!isGuest && j.names && j.names[0]) RG.name = cleanName(j.names[0]);
-      // The host's call screen says "Ringing" itself (their head, pulsing); the guest's waiting screen gets a note.
-      if (j.sent > 0 || open) { RG.rang = Date.now(); if (isGuest) note('Ringing ' + who + '…', 'info'); else ringing(true); }
+      if (j.sent > 0 || open) { RG.rang = Date.now(); ringing(true); }
       else { ringing(false); if (j.devices > 0) note('The ring couldn’t reach ' + who + '’s device. Try again in a minute, or send them a message.', 'stay');
       else note((isGuest && theirName ? theirName + ' hasn’t' : 'They haven’t') + ' let Beside ring them yet. ' + (isGuest ? 'Send them a message instead.' : 'Send the link instead.'), 'stay'); }
     } catch (e) { ringing(false); note(e.message || 'The ring didn’t go through. Try again.', 'stay'); }
     setTimeout(() => { if (btn) btn.disabled = false; }, 8000);
   }
-  // The host's screen while it rings: for 45 s, or until someone comes in.
+  // The screen while it rings: for 45 s, or until they come in. Then it says so, and after a while the call is put
+  // away by itself, so no camera stays on for nobody.
   function ringing(on) {
     RG.ringAt = on ? Date.now() : 0;
     clearTimeout(RG.t);
-    if (on) RG.t = setTimeout(layout, 45100);
-    if (app.state === 'live') layout();
+    if (on) RG.t = setTimeout(ringOver, 45100);
+    ringUi();
   }
+  function ringUi() { if (app.state === 'live') layout(); else if (app.state === 'waiting' && !G.lost) notLiveYet(); }
+  function ringOver() {
+    clearTimeout(RG.t);
+    ringUi();
+    RG.t = setTimeout(() => { if (rangOut() && !['idle', 'ended', 'join'].includes(app.state) && (isGuest || !H.guests.size)) { if (isGuest) guestLeave(); else hostStop(); } }, 90000);
+  }
+  // They pressed Not now.
+  function ringNo() {
+    if (!ringingNow() || !['live', 'waiting'].includes(app.state) || inCallWithSomeone()) return;
+    RG.out = 'no'; RG.until = 0; RG.ringAt = 0;
+    ringOver();
+  }
+  function ringAgain() { RG.until = 0; RG.out = ''; ringing(true); ringThem(null); }
+  function ringSay() { if (isGuest) guestLeave(); else hostStop(); setTab('talk'); if (window.BesideTalk) window.BesideTalk.focus(); }
   // A ring while Beside is open in a browser (a computer, an iPad): the same look as the call, with Answer and Not
   // now. The notification shows as well; either one answers.
   function ringHere(url) {
@@ -3336,11 +3363,13 @@
     window.addEventListener('besidenative', ringLinkAsk);
     document.querySelectorAll('.ring-me').forEach((b) => b.addEventListener('click', ringMe));
     on('ringBtn', 'click', (e) => ringThem(e.currentTarget));
-    on('gRingBtn', 'click', (e) => ringThem(e.currentTarget));
+    on('gRingBtn', 'click', ringAgain);
     const gr = $('gRingBtn') && $('gRingBtn').querySelector('span');
     if (gr && theirName) gr.textContent = 'Ring ' + theirName;
     on('ringBannerAnswer', 'click', () => { ringBanner(''); ringNoteClose(); ringAnswerNow(); });
-    on('ringBannerNot', 'click', () => { ringBanner(''); ringNoteClose(); });
+    on('ringBannerNot', 'click', () => { ringBanner(''); ringNoteClose(); if (US.on) window.BesideUs.do('notnow'); });
+    on('againBtn', 'click', ringAgain);
+    on('sayBtn', 'click', ringSay);
     ringMeUi();
     window.addEventListener('besidenative', () => { ringMeUi(); ringNative(); });
     on('nameInput', 'change', ringNative);
@@ -3485,7 +3514,7 @@
     if (!LK.out) {
       LK.out = true;
       if (US.on) window.BesideUs.stop(); // let in, the page opens afresh
-      if (isGuest && !G.left) guestLeave();
+      if (isGuest && !G.left) guestLeave(true);
       else if (!isGuest && ['waiting', 'live'].includes(app.state)) hostStop();
       box.hidden = false;
       // The list kept on this device goes, with the call id in it.
@@ -3796,7 +3825,7 @@
   }
   // The guest: the link was answered by a device that isn't one of ours, or by one on an older Beside.
   function gateEnd(why) {
-    guestLeave();
+    guestLeave(true);
     if (why === 'old') ended('The other device is on an older Beside.', 'Reload Beside there.', 'Join again');
     else ended('This link isn’t answered by one of your own devices.', 'The call didn’t start.', 'Join again');
   }
@@ -4921,7 +4950,7 @@
         // Ring them: if they are already waiting in the room, they come straight in, so give them a moment and
         // only ring when nobody has arrived.
         H.ringOnReady = 0;
-        setTimeout(() => { if (H.peer === peer && !H.guests.size && app.state === 'live') ringThem($('ringBtn')); }, 2500);
+        setTimeout(() => { if (H.peer === peer && !H.guests.size && app.state === 'live') ringThem($('ringBtn')); }, 1000);
       }
       if (bc) bc.postMessage('live!');
     });
@@ -5142,6 +5171,7 @@
       if (!d.t && 'cam' in d) { g.camOn = !!d.cam; hostFace(g); return; }
       if (d.t === 'lift') { g.lift = liftMode(d.mode); applyVolumes(); return; }
       if (d.t === 'snd') { soundAsked(d, g); return; }
+      if (d.t === 'bye') { hostBye(g); return; }
       if (d.t === 'hello') {
         liftTell(g);
         g.ver = +d.v || 0;
@@ -5178,6 +5208,13 @@
       } else if (d.t === 'file') hostFile(g, d);
       else if (d.t === 'part') filePart(g.id + ':' + String(d.id).slice(0, 12), d);
     } catch (e) { /* a bad message never breaks the call */ }
+  }
+  // They pressed Leave: with nobody else in, the call is over here too.
+  function hostBye(g) {
+    if (H.stopping) return;
+    const still = (x) => { const pc = x.call && x.call.peerConnection; return x !== g && x.live && !!pc && pc.connectionState === 'connected'; };
+    if (g.live && ![...H.guests.values()].some(still)) hostStop();
+    else for (const [k, x] of H.guests) if (x === g) { hostDropGuest(k); break; }
   }
   function hostDropGuest(id) {
     const g = H.guests.get(id);
@@ -5493,8 +5530,7 @@
     H.sharer = '';
     T.last.clear();
     setTalk([]);
-    const me = $('media');
-    if (me) me.srcObject = null;
+    ['media', 'aloneCam'].forEach((id) => { const el = $(id); if (el) el.srcObject = null; });
     V.pin = '';
     miniClose();
     autoPip(false);
@@ -5616,7 +5652,7 @@
   //        is coming, stops hosting (which ends any screen share it was running) and frees the link; the new one
   //        claims it with quick retries; the guests knock again by themselves.
   //  guest: the new device joins first (with {move:1}); once it is in, the host tells the old device to leave.
-  const MV = { probing: false, waiting: [], dismissed: false, cam: false, away: false, liveAt: 0, yieldAt: 0 };
+  const MV = { me: rid(), probing: false, waiting: [], dismissed: false, cam: false, away: false, liveAt: 0, yieldAt: 0 };
   function moveProbe(then, ms) {
     if (MV.probing) { if (then) MV.waiting.push(then); return; } // one probe at a time: share its answer
     if (!window.Peer || !roomy()) { if (then) then(null); return; }
@@ -5656,13 +5692,24 @@
     MV.cam = !!r.cam;
     const c = $('moveCard');
     if (c) c.hidden = false;
+    movePoll(10000);
     if (typeof setTab === 'function') setTab('home', true);
   }
-  function moveCardHide() { const c = $('moveCard'); if (c) c.hidden = true; }
+  function moveCardHide() { clearTimeout(MV.poll); const c = $('moveCard'); if (c) c.hidden = true; }
+  function moveLive(r) { return !!r && !!r.live && (!isGuest || !!r.here); }
+  // That call may end while the card stands: look again now and then, and twice before believing it.
+  function movePoll(ms, missed) {
+    clearTimeout(MV.poll);
+    MV.poll = setTimeout(() => {
+      if (document.hidden) { movePoll(ms, missed); return; }
+      moveProbe((r) => { const c = $('moveCard'); if (!c || c.hidden) return; if (moveLive(r)) movePoll(10000); else if (!missed) movePoll(2500, true); else moveCardHide(); });
+    }, ms);
+  }
   // The live device: a probe or a move request on its link (never counted as a guest).
   function moveConn(conn) {
     const m = conn.metadata;
     if (!m || (m.beside !== 'probe' && m.beside !== 'move' && m.beside !== 'yield')) return false;
+    if (m.beside === 'move' && m.from === MV.me) { try { conn.close(); } catch (e) {} return true; } // my own question, come back to me: the link was free
     gateWire(conn);
     // Locked: only a listed device may look, move the call or ask this one to step back.
     conn.on('open', () => gateRun(conn, () => moveAnswer(conn, m), () => { try { conn.close(); } catch (e) {} }));
@@ -5730,7 +5777,7 @@
     const bye = () => setTimeout(() => { try { if (p) p.destroy(); } catch (e) {} }, 300);
     try { p = new Peer(opts()); } catch (e) { return; }
     p.on('open', () => {
-      const c = p.connect(callId(H.code), { reliable: true, metadata: { beside: 'move', as: 'host' } });
+      const c = p.connect(callId(H.code), { reliable: true, metadata: { beside: 'move', as: 'host', from: MV.me } });
       gateWire(c);
       c.on('data', (d) => { if (!gateMsg(d)) bye(); });
       c.on('close', bye);
@@ -5738,6 +5785,17 @@
     });
     p.on('error', bye);
     setTimeout(bye, 4000);
+  }
+  // Is that call still on? Only then does it move.
+  function moveTap() {
+    const bs = ['moveBtn', 'endedAction'].map($).filter(Boolean);
+    bs.forEach((b) => { b.disabled = true; });
+    moveProbe((r) => {
+      bs.forEach((b) => { b.disabled = false; });
+      if (moveLive(r)) { moveHere(); return; }
+      moveCardHide(); MV.away = false; endClose();
+      note('That call has ended.', 'info');
+    });
   }
   function moveHere() {
     moveCardHide();
@@ -5755,7 +5813,7 @@
   // The guest's old device, told by the host that the new one is in.
   function guestMovedAway() {
     MV.cam = !!G.cam;
-    guestLeave();
+    guestLeave(true);
     nativeEnd();
     MV.away = true;
     ended('Moved to your other device.', 'The call carries on there.', 'Bring it back');
@@ -5779,9 +5837,21 @@
     try { const mh = window.webkit && window.webkit.messageHandlers; if (mh && mh.beside) mh.beside.postMessage({ t: 'ended', why: 'moved' }); } catch (e) {}
     try { window.dispatchEvent(new CustomEvent('beside:ended', { detail: { why: 'moved' } })); } catch (e) {}
   }
+  function callOver() { if (US.on) window.BesideUs.do('callover'); } // for a card on another device that says this call is on
   function hostStop(msg) {
+    const met = !!V.since;
     hostCleanup();
+    callOver();
     ended('Call ended.', msg || 'Your link stays the same for next time.', 'Start a call');
+    if (!met && !msg) endClose(); // nobody came: straight back to the house
+  }
+  // The red button. The other side is told, so it ends there too.
+  function hostEnd() {
+    if (H.stopping || H.ending) return;
+    if (!H.guests.size) { hostStop(); return; }
+    H.ending = true;
+    toGuests({ t: 'bye' });
+    setTimeout(() => { H.ending = false; if (!H.stopping) hostStop(); }, 100);
   }
   async function copyLink(btn, what) {
     const link = what || hostLink();
@@ -5892,7 +5962,9 @@
       setPressed('gMuteBtn', G.muted, 'Unmute my mic', 'Mute my mic');
       if (!G.blank) G.blank = blankTrack();
       if ($('nameInput')) store.set('beside.name', cleanName($('nameInput').value));
-      wait('Connecting…', 'Looking for ' + (theirName || 'them') + '…', '');
+      waitBar(ringingNow());
+      if (ringingNow()) wait('Ringing ' + (theirName || 'them'), '', timeThere());
+      else wait('Connecting…', 'Looking for ' + (theirName || 'them') + '…', '');
       openGuestPeer();
     } finally {
       G.joining = false;
@@ -6137,6 +6209,8 @@
         guestTalk();
       } else if (d.t === 'snd') {
         soundAsked(d);
+      } else if (d.t === 'bye') {
+        guestLeave(true); // they ended it
       } else if (d.t === 'chat') {
         if (typeof d.text !== 'string') return;
         const t = d.text.slice(0, 2000).trim();
@@ -6159,13 +6233,23 @@
     if (app.state === 'watching') return;
     if (G.serverDown || (G.peer && !G.peer.open)) return; // "Can't reach the call server" stays until we're back
     if (G.lost) { lostText(); return; }
-    wait('Waiting for ' + (theirName || 'them'), '',
-      'Stay here. You join the moment ' + (theirName ? theirName + ' arrives' : 'they arrive') + '.');
+    const ring = ringingNow(), out = rangOut();
+    waitBar(ring, out);
+    if (ring || out) wait(ring ? 'Ringing ' + (theirName || 'them') : outWords(theirName), '', timeThere());
+    else wait('Waiting for ' + (theirName || 'them'), '', 'Stay here. You join the moment ' + (theirName ? theirName + ' arrives' : 'they arrive') + '.');
     // Home's Ring button: they aren't in, so their devices ring (once, and only just after the tap).
-    if (G.ringOnMiss && Date.now() - G.ringOnMiss < 30000) { G.ringOnMiss = 0; ringThem($('gRingBtn')); }
+    if (G.ringOnMiss && Date.now() - G.ringOnMiss < 30000) { G.ringOnMiss = 0; ringThem(null); }
   }
   // After a call: a dropped connection keeps saying so until it's back; an end says they ended it.
+  function waitBar(ring, out) {
+    const d = $('waitDot'), b = $('gRingBtn');
+    if (d) d.classList.toggle('ringing', !!ring);
+    if (b) b.hidden = !!ring;
+    text('gRingWord', out ? 'Ring again' : 'Ring ' + (theirName || 'them'));
+    text('waitLeaveBtn', ring ? 'Cancel' : 'Leave');
+  }
   function lostText() {
+    waitBar();
     if (G.movingAt && Date.now() - G.movingAt < 15000) wait('Moving the call…', 'Back in a moment…', (theirName || 'They') + ' is moving the call to another device.');
     else if (G.dropped) wait('The connection dropped.', 'Reconnecting…', 'Usually a Wi-Fi hiccup. Keep this open.');
     else wait((theirName || 'They') + ' ended the call.', '', 'Keep this open and you are back together the moment ' + (theirName ? theirName + ' starts' : 'they start') + ' again.');
@@ -6449,7 +6533,10 @@
     tell(G.conn, { cam: !!G.cam });
     layout();
   }
-  function guestLeave() {
+  // Leaving says goodbye first, so the call ends on the other side too: a line that only drops is waited for instead.
+  // quiet: nothing to say (the host ended it, or the call moved to another device), and the caller has its own words.
+  function guestLeave(quiet) {
+    const met = !!V.since, bye = quiet !== true && app.state === 'watching' && G.conn && G.conn.open ? G.conn : null, call = G.call, peer = G.peer;
     G.left = true;
     ytClose(true);
     guestUnshare(true);
@@ -6457,9 +6544,11 @@
     autoPip(false);
     clearTimeout(G.retry);
     clearInterval(G.lagTimer);
+    const shut = () => { [bye, call].forEach((c) => { try { if (c) c.close(); } catch (e) {} }); try { if (peer) peer.destroy(); } catch (e) {} };
+    if (bye) { tell(bye, { t: 'bye' }); G.conn = null; setTimeout(shut, 120); } // a moment for the word to go out; the mic and the camera stop now
     dropKnocks();
-    try { if (G.call) G.call.close(); } catch (e) {}
-    try { if (G.peer) G.peer.destroy(); } catch (e) {}
+    G.call = null;
+    if (!bye) shut();
     guestVoiceClose();
     if (IS_IOS) { [...OUT.map.values()].forEach(outDrop); if (G.ctx) { G.ctx.close().catch(() => {}); G.ctx = null; } } // closed, not paused (see outRest)
     else if (G.ctx && G.ctx.state === 'running') G.ctx.suspend().catch(() => {}); // joining again resumes it inside the tap
@@ -6477,7 +6566,9 @@
     ['voice', 'media'].forEach((id) => { const el = $(id); if (el) el.srcObject = null; });
     tapHide();
     stayAwake(false);
-    ended('You left.', 'Open the link again any time.', 'Join again');
+    ended(met ? 'Call ended.' : 'You left.', 'Open the link again any time.', 'Join again');
+    if (quiet !== true) callOver();
+    if (!met && quiet !== true) endClose(); // nobody came: straight back to the house
   }
   function fullscreen() {
     const v = $('screenVideo');
@@ -6882,7 +6973,7 @@
     on('gScreenBtn', 'click', () => { if (G.display) guestUnshare(); else shareOpen(true); });
     shareWire();
     on('changeBtn', 'click', () => { closeMore(); hostChange(); });
-    on('stopBtn', 'click', () => hostStop());
+    on('stopBtn', 'click', hostEnd);
     document.querySelectorAll('#modeToggle [data-mode]').forEach((b) => b.addEventListener('click', () => { hostMode(b.dataset.mode); setupVals(); }));
     on('hostName', 'change', (e) => { setHostName(e.target.value); setupVals(); });
     on('newLinkBtn', 'click', newLink);
@@ -6987,8 +7078,8 @@
     if (sheet) sheet.addEventListener('click', (e) => { if (e.target === sheet) closeSheet(); });
     const more = $('moreSheet');
     if (more) more.addEventListener('click', (e) => { if (e.target === more) closeMore(); });
-    on('endedAction', 'click', () => { if (MV.away) moveHere(); else if (isGuest) { show('join'); joinStage(true); } else hostStart(store.get('beside.start') === 'video' ? 'video' : 'voice'); });
-    on('moveBtn', 'click', moveHere);
+    on('endedAction', 'click', () => { if (MV.away) moveTap(); else if (isGuest) { show('join'); joinStage(true); } else hostStart(store.get('beside.start') === 'video' ? 'video' : 'voice'); });
+    on('moveBtn', 'click', moveTap);
     on('moveNot', 'click', () => { MV.dismissed = true; moveCardHide(); });
     on('nameInput', 'change', () => { if (app.state === 'join') moveProbe(moveFound); });
     document.addEventListener('pointerdown', () => {

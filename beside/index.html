@@ -243,6 +243,8 @@ input.sw:disabled{opacity:.45;cursor:default}
 .pre-x{position:absolute;right:10px;top:10px}
 .pre-dot{position:absolute;right:calc(max(8px,env(safe-area-inset-right)) + 16px);top:calc(var(--pre-t) + min(54dvh,calc(100dvh - 300px)) - var(--pre-dot) + 22px);width:var(--pre-dot);height:var(--pre-dot);border-radius:50%;overflow:hidden;background:var(--pt-them);box-shadow:0 0 0 6px var(--bg)}
 .pre-dot.empty{background:var(--surface-2)}
+.pre-dot.ringing{animation:dotring 1.8s ease-in-out infinite}
+@keyframes dotring{50%{box-shadow:0 0 0 6px var(--bg),0 0 0 11px var(--them)}}
 .pre-dot.empty .fig-head{background:none;opacity:.5;filter:saturate(.4);animation:prepulse 2.4s ease-in-out infinite}
 @keyframes prepulse{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}
 .pre-words{position:absolute;left:max(24px,env(safe-area-inset-left));right:max(24px,env(safe-area-inset-right));top:calc(var(--pre-t) + min(54dvh,calc(100dvh - 300px)) + 30px);display:flex;flex-direction:column;gap:6px}
@@ -467,7 +469,9 @@ body.idle .stage.watch{cursor:none}
 .alone > p{font:var(--body);color:var(--ink-2)}
 .alone > p:empty{display:none}
 .alone .ticket{margin-top:26px;width:100%;text-align:left;background:color-mix(in srgb,var(--surface) 86%,transparent)}
-.alone.ringing .ticket{display:none}
+.alone:is(.ringing,.out,.dropped) .ticket,.alone:not(.out) .alone-out,.alone.ringing .alone-out{display:none}
+.alone-out{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:26px}
+.alone-out .btn{min-height:52px;padding:0 24px}
 .alone .ticket .actions .btn{padding:0 14px;flex:1 1 auto}
 .waitrow{display:flex;align-items:center;gap:14px;padding:4px 20px 18px;font:var(--callout);color:var(--ink-2)}
 .waitrow .ripple{margin:0 4px}
@@ -1264,7 +1268,7 @@ try {
     <p class="pre-status" id="waitingText">Connecting…</p>
   </div>
   <div class="pre-bar">
-    <button class="btn primary" id="gRingBtn"><i data-icon="bell"></i><span>Ring them</span></button>
+    <button class="btn primary" id="gRingBtn"><i data-icon="bell"></i><span id="gRingWord">Ring them</span></button>
     <button class="btn" id="waitLeaveBtn">Leave</button>
   </div>
   <button class="btn ghost pre-check" data-check-open>Check my setup</button>
@@ -1329,6 +1333,7 @@ try {
             </div>
             <div class="waitrow"><span class="ripple"></span><span id="inviteStatus">Send this link to the person you want to talk to.</span></div>
           </div>
+          <div class="alone-out"><button class="btn primary" id="againBtn"><i data-icon="bell"></i>Ring again</button><button class="btn" id="sayBtn">Send a message</button></div>
         </div>
       </div>
       <div class="tile face peer" id="camBubble" data-key="host" data-role="guest"><video muted playsinline autoplay></video><span class="label" id="camName">Them</span></div>
