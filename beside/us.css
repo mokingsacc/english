@@ -128,8 +128,8 @@ body:has(#ringBanner:not([hidden])) .hs-top h1::before{visibility:hidden}
    says it is opening only when that takes more than a moment. */
 body.hs-in :is(.tabbar,.hs-side,.hs-top,.hs-home),#tabHome:not(.in) :is(.hs-tools,.hs-pad,.hs-acts,.hs-dot,.hs-keys,.hs-say),#tabHome:not(.real) :is(.hs-stick,.hs-use,.hs-dot,.hs-view){display:none!important}
 body.hs-in .hs{padding-left:0}
-.hs-load{position:absolute;left:0;right:0;bottom:calc(max(24px,env(safe-area-inset-bottom)) + 28px);display:flex;flex-direction:column;align-items:center;gap:12px;opacity:0;transition:opacity .4s;pointer-events:none}
-.wait .hs-load{opacity:1}
+.hs-load{position:absolute;left:0;right:0;bottom:calc(max(24px,env(safe-area-inset-bottom)) + 28px);display:flex;flex-direction:column;align-items:center;gap:12px;opacity:0;visibility:hidden;transition:opacity .4s,visibility 0s .4s;pointer-events:none}
+.wait .hs-load{opacity:1;visibility:visible;transition:opacity .4s}
 .hs-load p{font:500 21px/27px var(--font-voice);color:#fff;text-shadow:0 1px 16px rgba(0,0,0,.7)}
 .hs-load span{width:min(200px,50vw);height:4px;border-radius:2px;background:rgba(255,255,255,.28);overflow:hidden}
 .hs-load span i{display:block;height:100%;border-radius:2px;background:#fff;transform:scaleX(.04);transform-origin:left;transition:transform .3s linear}

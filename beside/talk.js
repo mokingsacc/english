@@ -289,7 +289,7 @@
     if (theyType) return theyType === 'voice' ? 'Recording a voice note' : 'Typing';
     if (U.here[them]) return 'Here now' + (there ? ', ' + there : ''); const l = U.last[them]; return (l ? 'Last here ' + ago(l) : p && p.late ? 'Asleep' : 'Not here yet') + (there ? ', ' + there : '');
   }
-  function head() { if (!R) return; R.name.textContent = first(); const s = status(); if (R.sub.textContent !== s) R.sub.textContent = s; R.root.classList.toggle('there', !U.cut && !!U.here[U.role === 'host' ? 'guest' : 'host']); R.lock.lastChild.textContent = U.locked ? (O.sealed() ? 'Only the two of you can read this.' : 'Only the two of you can read this. Lock Beside in setup too, and only your own devices get in.') : 'These lock themselves once ' + first() + ' has opened the new Beside too.'; }
+  function head() { if (!R) return; R.name.textContent = first(); const s = status(); if (R.sub.textContent !== s) R.sub.textContent = s; R.root.classList.toggle('there', !U.cut && !!U.here[U.role === 'host' ? 'guest' : 'host']); R.lock.lastChild.textContent = U.locked ? (O.sealed() ? 'Only the two of you can read this.' : 'Only the two of you can read this. Lock Beside in setup too, and only your own devices get in.') : 'Once ' + first() + ' has opened the new Beside, only the two of you can read these.'; }
   function cards() { if (!R) return; const c = O.card(); R.card.hidden = !c; if (c) R.card.replaceChildren(pic(c.pic, 40), h('span', {}, h('b', {}, c.title), h('small', {}, c.words)), h('button', { type: 'button', class: 'btn sm', onclick: c.go }, c.label), btn('tk-x0', 'x', 'Not now', () => { c.no(); cards(); })); }
 
   function mount(root, o) {

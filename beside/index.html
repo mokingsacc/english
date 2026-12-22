@@ -475,7 +475,7 @@ body.idle .stage.watch{cursor:none}
 .alone > p{font:var(--body);color:var(--ink-2)}
 .alone > p:empty{display:none}
 .alone .ticket{margin-top:26px;width:100%;text-align:left;background:color-mix(in srgb,var(--surface) 86%,transparent)}
-.alone:is(.ringing,.out,.dropped) .ticket,.alone:not(.out) .alone-out,.alone.ringing .alone-out{display:none}
+.alone:is(.ringing,.out,.dropped,.cut) .ticket,.alone:not(.out) .alone-out,.alone.ringing .alone-out{display:none}
 .alone-out{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:26px}
 .alone-out .btn{min-height:52px;padding:0 24px}
 .alone .ticket .actions .btn{padding:0 14px;flex:1 1 auto}
@@ -493,7 +493,7 @@ body.idle .stage.watch{cursor:none}
   body.chat-open #watchRoot .dotslot{--dt:calc(var(--cg-t) + 8px)}
 }
 /* ───────────────────────── check panel ───────────────────────── */
-.check{background:var(--surface);box-shadow:var(--e2);overflow:hidden}
+.check{background:color-mix(in srgb,var(--surface) 99.6%,transparent);box-shadow:var(--e2);overflow:hidden}
 .check header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 20px 12px}
 .check header > div{display:flex;flex-direction:column;gap:2px;min-width:0}
 .check header .sum{font:var(--callout);color:var(--ink-2)}
@@ -613,7 +613,8 @@ button.stbtn:hover:not(:disabled){background:var(--fill)}
 /* Every window is this one shape, in three sizes: a picture of the thing, its name, a line about it, and the close
    button, which stay put while the rest scrolls under them. On a phone it comes up from the bottom, and a pull on its
    top puts it away (talk.js). */
-.menu{width:100%;max-width:440px;max-height:calc(100dvh - 32px);overflow:auto;border-radius:var(--r4);background:var(--surface);box-shadow:var(--e2);outline:none}
+/* (a hair short of solid: a browser that takes a scrolling window for solid leaves its round corners unpainted) */
+.menu{width:100%;max-width:440px;max-height:calc(100dvh - 32px);overflow:auto;border-radius:var(--r4);background:color-mix(in srgb,var(--surface) 99.6%,transparent);box-shadow:var(--e2);outline:none}
 .menu.sz-m{max-width:580px}
 .menu.sz-l{max-width:760px}
 .menu > header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:12px;padding:18px 14px 8px 20px;background:linear-gradient(var(--surface) calc(100% - 10px),transparent)}
@@ -1092,7 +1093,13 @@ button:disabled{opacity:.55;cursor:default}
   .hrow:not(.open):hover .hrow-del span{display:none}
   .hrow:hover .hrow-go{padding-right:56px}
 }
-#todoSheet .menu{margin-bottom:var(--kb,0px)}
+/* the phone's keyboard is up: a window sits in what is left of the screen, and the box you type in stays in view with its button */
+.kb-up .sheet:not(.gm-sheet){padding-top:calc(var(--vt,0px) + 8px);padding-bottom:var(--kb,0px)}
+.kb-up .sheet:not(.gm-sheet) > .menu,.kb-up .sheet:not(.gm-sheet) > .check{max-height:100%;padding-bottom:0}
+.sheet :is(textarea,input:not([type=range],[type=checkbox])){scroll-margin:16px 0 84px}
+.kb-up .sheet .bb-form{display:flex;flex-direction:column}
+.kb-up .sheet :is(.bb-form > .bb-primary,.btn.primary.wide):not(.gm-sheet *){position:sticky;bottom:12px;z-index:2;box-shadow:0 0 0 12px var(--surface)}
+.kb-up .sheet .bb-form > .bb-acts{position:sticky;bottom:0;z-index:2;margin:-12px 0;padding:12px 0;background:linear-gradient(color-mix(in srgb,var(--surface) 0%,transparent),var(--surface) 12px)}
 .hadd{position:relative;display:flex;align-items:center;gap:8px;min-height:52px;padding:0 4px 0 48px;border-radius:var(--round);background:var(--fill)}
 .hadd > svg{position:absolute;left:16px;top:50%;width:22px;height:22px;margin-top:-11px;color:var(--ink-2)}
 .hadd input{flex:1;min-width:0;min-height:48px;font:var(--body);color:var(--ink);background:transparent;border:0}

@@ -101,6 +101,9 @@
     get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
     set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* private mode */ } },
   };
+  // A browser set to save nothing forgets the home at every visit: said out loud (boot) and in Check my setup.
+  const KEEPS = (() => { try { localStorage.setItem('beside.keeps', '1'); const ok = localStorage.getItem('beside.keeps') === '1'; localStorage.removeItem('beside.keeps'); return ok; } catch (e) { return false; } })();
+  const FORGETS = 'This browser saves nothing for Beside, so it forgets your home when you close it.';
   function code8() {
     const a = new Uint32Array(8);
     crypto.getRandomValues(a);
@@ -452,7 +455,7 @@
   }
   // "All good" once Check my setup found nothing wrong, or what it found. Before a check, only what is plain without
   // one: a browser that can't make calls, or a mic that is blocked.
-  const CHECK_SHORT = { basics: 'Calls can’t work here', mic: 'Mic problem', server: 'Can’t reach Beside', net: 'Network problem', relay: 'Network problem', link: 'Connection problem' };
+  const CHECK_SHORT = { basics: 'Calls can’t work here', keep: 'Forgets your home', mic: 'Mic problem', server: 'Can’t reach Beside', net: 'Network problem', relay: 'Network problem', link: 'Connection problem' };
   function setupHealth() {
     const el = $('setupCheckVal');
     if (!el) return;
@@ -473,7 +476,7 @@
   function homeRing() {
     homeSheetsClose();
     if (isGuest) {
-      G.ringOnMiss = RG.ringAt = Date.now();
+      G.ringOnMiss = RG.ringAt = RG.pressed = Date.now();
       guestJoin(true).then(() => {
         if (!G.left && !G.cam && G.peer) guestCam();
         // In the room already, they answer the knock at once. If not, ring without waiting for the knock to time out.
@@ -2082,7 +2085,7 @@
     const word = view !== 'alone' ? '' : ringingNow() ? 'Cancel' : rangOut() ? 'Close' : '';
     root.dataset.ring = word ? '1' : '';
     const stop1 = $('stopBtn'), says = (word || 'End') + ' the call'; // the same button, by the word it shows
-    if (stop1 && stop1.title !== says) { stop1.title = says; stop1.setAttribute('aria-label', says); if (word) stop1.querySelector('.label-t').textContent = word; }
+    if (stop1 && stop1.title !== says) { stop1.title = says; stop1.setAttribute('aria-label', says); stop1.querySelector('.label-t').textContent = word || 'End'; }
     // the dot stays clear of the small pictures down the right and of the film's controls
     const corner = view === 'film' || (smalls.length && view !== 'share') ? 'b' + V.corner.charAt(1) : V.corner;
     dot.dataset.corner = corner;
@@ -2205,17 +2208,20 @@
     const part = h < 5 ? 'at night' : h < 12 ? 'in the morning' : h < 17 ? 'in the afternoon' : h < 21 ? 'in the evening' : 'at night';
     return (h % 12 || 12) + ':' + pad2(mi) + ' ' + part;
   }
+  const cutWords = () => (navigator.onLine === false ? ['No connection', 'It carries on by itself when the connection is back.']
+    : ['Can’t reach Beside', 'Check your internet connection. On work or hospital Wi-Fi, try mobile data.']);
   function aloneDraw() {
-    const ring = ringingNow(), out = rangOut(), dropped = !!V.since;
+    const cut = H.cut && ![...H.guests.values()].some((g) => !g.live); // no line to the server: nothing rings yet
+    const ring = ringingNow() && !cut, out = rangOut(), dropped = !!V.since;
     const box = document.querySelector('#inviteTile .alone');
-    if (box) { box.classList.toggle('ringing', ring); box.classList.toggle('out', !!out); box.classList.toggle('dropped', dropped); }
+    if (box) { box.classList.toggle('ringing', ring); box.classList.toggle('out', !!out); box.classList.toggle('dropped', dropped); box.classList.toggle('cut', !!cut); }
     const room = theirRoom();
     const nm = RG.name || (room && room.name) || '';
     const joining = [...H.guests.values()].filter((g) => !g.live);
     text('aloneTitle', joining.length === 1 ? (joining[0].name || 'Someone') + ' is joining…'
       : joining.length ? joining.length + ' people are joining…'
-        : ring ? 'Ringing ' + (nm || 'them') : dropped ? 'The connection dropped' : out ? outWords(nm) : nm ? 'Waiting for ' + nm : 'Waiting for someone');
-    text('aloneTime', dropped && !ring && !joining.length ? (nm || 'They') + (nm ? ' comes' : ' come') + ' back by themselves in a moment. Keep this open.' : timeThere());
+        : cut ? cutWords()[0] : ring ? 'Ringing ' + (nm || 'them') : dropped ? 'The connection dropped' : out ? outWords(nm) : nm ? 'Waiting for ' + nm : 'Waiting for someone');
+    text('aloneTime', cut ? (H.ringOnReady ? 'It rings ' + (nm || 'them') + ' by itself when the connection is back.' : cutWords()[1]) : dropped && !ring && !joining.length ? (nm || 'They') + (nm ? ' comes' : ' come') + ' back by themselves in a moment. Keep this open.' : timeThere());
     putHead($('aloneFig'), whoThem());
     const v = $('aloneCam'), cam = H.cam ? H.camSlot : null;
     if (!v) return;
@@ -4927,6 +4933,7 @@
     }
   }
 
+  const RING_WAITS = 10 * 60000; // how long a ring pressed with no connection waits for one
   function openHostPeer() {
     if (H.peer && !H.peer.destroyed) { try { H.peer.destroy(); } catch (e) {} }
     H.stopping = false;
@@ -4958,6 +4965,7 @@
       if (H.peer !== peer) return;
       wasOpen = true;
       H.ownDown = false;
+      const wasCut = H.cut; H.cut = false;
       MV.liveAt = 0; // the link is ours now: what was live elsewhere has ended or moved here
       if (!H.liveSince) H.liveSince = Date.now();
       H.idRetries = 0;
@@ -4968,12 +4976,14 @@
       // before that another of my devices may hold it, and a spare must never take guests for a call that isn't ours.
       if (NET.own && !H.spare) openSparePeer();
       text('liveHint', '');
-      if (H.ringOnReady && Date.now() - H.ringOnReady < 30000) {
+      if (H.ringOnReady && Date.now() - H.ringOnReady < RING_WAITS) {
         // Ring them: if they are already waiting in the room, they come straight in, so give them a moment and
         // only ring when nobody has arrived.
         H.ringOnReady = 0;
+        RG.ringAt = Date.now();
         setTimeout(() => { if (H.peer === peer && !H.guests.size && app.state === 'live') ringThem($('ringBtn')); }, 1000);
       }
+      if (wasCut && V.view === 'alone') layout();
       if (bc) bc.postMessage('live!');
     });
     peer.on('connection', (conn) => {
@@ -5036,7 +5046,10 @@
       } else if (t === 'browser-incompatible') {
         note('This browser can’t make calls. Use Chrome or Safari.', 'stay');
       } else if (NET_ERR.test(t || '')) {
-        text('liveHint', 'Can’t reach the call server. Trying again… Anyone already in the call stays connected.');
+        text('liveHint', 'Can’t reach Beside. Trying again… Anyone already in the call stays connected.');
+        H.cut = true;
+        if (H.ringOnReady) { if (Date.now() - H.ringOnReady < RING_WAITS) RG.ringAt = Date.now(); else H.ringOnReady = 0; } // Ring was pressed: it goes when the line is back
+        if (V.view === 'alone') layout();
         // The own server is down: the spare on the free server carries the call meanwhile (there, too, the link
         // is only ours if no other device holds it).
         if (!wasOpen) H.ownDown = true;
@@ -5533,6 +5546,7 @@
   function hostCleanup() {
     const wasLive = app.state === 'live';
     H.stopping = true;
+    H.cut = false;
     H.ringOnReady = 0;
     ytClose(true);
     canvasStop();
@@ -6057,7 +6071,9 @@
             if (wasFree) { openGuestPeer(); return; }
           }
           G.serverDown = true;
-          wait('Can’t reach the call server.', 'Trying again…', 'Check your internet connection. On work or hospital Wi-Fi, try mobile data.');
+          if (G.ringOnMiss && Date.now() - (RG.pressed || 0) < RING_WAITS) G.ringOnMiss = Date.now(); // Ring was pressed: it goes when the line is back
+          else G.ringOnMiss = 0;
+          wait(cutWords()[0], 'Trying again…', G.ringOnMiss ? 'It rings ' + (theirName || 'them') + ' by itself when the connection is back.' : cutWords()[1]);
           guestRetry();
         }
       }
@@ -6253,7 +6269,7 @@
   function answered(conn) { const pc = conn && conn.peerConnection; return !!(pc && pc.remoteDescription); }
   function notLiveYet() {
     if (app.state === 'watching') return;
-    if (G.serverDown || (G.peer && !G.peer.open)) return; // "Can't reach the call server" stays until we're back
+    if (G.serverDown || (G.peer && !G.peer.open)) return; // "Can't reach Beside" stays until we're back
     if (G.lost) { lostText(); return; }
     const ring = ringingNow(), out = rangOut();
     waitBar(ring, out);
@@ -6678,11 +6694,12 @@
 
     const basics = checkRow('basics', 'Calls work here');
     const micRow = checkRow('mic', 'Microphone');
-    const server = checkRow('server', 'Can reach the call server');
+    const server = checkRow('server', 'Can reach Beside');
     const net = checkRow('net', 'Network allows direct calls');
     const relayRow = checkRow('relay', 'Relay for blocked networks');
     const link = checkRow('link', isGuest ? 'Connection to ' + (theirName || 'them') : 'Connection to your friend');
     [basics, micRow, server, net, relayRow, link].forEach((r) => r.set('wait'));
+    if (!KEEPS) checkRow('keep', 'Remembers your home').set('bad', FORGETS + ' Allow cookies for this page, then open your link again.');
 
     if (!window.isSecureContext) basics.set('bad', 'This page must be opened with https:// at the start. Use the link exactly as it was sent.');
     else if (!window.RTCPeerConnection) basics.set('bad', 'This browser is too old for calls. Update it, or use Chrome or Safari.');
@@ -6720,7 +6737,7 @@
         await withTimeout(new Promise((res, rej) => { peer.on('open', res); peer.on('error', rej); }), 9000);
         server.set('ok', '', (Date.now() - t0) + ' ms' + (OWN && !NET.own ? ' (spare)' : ''));
       } catch (e) {
-        server.set('bad', 'Can’t reach the call server. Check your internet. A firewall or blocker on this network may be stopping it.');
+        server.set('bad', 'Can’t reach Beside. Check your internet. A firewall or blocker on this network may be stopping it.');
       } finally { peer.destroy(); }
     })();
 
@@ -6822,7 +6839,8 @@
   const CHECK_WORDS = {
     basics: () => 'Calls do not work in this browser',
     mic: (c) => (c.meta === 'Blocked' ? 'Your microphone is blocked' : c.meta === 'None' ? 'No microphone found' : 'The microphone is not working'),
-    server: () => 'Beside cannot reach its call server',
+    server: () => 'Can’t reach Beside',
+    keep: () => 'This browser forgets your home',
     net: () => 'This network blocks calls',
     relay: (c) => (c.meta === 'Blocked' ? 'This network blocks the relay' : 'The relay is not ready'),
     link: () => (isGuest ? 'The call with ' + (theirName || 'them') + ' is not right yet' : 'The call with your friend is not right yet'),
@@ -6834,7 +6852,7 @@
     let st = 'checking', title = 'Checking', sum = 'This takes a few seconds.';
     if (how) how.hidden = true;
     if (r) {
-      const order = ['basics', 'mic', 'server', 'net', 'relay', 'link'];
+      const order = ['basics', 'keep', 'mic', 'server', 'net', 'relay', 'link'];
       const badKey = order.find((k) => app.checks[k] && app.checks[k].state === 'bad');
       const warnKey = order.find((k) => app.checks[k] && app.checks[k].state === 'warn');
       if (badKey) {
@@ -6878,6 +6896,10 @@
         steps: [['Open System Settings', 'From the Apple menu.'], ['Privacy and Security, then Camera', 'Turn ' + br + ' on.'], ['Reopen ' + br, 'Quit it and open it again.']] },
       screenMac: { icon: 'screen', title: 'Your Mac is blocking screen sharing', why: 'The Mac itself is not letting ' + br + ' share windows.',
         steps: [['Open System Settings', 'From the Apple menu.'], ['Privacy and Security, then Screen and System Audio Recording', 'Turn ' + br + ' on.'], ['Reopen ' + br, 'Quit it and open it again.']], more: 'Sharing a tab works without this.' },
+      keep: { icon: 'home', title: 'This browser forgets your home', why: 'It is set to save nothing for Beside, so every visit starts with an empty house.',
+        steps: ios
+          ? [['Open Settings', 'On this ' + deviceWord() + ', open the Settings app.'], ['Apps, Safari, then Advanced', 'Turn off Block All Cookies.'], ['Come back', 'Open your Beside link again.']]
+          : [['Click the icon at the left of the address bar', 'It shows what this site may use.'], ['Allow cookies', 'Let this site save data on this device.'], ['Reload', 'Then open your Beside link again.']], go: reload },
       homescreen: { icon: 'bell', title: 'Add Beside to your Home Screen', why: 'On iPhone and iPad, rings need Beside on your Home Screen.',
         steps: [['Tap Share', 'The Share button in Safari.'], ['Tap Add to Home Screen', 'Scroll down the list to find it.'], ['Open Beside from there', 'Then press Rings and messages here again.']] },
       notify: { icon: 'bell', title: 'Turn on notifications', why: 'Rings need notifications, and they are off for Beside.',
@@ -7047,7 +7069,10 @@
         const el = document.documentElement, up = Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop));
         el.style.setProperty('--kb', up + 'px');
         el.style.setProperty('--vt', Math.max(0, Math.round(vv.offsetTop)) + 'px'); // how far the page slid up under it
+        const was = el.classList.contains('kb-up');
         el.classList.toggle('kb-up', up > 120);
+        const a = document.activeElement;
+        if (!was && up > 120 && a && a.closest('.sheet')) requestAnimationFrame(() => a.scrollIntoView({ block: 'nearest' })); // the window just got shorter
       };
       visualViewport.addEventListener('resize', kb);
       visualViewport.addEventListener('scroll', kb);
@@ -7185,6 +7210,7 @@
     // The Voice focus noise remover (voiceiso.js) plugs in here: fn(ctx, mode) gives the node that goes first.
     app.setVoicePre = (fn) => { CLEAR.pre = typeof fn === 'function' ? fn : null; clearRebuild(); };
     if (LOCAL) app.debug = { H, G, V, C, T, SND, OUT, CLEAR, ENGINE_OUT, MV, RG, J, mini, ringBanner, ringing, layout, setVol, setDuck, setMicMode, micWant, renderVoice, setTalk, clearChain, clearNodes, clearGate, clearRebuild, clearEss, CLEAR_TUNE, FOCUS_TUNE, FAR_TUNE, ISO, isoOff, W, ytWatch, ytClose, SW, soundCheck, soundFix, soundAsked, soundNative, laneWatch, engineUp, engineDown, outRest, sndLog, LK, US }; // automated tests only
+    if (!KEEPS) setTimeout(() => note(FORGETS, 'stay', [['Fix it', () => steps('keep')]]), 1200);
     app.booted = true;
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
