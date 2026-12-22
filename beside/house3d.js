@@ -443,7 +443,6 @@
     function burst([x, y, z], n) { for (let i = 0; i < (calm ? 1 : n); i++) { const h = air.find((q) => q.t >= q.life || q.t === 9); if (!h) return; Object.assign(h, { t: -i * .13, life: 2.1, a: [x + (Math.random() - .5) * .8, y, z + (Math.random() - .5) * .8], b: null, s: .55 + Math.random() * .5, w: Math.random() * 6 }); } }
     function throwHeart(from) { const A = who[from], B = who[from === 'mo' ? 'semal' : 'mo'], h = air.find((q) => q.t >= q.life || q.t === 9), a = headAt(A), b = headAt(B); if (!h) return; Object.assign(h, { t: 0, life: 1.5, a: [a.x, a.y + .3, a.z], b: [b.x, b.y + .1, b.z], s: 1.7, w: 0 }); soon(1.45, () => burst([b.x, b.y + .4, b.z], 7)); }
     const V = new T.Vector3(), headAt = (P) => { const v = new T.Vector3(); P.headAt.getWorldPosition(v); return v; };
-    const petalsOn = { v: false };
 
     // ---------- light ----------
     const hemi = new T.HemisphereLight(0xffffff, 0xffffff, .5), fill = new T.DirectionalLight(0xffffff, .25); fill.position.set(26, 20, 26); S.add(hemi, fill);

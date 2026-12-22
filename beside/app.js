@@ -1309,7 +1309,6 @@
     });
     return CLEAR.q;
   }
-  function setClear(on) { return setMicMode(on ? 'clear' : 'natural'); }
   const MIC_KEYS = ['echoCancellation', 'noiseSuppression', 'autoGainControl', 'voiceIsolation'];
   function micFits(tr, want) {
     let s = {};
@@ -1414,7 +1413,6 @@
   function savedVol(k, max) { const v = parseFloat(store.get(k)); return v >= 0 && v <= max ? v : 1; }
   const SND = { voice: savedVol('beside.vol.voice', 1.5), media: savedVol('beside.vol.media', 1), duck: store.get('beside.duck') !== '0' };
   const OUT = { map: new Map(), duck: 1, duckT: 1, clocks: new Map(), timer: 0, rest: false, idleAt: 0 };
-  function voiceEls() { return isGuest ? [$('voice')] : [...H.guests.values()].map((g) => g.audio); }
   function outEls() {
     const els = isGuest ? [[$('voice'), 'voice', G.lift]] : [...H.guests.values()].map((g) => [g.audio, 'voice', g.lift]);
     const me = $('media');
