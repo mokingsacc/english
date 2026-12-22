@@ -25,7 +25,7 @@
     O = o; me = o.role; them = other(me); E.root = root; if (N) N.boot({ role: me, them: their, busy: () => O.busy(), fail, note: (x) => O.note(x), volume: loud, sheet: () => records(), music, changed: () => tags() }); build(); T.face(faceOf()); if (can3d()) front(); else picture();
   }
   // No 3D on this device: the picture of the house stays up in its place, and More has everything that is in it.
-  function picture() { flat = true; H = D = null; still(); E.root.classList.remove('ready'); E.root.classList.add('plain'); E.front.hidden = E.canvas.hidden = E.step.hidden = true; E.still.alt = 'Your home. Everything in it is under More.'; E.stage.addEventListener('click', (e) => { if (e.target === E.stage) around(); }); size(true); tags(true); }
+  function picture() { flat = true; H = D = null; still(); E.still.src = shot(); E.root.classList.remove('ready'); E.root.classList.add('plain'); E.front.hidden = E.canvas.hidden = E.step.hidden = true; E.still.alt = 'Your home. Everything in it is under More.'; E.stage.addEventListener('click', (e) => { if (e.target === E.stage) around(); }); size(true); tags(true); }
   // The flat wants WebGL 2 and a fair graphics chip. On a device that stopped twice while opening it, or that asked for
   // the simpler house, Step inside walks about in the front page's own house; with no 3D at all there is only the picture.
   const MODE = 'beside.flat.mode', TRY = 'beside.flat.try', phone = Math.min(screen.width, screen.height) < 600 || /iPhone|iPad|Android/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) /* an iPad says it is a Mac */, mouse = !!window.matchMedia && matchMedia('(hover:hover) and (pointer:fine)').matches; let lost = 0, lostD = 0, okT = 0, gl2 = null;
@@ -38,7 +38,7 @@
 
   // The front page's house: small, so it is there almost at once; until then, the picture of it from last time.
   async function front() {
-    still();
+    still(); top();
     try { await Promise.all([js('vendor/three.r128.min.js'), js('house3d.js?v=3')]); D = window.BesideHouse.make(E.front, eyes(() => D, { onHeart: landed })); } catch (e) { console.warn('Beside: the house stays flat.', e); return picture(); }
     E.front.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (!D) return; if (inn && (H === D || lostD > 1)) { leave(true); O.place(); } try { D.stop(); } catch (q) { /* gone */ } if (H === D) H = null; D = null; if (++lostD > 2) return picture(); E.root.classList.remove('ready'); E.front = fresh(E.front); setTimeout(back, 900); });
     const d = D, back = () => (document.visibilityState === 'visible' ? front() : document.addEventListener('visibilitychange', back, { once: true })); setTimeout(() => { if (D === d) lostD = 0; }, 60000);
@@ -48,7 +48,8 @@
   const fresh = (old) => { const c = old.cloneNode(false); old.replaceWith(c); pointer(c); return c; };
   // The picture that stands in for it while it opens: how it looked last time, or the one that comes with the page.
   const STILL = 'beside.still';
-  function still() { let q = null; try { q = JSON.parse(get(STILL) || 'null'); } catch (e) { /* not kept */ } const h1 = new Date().getUTCHours(); if (!E.still.src) E.still.src = (q && q.u) || 'house-' + (h1 > 7 && h1 < 16 ? 'd' : 'n') + '.webp?v=2'; E.at = q && q.u && q.v[0] === innerWidth && q.v[1] === innerHeight ? q.at : null; skyUi(); }
+  const shot = (phone) => { const h1 = new Date().getUTCHours(); return 'house-' + (h1 > 7 && h1 < 16 ? 'd' : 'n') + (phone ? 'p' : '') + '.webp?v=3'; }; // day or night in London, and from a phone's angle
+  function still() { let q = null; try { q = JSON.parse(get(STILL) || 'null'); } catch (e) { /* not kept */ } if (!E.still.src) E.still.src = (q && q.u) || shot(innerWidth < 600); E.at = q && q.u && q.v[0] === innerWidth && q.v[1] === innerHeight ? q.at : null; skyUi(); }
   function keepStill() { if (!D || H !== D || inn || !on || document.visibilityState !== 'visible' || O.busy()) return; try { const p = D.still(), r = E.stage.getBoundingClientRect(); if (p.u) set(STILL, JSON.stringify({ u: p.u, at: [p.at[0] + r.left, p.at[1] + r.top, p.at[2], p.at[3]], v: [innerWidth, innerHeight] })); } catch (e) { /* no room for it */ } }
 
   // Behind the front page: once it is up and nobody is busy, the flat's files are fetched one after another, and on a
@@ -129,14 +130,14 @@
   function size(force) {
     if (!E.stage) return; const r = E.stage.getBoundingClientRect(); if (r.width < 40) return; const w = Math.round(r.width), h1 = Math.round(r.height), hd = E.head.getBoundingClientRect(), dk = E.dock.getBoundingClientRect(), typing = document.documentElement.classList.contains('kb-up');
     if (!inn && !typing && hd.height) { const by = dk.left - r.left > w * .4; inset = { t: Math.round(E.head.firstChild.getBoundingClientRect().bottom - r.top + 42), b: by ? 10 : Math.round(r.bottom - dk.top + 6), l: 6, r: by ? Math.round(r.right - dk.left + 6) : 6 }; const fw = w - 6 - inset.r, fh = h1 - inset.t - inset.b, at = E.at ? [E.at[0] - r.left, E.at[1] - r.top, E.at[2], E.at[3]] : [6 + fw * .0175, inset.t + fh * .015, fw * .965, fh * .97]; ['left', 'top', 'width', 'height'].forEach((k, i) => { E.still.style[k] = at[i] + 'px'; });
-      if (flat) { const k = Math.min(at[2] / 900, at[3] / 710); for (const [w, x] of [['mo', -225], ['semal', 225]]) { const e = E.wall[w].el, y = 8 + .35 * (225 - e.offsetWidth / 2 / k) - 355; e.style.transform = 'translate(' + Math.round(at[0] + at[2] / 2 + x * k) + 'px,' + Math.round(at[1] + at[3] / 2 + y * k - 6) + 'px) translate(-50%,-100%)'; } } }
+      if (flat) { const k = Math.min(at[2] / 900, at[3] / 696); for (const [w, x] of [['mo', -225], ['semal', 225]]) { const e = E.wall[w].el, y = 8 + .35 * (225 - e.offsetWidth / 2 / k) - 348; e.style.transform = 'translate(' + Math.round(at[0] + at[2] / 2 + x * k) + 'px,' + Math.round(at[1] + at[3] / 2 + y * k - 6) + 'px) translate(-50%,-100%)'; } } }
     const s1 = [w, h1, inn, JSON.stringify(inset)].join(); if (!force && s1 === sized) return; sized = s1; if (D && !typing) { D.size(w, h1); if (!inn) D.front(true, inset); } if (F && H === F) F.size(w, h1);
   }
   function show(v) { on = v; if (!v) { if (wanted) want(false); if (inn) leave(true); quietBubbles(); if (O && O.busy() && F && F.tier === 's') { clearTimeout(dropT); drop(); } /* a phone needs its memory for the call */ } runs(); if (v && H) { size(); stand(); all(); } music(); }
   document.addEventListener('visibilitychange', () => { runs(); music(); });
 
   // ---------- where the two of them are ----------
-  const asleep = (role) => { const r = hs && hs.rooms.find((x) => x.who === whoOf(role)); return !!r && r.late; };
+  const asleep = (role) => { const r = (hs || early()).rooms.find((x) => x.who === whoOf(role)); return !!r && r.late; };
   let stoodAt = 0, stoodT = 0;
   function posed(p) { clearTimeout(stoodT); const go = () => { stoodAt = Date.now(); U.stand(p); if (U.pose) U.pose[me] = p; }, w = 110 - (Date.now() - stoodAt); if (w <= 0) go(); else stoodT = setTimeout(go, w); }
   // On the front page I am on the sofa; they are where they are. Away and late there, they are in bed.
@@ -205,8 +206,10 @@
   function viewUi() { if (!E.view) return; const v = !H || !H.flat || H.mode() === 'eyes'; E.view.setAttribute('aria-label', v ? 'See yourself from behind' : 'See through your own eyes'); E.view.replaceChildren(ico(v ? 'person' : 'eye', 22)); E.box.classList.toggle('back', !v); }
 
   // ---------- the top, the sky, the board's own things ----------
+  // Before the board has come: what the clocks alone can say, so the title never waits for the server.
+  const early = () => { try { return window.BesideBoard.house() || { rooms: [] }; } catch (e) { return { rooms: [] }; } };
   function top() {
-    if (!E.title) return; const r = hs && hs.rooms.find((x) => !x.mine), nm = their(), here = U.here[them] > 0; if (!r) { E.title.textContent = nm; return; }
+    if (!E.title) return; const r = (hs || early()).rooms.find((x) => x.who === whoOf(them)), nm = their(), here = U.here[them] > 0; if (!r) { E.title.textContent = nm; return; }
     E.title.textContent = nm + (here ? ' is here' : r.late ? ' is asleep' : ' is awake'); const s = U.get('status:' + them), st = s && s.until > U.now() ? s.x : '';
     E.sub.replaceChildren(r.clock, h('span', { class: 'at' }, ' in ' + r.place), r.wx ? ', ' + r.wx : '', st && !here ? '. ' + st : ''); E.ring.lastChild.textContent = 'Ring'; E.ring.setAttribute('aria-label', 'Ring ' + nm); E.say.placeholder = 'Say something to ' + nm; E.root.classList.toggle('here', here);
   }

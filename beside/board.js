@@ -1708,6 +1708,11 @@
   #boardMount.bb-tabs:not(.bb-plans-empty) > .bb-grid > .bb-col:last-child{grid-column:2;grid-row:1 / span 2}
   #boardMount.bb-tabs:not(.bb-plans-empty) > .bb-status{grid-row:3}
   #boardMount.bb-tabs:not(.bb-plans-empty) > .bb-talk{grid-row:1 / -1;align-self:end;margin:0}
+  /* The page is at least as tall as the window (94 px above it, 24 px under it), so Say it always stands at the bottom */
+  #boardMount.bb-tabs{min-height:calc(100dvh - 118px - env(safe-area-inset-bottom))}
+  #boardMount.bb-tabs > .bb-talk{bottom:calc(24px + env(safe-area-inset-bottom))}
+  #boardMount.bb-plans-empty{display:flex;flex-direction:column}
+  #boardMount.bb-plans-empty > .bb-talk{margin-top:auto}
   /* Hearts: the newest note and the button on the left, the week and the notes on the right */
   #bHearts [data-sec=think] > .bb-body{grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:18px;align-items:start}
   #bHearts [data-sec=think] > .bb-body > .bb-empty-pat{grid-column:1 / -1}
@@ -1730,7 +1735,7 @@ html.is-hidden .bboard *,html.is-hidden .bboard *::before,html.is-hidden .bboard
     const name = String(o.name || '').trim().slice(0, 40) || 'Someone';
     if (S && S.el === el && S.room === room) { S.name = name; if (o.them != null) S.them = String(o.them).trim().slice(0, 40); if (o.role) S.role = o.role; render(); return; }
     if (S) { clearTimeout(S.timer); S.el.classList.remove('bboard'); }
-    if (!document.getElementById('bboard-css')) document.head.append(h('style', { id: 'bboard-css', text: CSS }));
+    if (!document.getElementById('bboard-css')) document.body.append(h('style', { id: 'bboard-css', text: CSS })); // after us.css and games.css, which are in the body too
     S = { el, room, name, server: empty(), pending: [], chain: Promise.resolve(), folds: {}, fails: 0, loaded: false, offline: false, timer: 0,
       split: !!o.targets, t: o.targets || {}, opts: o, them: String(o.them || '').trim().slice(0, 40), role: o.role === 'host' || o.role === 'guest' ? o.role : '' };
     if (!ROOM_RE.test(room)) {

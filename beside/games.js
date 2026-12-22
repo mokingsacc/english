@@ -526,7 +526,7 @@ Growing old|By the sea|Near our families|Somewhere with good bread`.split('\n').
   const from = document.currentScript ? document.currentScript.src : '', coming = {};
   function need(id) {
     if (!G[id].file || G[id].act) return Promise.resolve(); if (coming[id]) return coming[id];
-    const get = (tag, end) => new Promise((ok, no) => { const el = document.createElement(tag), u = from.replace(/games\.js/, 'games-' + G[id].file + end); if (tag === 'link') { el.rel = 'stylesheet'; el.href = u; } else el.src = u; el.onload = ok; el.onerror = () => { el.remove(); no(new Error('not here')); }; document.head.append(el); });
+    const get = (tag, end) => new Promise((ok, no) => { const el = document.createElement(tag), u = from.replace(/games\.js/, 'games-' + G[id].file + end); if (tag === 'link') { el.rel = 'stylesheet'; el.href = u; } else el.src = u; el.onload = ok; el.onerror = () => { el.remove(); no(new Error('not here')); }; document.body.append(el); }); // in the body, so a game's own looks come after games.css
     return (coming[id] = get('link', '.css').then(() => get('script', '.js')).then(() => G[id].ready).then(() => { if (!G[id].act) throw new Error('not whole'); changed(id); }).catch((e) => { coming[id] = null; throw e; }));
   }
   function now(id) { let d = saved(id); for (const o of line[id] || []) d = apply(id, d, o) || d; return d; } // as this screen shows it
@@ -745,7 +745,7 @@ Growing old|By the sea|Near our families|Somewhere with good bread`.split('\n').
     const v = { el, up() {
       const L = now('log'), list = ((L && L.r) || []).filter((q) => isObj(q) && G[q.g] && isNum(q.at)), run = runOf(list), won = { host: 0, guest: 0 }; IDS.forEach((id) => { const s = score(id); won.host += s.host; won.guest += s.guest; });
       const played = IDS.filter((id) => score(id).n || score(id).host || score(id).guest); if (!played.length) return fill(el, h('div', { class: 'gm-empty' }, h('img', { class: 'gm-note-art', src: 'things/cup.webp', alt: '', width: 256, height: 256, style: 'object-fit:contain' }), h('b', {}, 'Nothing here yet'), h('p', {}, 'Finish a game and the score is kept here, for both of you.'), big('Pick a game', () => show(''))));
-      fill(el, h('div', { class: 'gm-sum' }, [me, them].map((r) => h('div', { class: 'gm-p ' + r }, face(r), h('span', { class: 'gm-n' }, h('b', {}, name(r)), h('span', { class: 'gm-x1' }, won[r] === 1 ? 'game won' : 'games won')), h('strong', {}, String(won[r]))))),
+      fill(el, h('div', { class: 'gm-sum' }, [me, them].map((r) => h('div', { class: 'gm-p ' + r }, face(r), h('span', { class: 'gm-n' }, h('b', {}, name(r)), h('span', { class: 'gm-x1' }, 'won')), h('strong', {}, String(won[r]))))),
         run.n > 1 ? h('p', { class: 'gm-run' }, h('i', { class: run.w }), (run.w === me ? 'You have' : O.them() + ' has') + ' won ' + num(run.n) + ' in a row') : null,
         h('div', { class: 'gm-rows' }, played.map((id) => { const s = score(id); return h('button', { type: 'button', class: 'gm-row', onclick: () => show(id) }, h('span', { class: 'gm-art', html: art(id) }), h('b', {}, G[id].name), id === 'same' ? h('small', {}, 'Best ' + s.best + ', last ' + s.last) : dots(id)); })),
         list.length ? h('h3', {}, 'Lately') : null, h('ul', { class: 'gm-late' }, list.slice(0, more ? KEEP : 6).map((q) => h('li', {}, h('i', { class: q.w || 'both' }), h('span', {}, G[q.g].name), h('b', {}, q.g === 'same' ? num2(q.p || 0) : q.w === 'draw' ? 'A draw' : (q.w === me ? 'You' : O.them()) + ' won'), h('time', {}, dayWords(q.at))))),

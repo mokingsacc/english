@@ -951,7 +951,7 @@ button:disabled{opacity:.55;cursor:default}
 @media (min-width:700px){
   :root{--side-size:calc(80px + env(safe-area-inset-left))}
   :root:has(#boardZone:not([hidden])):not(:has(#joinStage:not([hidden]),.endsheet:not([hidden]))){--side-w:var(--side-size);--tabbar-top:env(safe-area-inset-bottom,0px)}
-  .shell{padding:max(24px,calc(env(safe-area-inset-top) + 8px)) max(24px,env(safe-area-inset-right)) calc(32px + env(safe-area-inset-bottom)) calc(var(--side-w) + 24px)}
+  .shell{padding:max(24px,calc(env(safe-area-inset-top) + 8px)) max(24px,env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) calc(var(--side-w) + 24px)}
   .tabbar{left:0;top:0;bottom:0;transform:none;width:var(--side-size);display:flex;flex-direction:column;gap:4px;padding:max(20px,calc(env(safe-area-inset-top) + 8px)) 12px max(16px,env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));border:0;border-right:1px solid var(--line);border-radius:0;box-shadow:none;--side-bg:color-mix(in srgb,var(--surface) 60%,var(--bg));background:var(--side-bg);-webkit-backdrop-filter:none;backdrop-filter:none;overflow-y:auto;overscroll-behavior:contain}
   .tabbar .brand{display:flex;justify-content:center;height:44px;margin-bottom:14px}
   .tabbar .brand .mark .dot{box-shadow:0 0 0 3px var(--side-bg)}
@@ -1163,16 +1163,28 @@ body[data-role=host] [data-role=guest],body[data-role=guest] [data-role=host]{di
 /* nobody is looking (window minimised, another tab, phone locked): every animation waits, to save battery */
 html.is-hidden *,html.is-hidden *::before,html.is-hidden *::after{animation-play-state:paused !important;transition:none !important}
 </style>
-<link rel="stylesheet" href="us.css?v=4">
-<style>#pre{display:none}#pre.on{display:block;position:fixed;inset:0;z-index:90;background:var(--bg)}</style>
-<!-- the house on the front page (home.js draws it): fetched at once, beside the page's own code -->
-<link rel="preload" href="vendor/three.r128.min.js" as="script">
-<link rel="preload" href="house3d.js?v=3" as="script">
-<link rel="stylesheet" href="games.css?v=4">
+<style>
+/* The first picture (below): the sky, and the house where it will stand. home.js takes both over. */
+#pre{display:none}
+#pre.on{display:block;position:fixed;inset:0;z-index:90;background:var(--bg)}
+#pre img{position:absolute;object-fit:contain}
+#pre .first{--t:calc(max(16px,env(safe-area-inset-top) + 8px) + 93px);--h:calc(100dvh - var(--t) - var(--tabbar-top) - 157px);left:calc(6px + (100vw - 12px) * .0175);width:calc((100vw - 12px) * .965);top:calc(var(--t) + var(--h) * .015);height:calc(var(--h) * .97)}
+</style>
 </head>
 <body>
-<!-- The house as it looked last time, at once, while the page's own code is on its way (home.js keeps the picture and takes this over). -->
-<div id="pre" aria-hidden="true"><script>try{const q=JSON.parse(localStorage.getItem('beside.still')),p=document.getElementById('pre');if(q&&q.u){p.className='on';p.style.background=BesideLook.sky().base;if(q.v[0]===innerWidth&&q.v[1]===innerHeight){const m=new Image();m.src=q.u;m.alt='';m.style.cssText='position:absolute;left:'+q.at[0]+'px;top:'+q.at[1]+'px;width:'+q.at[2]+'px;height:'+q.at[3]+'px';p.append(m)}addEventListener('load',()=>setTimeout(()=>p.remove(),5000))}}catch(e){}</script></div>
+<!-- The house as it looked last time (or, the first time, as it looks to everyone), at once, while the page's own code and
+     looks are on their way: that is why the two style sheets come after it. home.js keeps the picture and takes this over. -->
+<div id="pre" aria-hidden="true"><script>
+try {
+  const p = document.getElementById('pre'), m = new Image(), h = new Date().getUTCHours(), phone = innerWidth < 600 && innerHeight > 600; let q = null;
+  try { q = JSON.parse(localStorage.getItem('beside.still')); } catch (e) { /* none kept */ }
+  p.className = 'on'; p.style.background = BesideLook.sky().base; addEventListener('load', () => setTimeout(() => p.remove(), 5000)); m.alt = '';
+  if (q && q.u && q.v[0] === innerWidth && q.v[1] === innerHeight) { m.src = q.u; m.style.cssText = 'left:' + q.at[0] + 'px;top:' + q.at[1] + 'px;width:' + q.at[2] + 'px;height:' + q.at[3] + 'px'; p.append(m); }
+  else { m.fetchPriority = 'high'; m.src = 'house-' + (h > 7 && h < 16 ? 'd' : 'n') + (phone ? 'p' : '') + '.webp?v=3'; if (phone) { m.className = 'first'; p.append(m); } }
+} catch (e) { /* the page draws itself a moment later */ }
+</script></div>
+<link rel="stylesheet" href="us.css?v=4">
+<link rel="stylesheet" href="games.css?v=4">
 <div class="note" id="note" role="status" aria-live="polite" hidden></div>
 <!-- NOT LET IN (trusted devices): Beside is locked and this device isn't on its list yet -->
 <section class="lockout" id="lockOut" role="dialog" aria-modal="true" aria-labelledby="lockOutTitle" hidden>
@@ -1640,7 +1652,6 @@ html.is-hidden *,html.is-hidden *::before,html.is-hidden *::after{animation-play
   </div>
 </div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js" integrity="sha512-iFU+yF1keEaLDC9HEwPfLMSRaS0unBHE14GEgx6pQKJXjp5v0tvX8xpfp2lgJ62XEjbYp/M5C3CAmej/PWXMyA==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 <script src="figures.js?v=7"></script>
 <script src="icons.js?v=3"></script>
 <script src="board.js?v=24"></script>
@@ -1649,6 +1660,8 @@ html.is-hidden *,html.is-hidden *::before,html.is-hidden *::after{animation-play
 <script src="tunes.js?v=1"></script>
 <script src="home.js?v=4"></script>
 <script src="games.js?v=4"></script>
+<!-- PeerJS 1.5.4 (MIT), kept here so that Beside opens without waiting for anyone else -->
+<script src="vendor/peer.1.5.4.min.js"></script>
 <script src="voiceiso.js?v=2"></script>
 <script src="app.js?v=61"></script>
 </body>

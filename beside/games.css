@@ -158,6 +158,8 @@ body.play-open .stage.watch::before{content:"";position:fixed;inset:0;background
 .gm-sum .gm-p{padding:14px;border-radius:24px;background:var(--fill)}
 .gm-sum .gm-p strong{font-size:34px;line-height:38px}
 .gm-sum .gm-face{width:46px;height:46px}
+@container gm (max-width:440px){.gm-sum .gm-p{padding:11px 14px 11px 10px}.gm-sum .gm-p strong{font-size:29px;line-height:34px}.gm-sum .gm-face{width:42px;height:42px}}
+@container gm (max-width:340px){.gm-sum .gm-p{padding:9px 12px 9px 8px;gap:7px}.gm-sum .gm-p strong{font-size:24px;line-height:28px}.gm-sum .gm-face{width:32px;height:32px}}
 .gm-run{display:flex;align-items:center;gap:10px;font:var(--headline);color:var(--ink);padding:0 4px}
 .gm-run i,.gm-late i{width:12px;height:12px;border-radius:50%;flex:none}
 .gm-rows{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:8px}

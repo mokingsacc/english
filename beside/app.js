@@ -2505,15 +2505,15 @@
     const css = document.querySelector('style');
     const st = d.createElement('style');
     st.textContent = css ? css.textContent : '';
-    // the tokens come with the page's styles; the fonts are their own links
-    document.querySelectorAll('link[rel=stylesheet]').forEach((l) => d.head.appendChild(d.importNode(l, false)));
     const meta = d.createElement('meta');
     meta.name = 'color-scheme';
     meta.content = 'light dark';
-    // this window has no address of its own, so its pictures and typefaces come from Beside's
+    // this window has no address of its own, so its looks, pictures and typefaces come from Beside's: that is said first
     const base = d.createElement('base');
     base.href = document.baseURI;
-    d.head.append(base, meta, st);
+    d.head.append(base, meta);
+    document.querySelectorAll('link[rel=stylesheet]').forEach((l) => d.head.appendChild(d.importNode(l, false)));
+    d.head.append(st); // the tokens come with the page's own styles
     d.title = 'Beside';
     d.documentElement.className = 'dark ' + (isGuest ? 'as-semal' : 'as-mo');
     d.body.className = 'mini-body';
