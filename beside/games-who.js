@@ -6,7 +6,7 @@
 (() => {
   'use strict';
   const A = window.BesideGames && window.BesideGames._; if (!A || A.G.who.act) return;
-  const { G, h, fill, svgEl, other, seat, big, face, num, clamp, calm, buzz, store } = A;
+  const { G, h, fill, other, seat, big, face, num, clamp, calm, buzz, store } = A;
 
   // ---------- the people ----------
   // name | skin | hair: s short, c curly, l long, b in a bun, n none, w wrapped away | its colour: d dark, f fair, r red, g grey
@@ -137,7 +137,7 @@ Yuki|2|b|d||tc|#D7685A`.split('\n').map((l) => { const [name, skin, hair, hue, h
   // ---------- the table ----------
   A.views.who = () => {
     const F = seat('who'), { me, them } = A.who(), nm = A.them, room = 'beside.play.who.' + A.room() + '.' + me, now = () => A.now('who'), grid = h('div', { class: 'gw', role: 'group', 'aria-label': 'The people' });
-    let gid = '', down = 0, mode = '', tab = 0, sel = '', said = '', saveT = 0, holdT = 0, held = false, focus = 0, over = null, len = 0, trayIs = '';
+    let gid = '', down = 0, mode = '', tab = 0, sel = '', said = '', saveT = 0, holdT = 0, held = false, focus = 0, len = 0, trayIs = '';
     const cards = FOLK.map((p, i) => {
       const leaf = h('span', { class: 'gw-leaf' }, h('span', { class: 'gw-pic', html: draw(i) }), h('b', {}, h('span', {}, p.name), h('i', { class: 'u' }, inWords.u(p)), h('i', { class: 't' }, inWords.t(p))));
       const el = h('button', { type: 'button', class: 'gw-card', tabindex: i ? '-1' : '0', onclick: () => press(i), onfocus: () => { focus = i; cards.forEach((c, k) => { c.el.tabIndex = k === i ? 0 : -1; }); } }, h('span', { class: 'gw-slot', 'aria-hidden': 'true' }, p.name), leaf);
@@ -147,7 +147,7 @@ Yuki|2|b|d||tc|#D7685A`.split('\n').map((l) => { const [name, skin, hair, hue, h
       return { el, leaf };
     });
     fill(grid, cards.map((c) => c.el)); F.board.append(grid);
-    const mine = h('button', { type: 'button', class: 'gw-mine', onclick: () => { const d = now(); if (d) close1(d.p[me], FOLK[d.p[me]].name, 'Your person. ' + nm() + ' has to find out who it is.', [big('So far', () => sofar(), 'ghost'), big('Close', () => shut())]); } }), list = h('button', { type: 'button', class: 'gm-ic gw-list', 'aria-label': 'So far', title: 'So far', onclick: () => sofar() }, svgEl('<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M9 7h10M9 12h10M9 17h7M5 7h.01M5 12h.01M5 17h.01" /></svg>'));
+    const mine = h('button', { type: 'button', class: 'gw-mine', onclick: () => { const d = now(); if (d) close1(d.p[me], FOLK[d.p[me]].name, 'Your person. ' + nm() + ' has to find out who it is.', [big('So far', () => sofar(), 'ghost'), big('Close', () => shut())]); } }), list = h('button', { type: 'button', class: 'gm-ic gw-list', 'aria-label': 'So far', title: 'So far', onclick: () => sofar() }, A.ic('list'));
     F.foot.prepend(mine); F.foot.insertBefore(list, F.foot.lastElementChild);
 
     // ----- turning faces down, by hand -----
@@ -167,13 +167,12 @@ Yuki|2|b|d||tc|#D7685A`.split('\n').map((l) => { const [name, skin, hair, hue, h
     }
 
     // ----- a closer look, and what has been asked -----
-    const shut = () => { if (!over) return false; const e = over; over = null; e.el.remove(); if (e.back && e.back.isConnected) e.back.focus({ preventScroll: true }); return true; };
-    function lay(cls, label, ...kids) { const back = over ? over.back : document.activeElement; if (over) over.el.remove(); const el = h('div', { class: 'gw-over ' + cls, role: 'dialog', 'aria-label': label, onclick: (e) => { if (e.target === el) shut(); } }, h('div', { class: 'gw-sheet' }, kids)); over = { el, back }; F.el.append(el); const b = el.querySelector('button'); if (b) b.focus({ preventScroll: true }); }
-    function close1(i, title, words, acts) { lay('one', title, h('div', { class: 'gw-big', html: draw(i) }), h('h3', {}, title), h('p', {}, words), h('div', { class: 'gw-acts' }, acts || big('Close', () => shut(), 'ghost'))); }
+    const L = A.layer(F.el), shut = L.shut, lay = (cls, label, ...kids) => L.open(cls, label, kids);
+    function close1(i, title, words, acts) { lay('one', title, h('div', { class: 'gw-big', html: draw(i) }), h('h3', {}, title), h('p', {}, words), h('div', { class: 'gm-lay-acts' }, acts || big('Close', () => shut(), 'ghost'))); }
     const reads = (q) => (ASK[q[1]] ? ASK[q[1]][q[2] ? 3 : 4] : q[1] === '*' ? 'Asked out loud' : q[1][0] === '=' ? (q[2] ? 'It was ' : 'Not ') + FOLK[+q[1].slice(1)].name : '“' + q[1].slice(1) + '” ' + (q[2] ? 'Yes' : 'No'));
     function sofar() {
       const d = now(); if (!d) return; const side = (r) => { const l = d.l.filter((q) => q[0] === r).reverse(); return h('div', { class: 'gw-side ' + r }, h('h4', {}, face(r), r === me ? 'You know' : nm() + ' knows'), l.length ? h('ul', {}, l.map((q) => h('li', { class: q[2] === 1 ? 'yes' : '' }, h('i', { 'aria-hidden': 'true' }), reads(q)))) : h('p', {}, 'Nothing yet')); };
-      lay('all', 'So far', h('h3', {}, 'So far'), h('div', { class: 'gw-two' }, side(me), side(them)), h('div', { class: 'gw-acts' }, big('Close', () => shut(), 'ghost'), !d.w && d.l.length ? A.sure('Give up', 'Give up? Tap again', () => { shut(); const e = now(); if (e && !e.w) A.send('who', { k: 'quit', id: e.id }, 'Gave up. You won at Who is it'); }) : null));
+      lay('all', 'So far', h('h3', {}, 'So far'), h('div', { class: 'gw-two' }, side(me), side(them)), h('div', { class: 'gm-lay-acts' }, big('Close', () => shut(), 'ghost'), !d.w && d.l.length ? A.sure('Give up', 'Give up? Tap again', () => { shut(); const e = now(); if (e && !e.w) A.send('who', { k: 'quit', id: e.id }, 'Gave up. You won at Who is it'); }) : null));
     }
 
     // ----- asking -----
@@ -226,7 +225,7 @@ Yuki|2|b|d||tc|#D7685A`.split('\n').map((l) => { const [name, skin, hair, hue, h
     const ro = window.ResizeObserver ? new ResizeObserver(size) : null; if (ro) ro.observe(F.board);
     return { el: F.el, up, size, met: up, wake: (on) => { if (!on) save(); }, close() { save(); clearTimeout(saveT); clearTimeout(holdT); if (ro) ro.disconnect(); }, key(e) {
       if (e.key === 'Escape') { if (shut()) return true; if (mode) { mode = ''; sel = ''; up(); return true; } return false; }
-      const m = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -1, ArrowDown: 1 }[e.key]; if (!m || over || !grid.contains(document.activeElement)) return false; const c = +getComputedStyle(grid).getPropertyValue('--cols') || 6; cards[clamp(focus + (/Up|Down/.test(e.key) ? m * c : m), 0, 23)].el.focus({ preventScroll: true }); return true;
+      const m = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -1, ArrowDown: 1 }[e.key]; if (!m || L.on() || !grid.contains(document.activeElement)) return false; const c = +getComputedStyle(grid).getPropertyValue('--cols') || 6; cards[clamp(focus + (/Up|Down/.test(e.key) ? m * c : m), 0, 23)].el.focus({ preventScroll: true }); return true;
     } };
   };
 })();

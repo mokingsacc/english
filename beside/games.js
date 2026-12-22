@@ -478,6 +478,11 @@ Growing old|By the sea|Near our families|Somewhere with good bread`.split('\n').
   // ---------- the bigger games: only what the cards, the news and the scores need; the rest is in a file of its own ----------
   // file: opened the first time the game is wanted (need). It adds act, the board (views) and, if it likes, first(d): what a new game starts with.
   const whole = (v, a, b) => Number.isInteger(v) && v >= a && v <= b, each = (o, f) => isObj(o) && ROLES.every((r) => f(o[r])), light = { over: (d) => (d.w ? { w: d.w } : null), turn: (d) => (d.w ? '' : d.t) };
+  G.quiz = {
+    ...light, file: 'quiz', name: 'Six windows', how: 'A right answer lights a window of your house. Light all six, then one last question opens the door.',
+    ok: (d) => isObj(d) && typeof d.id === 'string' && isRole(d.t) && isRole(d.a) && whole(d.n, 0, 1e6) && ['roll', 'pick', 'ask', 'last'].includes(d.s) && each(d.p, (i) => whole(i, 0, 19)) && each(d.l, (i) => whole(i, 0, 63)) && each(d.c, Array.isArray) && Array.isArray(d.h) && d.h.every(Array.isArray) && typeof d.u === 'string' && (d.s === 'ask' ? isObj(d.q) && whole(d.q.i, 0, 1e5) && whole(d.q.s, 0, 5) && whole(d.q.z, 0, 23) : true) && (!d.w || isRole(d.w)),
+    began: (d) => d.n > 0, words: (d) => (d.t === me && d.s === 'ask' ? 'A question waits' : ''),
+  };
   G.who = {
     ...light, file: 'who', name: 'Who is it', how: 'Ask about the other one’s person, turn down everyone it can’t be, and guess who is left.',
     ok: (d) => isObj(d) && typeof d.id === 'string' && isRole(d.t) && isRole(d.a) && each(d.p, (i) => whole(i, 0, 23)) && each(d.x, (i) => whole(i, 0, 99)) && each(d.f, (i) => whole(i, 0, 0xffffff)) && Array.isArray(d.l) && d.l.every(Array.isArray) && (!d.q || (isObj(d.q) && typeof d.q.x === 'string' && isRole(d.q.b))) && (!d.w || isRole(d.w)),
@@ -485,7 +490,7 @@ Growing old|By the sea|Near our families|Somewhere with good bread`.split('\n').
   };
 
   // ---------- our games: every result, the running scores ----------
-  const IDS = ['four', 'pool', 'chess', 'draw', 'word', 'same', 'tennis', 'who'], KEEP = 60;
+  const IDS = ['four', 'pool', 'chess', 'draw', 'word', 'same', 'tennis', 'who', 'quiz'], KEEP = 60;
   const zero = () => ({ host: 0, guest: 0, draw: 0, n: 0, best: 0, last: 0 });
   G.log = {
     ok: (d) => isObj(d) && Array.isArray(d.r) && isObj(d.s) && isObj(d.l),
@@ -514,7 +519,7 @@ Growing old|By the sea|Near our families|Somewhere with good bread`.split('\n').
   function need(id) {
     if (!G[id].file || G[id].act) return Promise.resolve(); if (coming[id]) return coming[id];
     const get = (tag, end) => new Promise((ok, no) => { const el = document.createElement(tag), u = from.replace(/games\.js/, 'games-' + G[id].file + end); if (tag === 'link') { el.rel = 'stylesheet'; el.href = u; } else el.src = u; el.onload = ok; el.onerror = () => { el.remove(); no(new Error('not here')); }; document.head.append(el); });
-    return (coming[id] = Promise.all([get('link', '.css'), get('script', '.js')]).then(() => { if (!G[id].act) throw new Error('not whole'); changed(id); }).catch((e) => { coming[id] = null; throw e; }));
+    return (coming[id] = Promise.all([get('link', '.css'), get('script', '.js')]).then(() => G[id].ready).then(() => { if (!G[id].act) throw new Error('not whole'); changed(id); }).catch((e) => { coming[id] = null; throw e; }));
   }
   function now(id) { let d = saved(id); for (const o of line[id] || []) d = apply(id, d, o) || d; return d; } // as this screen shows it
   function send(id, o, tell) { // one step, by me
@@ -574,7 +579,7 @@ Growing old|By the sea|Near our families|Somewhere with good bread`.split('\n').
 
   // ---------- small pieces the boards share ----------
   const P = { // drawn for the games in the app's own hand: 24 grid, round ends
-    x: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>', back: '<path d="M14.5 6l-6 6 6 6"/>', cup: '<path d="M8 4.5h8v5.2a4 4 0 0 1-8 0zM8 6H5.2v1.4A2.8 2.8 0 0 0 8 10.2M16 6h2.8v1.4a2.8 2.8 0 0 1-2.8 2.8M12 13.7v3.4M8.8 19.5h6.4M10 17.1h4"/>', undo: '<path d="M8.5 5.5 4.5 9.5l4 4M4.5 9.5h9a5 5 0 0 1 0 10H9"/>', bin: '<path d="M4.8 7h14.4M9.5 7V5.4A1.4 1.4 0 0 1 10.9 4h2.2a1.4 1.4 0 0 1 1.4 1.4V7M6.6 7l.8 11a2 2 0 0 0 2 1.9h5.2a2 2 0 0 0 2-1.9l.8-11"/>', rub: '<path d="M9 19.5h10.5M5 14.6l8.3-8.4a2 2 0 0 1 2.8 0l2.9 2.9a2 2 0 0 1 0 2.8L11.4 19.5H8.6L5 15.9a1 1 0 0 1 0-1.3zM9.3 10.3l5.6 5.6"/>', del: '<path d="M9 6h9.5a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H9l-5.5-6zM11.5 9.8l4.4 4.4M15.9 9.8l-4.4 4.4"/>', check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>', dice: '<rect x="4.5" y="4.5" width="15" height="15" rx="4"/><circle cx="9" cy="9" r="1.1" fill="currentColor"/><circle cx="15" cy="15" r="1.1" fill="currentColor"/><circle cx="12" cy="12" r="1.1" fill="currentColor"/>',
+    x: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>', back: '<path d="M14.5 6l-6 6 6 6"/>', cup: '<path d="M8 4.5h8v5.2a4 4 0 0 1-8 0zM8 6H5.2v1.4A2.8 2.8 0 0 0 8 10.2M16 6h2.8v1.4a2.8 2.8 0 0 1-2.8 2.8M12 13.7v3.4M8.8 19.5h6.4M10 17.1h4"/>', undo: '<path d="M8.5 5.5 4.5 9.5l4 4M4.5 9.5h9a5 5 0 0 1 0 10H9"/>', bin: '<path d="M4.8 7h14.4M9.5 7V5.4A1.4 1.4 0 0 1 10.9 4h2.2a1.4 1.4 0 0 1 1.4 1.4V7M6.6 7l.8 11a2 2 0 0 0 2 1.9h5.2a2 2 0 0 0 2-1.9l.8-11"/>', rub: '<path d="M9 19.5h10.5M5 14.6l8.3-8.4a2 2 0 0 1 2.8 0l2.9 2.9a2 2 0 0 1 0 2.8L11.4 19.5H8.6L5 15.9a1 1 0 0 1 0-1.3zM9.3 10.3l5.6 5.6"/>', del: '<path d="M9 6h9.5a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H9l-5.5-6zM11.5 9.8l4.4 4.4M15.9 9.8l-4.4 4.4"/>', check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>', list: '<path d="M9 7h10M9 12h10M9 17h7M5 7h.01M5 12h.01M5 17h.01"/>', dice: '<rect x="4.5" y="4.5" width="15" height="15" rx="4"/><circle cx="9" cy="9" r="1.1" fill="currentColor"/><circle cx="15" cy="15" r="1.1" fill="currentColor"/><circle cx="12" cy="12" r="1.1" fill="currentColor"/>',
   };
   const fill = (el, ...kids) => el.replaceChildren(...kids.flat().filter((x) => x != null && x !== false));
   const svgEl = (s) => { const t = document.createElement('template'); t.innerHTML = s; return t.content.firstElementChild; };
@@ -596,6 +601,21 @@ Growing old|By the sea|Near our families|Somewhere with good bread`.split('\n').
   }
   // Drawing by frame, only while something moves and only while it can be seen.
   function mover(draw) { let id = 0, was = 0; const go = (t) => { id = 0; const dt = was ? Math.min(.05, (t - was) / 1000) : 1 / 60; was = t; if (draw(dt, t) !== false && document.visibilityState === 'visible') id = requestAnimationFrame(go); else was = 0; }; return { wake() { if (!id && document.visibilityState === 'visible') id = requestAnimationFrame(go); }, stop() { if (id) cancelAnimationFrame(id); id = 0; was = 0; } }; }
+
+  // A sheet of paper over a board: one at a time, a tap beside it or Escape puts it away.
+  function layer(el) {
+    let on = null; const shut = () => { if (!on) return false; const o = on; on = null; o.el.remove(); if (o.end) o.end(); if (o.back && o.back.isConnected) o.back.focus({ preventScroll: true }); return true; };
+    return { on: () => (on ? on.cls || 'on' : ''), shut, open(cls, label, kids, end) {
+      const back = on ? on.back : document.activeElement; if (on) on.el.remove(); const q = h('div', { class: 'gm-lay ' + cls, role: 'dialog', 'aria-label': label, onclick: (e) => { if (e.target === q) shut(); } }, h('div', { class: 'gm-lay-in' }, kids)); on = { el: q, back, end, cls }; el.append(q); const b = q.querySelector('button'); if (b) b.focus({ preventScroll: true });
+    } };
+  }
+  // A die that really tumbles: six faces on a cube. roll(v) ends on v.
+  function die() {
+    const PIPS = { 1: [4], 2: [2, 6], 3: [2, 4, 6], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] }, TURN = { 1: [0, 0], 2: [-90, 0], 3: [0, -90], 4: [0, 90], 5: [90, 0], 6: [0, 180] };
+    const cube = h('span', { class: 'gm-die-in' }, [1, 2, 3, 4, 5, 6].map((v) => h('i', { class: 'f' + v }, Array.from({ length: 9 }, (_, i) => h('b', { class: PIPS[v].includes(i) ? 'on' : '' }))))), el = h('span', { class: 'gm-die', role: 'img', 'aria-label': 'A die' }, cube); let at = 1;
+    const to = (v, x, y) => 'rotateX(' + (-16 + x) + 'deg) rotateY(' + (18 + y) + 'deg) rotateX(' + TURN[v][0] + 'deg) rotateY(' + TURN[v][1] + 'deg)', set = (v) => { at = v; cube.style.transform = to(v, 0, 0); el.setAttribute('aria-label', 'The die shows ' + num(v)); }; set(1);
+    return { el, set, roll(v, wait2) { const was = at; set(v); if (calm() || !cube.animate) return Promise.resolve(); const t = 1050 + (wait2 || 0); buzz([10, 90, 8, 110, 7, 150, 12]); el.animate([{ transform: 'none' }, { transform: 'translateY(-46%) scale(1.12)', offset: .28, easing: 'ease-in' }, { transform: 'translateY(0) scale(1)', offset: .58, easing: 'ease-out' }, { transform: 'translateY(-14%)', offset: .74, easing: 'ease-in' }, { transform: 'none' }], { duration: t, easing: 'ease-out' }); const a = cube.animate([{ transform: to(was, 0, 0) }, { transform: to(v, 720 + 360 * Math.round(Math.random()), 360 + 360 * Math.round(Math.random())), offset: 0 }, { transform: to(v, 0, 0) }], { duration: t, easing: 'cubic-bezier(.12,.6,.3,1)' }); return Promise.race([a.finished.catch(() => {}), wait(t + 200)]); } };
+  }
 
   // The frame around every board: the two of them with the score, the board, a line of words and what can be pressed.
   function seat(id) {
@@ -642,6 +662,7 @@ Growing old|By the sea|Near our families|Somewhere with good bread`.split('\n').
       draw: () => ['#F7D9A8', '#EFBE78', `<g transform="rotate(-4 80 50)"><rect x="30" y="12" width="100" height="76" rx="7" fill="#fff"/><path d="M44 74V48l17-15 17 15v26z" fill="none" stroke="#23262F" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/><path d="M56 74V60h10v14" fill="none" stroke="#C9473A" stroke-width="3" stroke-linejoin="round"/><circle cx="104" cy="33" r="8" fill="none" stroke="#E4AC40" stroke-width="3"/><path d="M104 17v3M104 46v3M88 33h3M117 33h3M93 22l2 2M113 42l2 2M115 22l-2 2" stroke="#E4AC40" stroke-width="3" stroke-linecap="round"/><path d="M90 74c5-9 9-9 12-2 3-8 8-9 13 0" fill="none" stroke="#4E9A6B" stroke-width="3" stroke-linecap="round"/></g><g transform="translate(112 60) rotate(40)"><rect x="-5" y="-2" width="10" height="38" rx="2" fill="#3F6EA6"/><path d="M-5 -2 L0 -13 L5 -2z" fill="#F5D7AE"/><path d="M-2 -8.500 L0 -13 L2 -8.500z" fill="#23262F"/></g>`],
       word: () => ['#CFE0DA', '#9FC3B6', [['S', '#fff'], ['M', '#fff'], ['A', '#D59A2C'], ['R', '#fff'], ['T', '#fff']].map(([l, c], i) => tile(16.5 + i * 25.5, 24, l, c)).join('') + [...'HEART'].map((l, i) => tile(16.5 + i * 25.5, 51, l, '#3E8E62')).join('')],
       same: () => ['#E3C9EC', '#BE93D0', `<circle cx="62" cy="50" r="32" fill="#E4AC40" opacity=".94"/><circle cx="98" cy="50" r="32" fill="#C9473A" opacity=".88"/><path d="M80 23.500a32 32 0 0 1 0 53a32 32 0 0 1 0-53z" fill="#7A2B52"/><path d="M80 60s-9-5.600-9-12.200a5 5 0 0 1 9-3.200 5 5 0 0 1 9 3.200C89 54.400 80 60 80 60z" fill="#fff"/>`],
+      quiz: () => ['#26335F', '#4C5F98', `<path d="M-5 100V84Q40 72 80 80Q122 88 165 74V100z" fill="#2F6B55"/><circle cx="24" cy="22" r="9" fill="#FCEFC7"/><circle cx="29" cy="19" r="8" fill="#2D3B69"/>` + [[52, 14], [128, 18], [144, 40], [12, 52], [102, 10]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.300" fill="#fff" opacity=".8"/>`).join('') + `<path d="M36 46L80 14L124 46z" fill="#C9473A" stroke="#C9473A" stroke-width="6" stroke-linejoin="round"/><rect x="44" y="44" width="72" height="46" rx="3" fill="#F6E6CD"/><rect x="73" y="64" width="14" height="26" rx="3" fill="#8A5A34"/><circle cx="84" cy="78" r="1.300" fill="#F2C230"/>` + ['#5B9BE6', '#F0AE3C', '#5BC183', '#E873AC', '#A98BE6', '#3A4663'].map((c, i) => `<rect x="${i % 2 ? 94 : 50}" y="${48 + Math.floor(i / 2) * 13.500}" width="16" height="10.500" rx="2" fill="${c}"/>${i < 5 ? `<rect x="${i % 2 ? 94 : 50}" y="${48 + Math.floor(i / 2) * 13.500}" width="16" height="10.500" rx="2" fill="#fff" opacity=".28"/>` : ''}`).join('')],
       who: () => ['#F5CDBF', '#E39A86', [[26, -7, 0, '#F8E2C0'], [80, 0, 1, '#CDE2EC'], [134, 7, 2, '#D6E9CF']].map(([x, a, k, c]) => `<g transform="translate(${x} 54) rotate(${a})"><rect x="-23" y="-31" width="46" height="66" rx="9" fill="#7A3527" opacity=".25" transform="translate(2 4)"/><rect x="-23" y="-31" width="46" height="66" rx="9" fill="${c}"/>` + ['<path d="M-18 35C-18 20-10 16 0 16C10 16 18 20 18 35z" fill="#2E7D6B"/><circle cy="0" r="15" fill="#EDBC96"/><path d="M-16-5C-17-26 17-26 16-5z" fill="#EDB332"/><rect x="-18" y="-10" width="36" height="8.500" rx="4.200" fill="#C98F16"/><circle cy="-23" r="4" fill="#FFF8EA"/>', '<text y="17" text-anchor="middle" font-size="42" font-weight="700" fill="#2C5896" font-family="Figtree,sans-serif">?</text>', '<path d="M-17-2C-19-26 19-26 17-2C17 10 20 18 21 26C16 32 10 30 8 27H-8C-10 30-16 32-21 26C-20 18-17 10-17-2z" fill="#33251F"/><path d="M-18 35C-18 20-10 17 0 17C10 17 18 20 18 35z" fill="#D7685A"/><circle cy="0" r="14.500" fill="#B67A4E"/><path d="M-15 1C-16-14-8-18 0-18C8-18 16-14 15 1C13-6 7-9 2-13C-3-8-12-7-15 1z" fill="#33251F"/><circle cx="-6" cy="2" r="5" fill="#fff" fill-opacity=".5" stroke="#23262F" stroke-width="2"/><circle cx="6" cy="2" r="5" fill="#fff" fill-opacity=".5" stroke="#23262F" stroke-width="2"/>'][k] + '</g>').join('')],
       tennis: () => ['#7FB6D9', '#3F7FAE', `<path d="M14 100 L46 34 H114 L146 100z" fill="#24508A"/><path d="M80 34V100M14 100 L46 34 H114 L146 100" stroke="#fff" stroke-width="2" fill="none" opacity=".85"/><path d="M34 58h92v-9H34z" fill="#fff" opacity=".5"/><path d="M34 49h92" stroke="#fff" stroke-width="2.400"/><g transform="translate(56 76) rotate(-24)"><rect x="-4" y="12" width="8" height="20" rx="3" fill="#C99A63"/><circle r="17" fill="#8E241A"/><circle r="15.500" fill="#C9473A"/></g><circle cx="92" cy="38" r="6" fill="#fff"/><ellipse cx="93" cy="66" rx="6" ry="2" fill="#0B2240" opacity=".35"/>`],
     };
@@ -1204,7 +1225,7 @@ Growing old|By the sea|Near our families|Somewhere with good bread`.split('\n').
   };
 
   // What the bigger games' own files work with.
-  const _ = { G, Four, Chess, Pool, Draw, Word, Same, Ink, runOf, now, send, live: () => V, views, h, ic, P, svgEl, fill, seat, big, sure, face, name, whose, num, cap, other, clamp, isObj, isRole, whole, each, ROLES, calm, buzz, confetti, mover, store, stuck, withMe, tell: live, over, art, close: () => close(), room: () => O.room(), them: () => O.them(), who: () => ({ me, them }), inCall: () => O.inCall(), here: () => !!(U.here[them] > 0) };
+  const _ = { G, Four, Chess, Pool, Draw, Word, Same, Ink, runOf, now, send, live: () => V, views, h, ic, P, svgEl, fill, seat, big, sure, face, name, whose, num, cap, other, clamp, isObj, isRole, whole, each, ROLES, calm, buzz, confetti, mover, layer, die, wait, from, store, stuck, withMe, tell: live, over, art, close: () => close(), room: () => O.room(), them: () => O.them(), who: () => ({ me, them }), inCall: () => O.inCall(), here: () => !!(U.here[them] > 0) };
 
   // ---------- the way in ----------
   // o: { role, them(), room(), note(words), inCall(), stage(): where the panel goes in a call, panel(on, focus), changed() }
