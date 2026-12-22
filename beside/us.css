@@ -118,6 +118,7 @@ body[data-tab=home]:not(.flat-home) .shell .tabpill{background:rgba(255,255,255,
    says it is opening only when that takes more than a moment. */
 body.hs-in :is(.tabbar,.hs-side,.hs-top,.hs-home),#tabHome:not(.in) :is(.hs-tools,.hs-pad,.hs-acts,.hs-dot,.hs-keys,.hs-say),#tabHome:not(.real) :is(.hs-stick,.hs-use,.hs-dot,.hs-view){display:none!important}
 body.hs-in .hs{padding-left:0}
+body.hs-in :is(.note,#bNote .bb-note){left:50%!important;bottom:auto!important;top:calc(max(12px,env(safe-area-inset-top)) + 70px)}
 .hs-load{position:absolute;left:0;right:0;bottom:calc(max(24px,env(safe-area-inset-bottom)) + 28px);display:flex;flex-direction:column;align-items:center;gap:12px;opacity:0;transition:opacity .4s;pointer-events:none}
 .wait .hs-load{opacity:1}
 .hs-load p{font:500 21px/27px var(--font-voice);color:#fff;text-shadow:0 1px 16px rgba(0,0,0,.7)}

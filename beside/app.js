@@ -7202,6 +7202,7 @@
       else if (vw && !vw.hidden) vw.hidden = true;
       else if (sheet && !sheet.hidden) closeSheet();
       else if (HS.setup || HS.cal || HS.todo) homeSheetsClose();
+      else if ($('boardSheet') && !$('boardSheet').hidden) boardSheet(false);
       else if (sp && !sp.hidden) soundOpen(false);
       else if (shareIsOpen()) shareOpen(false);
       else if (setupIsOpen()) closeMore();
