@@ -134,7 +134,7 @@ p{color:var(--ink-2)}
 .hint{font:var(--callout);color:var(--ink-2)}
 :focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 
-/* mockup scaffolding (not part of the app) */
+/* a page: clear of the notch and the home bar */
 .stage{padding:max(16px,env(safe-area-inset-top)) 16px max(20px,env(safe-area-inset-bottom))}
 .frame{max-width:560px;margin:0 auto;min-height:calc(100dvh - 36px);display:flex;flex-direction:column;padding:8px 0}
 [hidden]{display:none !important}
@@ -228,44 +228,51 @@ input.sw:disabled{opacity:.45;cursor:default}
 :is(.field-in,#shareSheet .linkrow input,.menu .field input,.composer input[type=text]):focus{outline:2px solid var(--ink);outline-offset:1px}
 
 /* ───────────────────────── GUEST · join and waiting: you first, the other one in the corner dot ───────────────────────── */
-.prestage{position:fixed;inset:0;z-index:30;padding:0;background:var(--bg);color:var(--ink);overflow:hidden;
-  --pre-t:max(8px,env(safe-area-inset-top));--pre-dot:104px}
-.pre-pane{position:absolute;left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right));top:var(--pre-t);height:min(54dvh,calc(100dvh - 300px));border-radius:var(--r4);overflow:hidden;background:var(--surface)}
+/* one column: your picture takes the room that is left, so the words, the check and the buttons never meet */
+.prestage{position:fixed;inset:0;z-index:30;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);overflow:hidden auto;
+  --pre-l:max(8px,env(safe-area-inset-left));--pre-r:max(8px,env(safe-area-inset-right));--pre-t:max(8px,env(safe-area-inset-top));--pre-b:max(20px,env(safe-area-inset-bottom));--pre-dot:104px;
+  padding:var(--pre-t) var(--pre-r) var(--pre-b) var(--pre-l)}
+.pre-pane{position:relative;flex:0 1 54dvh;min-height:104px;border-radius:var(--r4);overflow:hidden;background:var(--surface)}
 .pre-pane video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
 .pre-pane video:not(.on){display:none}
 .pre-fig{position:absolute;inset:0;display:grid;place-items:end center;background:var(--pt-me);container-type:size}
 .pre-pane video.on + .pre-fig{display:none}
 .pre-chip{position:absolute;left:14px;top:14px;display:inline-flex;align-items:center;gap:8px;min-height:34px;padding:0 13px 0 11px;border-radius:var(--round);font:var(--callout);font-weight:600}
 .pre-x{position:absolute;right:10px;top:10px}
-.pre-dot{position:absolute;right:calc(max(8px,env(safe-area-inset-right)) + 16px);top:calc(var(--pre-t) + min(54dvh,calc(100dvh - 300px)) - var(--pre-dot) + 22px);width:var(--pre-dot);height:var(--pre-dot);border-radius:50%;overflow:hidden;background:var(--pt-them);box-shadow:0 0 0 6px var(--bg)}
+/* the dot hangs over the picture's bottom right corner */
+.pre-dot{position:relative;flex:none;align-self:flex-end;margin:calc(22px - var(--pre-dot)) 16px 0 0;width:var(--pre-dot);height:var(--pre-dot);border-radius:50%;overflow:hidden;background:var(--pt-them);box-shadow:0 0 0 6px var(--bg)}
 .pre-dot.empty{background:var(--surface-2)}
 .pre-dot.ringing{animation:dotring 1.8s ease-in-out infinite}
 @keyframes dotring{50%{box-shadow:0 0 0 6px var(--bg),0 0 0 11px var(--them)}}
 .pre-dot.empty .fig-head{background:none;opacity:.5;filter:saturate(.4);animation:prepulse 2.4s ease-in-out infinite}
 @keyframes prepulse{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}
-.pre-words{position:absolute;left:max(24px,env(safe-area-inset-left));right:max(24px,env(safe-area-inset-right));top:calc(var(--pre-t) + min(54dvh,calc(100dvh - 300px)) + 30px);display:flex;flex-direction:column;gap:6px}
+.pre-words{flex:none;margin:8px 16px 16px;display:flex;flex-direction:column;gap:6px}
 .pre-words h1{font:var(--display);letter-spacing:-.025em;padding-right:calc(var(--pre-dot) - 12px)}
-.pre-words p{font:var(--body);color:var(--ink-2)}
+.pre-words p{font:var(--body);color:var(--ink-2);text-wrap:pretty}
 .pre-words .pre-status:empty,.pre-words p:empty{display:none}
 .pre-words .pre-status{font:var(--callout);color:var(--ink-3)}
-.pre-bar{position:absolute;left:max(16px,env(safe-area-inset-left));right:max(16px,env(safe-area-inset-right));bottom:max(20px,env(safe-area-inset-bottom));display:flex;align-items:center;gap:12px}
+.pre-bar{flex:none;order:1;margin:auto 8px 0;display:flex;align-items:center;gap:12px}
 .pre-bar .btn{flex:1;min-height:56px}
 .pre-bar .btn.primary{flex:1.6}
-.pre-check{position:absolute;left:calc(max(24px,env(safe-area-inset-left)) - 14px);bottom:calc(max(20px,env(safe-area-inset-bottom)) + 66px);font:var(--callout);font-weight:600}
-@media (min-width:700px){
-  .prestage{--pre-dot:132px}
-  .pre-pane{left:50%;right:auto;width:min(720px,calc(100% - 48px));transform:translateX(-50%);top:calc(var(--pre-t) + 16px)}
-  .pre-dot{right:calc(50% - min(360px,calc(50% - 24px)) + 16px);top:calc(var(--pre-t) + 16px + min(54dvh,calc(100dvh - 300px)) - var(--pre-dot) + 22px)}
-  .pre-words{left:calc(50% - min(360px,calc(50% - 24px)) + 8px);right:calc(50% - min(360px,calc(50% - 24px)) + 8px);top:calc(var(--pre-t) + 16px + min(54dvh,calc(100dvh - 300px)) + 30px)}
-  .pre-bar{left:50%;right:auto;width:min(480px,calc(100% - 48px));transform:translateX(-50%)}
-  .pre-check{left:50%;transform:translateX(-50%);bottom:calc(max(20px,env(safe-area-inset-bottom)) + 70px)}
+.pre-check{flex:none;align-self:flex-start;margin:auto 0 10px 2px;font:var(--callout);font-weight:600}
+.pre-bar:has(~ .pre-check){margin-top:0}
+@media (min-width:700px) and (min-height:521px){
+  .prestage{--pre-dot:132px;--pre-w:min(720px,calc(100% - 32px))}
+  .pre-pane{align-self:center;width:var(--pre-w);margin-top:16px}
+  .pre-dot{margin-right:calc((100% - var(--pre-w)) / 2 + 16px)}
+  .pre-words{align-self:center;width:calc(var(--pre-w) - 16px)}
+  .pre-bar{align-self:center;width:min(480px,calc(100% - 32px))}
+  .pre-check{align-self:center}
 }
+@media (max-width:359px) and (min-height:521px),(max-width:599px) and (max-height:520px){.pre-words h1{font:var(--title)}.pre-words p{font:var(--callout);line-height:1.45}.prestage{--pre-dot:80px}}
+/* a phone on its side: your picture on the left, the words and buttons on the right */
 @media (max-height:520px){
-  .pre-pane{right:auto;width:44%;height:auto;top:var(--pre-t);bottom:max(8px,env(safe-area-inset-bottom));left:max(8px,env(safe-area-inset-left));transform:none}
-  .pre-dot{--pre-dot:80px;right:auto;left:calc(max(8px,env(safe-area-inset-left)) + 44% - 92px);top:auto;bottom:calc(max(8px,env(safe-area-inset-bottom)) + 12px)}
-  .pre-words{left:calc(44% + 32px);right:max(24px,env(safe-area-inset-right));top:calc(var(--pre-t) + 20px)}
+  .prestage{--pre-dot:80px;--pre-w:calc((100% - var(--pre-l) - var(--pre-r)) * .46);padding:0;overflow:hidden}
+  .pre-pane{position:absolute;left:var(--pre-l);width:calc(var(--pre-w) - 16px);top:var(--pre-t);bottom:max(8px,env(safe-area-inset-bottom))}
+  .pre-dot{position:absolute;margin:0;left:calc(var(--pre-l) + var(--pre-w) - 108px);bottom:calc(max(8px,env(safe-area-inset-bottom)) + 12px)}
+  .pre-words{position:absolute;margin:0;left:calc(var(--pre-l) + var(--pre-w) + 8px);right:max(24px,env(safe-area-inset-right));top:calc(var(--pre-t) + 12px);bottom:calc(var(--pre-b) + 64px);overflow-y:auto;scrollbar-width:none}
   .pre-words h1{padding-right:0}
-  .pre-bar{left:calc(44% + 24px);right:max(16px,env(safe-area-inset-right));width:auto;transform:none}
+  .pre-bar{position:absolute;margin:0;left:calc(var(--pre-l) + var(--pre-w));right:max(16px,env(safe-area-inset-right));bottom:var(--pre-b)}
   .pre-check{display:none}
 }
 .ripple{position:relative;width:14px;height:14px;flex:none}
@@ -295,7 +302,7 @@ body[data-toast=faces]{--toast-b:calc(var(--cg-b) + var(--faces-h) + 12px)}
 .hud{position:absolute;inset:0;pointer-events:none;transition:opacity var(--move) var(--ease)}
 .hud > *{pointer-events:auto}
 /* glass: only for things that float over a face, a film or the sky */
-.pillbox,.cb,.tray,.sharebar,.peek,.linkbanner,.tile > .label,.ytchip,.pre-chip,.fw-tile .label,.mini-peek,.fw-bar{background:var(--glass);color:var(--on-glass);box-shadow:var(--glass-edge);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur)}
+.pillbox,.cb,.tray,.sharebar,.peek,.linkbanner,.tile > .label,.ytchip,.pre-chip,.pre-x,.fw-tile .label,.mini-peek,.fw-bar{background:var(--glass);color:var(--on-glass);box-shadow:var(--glass-edge);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur)}
 .pillbox{display:inline-flex;align-items:center;gap:8px;min-height:34px;padding:0 13px 0 11px;border-radius:var(--round);font:var(--callout);font-weight:600;white-space:nowrap}
 .hear{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:inline-flex;align-items:center;gap:10px;min-height:52px;padding:0 24px;border-radius:var(--round);background:var(--them);color:var(--on-them);font:var(--headline);white-space:nowrap;box-shadow:var(--e2)}
 .hear svg{width:22px;height:22px}
@@ -827,7 +834,8 @@ body.dropping #watchRoot::after{content:"Drop to send";position:absolute;inset:1
 .sound-say{margin:-6px 0 0;padding:0 4px;min-height:17px;font:var(--caption);color:var(--ink-2)}
 .sound-acts{display:flex;gap:10px}
 .sound-testrow{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:stretch;gap:6px}
-.sound-testrow .btn{width:100%;padding:0 14px}
+.sound-testrow .btn{width:100%;padding:0 14px;white-space:nowrap}
+@media (max-width:359px){.sound-testrow .btn{padding:0 6px;gap:6px;font-size:14px}.sound-testrow .btn svg{width:18px;height:18px}}
 .sound-test-say:empty{display:none}
 .sound-fixrow[hidden]{display:none}
 .sndlog{margin:0 20px 12px;font:var(--caption)}
@@ -931,8 +939,6 @@ input[type=range]:disabled{cursor:default}
 /* Plans and Hearts: the title with its round add button, or today's count, on the right */
 .tabhead-row{flex-direction:row;align-items:center;justify-content:space-between;gap:12px}
 .tabhead-row .hint{font:var(--callout);color:var(--ink-2);font-variant-numeric:tabular-nums}
-.tabhead-add{width:44px;height:44px}
-.tabhead-add svg{width:22px;height:22px}
 button:disabled{opacity:.55;cursor:default}
 /* one floating capsule of three, near the bottom and clear of the home bar; the current tab sits on a soft fill */
 /* where the floating bar's top edge is, measured up from the bottom of the screen: what floats above it (Say it on Plans) reads this */
@@ -944,7 +950,7 @@ button:disabled{opacity:.55;cursor:default}
 .tabbar button[aria-selected="true"]{color:var(--ink)}
 .tabbar button:focus-visible{outline-offset:-2px}
 .tabpill{position:absolute;z-index:0;top:0;bottom:0;width:calc(100% / 3);border-radius:var(--round);background:var(--fill);left:calc(var(--i,0) * 100% / 3);transition:left var(--move) var(--ease)}
-@media (max-width:340px){.tabbar button{gap:5px;padding:0 4px}.tabbar button svg{width:20px;height:20px}}
+@media (max-width:359px){.tabbar button{gap:5px;padding:0 2px;font-size:13px}.tabbar button svg{width:19px;height:19px}}
 /* iPad and Mac (700 px wide and up): the same three tabs become a sidebar on the left, an icon rail up to 900 px and
    then with words, the mark at the top and Calls and setup at the bottom. --side-w is what the page keeps clear of it:
    its width while it shows, 0 when a call, the join screen or the ended screen fills the window. There is no bar at
@@ -1231,7 +1237,7 @@ try {
   <div class="tabpanel" id="tabTalk" data-tab="talk" role="tabpanel" aria-labelledby="tb-talk" hidden><div id="talkRoot"></div></div>
 
   <div class="tabpanel" id="tabPlans" data-tab="plans" role="tabpanel" aria-labelledby="tb-plans" hidden>
-    <header class="tabhead tabhead-row"><h1 class="display">Plans</h1><span class="hint" id="bShared" hidden>Shared with them</span><button type="button" class="rb tabhead-add" id="bPlanAdd" aria-label="Add a plan" aria-haspopup="dialog"><i data-icon="plus"></i></button></header>
+    <header class="tabhead tabhead-row"><h1 class="display">Plans</h1><span class="hint" id="bShared" hidden>Shared with them</span></header>
     <div class="boardin" id="boardMount"></div>
     <div hidden><div id="bHomeCount"></div></div><!-- the countdown waits here for its window -->
   </div>

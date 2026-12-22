@@ -324,12 +324,17 @@
     return { sec, sum, body };
   }
   // A "Show 4 more" / "Done (3)" fold that stays open or shut across refreshes.
-  function fold(key, label, kids) {
+  function fold(key, label, kids, end) {
     const open = !!S.folds[key];
-    const wrap = h('div', { class: 'bb-fold' + (open ? ' bb-open' : '') });
-    wrap.append(h('button', { type: 'button', class: 'bb-fold-btn', 'aria-expanded': String(open), 'data-fold': key, onclick: () => { S.folds[key] = !S.folds[key]; render(); } },
-      open ? label[1] : label[0], h('span', { html: I.chev })));
-    if (open) wrap.append(...[].concat(kids));
+    const wrap = h('div', { class: 'bb-fold' + (open ? ' bb-open' : '') + (end ? ' bb-fold-end' : '') });
+    const btn = h('button', { type: 'button', class: 'bb-fold-btn', 'aria-expanded': String(open), 'data-fold': key, onclick: () => {
+      const own = btn.closest('.bb-fold'), was = own.previousElementSibling; // closing a long list from its end: back to where it folds
+      S.folds[key] = !S.folds[key]; render();
+      const x = document.querySelector('.bboard [data-fold="' + key + '"]') || document.querySelector('[data-fold="' + key + '"]');
+      if (x) { x.focus({ preventScroll: true }); if (end && was && !S.folds[key]) x.scrollIntoView({ block: 'nearest', behavior: reduced() ? 'auto' : 'smooth' }); }
+    } }, open ? label[1] : label[0], h('span', { html: I.chev }));
+    if (open && end) wrap.append(...[].concat(kids), btn);
+    else { wrap.append(btn); if (open) wrap.append(...[].concat(kids)); }
     return wrap;
   }
 
@@ -560,7 +565,7 @@
         h('span', { html: I.plus }), h('span', { text: 'Add an event' }));
       ui.calAddOn = (t) => { when.set(t, true); form.hidden = false; open.hidden = true; title.focus(); };
       if (S.split) {
-        // tabs: a new plan is a sheet (the round add button, a tap on a free day, or "Add a plan" under the list)
+        // tabs: a new plan is a sheet (the round button while the bar is empty, or a tap on a free day)
         form.hidden = false;
         form.querySelector('[type=submit]').textContent = 'Add to plans';
         form.querySelector('[type=submit]').className = 'bb-btn bb-primary bb-wide';
@@ -571,22 +576,28 @@
         ui.planOpen = (t) => { when.set(t == null ? null : t, t != null); title.value = ''; sheetOpen('New plan', form, title); };
         ui.calAddOn = (t) => ui.planOpen(t);
         ui.week = h('div', { class: 'bb-cal bb-card', role: 'group', 'aria-label': 'Calendar' });
-        ui.calAdd = h('button', { type: 'button', class: 'bb-btn bb-quiet bb-wide bb-cal-add', onclick: () => ui.planOpen() }, h('span', { html: I.plus }), h('span', { text: 'Add a plan' }));
-        s.body.append(ui.week, ui.calList, ui.calAdd);
+        s.body.append(ui.week, ui.calList);
       } else s.body.append(ui.calList, open, form);
     }
 
     // Say it: one sentence becomes to-dos, events or a countdown (the keyboard's mic does the listening).
     {
       const inp = h('input', { type: 'text', class: 'bb-in', maxlength: 300, placeholder: 'Say it: dinner Friday 7pm', 'aria-label': 'Add by saying it', autocomplete: 'off', autocapitalize: 'sentences', enterkeyhint: 'send' });
-      const go = h('button', { type: 'submit', class: 'bb-btn bb-primary bb-add-btn', 'aria-label': 'Add it' }, h('span', { html: I.plus }), h('span', { class: 'bb-add-word', text: 'Add' }));
+      const go = h('button', { type: 'submit', class: 'bb-btn bb-primary bb-add-btn', 'aria-label': S.split ? 'New plan' : 'Add it' }, h('span', { html: I.plus }), h('span', { class: 'bb-add-word', text: 'Add' }));
       ui.talkIn = inp; ui.talkGo = go;
       ui.talk = h('form', { class: 'bb-add bb-talk', onsubmit: (e) => {
         e.preventDefault();
         const t = inp.value.trim();
-        if (!t) { inp.focus(); return; }
-        talk(t);
+        if (t) talk(t);
+        else if (S.split && !typed) ui.planOpen();
+        else inp.focus();
       } }, inp, go);
+      // the return key on an empty line does nothing; the round button opens the New plan window
+      let typed = false;
+      inp.addEventListener('keydown', (e) => { typed = e.key === 'Enter'; });
+      inp.addEventListener('keyup', () => { typed = false; });
+      const goSays = () => go.setAttribute('aria-label', S && S.split && !inp.value.trim() ? 'New plan' : 'Add it');
+      inp.addEventListener('input', goSays); ui.talkSays = goSays;
     }
 
     ui.status = h('p', { class: 'bb-status', role: 'status' });
@@ -649,8 +660,6 @@
     ui.pTop = h('div', { class: 'bb-ptop' });
     ui.pGrid = h('div', { class: 'bb-grid' }, h('div', { class: 'bb-col' }, secs.cal.sec), h('div', { class: 'bb-col' }, secs.todo.sec));
     put('plans', ui.pTop, ui.pGrid, ui.status, ui.talk);
-    const add = document.getElementById('bPlanAdd');
-    if (add && !add.dataset.wired) { add.dataset.wired = '1'; add.addEventListener('click', () => { if (S && S.ui && S.ui.planOpen) S.ui.planOpen(); }); }
     // Hearts: their latest note, one big button, the week, and the row to every note and photo
     put('hearts', secs.think.sec);
     put('note', ui.note);
@@ -793,7 +802,7 @@
         if (me !== S) return;
         accept(j.board);
         if (j.added && j.added.length) {
-          if (S.ui.talkIn.value.trim() === t) S.ui.talkIn.value = '';
+          if (S.ui.talkIn.value.trim() === t) { S.ui.talkIn.value = ''; S.ui.talkSays(); }
           const undo = j.undo || [];
           note('Added ' + j.added.map(said).join(', and ') + '.', undo.length ? { label: 'Undo', fn: () => undo.forEach((o) => send(o, 'the undo')) } : null);
         } else note(j.reply || 'Nothing to add in that. Try a day, a time or a thing to do.');
@@ -978,7 +987,7 @@
       else if (!open.length) ui.todoList.append(h('p', { class: 'bb-empty', text: S.loaded ? (done.length ? 'All done. Lovely.' : 'Nothing on the list yet.') : '' }));
       else {
         ui.todoList.append(h('div', { class: 'bb-list' }, open.slice(0, SHOW_TODOS).map(row)));
-        if (open.length > SHOW_TODOS) ui.todoList.append(fold('todoMore', ['Show ' + (open.length - SHOW_TODOS) + ' more', 'Show fewer'], h('div', { class: 'bb-list' }, open.slice(SHOW_TODOS).map(row))));
+        if (open.length > SHOW_TODOS) ui.todoList.append(fold('todoMore', ['Show ' + (open.length - SHOW_TODOS) + ' more', 'Show fewer'], h('div', { class: 'bb-list' }, open.slice(SHOW_TODOS).map(row)), true));
       }
       if (done.length) ui.todoList.append(fold('done', ['Done (' + done.length + ')', 'Hide done'], h('div', { class: 'bb-list' }, done.map(row))));
       }
@@ -1083,9 +1092,9 @@
     const title = fmt('UTC', { month: 'long', year: 'numeric' }).format(mid);
     const arrow = (d, label, n, off) => h('button', { type: 'button', class: 'bb-cal-go', 'aria-label': label, disabled: off, onclick: () => go(n), html: svg(d) });
     const head = h('div', { class: 'bb-cal-head' },
+      h('h2', { class: 'bb-cal-title', 'aria-live': 'polite', text: title }),
+      idx === nowIdx ? null : h('button', { type: 'button', class: 'bb-cal-today', onclick: () => go(nowIdx - idx), text: 'Today' }),
       arrow('chevl', 'Previous month', -1, idx <= nowIdx - CAL_BACK),
-      h('p', { class: 'bb-cal-title', 'aria-live': 'polite', text: title }),
-      idx === nowIdx ? h('span', { class: 'bb-cal-gap' }) : h('button', { type: 'button', class: 'bb-cal-today', onclick: () => go(nowIdx - idx), text: 'Today' }),
       arrow('chev', 'Next month', 1, idx >= nowIdx + CAL_AHEAD));
     // Weeks start on Monday.
     const names = [];
@@ -1099,7 +1108,7 @@
       const k = keyOf(noon, 'UTC');
       const past = k < today, plans = has.has(k);
       const long = fmt('UTC', { weekday: 'long', day: 'numeric', month: 'long' }).format(noon);
-      cells.push(h('button', { type: 'button', class: 'bb-cal-day' + (k === today ? ' bb-today' : '') + (plans ? ' bb-has' : '') + (past ? ' bb-past' : ''),
+      cells.push(h('button', { type: 'button', class: 'bb-cal-day' + (k === today ? ' bb-today' : '') + (past ? ' bb-past' : ''),
         'aria-label': long + (k === today ? ', today' : '') + (plans ? ', has plans' : ''), 'data-key': k, onclick: () => {
           dayTap(k, y, mo, d, plans, past);
         } }, h('span', { class: 'bb-dn', text: String(d) }), dotsFor(by[k])));
@@ -1111,7 +1120,7 @@
   function thRows(rest, row) {
     const more = rest.length - SHOW_THINKS;
     return [h('div', { class: 'bb-list' }, rest.slice(0, SHOW_THINKS).map(row)),
-      more > 0 ? fold('thinkMore', ['Show earlier hearts (' + more + ')', 'Hide earlier hearts'], S.folds.thinkMore ? h('div', { class: 'bb-list' }, rest.slice(SHOW_THINKS).map(row)) : []) : null].filter(Boolean);
+      more > 0 ? fold('thinkMore', ['Show earlier hearts (' + more + ')', 'Hide earlier hearts'], S.folds.thinkMore ? h('div', { class: 'bb-list' }, rest.slice(SHOW_THINKS).map(row)) : [], true) : null].filter(Boolean);
   }
   // Hearts (tabs): today's count in the heading, the week as dots in each person's colour, and the row to every
   // note and photo. With no hearts at all: the two of you, one sentence, and the big button.
@@ -1166,7 +1175,7 @@
     const kids = [];
     if (withWords.length) kids.push(h('div', { class: 'bb-list' }, withWords.slice(0, 30).map(row)));
     else kids.push(h('p', { class: 'bb-hint', text: 'No notes or photos yet. Add one under Send a heart.' }));
-    if (withWords.length > 30) kids.push(fold('notesMore', ['Show earlier notes (' + (withWords.length - 30) + ')', 'Hide earlier notes'], S.folds.notesMore ? h('div', { class: 'bb-list' }, withWords.slice(30).map(row)) : []));
+    if (withWords.length > 30) kids.push(fold('notesMore', ['Show earlier notes (' + (withWords.length - 30) + ')', 'Hide earlier notes'], S.folds.notesMore ? h('div', { class: 'bb-list' }, withWords.slice(30).map(row)) : [], true));
     if (b.thinks.length) kids.push(fold('thinkAll', ['Every heart (' + b.thinks.length + ')', 'Hide every heart'], S.folds.thinkAll ? thRows(b.thinks, row) : []));
     const fk = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.fold : '';
     box.replaceChildren(...kids);
@@ -1261,13 +1270,12 @@
       if (S.loaded) kids.push(emptyPat('', 'Nothing planned yet. Add the next time you will see each other.', 'Add a plan', () => ui.planOpen()));
     } else {
       kids.push(h('div', { class: 'bb-list' }, list.slice(0, SHOW).map((e) => row(e))));
-      if (list.length > SHOW) kids.push(fold('calMore', ['Show ' + (list.length - SHOW) + ' more', 'Show fewer'], h('div', { class: 'bb-list' }, list.slice(SHOW).map((e) => row(e)))));
+      if (list.length > SHOW) kids.push(fold('calMore', ['Show ' + (list.length - SHOW) + ' more', 'Show fewer'], h('div', { class: 'bb-list' }, list.slice(SHOW).map((e) => row(e))), true));
     }
     if (past.length) kids.push(fold('past', ['Past (' + past.length + ')', 'Hide past'], h('div', { class: 'bb-list bb-past' }, past.slice(0, 30).map((e) => row(e, true)))));
     ui.calList.classList.add('bb-card', 'bb-plist');
     ui.calList.classList.toggle('bb-none', !list.length);
     ui.calList.replaceChildren(...kids);
-    ui.calAdd.hidden = !list.length;
   }
   function todoSplit(open, done) {
     const ui = S.ui;
@@ -1287,7 +1295,7 @@
     } else {
       ui.todoForm.hidden = false;
       ui.todoList.append(h('div', { class: 'bb-list' }, open.slice(0, SHOW_TODOS).map(row)));
-      if (open.length > SHOW_TODOS) ui.todoList.append(fold('todoMore', ['Show ' + (open.length - SHOW_TODOS) + ' more', 'Show fewer'], h('div', { class: 'bb-list' }, open.slice(SHOW_TODOS).map(row))));
+      if (open.length > SHOW_TODOS) ui.todoList.append(fold('todoMore', ['Show ' + (open.length - SHOW_TODOS) + ' more', 'Show fewer'], h('div', { class: 'bb-list' }, open.slice(SHOW_TODOS).map(row)), true));
     }
     ui.todoDone.replaceChildren();
     if (done.length) ui.todoDone.append(fold('done', [done.length + ' done', 'Hide done'], h('div', { class: 'bb-list' }, done.map(row))));
@@ -1531,26 +1539,21 @@
 .bb-meet-heart svg{width:100%;height:100%}
 .bb-tabs .bb-label{font:var(--caption);color:var(--ink-2)}
 /* Plans: the month (the week and the rest are under "Plans (tabs)" below) */
-/* the month calendar */
-.bb-tabs .bb-cal{margin:0 0 6px}
-.bb-tabs .bb-cal-head{display:flex;align-items:center;gap:6px;margin:0 0 8px}
-.bb-tabs .bb-cal-title{flex:1;margin:0;font:var(--headline)}
-.bb-tabs .bb-cal-gap{width:0}
-.bb-tabs .bb-cal-go{width:44px;height:44px;min-width:44px;border-radius:50%;display:grid;place-items:center;background:var(--fill);color:var(--ink)}
+/* the month calendar: each day drawn as in the week (a round today, a dot for each of you with a plan) */
+.bb-tabs .bb-cal-head{display:flex;align-items:center;gap:2px;min-height:44px;padding:0 0 0 6px}
+.bb-tabs .bb-cal-title{flex:1;min-width:0;font:var(--headline)}
+.bb-tabs .bb-cal-go{width:44px;height:44px;min-width:44px;border-radius:50%;display:grid;place-items:center;color:var(--ink-2)}
 .bb-tabs .bb-cal-go svg{width:20px;height:20px}
 .bb-tabs .bb-cal-go:disabled{opacity:.3}
-.bb-tabs .bb-cal-today{min-height:44px;padding:0 14px;border-radius:var(--round);background:var(--fill);color:var(--ink);font:var(--callout);font-weight:600}
-.bb-tabs .bb-cal-names,.bb-tabs .bb-cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
-.bb-tabs .bb-cal-names{margin:0 0 4px;font:var(--caption);color:var(--ink-2);text-align:center}
-@media (max-width:400px){.bb-tabs .bb-cal-names,.bb-tabs .bb-cal-grid{gap:2px}}
-.bb-tabs .bb-cal-day{position:relative;height:46px;min-width:0;border-radius:var(--r2);background:var(--surface-2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;transition:transform var(--press) var(--ease)}
+.bb-tabs .bb-cal-today{min-height:44px;padding:0 10px;font:var(--callout);font-weight:600;color:var(--ink)}
+.bb-tabs .bb-cal-names,.bb-tabs .bb-cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
+.bb-tabs .bb-cal-names{padding:2px 0;font:var(--caption);color:var(--ink-3);text-align:center}
+.bboard.bb-tabs .bb-cal-day{min-width:0;height:48px;display:flex;flex-direction:column;align-items:center;gap:2px;transition:transform var(--press) var(--ease)}
 .bb-tabs .bb-cal-day:active{transform:scale(.95)}
-.bb-tabs .bb-cal-day.bb-past{background:transparent;color:var(--ink-2)}
-.bb-tabs .bb-dn{font:var(--headline)}
-.bb-tabs .bb-wdot{width:6px;height:6px;border-radius:50%;background:transparent}
-.bb-tabs .bb-cal-day.bb-has{box-shadow:inset 0 0 0 1.5px var(--ink-3)}
-.bb-tabs .bb-cal-day.bb-has .bb-wdot{background:var(--them)}
-.bb-tabs .bb-cal-day.bb-today{background:var(--ink);color:var(--bg)}
+.bb-tabs .bb-dn{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;font:var(--headline);font-variant-numeric:tabular-nums}
+.bb-tabs .bb-cal-day.bb-past .bb-dn{color:var(--ink-3)}
+.bb-tabs .bb-cal-day.bb-today .bb-dn{background:var(--ink);color:var(--bg)}
+@media (hover:hover){.bb-tabs .bb-cal-go:not(:disabled):hover,.bb-tabs .bb-cal-day:not(.bb-today):hover .bb-dn,.bb-tabs .bb-wday:not(.bb-today):hover b{background:var(--fill)}}
 .bb-tabs .bb-day.bb-flash{animation:bb-flash var(--arrive) var(--ease)}
 @keyframes bb-flash{0%,100%{background:transparent}30%{background:var(--fill)}}
 .bb-tabs .bb-day{border-radius:var(--r2)}
@@ -1601,7 +1604,7 @@
 .bb-tabs .bb-cal.bb-card{margin:0;padding:12px 12px 8px}
 .bb-tabs .bb-week-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 6px 4px}
 .bb-tabs .bb-week-head h2{font:var(--headline)}
-.bboard.bb-tabs .bb-month-go{display:inline-flex;align-items:center;gap:2px;min-height:44px;padding:0 6px;font:var(--caption);color:var(--ink-2)}
+.bboard.bb-tabs .bb-month-go{display:inline-flex;align-items:center;gap:2px;min-height:44px;padding:0 6px;border-radius:var(--r2);font:var(--caption);color:var(--ink-2)}
 .bboard.bb-tabs .bb-month-go svg{width:18px;height:18px}
 .bb-tabs .bb-up svg{transform:rotate(180deg)}
 .bb-tabs .bb-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
@@ -1614,21 +1617,27 @@
 .bb-tabs .bb-pdots i{display:block;width:6px;height:6px;border-radius:50%}
 .bb-tabs .bb-p-mo{background:var(--mo)}
 .bb-tabs .bb-p-semal{background:var(--semal)}
-.bb-tabs .bb-cal-day.bb-today .bb-pdots i{box-shadow:0 0 0 1px var(--bg)}
 /* the plans: title, both times in one line, the day on the right */
 .bb-tabs .bb-plist{gap:0;padding:0;overflow:hidden}
 .bb-tabs .bb-plist.bb-none{padding:4px 0}
 .bb-tabs .bb-plist > .bb-fold,.bb-tabs [data-sec=todo] .bb-fold{border-top:1px solid var(--line);padding:0 8px 0 16px}
 .bb-tabs .bb-plist > .bb-fold > .bb-list,.bb-tabs [data-sec=todo] .bb-fold > .bb-list{margin:0 -8px 0 -16px}
-.bboard.bb-tabs .bb-plist .bb-fold-btn,.bboard.bb-tabs [data-sec=todo] .bb-fold-btn{width:100%;justify-content:space-between;min-height:52px;padding:0;font:var(--callout);color:var(--ink-2)}
+.bboard.bb-tabs .bb-plist .bb-fold-btn,.bboard.bb-tabs [data-sec=todo] .bb-fold-btn{width:calc(100% + 24px);margin:0 -8px 0 -16px;justify-content:space-between;min-height:52px;padding:0 12px 0 16px;font:var(--callout);color:var(--ink-2)}
 .bb-tabs .bb-fold-btn .bb-chev{transform:none}
+/* the rest of a long list: the same hairline as between its rows, so an open list reads as one */
+.bb-tabs .bb-list-wrap{gap:0}
+.bb-tabs .bb-plist > .bb-fold-end,.bb-tabs [data-sec=todo] .bb-fold-end{position:relative;border-top:0}
+.bb-tabs .bb-fold-end::before,.bb-tabs .bb-fold-end.bb-open > .bb-fold-btn::before{content:"";position:absolute;z-index:2;left:16px;right:0;top:0;height:1px;background:var(--line)}
+.bb-tabs .bb-fold-end > .bb-fold-btn{position:relative}
+/* in the dark a card's edge is a fine line, and it runs over the rows too */
+.dark .bb-tabs :is(.bb-plist,[data-sec=todo]).bb-card{position:relative;box-shadow:none}
+.dark .bb-tabs :is(.bb-plist,[data-sec=todo]).bb-card::after{content:"";position:absolute;inset:0;z-index:3;border-radius:inherit;box-shadow:var(--e1);pointer-events:none}
 .bb-tabs .bb-fold.bb-open > .bb-fold-btn .bb-chev{transform:rotate(180deg)}
 .bb-tabs .bb-pbar{width:4px;align-self:stretch;border-radius:var(--round);flex:none}
 .bb-tabs .bb-dayw{font:var(--caption);color:var(--ink-2);white-space:nowrap;padding-top:3px}
 .bb-tabs .bb-prow .bb-face{align-items:flex-start;padding:12px 16px}
 .bb-tabs .bb-old .bb-ev-title{color:var(--ink-2)}
 .bb-tabs .bb-old .bb-pbar{opacity:.4}
-.tabpanel .bb-cal-add{display:none}
 /* a row you swipe: Delete waits underneath */
 .bb-tabs .bb-swipe{position:relative;overflow:hidden;border-radius:0}
 .bboard.bb-tabs .bb-del{position:absolute;top:0;right:0;bottom:0;width:96px;display:grid;place-items:center;background:var(--end-fill);color:var(--on-end);font:var(--headline)}

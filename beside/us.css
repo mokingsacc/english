@@ -78,7 +78,7 @@ body[data-tab=home] .shell .tabpill{background:var(--g);box-shadow:var(--g-line)
 .hs-quick .pic,.ush-tile .pic,.ush-does .pic{transition:transform .28s var(--ease)}
 .hs-quick button:active .pic,.ush-tile:active .pic,.ush-does button:active .pic{transform:scale(.9)}
 .hs-quick .sent .pic{animation:beat .7s var(--ease) 2}
-@media (max-width:359px){.hs-quick{padding:0 4px}.hs-quick .pic{width:42px;height:42px}}
+@media (max-width:359px){.hs-quick{padding:0 4px}.hs-quick .pic{width:42px;height:42px}.hs-pill{gap:5px;padding:0 11px 0 6px;font-size:14px}.hs-news{padding:2px 12px;gap:6px}}
 .hs-over,.hs-tags{position:absolute;inset:0;pointer-events:none;overflow:hidden}
 .hs-over > button,.hs-tags > button{pointer-events:auto}
 .hs-top{position:absolute;top:0;left:0;right:0;display:flex;align-items:flex-start;gap:12px;padding:max(16px,calc(env(safe-area-inset-top) + 8px)) 16px 0 22px;pointer-events:none}
@@ -401,7 +401,7 @@ img.noimg{visibility:hidden}
 .ush-tile{position:relative;min-width:0;padding:10px 2px 10px;border-radius:20px;background:var(--fill);display:flex;flex-direction:column;align-items:center;gap:5px;text-align:center;transition:background-color var(--press)}
 .ush-tile b{font:600 12.5px/16px var(--font-ui);max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .ush-tile .new{position:absolute;top:9px;right:9px;width:10px;height:10px}
-@media (max-width:359px){.ush-tile b{font-size:11.5px;letter-spacing:-.01em}}
+@media (max-width:359px){.ush-tiles{gap:6px}.ush-tile{padding:10px 0}.ush-tile b{font-size:11.5px;letter-spacing:-.01em}}
 @media (hover:hover){.ush-tile:hover{background:var(--fill-2)}}
 .group{border-radius:20px;background:var(--fill);box-shadow:none}
 .group > * + *{position:relative}
