@@ -210,6 +210,8 @@ test('turning a leg a few degrees builds a tighter corner, and the warning shows
     assert.ok(warn, 'the shape check warns once a corner is built tighter');
     assert.ok(await notes() > 0, 'the warning shows under the check without opening it');
     const note = await page.locator('.ck-wrap:has(.ck-row[data-check="geometry"]) .ck-notes .ck-it').first().textContent();
+    await page.locator('.tree .tr', { hasText: 'Checks' }).first().locator('.tw').click();
+    await settle(page);
     const tree = await page.locator('.tree .tr .tl').allTextContents();
     assert.ok(tree.includes(note), 'the tree lists the note under the check');
   } finally { await close(); }

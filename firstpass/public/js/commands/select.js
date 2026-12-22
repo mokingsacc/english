@@ -22,7 +22,7 @@ const qselect = {
   description: 'Selects every object of a kind, on a layer, or with certain words.',
   ribbon: [{ tab: 'home', panel: 'Utilities', label: 'Quick Select', icon: 'quickSelect' }],
   menu: { when: 'any', label: 'Quick Select...' },
-  transparent: true,
+  transparent: 'word',
   async run(ctx) { ctx.ui.dialogs.quickSelect(); },
 };
 const similar = {
@@ -40,7 +40,7 @@ const similar = {
     ctx.echo(`${like.length} selected.`, 'done');
   },
 };
-const settings = (name, aliases, description) => ({ name, aliases, description, transparent: true, async run(ctx) { ctx.ui.dialogs.draftingSettings(); } });
+const settings = (name, aliases, description) => ({ name, aliases, description, transparent: 'word', async run(ctx) { ctx.ui.dialogs.draftingSettings(); } });
 
 export default [select, qselect, similar,
   settings('OSNAP', ['OS'], 'Sets which places the cursor snaps to.'),

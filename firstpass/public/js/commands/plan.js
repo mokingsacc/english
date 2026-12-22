@@ -4,7 +4,7 @@ export default {
   name: 'PLAN',
   aliases: [],
   description: 'Shows the drawing from above, north up, in place of the 3D view.',
-  transparent: true,
+  transparent: 'word',
   noRepeat: true,
   ribbon: [{ tab: 'view', panel: 'Views', label: 'Plan', icon: 'plan', size: 'large' }],
   async run(ctx) {

@@ -45,7 +45,7 @@ export function pick3(scene, camera, sx, sy, { tol = PICK_PX, gripTol = GRIP_PX,
     cands.sort((a, b) => (Math.abs(a.d - b.d) > 0.75 ? a.d - b.d : a.depth - b.depth));
     for (const c of cands.slice(0, 12)) {
       const h = hitSurface(scene, camera, c.x, c.y);
-      if (h && h.depth < c.depth * 0.995 - 0.1) continue;
+      if (h && h.depth < c.depth - pr.soft(c.depth) * 0.005 - 0.1) continue;
       const g = scene.grips.list[c.i];
       return { type: 'grip', id: g.id, path: g.path, index: g.index, grip: c.i, point: { x: g.x, y: g.y, z: g.z }, level: g.level, depth: c.depth, screen: { x: c.x, y: c.y } };
     }
@@ -56,9 +56,11 @@ export function pick3(scene, camera, sx, sy, { tol = PICK_PX, gripTol = GRIP_PX,
   // Lines and points by screen distance.
   const hit = hitSurface(scene, camera, sx, sy);
   let best = null;
+  const nearer = (a, b) => a.depth < b.depth - pr.soft(b.depth) * 0.01 - 0.05;
+  const better = (a, b) => !b || nearer(a, b) || (a.depth <= b.depth + pr.soft(b.depth) * 0.01 + 0.05 && a.d < b.d);
   const consider = (c) => {
-    if (hit && c.depth > hit.depth * 1.02 + 1) return;   // behind the surface the cursor is on
-    if (!best || c.depth < best.depth * 0.99 - 0.05 || (c.depth <= best.depth * 1.01 + 0.05 && c.d < best.d)) best = c;
+    if (hit && c.depth > hit.depth + pr.soft(hit.depth) * 0.02 + 1) return;   // behind the surface the cursor is on
+    if (better(c, best)) best = c;
   };
   const va = {}, vb = {};
   for (const item of (scene.pick && scene.pick.lines) || []) {
@@ -66,7 +68,7 @@ export function pick3(scene, camera, sx, sy, { tol = PICK_PX, gripTol = GRIP_PX,
     let mine = null;
     for (let i = 0; i < s.length; i += 6) {
       const r = segScreen(pr, s[i], s[i + 1], s[i + 2], s[i + 3], s[i + 4], s[i + 5], sx, sy, va, vb);
-      if (r && r.d <= tol && (!mine || r.depth < mine.depth * 0.99 - 0.05 || (r.depth <= mine.depth * 1.01 + 0.05 && r.d < mine.d))) mine = r;
+      if (r && r.d <= tol && better(r, mine)) mine = r;
     }
     if (mine) consider({ id: item.id, part: 'line', d: mine.d, depth: mine.depth, local: mine.local });
   }
@@ -243,17 +245,17 @@ function segScreen(pr, ax, ay, az, bx, by, bz, sx, sy, va, vb) {
   if (!ina) s0 = (lim - va.depth) / (vb.depth - va.depth);
   if (!inb) s1 = (lim - va.depth) / (vb.depth - va.depth);
   const at = (s) => ({ xc: va.xc + (vb.xc - va.xc) * s, yc: va.yc + (vb.yc - va.yc) * s, depth: va.depth + (vb.depth - va.depth) * s });
-  const p = at(s0), q = at(s1);
-  const px = pr.cx + (p.xc * pr.fp) / p.depth, py = pr.cy - (p.yc * pr.fp) / p.depth;
-  const qx = pr.cx + (q.xc * pr.fp) / q.depth, qy = pr.cy - (q.yc * pr.fp) / q.depth;
+  const p = at(s0), q = at(s1), pk = pr.k(p.depth), qk = pr.k(q.depth);
+  const px = pr.cx + p.xc * pk, py = pr.cy - p.yc * pk;
+  const qx = pr.cx + q.xc * qk, qy = pr.cy - q.yc * qk;
   const ex = qx - px, ey = qy - py, l2 = ex * ex + ey * ey;
   let u = l2 > 1e-12 ? ((sx - px) * ex + (sy - py) * ey) / l2 : 0;
   u = u < 0 ? 0 : u > 1 ? 1 : u;
   const d = Math.hypot(px + ex * u - sx, py + ey * u - sy);
-  // Perspective-correct place along the segment: 1/depth runs straight on screen.
-  const w = (1 - u) / p.depth + u / q.depth;
-  const s = s0 + (s1 - s0) * ((u / q.depth) / w);
-  const depth = 1 / w;
+  // The place along the segment: 1/depth runs straight on the screen, or the depth itself in a parallel picture.
+  const wp = pr.flat ? 1 : 1 / p.depth, wq = pr.flat ? 1 : 1 / q.depth, w = (1 - u) * wp + u * wq;
+  const v = (u * wq) / w, s = s0 + (s1 - s0) * v;
+  const depth = pr.flat ? p.depth + (q.depth - p.depth) * v : 1 / w;
   if (!fin(d) || !fin(depth)) return null;
   return { d, depth, local: [ax + (bx - ax) * s, ay + (by - ay) * s, az + (bz - az) * s] };
 }

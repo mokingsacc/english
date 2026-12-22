@@ -1,7 +1,7 @@
 // ZOOM (Z): real time (the cursor becomes a glass, and dragging it up or down zooms), a window picked in the drawing, a
 // scale factor ("2x" of the view as it is, "0.9" of the whole drawing), or the options of the CAD original. Object zooms
 // to the selection, or to what she picks at "Select objects:". In 3D the same options frame the view she looks from.
-const FLYOUT = [
+export const ZOOM_FLYOUT = [
   { label: 'Extents', icon: 'zoomExtents', args: ['E'] }, { label: 'Window', icon: 'zoomWindow', args: ['W'] },
   { label: 'Previous', icon: 'zoomPrevious', args: ['P'] }, { label: 'Realtime', icon: 'zoomRealtime', args: [''] },
   { label: 'All', icon: 'zoomAll', args: ['A'] }, { label: 'Scale', icon: 'zoomScale', args: ['S'] },
@@ -22,8 +22,9 @@ export default {
   name: 'ZOOM',
   aliases: ['Z'],
   description: 'Zooms to the whole drawing, a window, the selection or a scale, or by dragging.',
+  transparent: true,
   ribbon: [
-    { tab: 'view', panel: 'Navigate', label: 'Extents', icon: 'zoomExtents', size: 'large', args: ['E'], flyout: FLYOUT },
+    { tab: 'view', panel: 'Navigate', label: 'Extents', icon: 'zoomExtents', size: 'large', args: ['E'], flyout: ZOOM_FLYOUT },
     { tab: 'ctx-round', panel: 'General', label: 'Zoom to', icon: 'zoomObject', args: ['O'] },
     { tab: 'ctx-leg', panel: 'General', label: 'Zoom to', icon: 'zoomObject', args: ['O'] },
     { tab: 'ctx-obj', panel: 'General', label: 'Zoom to', icon: 'zoomObject', args: ['O'] },

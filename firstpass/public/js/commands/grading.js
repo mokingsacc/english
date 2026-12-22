@@ -9,7 +9,7 @@
 // Enter at a value keeps it as it is; the option Ground at a value leaves that one to the ground.
 // EXISTINGGROUND: the selected surface is the ground the roundabout is set on, in place of the one that was.
 import { paramFor, balanceElevation, groundOf, objectsOf } from '../engine/index.js';
-import { whole } from '../engine/format.js';
+import { whole, quadrant } from '../engine/format.js';
 import { wholeAnswer } from './export.js';
 
 const KEEP = Symbol('as it is');
@@ -26,7 +26,7 @@ function surfaceNow(ctx) {
 /** A number of hers for a parameter that may be left to the ground: undefined to keep what it is, null for the ground's. */
 async function askValue(ctx, path, now, text) {
   const p = paramFor(path);
-  const v = await ctx.number({ text: text || `Specify ${p.label.toLowerCase()}`, keywords: ['Ground'], def: now, defValue: KEEP, min: p.min, max: p.max, unit: p.unit, decimals: 2 });
+  const v = await ctx.number({ text: text || `Specify ${p.label.toLowerCase()}`, keywords: ['Ground'], def: p.bearing ? quadrant(now) : now, defValue: KEEP, min: p.min, max: p.max, unit: p.unit, decimals: 2, bearing: p.bearing });
   return v === KEEP ? undefined : v === 'Ground' ? null : v;
 }
 

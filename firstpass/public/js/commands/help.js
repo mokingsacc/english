@@ -3,6 +3,7 @@ export default {
   name: 'HELP',
   aliases: ['?', 'COMMANDS'],
   description: 'Lists every command with its short names.',
+  transparent: true,
   ribbon: [{ tab: 'manage', panel: 'Help', label: 'Commands', icon: 'help', size: 'large' }],
   async run(ctx) {
     ctx.echo('Commands (type the name or a short name, then Enter or Space):');

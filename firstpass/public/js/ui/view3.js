@@ -1,6 +1,7 @@
 // The 3D view in the drawing area (docs/design.md Phase 2, "5. Page, 3D view"): the same drawing as the plan view, in
-// three dimensions, switched with 3D and PLAN or the Plan and 3D buttons at the top right of the drawing (the choice is
-// remembered on this browser). It shares everything else with the plan view: the store's selection, the object drag
+// three dimensions, switched with 3D and PLAN, the words at the top left of the drawing (ui/viewport-controls.js) or the
+// compass (ui/compass.js); app/look.js holds the switch (the choice is remembered on this browser). It shares everything
+// else with the plan view: the store's selection, the object drag
 // (app/object-drag.js: one change on release, Claude's change mid drag held as in the plan view), the command line and
 // its prompts, the dynamic input box, Properties, Prospector, undo, the frame meter and Check myself.
 //
@@ -9,9 +10,9 @@
 // click takes away), as in the plan view; Esc clears; a double middle click shows everything; a double click opens
 // Properties; right click is the plan view's menu. Dragging a selected object's grip moves the point level with the
 // ground (draw3d/pick3.js levelPoint); holding Alt while dragging changes its elevation instead (levelChange); the box by
-// the cursor takes exact numbers. View buttons Top, Front, Side, Corner and Fit, and a vertical scale of 1, 2, 5 or 10
-// (a preference for this browser, the same for every project: heights are drawn taller, the numbers shown stay true). A
-// running command's prompt takes a click here too: a point on the surface under the cursor (with its elevation), a grip
+// the cursor takes exact numbers. The visual style (draw3d/styles.js), a parallel or a perspective picture and a vertical
+// scale of 1, 2, 5 or 10 are preferences for this browser, the same for every project (heights are drawn taller, the
+// numbers shown stay true). While 3DORBIT runs, a left drag turns the view wherever it starts. A running command's prompt takes a click here too: a point on the surface under the cursor (with its elevation), a grip
 // or, with object snap on, an object's point (with its own elevation, none when it has none), anywhere else the plan
 // place only (draw3d/pick3.js promptPoint); or an object, a leg or the roundabout, one at a time or for "Select
 // objects:". Windows and lassos are drawn in the plan view.
@@ -21,7 +22,7 @@
 // app/view3-scene.js (only when the drawing changes; a grip drag builds only the moving piece) and drawn by
 // draw3d/index.js createView3: WebGL2, or the lines-only drawer with one plain line saying why.
 //   const v3 = createView3Panel(app, viewportEl);  v3.show()  v3.hide()  v3.frame(F, { sketch, ghost })  v3.active()
-import { createView3, createCamera3, pick3, pointUnder, levelPoint, levelChange, gripSetsShown, promptPoint, levelsIn, VIEWS, VSCALES, NOTES } from '../draw3d/index.js';
+import { createView3, createCamera3, pick3, pointUnder, levelPoint, levelChange, gripSetsShown, promptPoint, levelsIn, VIEWS, VSCALES, STYLES, FIRST_STYLE, NOTES } from '../draw3d/index.js';
 import { createScene3Feeder } from '../app/view3-scene.js';
 import { wheelFactor, pinchFactor, dragZoom } from '../draw/camera.js';
 import { prefs } from '../app/prefs.js';
@@ -32,8 +33,6 @@ import { boxWithObjects } from '../app/object-scene.js';
 import { h, setText } from './dom.js';
 
 const MOVE_PX = 4, DBL_MS = 420;
-export const VIEW_ORDER = ['top', 'front', 'side', 'corner'];
-export const SCALE_WORDS = { 1: 'True', 2: '2 times', 5: '5 times', 10: '10 times' };
 const plural = (n, one, many = `${one}s`) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
 
 /** The selection key of what pick3 found: an object's 'obj:<id>', or a draped line's own 'round' or 'leg:<id>'. */
@@ -44,23 +43,17 @@ export function createView3Panel(app, host) {
   const canvas = h('canvas', { id: 'canvas3', class: 'v3 v3-canvas', tabindex: '0', 'aria-label': '3D view of the drawing. Drag to turn it, use the wheel to zoom, click to select, drag a grip to move a point.' });
   const labels = h('canvas', { class: 'v3 v3-labels', 'aria-hidden': 'true' });
   const note = h('div', { class: 'v3 v3-note', role: 'status', hidden: true });
-  // The one button that switches the drawing area, shown in both views.
-  const planBtn = h('button', { type: 'button', class: 'vw-btn', 'aria-pressed': 'true', 'data-view-mode': 'plan', 'data-tip': 'Plan view (PLAN)', 'data-tip-text': 'The drawing from above, north up.', text: 'Plan' });
-  const btn3 = h('button', { type: 'button', class: 'vw-btn', 'aria-pressed': 'false', 'data-view-mode': '3d', 'data-tip': '3D view (3D)', 'data-tip-text': 'The drawing in three dimensions. Drag to turn it.', text: '3D' });
-  const viewBtns = VIEW_ORDER.map((v) => h('button', { type: 'button', class: 'vw-btn v3-only', 'data-view': v, 'data-tip': `${VIEWS[v].label} view`, 'data-tip-text': viewTip(v), text: VIEWS[v].label }));
-  const fitBtn = h('button', { type: 'button', class: 'vw-btn v3-only', 'data-view': 'fit', 'data-tip': 'Fit', 'data-tip-text': 'Shows the whole drawing, keeping the angle you look from.', text: 'Fit' });
-  const scaleSel = h('select', { class: 'vw-scale', 'aria-label': 'Vertical scale' }, VSCALES.map((s) => h('option', { value: String(s), text: SCALE_WORDS[s] })));
-  const scaleBox = h('label', { class: 'vw-scale-box v3-only', 'data-tip': 'Vertical scale', 'data-tip-text': 'Draws heights taller so gentle ground shows. The elevations and numbers you read stay true.' }, h('span', { text: 'Vertical scale' }), scaleSel);
-  const bar = h('div', { class: 'vw-bar', role: 'toolbar', 'aria-label': 'View' }, ...viewBtns, fitBtn, scaleBox, h('span', { class: 'vw-switch', role: 'group' }, planBtn, btn3));
-  host.append(canvas, labels, note, bar);
+  host.append(canvas, labels, note);
 
   /** The vertical scale chosen on this browser: one for every project, and another tab may have chosen it since. */
   const savedScale = () => { const s = prefs.get('view3.vscale', 1); return VSCALES.includes(s) ? s : 1; };
-  const camera = createCamera3({ vscale: savedScale() });
-  scaleSel.value = String(camera.vscale);
+  const savedStyle = () => { const s = prefs.get('view3.style', FIRST_STYLE); return STYLES[s] ? s : FIRST_STYLE; };
+  const camera = createCamera3({ vscale: savedScale(), parallel: prefs.get('view3.parallel', true) !== false });
+  let style = savedStyle();
   const feeder = createScene3Feeder(app.shapes);
   let view = null, on = false, scene = null, fittedFor = null, saveTimer = 0, lastMiddle = 0;
-  let wanted = null, homeOf = null;              // a view asked for before the first frame built the scene: 'fit', 'top', ...
+  // What was asked of the view before the first frame built the scene (fit, a named view, the plan view's place): done then.
+  let wanted = [], homeOf = null, drawn = false;   // drawn: a frame has been drawn since the view was shown
   let drag = null;                // { mode: 'orbit' | 'pan' | 'left' | 'grip', ... }; a middle drag while a grip follows the
                                   // cursor holds that grip as drag.resume and gives it back on release
   let cursor = null;              // { sx, sy, x, y, z } the point under the cursor
@@ -69,16 +62,12 @@ export function createView3Panel(app, host) {
   const views = [];               // ZOOM Previous in 3D
   const stats = { frames: 0, draws: [], kind: null };
 
-  function viewTip(v) {
-    return { top: 'Looks straight down, north up.', front: 'Looks north, level with the ground.', side: 'Looks west, level with the ground.', corner: 'Looks north-east from above, from the south-west corner.' }[v];
-  }
-
   // ---------------------------------------------------------------- showing and drawing
 
   function ensureView() {
     if (view) return view;
     view = createView3(canvas, {
-      overlay: labels,
+      overlay: labels, style,
       onFrame: () => app.request('view'),
       onSwitch: (kind, why) => { stats.kind = kind; if (kind === 'wire') app.echo(why, 'note'); else app.echo('Shaded 3D is back: the graphics card is drawing again.', 'note'); app.request('view'); },
     });
@@ -88,10 +77,9 @@ export function createView3Panel(app, host) {
 
   function show({ quiet = false } = {}) {
     ensureView();
+    if (!on) drawn = false;
     on = true;
     host.classList.add('is3d');
-    planBtn.setAttribute('aria-pressed', 'false');
-    btn3.setAttribute('aria-pressed', 'true');
     view.resize();
     app.request('view');
     if (!quiet && view.note) app.echo(view.note, 'note');
@@ -103,8 +91,6 @@ export function createView3Panel(app, host) {
     cancelDrag(true);
     on = false;
     host.classList.remove('is3d');
-    planBtn.setAttribute('aria-pressed', 'true');
-    btn3.setAttribute('aria-pressed', 'false');
     note.hidden = true;
     saveCamera();
   }
@@ -112,7 +98,7 @@ export function createView3Panel(app, host) {
   const projectId = () => { const p = app.store.get().project; return p ? p.id || 'sample' : null; };
 
   /**
-   * The camera for this project: the one she left it at on this browser, else a corner view framed as the plan view's
+   * The camera for this project: the one she left it at on this browser, else SW Isometric framed as the plan view's
    * first view is (the roundabout itself and the objects, model-index.js firstView), with every level in it.
    */
   function placeCamera(s, F) {
@@ -123,7 +109,7 @@ export function createView3Panel(app, host) {
     if (saved && restoreCam(saved)) { homeFrom(s); return; }
     const ix = indexOf(F.shown);
     const b = ix ? boxWithObjects(ix.firstView, app.objects(), app.shapes) : null;
-    camera.view('corner', b ? { x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1, z0: s.bounds.z0, z1: s.bounds.z1 } : s.bounds);
+    camera.view('sw', b ? { x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1, z0: s.bounds.z0, z1: s.bounds.z1 } : s.bounds);
     homeFrom(s);
   }
   /** Keeps the camera's sense of the drawing's size (its far plane, how far she can wander) without moving it. */
@@ -134,8 +120,8 @@ export function createView3Panel(app, host) {
     camera.restore(keep);
   }
 
-  /** A saved camera put back, keeping the vertical scale chosen on this browser (the list shows it; one for every project). */
-  function restoreCam(v) { return !!v && camera.restore({ ...v, vscale: camera.vscale }); }
+  /** A saved camera put back, keeping the vertical scale and the kind of picture chosen on this browser for every project. */
+  function restoreCam(v) { return !!v && camera.restore({ ...v, vscale: camera.vscale, parallel: camera.parallel }); }
 
   function saveCamera() { const pid = projectId(); if (pid && fittedFor === pid) prefs.set(`view3.cam.${pid}`, camera.save()); }
   function saveSoon() { clearTimeout(saveTimer); saveTimer = setTimeout(saveCamera, 400); }
@@ -148,12 +134,13 @@ export function createView3Panel(app, host) {
     scene = feeder.build({ project: st.project, selection: st.selection, draft: st.objectDraft, result: F.shown, grading: F.grading, turns: F.turns || [], drive: driving, display: st.display, layers: F.layers, sketch, ghost });
     view.size(camera);
     placeCamera(scene, F);
-    if (scaleSel.value !== String(camera.vscale)) scaleSel.value = String(camera.vscale);
     if (homeOf !== scene && !gripOf()) homeFrom(scene);   // the drawing grew or shrank: the camera stays
-    if (wanted) { const w = wanted; wanted = null; if (w === 'fit') camera.fit(scene.bounds); else camera.view(w, scene.bounds); saveSoon(); }
+    drawn = true;
+    if (wanted.length) { const w = wanted; wanted = []; for (const act of w) act(); saveSoon(); }
     const mode = app.viewport.spaceHeld() ? 'pan' : app.viewport.state().panMode;
     canvas.classList.toggle('hand', mode === 'pan');
     canvas.classList.toggle('glass', mode === 'zoom');
+    canvas.classList.toggle('orbit', mode === 'orbit');
     if (gripOf()) scene.marks.hover = -1;
     view.draw(scene, camera);
     stats.frames++;
@@ -340,7 +327,7 @@ export function createView3Panel(app, host) {
     if (drag && drag.mode === 'grip' && !drag.held) { commitGrip(); return; }
     if (app.viewport.spaceHeld() || app.viewport.state().panMode) {
       if (app.viewport.spaceHeld()) app.viewport.spaceUsed();
-      drag = { mode: !app.viewport.spaceHeld() && app.viewport.state().panMode === 'zoom' ? 'zoom' : 'pan', last: p };
+      drag = { mode: app.viewport.spaceHeld() ? 'pan' : app.viewport.state().panMode, last: p };
       try { canvas.setPointerCapture(e.pointerId); } catch { /* up */ }
       return;
     }
@@ -468,32 +455,49 @@ export function createView3Panel(app, host) {
     if (key && !app.runner.waiting()) { app.select([key]); app.ui.properties.open(); }
   });
 
-  // ---------------------------------------------------------------- the buttons
-
-  planBtn.addEventListener('click', () => app.runCommand('PLAN'));
-  btn3.addEventListener('click', () => app.runCommand('3D'));
-  for (const b of viewBtns) b.addEventListener('click', () => { named(b.dataset.view); canvas.focus({ preventScroll: true }); });
-  fitBtn.addEventListener('click', () => { fit(); canvas.focus({ preventScroll: true }); });
-  scaleSel.addEventListener('change', () => { setScale(Number(scaleSel.value)); canvas.focus({ preventScroll: true }); });
+  // ---------------------------------------------------------------- the camera, as the controls and the commands ask for it
 
   function push() { views.push(camera.save()); if (views.length > 30) views.shift(); }
-  /** Everything in view, from the angle she looks from. */
-  function fit() { if (!scene) { wanted = 'fit'; app.request('view'); return; } push(); camera.fit(scene.bounds); saveSoon(); app.request('view'); }
-  /** A named view (top, front, side, corner) of everything. */
-  function named(name) {
-    if (!VIEWS[name]) return false;
-    if (!scene) { wanted = name; app.request('view'); return true; }
-    push(); camera.view(name, scene.bounds); saveSoon(); app.request('view');
+  /** Does something to the camera now, or, before the first frame since it was shown has built the scene, when it has. */
+  function act(fn) {
+    if (!scene || !drawn) wanted.push(fn); else { fn(); saveSoon(); }
+    app.request('view');
     return true;
+  }
+  /** Everything in view, from the angle she looks from. */
+  const fit = () => act(() => { push(); camera.fit(scene.bounds); });
+  /** A named view (camera3.js VIEWS) of everything. */
+  const named = (name) => !!VIEWS[name] && act(() => { push(); camera.view(name, scene.bounds); });
+  /** Straight down over the plan view's place, at its scale: the drawing does not move when only the style changes. */
+  function takePlan(plan) {
+    const at = { x: plan.cx, y: plan.cy, k: plan.k };
+    return act(() => {
+      push();
+      const z = levelsIn(scene, { x0: at.x - 1, y0: at.y - 1, x1: at.x + 1, y1: at.y + 1 });
+      camera.restore({ target: { x: at.x, y: at.y, z: z ? (z.z0 + z.z1) / 2 : camera.target.z }, yaw: 0, pitch: 90, dist: camera.focalPx() / at.k });
+    });
   }
   function setScale(s) {
     if (!VSCALES.includes(s)) return false;
     camera.setVScale(s);
     prefs.set('view3.vscale', s);
-    scaleSel.value = String(s);
     saveSoon();
     app.request('view');
     return true;
+  }
+  function setStyle(name) {
+    if (!STYLES[name]) return false;
+    style = name;
+    prefs.set('view3.style', name);
+    if (view) view.setStyle(name);
+    app.request('view');
+    return true;
+  }
+  function setParallel(on) {
+    camera.setParallel(!!on);
+    prefs.set('view3.parallel', !!on);
+    saveSoon();
+    app.request('view');
   }
 
   return {
@@ -506,17 +510,19 @@ export function createView3Panel(app, host) {
     cursor: () => (cursor && cursor.visible && Number.isFinite(cursor.x) ? cursor : null),
     dragging: () => !!gripOf(),
     cancelDrag,
-    fit, named, setScale,
+    fit, named, setScale, setStyle, setParallel, takePlan,
+    /** The visual style chosen on this browser (draw3d/styles.js). */
+    style: () => style,
+    orbit: (dx, dy) => act(() => { camera.orbit(dx, dy); }),
+    turnTo: (yaw, pitch) => act(() => { push(); camera.orbitTo(yaw, pitch); }),
     /** A plan box ({x0, y0, x1, y1}) in view, with the levels drawn inside it (scene3.js levelsIn): ZOOM Window,
      * Object, Prospector's Zoom to and the checks. */
     fitBox(box) {
-      if (!box || !scene) return false;
-      push();
-      const lv = levelsIn(scene, box) || { z0: scene.bounds.z0, z1: scene.bounds.z1 };
-      camera.fit({ ...box, z0: lv.z0, z1: lv.z1 });
-      saveSoon();
-      app.request('view');
-      return true;
+      return !!box && act(() => {
+        push();
+        const lv = levelsIn(scene, box) || { z0: scene.bounds.z0, z1: scene.bounds.z1 };
+        camera.fit({ ...box, z0: lv.z0, z1: lv.z1 });
+      });
     },
     zoomBy(f) { push(); camera.zoomAt(camera.w / 2, camera.h / 2, f); saveSoon(); app.request('view'); },
     previous() { const v = views.pop(); if (!v) return false; restoreCam(v); saveSoon(); app.request('view'); return true; },
@@ -556,13 +562,12 @@ export function createView3Panel(app, host) {
     bench(n = 15) { return view && on ? view.bench(n) : []; },
     perf() {
       return { kind: view ? view.kind : null, note: view ? view.note : '', draw_ms: percentiles(stats.draws.slice(-120)), scene_build_ms: feeder.stats.lastBuildMs,
-        scene_builds: feeder.stats.builds, drag_piece_ms: feeder.stats.lastExtraMs, vertical_scale: camera.vscale };
+        scene_builds: feeder.stats.builds, drag_piece_ms: feeder.stats.lastExtraMs, vertical_scale: camera.vscale, style, parallel: camera.parallel };
     },
     /** Another project was opened: its own camera is placed at its first frame, at the browser's vertical scale. */
     forget() {
-      fittedFor = null; feeder.forget(); views.length = 0;
+      fittedFor = null; wanted = []; feeder.forget(); views.length = 0;
       camera.setVScale(savedScale());
-      scaleSel.value = String(camera.vscale);
     },
   };
 }

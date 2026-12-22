@@ -15,6 +15,8 @@ import { zoneText } from '../app/sample.js';
 import { prefs } from '../app/prefs.js';
 import { selectedObjects } from '../app/selection.js';
 import { typeNameOf } from '../engine/objects.js';
+import { quadrant } from '../engine/format.js';
+import { parseBearing } from '../commands/parser.js';
 import { layersOf } from '../engine/layers.js';
 import { objectRows } from './object-rows.js';
 
@@ -22,7 +24,13 @@ export const CATEGORY = { Location: 'Geometry', Circle: 'Geometry', 'Leg positio
 const ORDER = ['General', 'Information', 'Text', 'Surface style', 'Statistics', 'Geometry', 'Elevation', 'Approach', 'Entry', 'Exit', 'Splitter island', 'Crosswalk', 'Profile', 'Misc', 'Design', 'Results'];
 const categoryOf = (p) => CATEGORY[p.group] || p.group.replace(/^Leg /, '').replace(/^./, (c) => c.toUpperCase());
 const VARIES = '*VARIES*';
-const placesOf = (p) => (p.step && p.step < 1 ? 2 : 2);
+/** A parameter's value as shown: with two decimals and its unit, or as a survey writes it when it is a bearing. */
+const shown = (p, v) => (p.bearing && typeof v === 'number' ? quadrant(v) : showValue(v, p.unit, 2));
+/** A bearing typed into a row: { ok, value } or { ok: false, error }. */
+function bearingOf(p, text, tail = '') {
+  const value = parseBearing(text);
+  return value === null ? { ok: false, error: `${p.label} must be a bearing: degrees clockwise from north, or as N45d30'E${tail}.` } : { ok: true, value };
+}
 /** The value the surface is built with where a row is left to the ground, or null while it is not known. */
 const usedOf = (result, field, legId = null) => { const u = result && result.grading && result.grading.ground ? result.grading.used : null, at = u && (legId === null ? u : u.legs[legId]); return at && typeof at[field] === 'number' ? at[field] : null; };
 
@@ -124,13 +132,15 @@ export function createProperties(app, body) {
         const round = app.round();
         const vals = field ? app.selectedLegs().map((l) => l[field]) : [p.path.startsWith('center.') ? round.center[p.path.slice(7)] : round[p.path]];
         const v = same(vals);
-        return v === VARIES ? VARIES : showValue(v, p.unit, placesOf(p));
+        return v === VARIES ? VARIES : shown(p, v);
       },
       raw: () => {
         const round = app.round();
         const vals = field ? app.selectedLegs().map((l) => l[field]) : [p.path.startsWith('center.') ? round.center[p.path.slice(7)] : round[p.path]];
-        return same(vals);
+        const v = same(vals);
+        return p.bearing && typeof v === 'number' ? quadrant(v) : v;
       },
+      ...(p.bearing ? { text: true, parse: (text) => bearingOf(p, text) } : {}),
       set: (v) => app.change(paths().map((path) => app.op.set(app.option().id, path, v))),
     };
   }
@@ -143,13 +153,15 @@ export function createProperties(app, body) {
       get: (st, result) => {
         const v = same(vals());
         if (v === VARIES) return VARIES;
-        if (v !== null) return showValue(v, p.unit, placesOf(p));
+        if (v !== null) return shown(p, v);
         const used = same(field ? app.selectedLegs().map((l) => usedOf(result, field, l.id)) : [usedOf(result, p.path)]);
-        return used === null ? p.auto : used === VARIES ? VARIES : `${showValue(used, p.unit, placesOf(p))}, ${low}`;
+        return used === null ? p.auto : used === VARIES ? VARIES : `${shown(p, used)}, ${low}`;
       },
-      raw: () => same(vals()),
+      raw: () => { const v = same(vals()); return p.bearing && typeof v === 'number' ? quadrant(v) : v; },
+      text: !!p.bearing,
       parse: (text) => {
         if (text === '' || new RegExp(`^(${low}|ground|auto)$`, 'i').test(text)) return { ok: true, value: null };
+        if (p.bearing) return bearingOf(p, text, `, or empty for ${low}`);
         const v = Number(text.replace(/\s*(ft|percent|%|degrees?|deg|\u00b0|')\s*$/i, ''));
         return Number.isFinite(v) ? { ok: true, value: v } : { ok: false, error: `${p.label} must be a number in ${p.unit}, or empty for ${low}.` };
       },

@@ -21,13 +21,18 @@ function grid(nx, ny, step, zf, x0 = SP.x, y0 = SP.y) {
 const surface = (id, mesh, extra = {}) => ({ id, kind: 'surface', shape: { paths: [], points: [], mesh, contours: [] }, ...extra });
 const lineObj = (id, pts, extra = {}) => ({ id, kind: 'line', shape: { paths: [{ pts, closed: false, tag: 'line' }], points: [], mesh: null, contours: [] }, ...extra });
 const pointObj = (id, p, extra = {}) => ({ id, kind: 'point', shape: { paths: [], points: [p], mesh: null, contours: [] }, ...extra });
-function camFor(scene, view = 'corner', w = 1200, h = 800) {
-  const cam = createCamera3({ w, h });
+// Each of these is checked in a perspective picture and in a parallel one: picking is the same in both.
+let parallel = false;
+const both = (name, fn) => {
+  for (const p of [false, true]) test(p ? `${name} (in a parallel picture)` : name, () => { parallel = p; try { fn(); } finally { parallel = false; } });
+};
+function camFor(scene, view = 'sw', w = 1200, h = 800) {
+  const cam = createCamera3({ w, h, parallel });
   cam.view(view, scene.bounds);
   return cam;
 }
 
-test('a click on a surface finds the right point on it, at state plane feet', () => {
+both('a click on a surface finds the right point on it, at state plane feet', () => {
   const slope = (x, y) => 100 + 0.02 * x - 0.01 * y;
   const s = buildScene3([surface('S1', grid(21, 21, 10, slope))]);
   const cam = camFor(s);
@@ -46,7 +51,7 @@ test('a click on a surface finds the right point on it, at state plane feet', ()
   assert.equal(pointUnder(s, cam, 5, 5), null);
 });
 
-test('of two surfaces one above the other the nearer to the eye wins, from above and from below the upper one', () => {
+both('of two surfaces one above the other the nearer to the eye wins, from above and from below the upper one', () => {
   const s = buildScene3([surface('LOW', grid(11, 11, 20, () => 100)), surface('HIGH', grid(11, 11, 20, () => 130))]);
   const cam = camFor(s, 'top');
   assert.equal(pick3(s, cam, 600, 400).id, 'HIGH');
@@ -57,7 +62,7 @@ test('of two surfaces one above the other the nearer to the eye wins, from above
   near(pick3(s, mid, 500, 200).point.z, 130, 1e-3);
 });
 
-test('a line within a few pixels is picked, and a line lying on a surface wins over the surface', () => {
+both('a line within a few pixels is picked, and a line lying on a surface wins over the surface', () => {
   const flat = (x, y) => 50;
   const s = buildScene3([surface('S1', grid(11, 11, 20, flat)), lineObj('L1', [{ x: SP.x + 20, y: SP.y + 100, z: null }, { x: SP.x + 180, y: SP.y + 100, z: null }])]);
   const cam = camFor(s);
@@ -70,7 +75,7 @@ test('a line within a few pixels is picked, and a line lying on a surface wins o
   assert.equal(off.id, 'S1', 'away from the line the surface is picked');
 });
 
-test('a line or point hidden under a surface is not picked through it; one above it is', () => {
+both('a line or point hidden under a surface is not picked through it; one above it is', () => {
   const s = buildScene3([
     surface('S1', grid(11, 11, 20, () => 50)),
     lineObj('UNDER', [{ x: SP.x + 20, y: SP.y + 100, z: 40 }, { x: SP.x + 180, y: SP.y + 100, z: 40 }]),
@@ -114,7 +119,7 @@ test('a segment running behind the eye is cut there and still picked by its visi
   assert.ok(Number.isFinite(p.point.x) && Number.isFinite(p.depth));
 });
 
-test('the nearest grip within a few pixels is caught first, and one behind a surface is not', () => {
+both('the nearest grip within a few pixels is caught first, and one behind a surface is not', () => {
   const pts = [{ x: SP.x, y: SP.y, z: 10 }, { x: SP.x + 30, y: SP.y, z: 10 }, { x: SP.x + 30.001, y: SP.y + 300, z: 10 }];
   const s = buildScene3([lineObj('L', pts, { selected: true, grips: pts.map((p, i) => ({ path: `points.${i}`, ...p })) })]);
   const cam = camFor(s);
@@ -138,7 +143,7 @@ test('the nearest grip within a few pixels is caught first, and one behind a sur
   assert.equal(p.id, 'ROOF', 'the roof, not the hidden grip');
 });
 
-test('a 5,000 point surface: its grips cannot be caught while too crowded to show, and can once she zooms in', () => {
+both('a 5,000 point surface: its grips cannot be caught while too crowded to show, and can once she zooms in', () => {
   const mesh = grid(100, 50, 4, (x) => 120 - 0.02 * x);
   const grips = mesh.pts.map((p, i) => ({ path: `points.${i}`, ...p }));
   const s = buildScene3([surface('S1', mesh, { selected: true, grips })]);
@@ -151,7 +156,7 @@ test('a 5,000 point surface: its grips cannot be caught while too crowded to sho
   assert.deepEqual([g.type, g.path], ['grip', 'points.2550']);
 });
 
-test('levelPoint: the cursor meets the grip\'s own level, so the point moves level with the ground', () => {
+both('levelPoint: the cursor meets the grip\'s own level, so the point moves level with the ground', () => {
   const s = buildScene3([surface('S1', grid(11, 11, 20, () => 100))]);
   const cam = camFor(s);
   const anchor = { x: SP.x + 100, y: SP.y + 100, z: 104.5 };
@@ -175,7 +180,7 @@ test('levelPoint: the cursor meets the grip\'s own level, so the point moves lev
   const p2 = levelPoint(cam, t.x, t.y, 104.5, anchor);
   near(p2.x, SP.x + 30, 1e-6); near(p2.y, SP.y + 70, 1e-6);
   // The ray pointing up, away from a level below: no wild answer.
-  cam.view('corner');
+  cam.view('sw');
   const sky = levelPoint(cam, 600, 0, -5000, anchor);
   assert.ok([sky.x, sky.y, sky.z].every(Number.isFinite));
   assert.ok(Math.hypot(sky.x - anchor.x, sky.y - anchor.y) < 20 * cam.radius + cam.far());
@@ -191,7 +196,7 @@ test('levelPoint at 2, 5 and 10 times vertical scale: the grip stays under the c
   const g = { x: 6638950, y: 1987350, z: 100 };
   for (const vs of [1, 2, 5, 10]) {
     const cam = createCamera3({ w: 864, h: 375, vscale: vs });
-    cam.view('corner', box);
+    cam.view('sw', box);
     const s = cam.project(g);
     for (const dy of [-40, -20, 20, 40]) {
       const p = levelPoint(cam, s.x, s.y + dy, g.z, g);
@@ -209,7 +214,7 @@ test('levelPoint at 2, 5 and 10 times vertical scale: the grip stays under the c
   near(side.y, g.y, 1e-6, 'no lurch toward or away from her');
 });
 
-test('levelChange: a drag up raises the point, by the feet the cursor moved up the upright line through it', () => {
+both('levelChange: a drag up raises the point, by the feet the cursor moved up the upright line through it', () => {
   const s = buildScene3([surface('S1', grid(11, 11, 20, () => 100))]);
   const cam = camFor(s);
   cam.view('front');
@@ -221,7 +226,7 @@ test('levelChange: a drag up raises the point, by the feet the cursor moved up t
   const b5 = cam.project({ ...anchor, z: 110 });
   near(levelChange(cam, anchor, cam.project(anchor), b5), 10, 1e-6, 'true feet at 5 times');
   // Corner view.
-  cam.view('corner');
+  cam.view('sw');
   const c0 = cam.project(anchor), c1 = cam.project({ ...anchor, z: 97 });
   near(levelChange(cam, anchor, c0, c1), -3, 1e-6);
   // Straight down: the upright line is a dot on screen; a pixel up counts a pixel's worth of feet.
@@ -238,7 +243,7 @@ test('levelChange: a drag up raises the point, by the feet the cursor moved up t
   assert.ok(Number.isFinite(huge) && Math.abs(huge) <= Math.max(1000, 10 * cam.radius));
 });
 
-test('a click at a point prompt takes a level only from a surface or a point that has one (the plan view\'s rule)', () => {
+both('a click at a point prompt takes a level only from a surface or a point that has one (the plan view\'s rule)', () => {
   // The review: a grip's drawn level, a curb's or a line's draped level was taken as the point's level, so a line drawn
   // from the surface to a curb off it dropped 103 ft, and POINT on a no-level grip saved level 0.
   const ground = grid(11, 11, 20, () => 103);
@@ -251,7 +256,7 @@ test('a click at a point prompt takes a level only from a surface or a point tha
     lineObj('L2', curb),
     pointObj('P1', spot),
   ], { drapes: [{ pts: [{ x: SP.x + 500, y: SP.y }, { x: SP.x + 500, y: SP.y + 200 }], tag: 'curb', id: 'leg:S' }] });
-  const cam = createCamera3({ w: 1200, h: 800 });
+  const cam = createCamera3({ w: 1200, h: 800, parallel });
   cam.view('top', s.bounds);
   const nodes = { L1: edge, L2: curb, P1: [spot], S1: ground.pts };
   const opts = { snap: true, nodesOf: (id) => nodes[id] || null };

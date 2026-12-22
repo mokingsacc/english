@@ -292,15 +292,17 @@ function paintFailures(ctx, cam, scene) {
 
 /** The speed legend, bottom right of the drawing: what the colors of the fastest paths mean. */
 const LEGEND_W = 190, LEGEND_H = 34;
+/** Where the legend's bar starts: at the right edge, or left of the navigation bar in a drawing too low for both. */
+const legendAt = (cam) => ({ x0: cam.w - LEGEND_W - (cam.h < 330 ? 78 : 12), y0: cam.h - LEGEND_H - 30 });
 /** The screen box the legend takes: [x, y, w, h]. */
 function legendBox(cam) {
-  const x0 = cam.w - LEGEND_W - 12, y0 = cam.h - LEGEND_H - 30;
+  const { x0, y0 } = legendAt(cam);
   return [x0 - 8, y0 - 16, LEGEND_W + 16, LEGEND_H + 18];
 }
 
 export function paintLegend(ctx, cam, scene) {
   if (!scene.layers.partOn('path') || !scene.shown) return;
-  const W = LEGEND_W, H = LEGEND_H, x0 = cam.w - W - 12, y0 = cam.h - H - 30;
+  const W = LEGEND_W, H = LEGEND_H, { x0, y0 } = legendAt(cam);
   ctx.save();
   ctx.fillStyle = 'rgba(22,27,34,0.82)';
   ctx.fillRect(x0 - 8, y0 - 16, W + 16, H + 18);

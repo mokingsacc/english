@@ -5,6 +5,7 @@
 import { propsOf, typeNameOf, measuresOf, segmentsOf } from '../engine/objects.js';
 import { layerOf, layerNamed, colorName } from '../engine/layers.js';
 import { segLength } from '../engine/curves.js';
+import { quadrant } from '../engine/format.js';
 import { zoneText } from '../app/sample.js';
 import { DEG, isPt } from './drawing.js';
 
@@ -12,15 +13,7 @@ const fin = Number.isFinite;
 const f4 = (v) => v.toFixed(4);
 
 /** A direction, radians counterclockwise from east, as a quadrant bearing to the second: N 45d30'15" E. */
-export function quadrantBearing(angle) {
-  const az = (((90 - angle * DEG) % 360) + 360) % 360;
-  const north = az <= 90 || az >= 270, east = az <= 180;
-  let s = Math.round((az <= 90 ? az : az < 180 ? 180 - az : az <= 270 ? az - 180 : 360 - az) * 3600);
-  const d = Math.floor(s / 3600); s -= d * 3600;
-  const m = Math.floor(s / 60); s -= m * 60;
-  const two = (v) => String(v).padStart(2, '0');
-  return `${north ? 'N' : 'S'} ${d}\u00b0${two(m)}'${two(s)}" ${east ? 'E' : 'W'}`;
-}
+export const quadrantBearing = (angle) => quadrant(90 - angle * DEG);
 
 /** The lines DIST answers with for two points. */
 export function distanceLines(a, b) {
@@ -37,6 +30,7 @@ const dist = {
   name: 'DIST',
   aliases: ['DI'],
   description: 'Measures the distance, bearing and grade between two points.',
+  transparent: true,
   ribbon: [
     { tab: 'analyze', panel: 'Inquiry', label: 'Distance', icon: 'dist', size: 'large' },
   ],
@@ -147,6 +141,7 @@ const id = {
   name: 'ID',
   aliases: [],
   description: 'Tells the coordinates of a point.',
+  transparent: true,
   ribbon: [{ tab: 'analyze', panel: 'Inquiry', label: 'ID Point', icon: 'id' }],
   async run(ctx) {
     const p = await ctx.point({ text: 'Specify point' });

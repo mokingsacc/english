@@ -12,7 +12,26 @@
 .menu-sep { height: 1px; margin: 3px 6px; background: var(--c-line); }
 .menu-title { padding: 3px 12px 4px; color: var(--c-ink-dim); font-weight: 600; border-bottom: 1px solid var(--c-line); margin-bottom: 3px; }
 .menu-sub { position: absolute; left: 100%; top: -4px; }
-.menu.appmenu { min-width: 230px; }
+/* The application menu: a search along the top, the file commands down the left, what they offer or the recent documents on the right. */
+.menu.am { width: 560px; padding: 0; }
+.am-top { padding: 7px 8px; border-bottom: 1px solid var(--c-line); }
+.am-search { width: 100%; height: 25px; padding: 0 8px; border: 1px solid var(--c-line); border-radius: 2px; background: var(--c-field); color: var(--c-ink); }
+.am-search:focus { outline: 1px solid var(--c-accent); }
+.am-main { display: grid; grid-template-columns: 210px minmax(0, 1fr); min-height: 380px; max-height: min(560px, calc(100vh - 110px)); }
+.am-main[hidden], .am-found[hidden] { display: none; }
+.am-left { padding: 4px; border-right: 1px solid var(--c-line); overflow: auto; }
+.am-right, .am-found { padding: 4px; overflow: auto; }
+.am-found { max-height: min(560px, calc(100vh - 110px)); min-height: 120px; }
+.am-title { padding: 5px 8px 6px; margin-bottom: 3px; color: var(--c-ink); font-weight: 600; border-bottom: 1px solid var(--c-line); }
+.am-note { padding: 8px; margin: 0; color: var(--c-ink-dim); }
+.am-item { position: relative; display: flex; align-items: center; gap: 9px; width: 100%; padding: 5px 8px; border: 1px solid transparent; border-radius: 2px; background: transparent; color: var(--c-ink); text-align: left; }
+.am-item .ico { flex: none; }
+.am-item.big .ico { width: 26px; height: 26px; }
+.am-item b { display: block; font-weight: 500; }
+.am-item small { display: block; color: var(--c-ink-dim); font-size: 11px; line-height: 1.3; }
+.am-item:hover, .am-item:focus, .am-item.on { background: var(--c-select); outline: none; }
+.am-item:hover small, .am-item:focus small { color: #dfe7f1; }
+.am-item.has-sub::after { content: ""; position: absolute; right: 9px; border-left: 5px solid var(--c-ink-dim); border-top: 4px solid transparent; border-bottom: 4px solid transparent; }
 
 /* ---- tooltips */
 .tip { position: fixed; left: 0; top: 0; z-index: 1100; max-width: 320px; padding: 7px 9px; background: #f4f6f8; color: #1c232b; border: 1px solid #9aa5b1; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35); pointer-events: none; font-size: 12px; }

@@ -3,6 +3,13 @@
 .palette.collapsed { width: 24px; }
 .palette.collapsed > :not(.pal-strip) { display: none; }
 .pal-strip { flex: none; width: 24px; display: flex; flex-direction: column; align-items: center; gap: 2px; padding-top: 3px; background: #2a313b; border-right: 1px solid #1f252d; }
+/* Auto-hidden and slid out: over the drawing, which keeps its size. */
+.palette.collapsed.out { z-index: 40; overflow: visible; }
+.palette.collapsed.out > :not(.pal-strip):not(.pal-grip) { display: flex; }
+.palette.collapsed.out > .pal-main { flex: 0 0 calc(var(--pal-w, 260px) - 46px); background: var(--c-palette); box-shadow: 0 8px 22px rgba(0, 0, 0, 0.5); }
+.palette.collapsed.out > .pal-vtabs { flex: 0 0 22px; }
+.palette.right.collapsed.out { justify-content: flex-end; }
+.palette.right.collapsed.out > .pal-main { flex-basis: calc(var(--pal-w, 260px) - 24px); }
 .palette.right .pal-strip { border-right: 0; border-left: 1px solid #1f252d; }
 .palette.collapsed .pal-strip { cursor: pointer; }
 .pal-strip button { width: 20px; height: 20px; padding: 0; border: 0; border-radius: 2px; background: transparent; display: grid; place-items: center; }
@@ -24,6 +31,7 @@
 .tr { display: flex; align-items: center; gap: 3px; height: 21px; padding-right: 6px; white-space: nowrap; color: var(--c-ink); }
 .tr:hover { background: #3e4755; }
 .tr.current { background: var(--c-select); color: #fff; }
+.tr.strong .tl { font-weight: 700; }
 .tr:focus { outline: none; }
 .tw { flex: none; width: 16px; height: 16px; display: grid; place-items: center; }
 .tw .ico { width: 11px; height: 11px; }
@@ -33,6 +41,27 @@
 .tc { flex: none; color: var(--c-ink-dim); }
 .ts { flex: none; margin-left: auto; width: 16px; height: 16px; }
 .ts .ico { width: 13px; height: 13px; margin: 1px; }
+
+/* ---- The item view under the tree: a heading and one row for each thing in the branch picked */
+.iv { position: relative; flex: none; display: flex; flex-direction: column; border-top: 1px solid #1f252d; background: #333b46; }
+.iv-grip { position: absolute; left: 0; right: 0; top: -3px; height: 6px; cursor: ns-resize; z-index: 1; }
+.iv-grip:hover { background: var(--c-accent); }
+.iv-title { flex: none; padding: 4px 8px; color: var(--c-ink-dim); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: #2d343e; }
+.iv-box { flex: 1; min-height: 0; overflow: auto; position: relative; }
+.iv-head { position: sticky; top: 0; z-index: 1; display: grid; grid-template-columns: var(--iv-cols); width: var(--iv-w); min-width: 100%; height: 22px; background: #3a434f; border-bottom: 1px solid #262c35; }
+.iv-th { display: flex; align-items: center; gap: 4px; min-width: 0; padding: 0 6px; border: 0; border-right: 1px solid #2b323b; background: transparent; color: var(--c-ink); text-align: left; white-space: nowrap; overflow: hidden; }
+.iv-th.right { justify-content: flex-end; }
+.iv-th:hover { background: var(--c-hover); }
+.iv-th span { overflow: hidden; text-overflow: ellipsis; }
+.iv-sort { flex: none; width: 0; height: 0; border-left: 4px solid transparent; border-right: 4px solid transparent; border-bottom: 5px solid var(--c-ink-dim); }
+.iv-sort.down { transform: rotate(180deg); }
+.iv-space { position: relative; width: var(--iv-w); min-width: 100%; }
+.iv-row { position: absolute; left: 0; top: 0; display: grid; grid-template-columns: var(--iv-cols); width: 100%; height: 21px; align-items: center; color: var(--c-ink); font-variant-numeric: tabular-nums; }
+.iv-row[hidden] { display: none; }
+.iv-row:hover { background: #3e4755; }
+.iv-row.picked { background: var(--c-select); color: #fff; }
+.iv-row > span { padding: 0 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.iv-row > .right { text-align: right; }
 
 /* ---- Properties */
 .pr-head { display: flex; gap: 4px; align-items: center; padding: 6px; border-bottom: 1px solid #262c35; }

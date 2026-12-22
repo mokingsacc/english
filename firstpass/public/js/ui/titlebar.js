@@ -1,16 +1,12 @@
-// The title bar: the application button with our own FP mark (its menu: New, Open, Save, Export, Check myself, Report a
-// problem, Help), the quick access toolbar (the commands with a qat place: new, open, save, plot, undo, redo, export), the
-// title "First Pass - <project name>" in the middle, and Report a problem at the right. A new quick access button:
-// give its command a qat number.
+// The title bar: the application button with our own FP mark (ui/app-menu.js opens under it), the quick access toolbar
+// (the commands with a qat place: new, open, save, plot, undo, redo, export), the title "First Pass - <project name>" in
+// the middle, and Report a problem at the right. A new quick access button: give its command a qat number.
 import { h, ico, setText } from './dom.js';
 import { tipFor } from './tooltip.js';
-import { openMenu } from './menu.js';
-
-const APP_MENU = [['NEW', 'New project'], ['OPEN', 'Open project'], ['QSAVE', 'Save'], null, ['EXPORT', 'Export DXF'], null,
-  ['CHECKMYSELF', 'Check myself'], ['REPORT', 'Report a problem'], ['HELP', 'Commands']];
+import { openAppMenu } from './app-menu.js';
 
 export function createTitlebar(app, root) {
-  const appBtn = h('button', { class: 'appbtn', type: 'button', 'data-tip': 'First Pass', 'data-tip-text': 'Projects, export, Check myself and help.', 'aria-label': 'First Pass menu' }, ico('fp', 32));
+  const appBtn = h('button', { class: 'appbtn', type: 'button', 'data-tip': 'First Pass', 'data-tip-text': 'New, open, save, export and print, the projects you had open last, and a search of every command.', 'aria-label': 'First Pass menu' }, ico('fp', 32));
   const qat = h('div', { class: 'qat' });
   for (const c of app.commands.filter((x) => x.qat).sort((a, b) => a.qat - b.qat)) {
     const label = { NEW: 'New', OPEN: 'Open', QSAVE: 'Save', U: 'Undo', REDO: 'Redo', EXPORT: 'Export DXF' }[c.name] || c.name;
@@ -27,7 +23,7 @@ export function createTitlebar(app, root) {
 
   appBtn.addEventListener('click', () => {
     const r = appBtn.getBoundingClientRect();
-    openMenu(APP_MENU.map((m) => (m ? { label: m[1], hint: m[0], run: () => (m[0] === 'REPORT' ? window.fpReport && window.fpReport() : app.runCommand(m[0])) } : { sep: true })), r.left, r.bottom + 1, { className: 'appmenu' });
+    openAppMenu(app, r.left, r.bottom + 1);
   });
 
   return {

@@ -1,10 +1,10 @@
 // The layer commands, as in the CAD original (engine/layers.js holds the layers, app/main.js which are off):
 //   LAYER (LA)   opens the Layer Properties Manager; with an option it works on the command line ("-LAYER" always does):
-//                New, Set, ON, OFF, Color, Ltype, Rename, Delete, ? (the list), or a layer's name turns it on or off
+//                Make, New, Set, ON, OFF, Color, Ltype, Rename, Delete, ? (the list), or a layer's name turns it on or off
 //   LAYOFF, LAYISO, LAYUNISO, LAYON    off by picking an object on it; only the picked objects' layers on; back; all on
 //   LAYMCUR, CLAYER                    the current layer: of a picked object, or by name (LAYER Type: each kind on its own)
 //   LAYMCH, MATCHPROP (MA)             objects moved to another object's layer; every shared property copied from one
-//   SHOW         the display buttons of the ribbon (fastest paths, speed labels, sight triangles, land take, photo ...)
+//   SHOW, GEOMAP                       the ribbon's display buttons (paths, speed labels, sight triangles, photo ...); the photo
 import { layersOf, layerNamed, layerOf, sameName, parseColor, colorName, LINETYPES, DESIGN_LAYERS } from '../engine/layers.js';
 import { typeNameOf } from '../engine/objects.js';
 import { TRUCK_LAYERS } from '../draw/layer-view.js';
@@ -36,50 +36,64 @@ const layer = {
   name: 'LAYER',
   aliases: ['LA', '-LAYER'],
   description: 'Opens the Layer Properties Manager: layers on and off, their color and linetype, the current one.',
+  transparent: true,
   ribbon: [
     { tab: 'home', panel: 'Layers', label: 'Layer Properties', icon: 'layers', size: 'large' },
     { tab: 'view', panel: 'Palettes', label: 'Layer Properties', icon: 'layers' },
   ],
   async run(ctx) {
-    if (!ctx.moreTyped()) { ctx.ui.layers.open(); return; }
-    const keywords = ['?', 'New', 'Set', 'ON', 'OFF', 'Color', 'Ltype', 'Rename', 'Delete', 'Type'];
-    // A name after LAYER turns that layer on or off ("LAYER FP-PATH"), so a script or a quick word needs no window.
-    const v = await ctx.text({ text: 'Enter an option or a layer name', keywords });
-    if (!v) return;
-    const kw = matchKeyword(keywords, v), op = ctx.op;
-    const style = (n) => layerNamed(ctx.project(), n);
-    if (kw === '?') { const lv = ctx.app.layerView(); for (const l of layersOf(ctx.project())) ctx.echo(`${l.name}  ${lv.on(l.name) ? 'on' : 'off'}  ${colorName(l.color)}  ${l.linetype}`, 'help'); return; }
-    if (kw === 'New') { const n = await ctx.text({ text: 'Enter name for new layer' }); if (n) ctx.change([op.putLayer({ name: n, color: 7, linetype: 'Continuous' })]); return; }
-    if (kw === 'Set') { await clayer.run(ctx); return; }
-    if (kw === 'Type') { ctx.app.setCurrentLayer(null); ctx.echo('New objects now go on the layer of their own kind.', 'done'); return; }
-    if (kw === 'ON' || kw === 'OFF') { const names = await askLayers(ctx, `Enter name of layer(s) to turn ${kw.toLowerCase()}`); if (names) { ctx.app.showLayers(names, kw === 'ON'); ctx.echo(`${names.join(', ')}: ${kw.toLowerCase()}.`, 'done'); } return; }
-    if (kw === 'Color') {
-      const c = await ctx.text({ text: 'New color (a number from 1 to 255, or its name)' }), n = parseColor(c || '');
-      if (!n) { if (c) ctx.echo(`"${c}" is not a color. Type a number from 1 to 255, or red, yellow, green, cyan, blue, magenta or white.`, 'error'); return; }
-      const names = await askLayers(ctx, 'Enter name of layer(s) for the color');
-      if (names) ctx.change(names.map((x) => op.putLayer({ name: x, color: n, linetype: style(x).linetype })));
-      return;
-    }
-    if (kw === 'Ltype') {
-      const t = await ctx.keyword({ text: 'Enter linetype', join: ' ', keywords: LINETYPES, def: 'Continuous' });
-      const names = t ? await askLayers(ctx, 'Enter name of layer(s) for the linetype') : null;
-      if (names) ctx.change(names.map((x) => op.putLayer({ name: x, color: style(x).color, linetype: t })));
-      return;
-    }
-    if (kw === 'Rename') { const n = await askLayers(ctx, 'Enter old name of layer'); if (!n) return; const to = await ctx.text({ text: 'Enter new name of layer' }); if (to) ctx.change([op.renameLayer(n[0], to)]); return; }
-    if (kw === 'Delete') { const names = await askLayers(ctx, 'Enter name of layer(s) to delete'); if (names) ctx.change(names.map((x) => op.removeLayer(x))); return; }
-    const names = layersNamed(ctx.project(), v);
-    if (!names.length) { ctx.echo(`There is no layer called "${v}".`, 'error'); return; }
-    const on = !names.every((n) => ctx.app.layerView().on(n));
-    ctx.app.showLayers(names, on);
-    ctx.echo(`${names.join(', ')}: ${on ? 'on' : 'off'}.`, 'done');
+    if (!ctx.noWindow && !ctx.moreTyped()) { ctx.ui.layers.open(); return; }
+    // "-LAYER" asks again after each answer until Enter, as in the CAD original; "LAYER ON EX-CURB" is one answer.
+    while ((await layerOption(ctx)) !== false && ctx.noWindow);
   },
 };
+
+/** One answer at "Enter an option or a layer name": false when it was Enter alone. */
+async function layerOption(ctx) {
+  const keywords = ['?', 'Make', 'New', 'Set', 'ON', 'OFF', 'Color', 'Ltype', 'Rename', 'Delete', 'Type'];
+  // A name after LAYER turns that layer on or off ("LAYER FP-PATH"), so a script or a quick word needs no window.
+  const v = await ctx.text({ text: 'Enter an option or a layer name', keywords });
+  if (!v) return false;
+  const kw = matchKeyword(keywords, v), op = ctx.op;
+  const style = (n) => layerNamed(ctx.project(), n);
+  if (kw === '?') { const lv = ctx.app.layerView(); for (const l of layersOf(ctx.project())) ctx.echo(`${l.name}  ${lv.on(l.name) ? 'on' : 'off'}  ${colorName(l.color)}  ${l.linetype}`, 'help'); return; }
+  if (kw === 'Make' || kw === 'New') {
+    const typed = await ctx.text({ text: kw === 'Make' ? 'Enter name for new layer (becomes the current layer)' : 'Enter name list for new layer(s)' });
+    const names = (typed || '').split(',').map((n) => n.trim()).filter(Boolean), fresh = names.filter((n) => !layerNamed(ctx.project(), n));
+    const r = fresh.length ? ctx.change(fresh.map((n) => op.putLayer({ name: n, color: 7, linetype: 'Continuous' }))) : { ok: true };
+    if (kw === 'Make' && names.length && r && r.ok) { const l = layerNamed(ctx.project(), names[names.length - 1]); if (l) { ctx.app.setCurrentLayer(l.name); ctx.echo(`Current layer: ${l.name}.`, 'done'); } }
+    return;
+  }
+  if (kw === 'Set') { await clayer.run(ctx); return; }
+  if (kw === 'Type') { ctx.app.setCurrentLayer(null); ctx.echo('New objects now go on the layer of their own kind.', 'done'); return; }
+  if (kw === 'ON' || kw === 'OFF') { const names = await askLayers(ctx, `Enter name of layer(s) to turn ${kw.toLowerCase()}`); if (names) { ctx.app.showLayers(names, kw === 'ON'); ctx.echo(`${names.join(', ')}: ${kw.toLowerCase()}.`, 'done'); } return; }
+  if (kw === 'Color') {
+    const c = await ctx.text({ text: 'New color (a number from 1 to 255, or its name)' }), n = parseColor(c || '');
+    if (!n) { if (c) ctx.echo(`"${c}" is not a color. Type a number from 1 to 255, or red, yellow, green, cyan, blue, magenta or white.`, 'error'); return; }
+    const names = await askLayers(ctx, 'Enter name of layer(s) for the color');
+    if (names) ctx.change(names.map((x) => op.putLayer({ name: x, color: n, linetype: style(x).linetype })));
+    return;
+  }
+  if (kw === 'Ltype') {
+    const t = await ctx.keyword({ text: 'Enter linetype', join: ' ', keywords: LINETYPES, def: 'Continuous' });
+    const names = t ? await askLayers(ctx, 'Enter name of layer(s) for the linetype') : null;
+    if (names) ctx.change(names.map((x) => op.putLayer({ name: x, color: style(x).color, linetype: t })));
+    return;
+  }
+  if (kw === 'Rename') { const n = await askLayers(ctx, 'Enter old name of layer'); if (!n) return; const to = await ctx.text({ text: 'Enter new name of layer' }); if (to) ctx.change([op.renameLayer(n[0], to)]); return; }
+  if (kw === 'Delete') { const names = await askLayers(ctx, 'Enter name of layer(s) to delete'); if (names) ctx.change(names.map((x) => op.removeLayer(x))); return; }
+  const names = layersNamed(ctx.project(), v);
+  if (!names.length) { ctx.echo(`There is no layer called "${v}".`, 'error'); return; }
+  const on = !names.every((n) => ctx.app.layerView().on(n));
+  ctx.app.showLayers(names, on);
+  ctx.echo(`${names.join(', ')}: ${on ? 'on' : 'off'}.`, 'done');
+}
 
 const clayer = {
   name: 'CLAYER',
   aliases: [],
   description: 'Sets the layer new lines, arcs, circles and texts go on.',
+  transparent: true,
   async run(ctx) {
     const v = await ctx.text({ text: 'Enter layer name to make current', def: ctx.app.currentLayer() || 'by object type' });
     if (v === null || v === 'by object type') return;
@@ -249,4 +263,16 @@ const show = {
   },
 };
 
-export default [layer, clayer, layoff, layon, layiso, layuniso, laymcur, laymch, matchprop, show];
+const geomap = {
+  name: 'GEOMAP',
+  aliases: [],
+  description: 'Shows the aerial photo of the site under the drawing, or hides it.',
+  async run(ctx) {
+    const on = () => ctx.app.store.get().display.photo, was = on();
+    const kw = await ctx.keyword({ text: 'Select a map type', join: ' ', keywords: ['Aerial', 'oFf'], def: was ? 'oFf' : 'Aerial' });
+    if (kw && (kw === 'Aerial') !== was) ctx.toggleDisplay('photo');
+    if (kw) ctx.echo(`Aerial photo: ${on() ? 'on' : 'off'}.`);
+  },
+};
+
+export default [layer, clayer, layoff, layon, layiso, layuniso, laymcur, laymch, matchprop, show, geomap];

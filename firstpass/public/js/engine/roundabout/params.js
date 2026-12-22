@@ -1,9 +1,10 @@
 // The single table of every roundabout parameter. The Properties palette, the command line, validation
 // and the connector's tool schema all read this table.
 //
-// Row shape: { path, label, unit, min, max, step, default, group, help, auto? }
+// Row shape: { path, label, unit, min, max, step, default, group, help, auto?, bearing? }
 //   auto  the words for no number of her own (null, the default): the value then comes from the ground
 //         (roundabout/grading.js), and is 0 where there is no ground.
+//   bearing  true for degrees clockwise from north, shown and typed the way a survey writes them (N 89°24'00" E)
 // The defaults together make the roundabout a new design starts from: one that passes every check as it stands, with
 // WB-40 and WB-50 as its trucks (tests/engine/evaluate.test.mjs holds it to that).
 // Paths: 'icd' for the whole roundabout, 'legs.*.entryRadius' for a value every leg has. A concrete leg
@@ -30,10 +31,10 @@ export const PARAMS = [
     group: 'Elevation', help: 'The elevation of the outer edge of the circulatory roadway, half way between its high side and its low side. By ground sets it so that the edge lies as close to the ground as it can all the way round.' },
   { path: 'tilt', label: 'Circle tilt', unit: 'percent', min: 0, max: 10, step: 0.1, default: null, auto: GROUND,
     group: 'Elevation', help: 'How much the whole circle leans, like a plate, down toward the tilt direction. By ground leans it the way the ground does, as far as the slope across the roadway allows.' },
-  { path: 'tiltBearing', label: 'Tilt direction', unit: 'degrees', min: 0, max: 360, step: 1, default: null, auto: GROUND,
+  { path: 'tiltBearing', label: 'Tilt direction', unit: 'degrees', bearing: true, min: 0, max: 360, step: 1, default: null, auto: GROUND,
     group: 'Elevation', help: 'The compass direction the circle leans down toward, measured clockwise from north.' },
 
-  { path: 'legs.*.bearing', label: 'Bearing', unit: 'degrees', min: 0, max: 360, step: 0.5, default: 0,
+  { path: 'legs.*.bearing', label: 'Bearing', unit: 'degrees', bearing: true, min: 0, max: 360, step: 0.5, default: 0,
     group: 'Leg position', help: 'The compass direction of the leg, measured clockwise from north, looking from the center outward along the leg.' },
   { path: 'legs.*.offsetLeft', label: 'Approach offset to the left', unit: 'ft', min: -30, max: 30, step: 0.5, default: 0,
     group: 'Leg position', help: 'How far the center line of the leg is shifted to the left of the center of the circle, as seen by a driver entering. A shift to the left slows entering traffic; a shift to the right speeds it up.' },

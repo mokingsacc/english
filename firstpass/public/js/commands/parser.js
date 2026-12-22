@@ -8,6 +8,7 @@
 //   @dx,dy[,dz]       from the last point                @dist<angle or dist<angle   that far that way from it
 //   @                 the last point itself
 // An angle is degrees counterclockwise from east ("45", "45.5", "45d30'15\""), or a bearing ("N45d30'E", "S 12.5 W").
+// Where a bearing is asked for (parseBearing), a plain number is degrees clockwise from north.
 
 /** The shortcut of an option keyword: its capital letters ("eXit" gives "X", "Extents" gives "E", "pHoto" gives "H"). */
 export function shortcutOf(kw) {
@@ -55,6 +56,18 @@ export function parseAngle(input) {
   if (!m) return null;
   const a = turnOf(m[2], m[3], m[4]);
   return a === null ? null : m[1] === '-' ? -a : a;
+}
+
+const POINTS_OF_COMPASS = { N: 0, NE: 45, E: 90, SE: 135, S: 180, SW: 225, W: 270, NW: 315 };
+
+/** A bearing typed at a prompt, in degrees clockwise from north: "89.4", "89d24'", "N89d24'E", "NE". Null when it is none. */
+export function parseBearing(input) {
+  const t = String(input ?? '').trim(), named = POINTS_OF_COMPASS[t.toUpperCase()];
+  if (named !== undefined) return named;
+  const a = parseAngle(t);
+  if (a === null) return null;
+  const b = ((/^[NS]/i.test(t) ? 90 - a : a) % 360 + 360) % 360;
+  return Math.round(b * 1e6) / 1e6 % 360;
 }
 
 /** A pair this large is a place in the state plane, never a step from the last point. */

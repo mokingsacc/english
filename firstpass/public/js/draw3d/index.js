@@ -12,6 +12,7 @@ export { createCamera3, box3, VIEWS, VSCALES, ORBIT_RATE, MIN_PITCH, MAX_PITCH, 
 export { buildScene3, gripSetsShown, groundSampler, levelsIn, levelRGB, niceStep, rgba, COLORS3, WIRE_COLORS, LINE_GROUPS, LEVEL_STOPS, GRIP_ROOM } from './scene3.js';
 export { pick3, hitSurface, pointUnder, levelPoint, levelChange, levelOnUpright, promptPoint, PICK_PX, GRIP_PX, SNAP_PX } from './pick3.js';
 export { paintWire, paintLabels } from './wire.js';
+export { STYLES, FIRST_STYLE } from './styles.js';
 
 export const NOTES = {
   forced: 'Lines only, as chosen.',
@@ -19,7 +20,7 @@ export const NOTES = {
   lost: 'Lines only. The graphics card stopped drawing for this page. Shaded 3D comes back when it recovers.',
 };
 
-/** opts: { force: 'wire' | 'gl', onFrame(now), onSwitch(kind, note), overlay (2D canvas for labels over gl), edges, maxDpr }. */
+/** opts: { force: 'wire' | 'gl', onFrame(now), onSwitch(kind, note), overlay (2D canvas for labels over gl), style, maxDpr }. */
 export function createView3(canvas, opts = {}) {
   const { force = null, onSwitch = null } = opts;
   let gl = null, wire = null, cover = null, current, note = '';
@@ -59,6 +60,8 @@ export function createView3(canvas, opts = {}) {
     get stats() { return current.stats; },
     get lost() { return !!(gl && gl.lost); },
     resize() { if (cover) place(cover, canvas); current.resize(); },
+    /** A visual style (styles.js). The lines-only drawer draws every edge whatever the style: it has no faces to shade. */
+    setStyle(name) { if (gl) gl.setStyle(name); },
     request() { current.request(); },
     size(camera) { return current.size(camera); },
     draw(scene, camera) { if (cover) place(cover, canvas); current.draw(scene, camera); },

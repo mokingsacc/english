@@ -143,7 +143,7 @@ test('a transparent command (3D, PLAN) runs while another waits, which then asks
     name: 'ASK', aliases: [], description: 'A test command.',
     async run(ctx) { got.push(await ctx.number({ text: 'Specify size', def: 5 })); got.push(await ctx.text({ text: 'Type a name' })); },
   };
-  const view = { name: 'VIEWX', aliases: ['VX'], description: 'A test view command.', transparent: true, noRepeat: true, async run(ctx) { views.push(ctx.args.slice()); } };
+  const view = { name: 'VIEWX', aliases: ['VX'], description: 'A test view command.', transparent: 'word', noRepeat: true, async run(ctx) { views.push(ctx.args.slice()); } };
   const runner = createRunner({ commands: [ask, view], io: { echo: (t, kind) => lines.push([kind, t]), prompt: (s) => prompts.push(s) } });
   const done = runner.run('ASK');
   await tick();
@@ -178,7 +178,7 @@ test('"3D Top" typed with its space: the word after 3D picks the view, alone or 
   const lines = [], prompts = [], views = [], got = [];
   const ask = { name: 'ASK', aliases: [], description: 'A test command.', async run(ctx) { got.push(await ctx.point({ text: 'Specify a point', keywords: ['Undo'] })); } };
   const top = { name: 'TOPPER', aliases: [], description: 'A command whose name starts like a view word.', async run() { got.push('TOPPER ran'); } };
-  const view = { name: 'VIEWX', aliases: ['VX'], description: 'A test view command.', transparent: true, noRepeat: true, follow: ['Top', 'Front', 'Side', 'Corner', 'Fit'], async run(ctx) { views.push(ctx.args.slice()); } };
+  const view = { name: 'VIEWX', aliases: ['VX'], description: 'A test view command.', transparent: 'word', noRepeat: true, follow: ['Top', 'Front', 'Side', 'Corner', 'Fit'], async run(ctx) { views.push(ctx.args.slice()); } };
   const runner = createRunner({ commands: [ask, top, view], io: { echo: (t, kind) => lines.push([kind, t]), prompt: (s) => prompts.push(s) } });
   runner.submit('VIEWX');
   await tick();
@@ -219,6 +219,83 @@ test('"3D Top" typed with its space: the word after 3D picks the view, alone or 
   runner.submit('Corner');
   await tick();
   assert.match(lines.at(-1)[1], /^Unknown command "CORNER"/);
+});
+
+test('a transparent command with questions of its own runs inside the other: ">>" before its prompts, then the other asks again', async () => {
+  const lines = [], prompts = [], got = [], views = [];
+  const line = { name: 'LINEX', aliases: ['LX'], description: 'A test line.', async run(ctx) { for (let i = 0; i < 2; i++) got.push(await ctx.point({ text: 'Specify next point', base: { x: 0, y: 0 } })); } };
+  const zoom = {
+    name: 'ZOOMX', aliases: ['ZX'], description: 'A test zoom.', transparent: true,
+    async run(ctx) { const a = await ctx.point({ text: 'Specify corner of window', keywords: ['All'] }); views.push(a === 'All' ? a : [a, await ctx.point({ text: 'Specify opposite corner', base: a })]); },
+  };
+  const quick = { name: 'PLANX', aliases: [], description: 'A test plan.', transparent: 'word', async run() { views.push('plan'); } };
+  const other = { name: 'OTHERX', aliases: [], description: 'Another command.', async run(ctx) { got.push(await ctx.text({ text: 'Other' })); } };
+  const runner = createRunner({ commands: [line, zoom, quick, other], io: { echo: (t, kind) => lines.push([kind, t]), prompt: (s) => prompts.push(s) } });
+  const done = runner.run('LINEX');
+  await tick();
+  // Without the apostrophe its short name is not taken for a command: it is an answer, and a wrong one.
+  runner.submit('ZX');
+  await tick();
+  assert.equal(lines.at(-1)[0], 'error');
+  assert.equal(runner.waiting().text, 'Specify next point');
+  runner.submit("'ZX");
+  await tick();
+  assert.equal(prompts.at(-1).line, '>>Specify corner of window or [All]:');
+  assert.equal(prompts.at(-1).command, 'ZOOMX');
+  assert.equal(runner.running(), 'LINEX', 'the line still runs');
+  runner.pick({ x: 1, y: 2 });
+  await tick();
+  assert.equal(prompts.at(-1).line, '>>Specify opposite corner:');
+  runner.submit('5,6');
+  await tick(); await tick();
+  assert.deepEqual(views, [[{ x: 1, y: 2, picked: true }, { x: 5, y: 6 }]]);
+  assert.deepEqual(lines.at(-1), ['note', 'Resuming LINEX command.']);
+  assert.equal(prompts.at(-1).line, 'Specify next point:');
+  assert.deepEqual(got, [], 'none of it answered the line');
+  // Esc ends only the one inside; a button starts another one in its place, and the line goes on after it.
+  runner.run('ZOOMX');
+  await tick();
+  runner.cancel();
+  await tick(); await tick();
+  assert.equal(runner.waiting().text, 'Specify next point');
+  runner.run('ZOOMX');
+  await tick();
+  runner.run('PLANX');
+  for (let i = 0; i < 6; i++) await tick();
+  assert.equal(views.at(-1), 'plan');
+  assert.equal(runner.waiting().text, 'Specify next point');
+  runner.submit('3,4');
+  await tick();
+  assert.deepEqual(got, [{ x: 3, y: 4 }]);
+  // Another command that is not transparent ends both.
+  runner.run('ZOOMX');
+  await tick();
+  runner.run('OTHERX');
+  await done;
+  for (let i = 0; i < 4; i++) await tick();
+  assert.equal(runner.running(), 'OTHERX');
+  assert.equal(runner.waiting().text, 'Other');
+  runner.submit('x');
+  await tick();
+  assert.deepEqual(got.at(-1), 'x');
+  assert.equal(runner.last(), 'OTHERX');
+});
+
+test('another command started while a point word asks (\'BD) ends the word and the command it helps', async () => {
+  const got = [], prompts = [];
+  const line = { name: 'LINEX', aliases: [], description: 'A test line.', async run(ctx) { got.push(await ctx.point({ text: 'Specify next point', base: { x: 0, y: 0 } })); } };
+  const other = { name: 'OTHERX', aliases: [], description: 'Another command.', async run(ctx) { got.push(await ctx.text({ text: 'Other' })); } };
+  const runner = createRunner({ commands: [line, other], io: { echo: () => {}, prompt: (s) => prompts.push(s) } });
+  const done = runner.run('LINEX');
+  await tick();
+  runner.submit("'BD");
+  await tick();
+  assert.equal(runner.waiting().type !== 'point', true, 'the word asks');
+  runner.run('OTHERX');
+  await done;
+  for (let i = 0; i < 4; i++) await tick();
+  assert.equal(runner.waiting().text, 'Other');
+  assert.deepEqual(got, []);
 });
 
 test('typed ahead while a command winds down: the words go to the next command, never run as a command', async () => {
@@ -266,7 +343,7 @@ test('3D and PLAN are transparent, kept out of Enter, on the View tab (design.md
   for (const w of ['3D', '3DO', '3DORBIT', 'PLAN']) assert.ok(findCommand(COMMANDS, w), w);
   for (const name of ['3D', 'PLAN']) {
     const c = findCommand(COMMANDS, name);
-    assert.equal(c.transparent, true);
+    assert.equal(c.transparent, 'word');
     assert.equal(c.noRepeat, true);
     assert.ok(ribbonEntries().some((e) => e.command === name && e.tab === 'view' && e.panel === 'Views'));
   }

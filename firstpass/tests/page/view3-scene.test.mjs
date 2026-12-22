@@ -134,7 +134,7 @@ test('ground at a real site level: the roundabout stays on it past its edge, nev
   // The first view frames the ground, not a column from 0 up: as ui/view3.js places it, the roundabout's own box
   // (model-index.js firstView) with the scene's levels. Before, levels 0 to 1,495 ft gave the ground 96 by 35 px here.
   const cam = createCamera3({ w: 864, h: 375 });
-  cam.view('corner', { ...indexOf(result).firstView, z0: scene.bounds.z0, z1: scene.bounds.z1 });
+  cam.view('sw', { ...indexOf(result).firstView, z0: scene.bounds.z0, z1: scene.bounds.z1 });
   assert.ok(cam.target.z > 1480 && cam.target.z < 1495, `the camera looks at ${cam.target.z} ft`);
   const corners = [mesh.pts[0], mesh.pts[15], mesh.pts[240], mesh.pts[255]].map((p) => cam.project(p));
   const w = Math.max(...corners.map((p) => p.x)) - Math.min(...corners.map((p) => p.x));

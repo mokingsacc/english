@@ -3,6 +3,7 @@ export default {
   name: 'PAN',
   aliases: ['P'],
   description: 'Moves the view with the hand cursor. Esc or Enter ends it.',
+  transparent: true,
   ribbon: [{ tab: 'view', panel: 'Navigate', label: 'Pan', icon: 'pan' }],
   menu: { when: 'any', label: 'Pan' },
   async run(ctx) {

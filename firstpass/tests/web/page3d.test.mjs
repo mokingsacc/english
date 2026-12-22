@@ -105,6 +105,14 @@ async function orbit(page, dx = 80, dy = -12) {
   await settle(page);
 }
 
+/** The vertical exaggeration, set from the visual style list at the top left of the drawing. */
+async function vertical(page, times) {
+  await page.locator('.vp-btn[data-vp="style"]').click();
+  await page.locator('.menu-item', { hasText: 'Vertical Exaggeration' }).hover();
+  await page.locator('.menu-sub .menu-item', { hasText: `${times} times` }).click();
+  await settle(page);
+}
+
 test('the one minute test: Claude adds objects, they show in plan and in 3D, she turns the view, raises a point, takes it back and downloads both files', { skip }, async () => {
   const { project, ground } = await projectWithObjects();
   const { page, errors, close } = await openPage(server, project, { browser });
@@ -112,17 +120,20 @@ test('the one minute test: Claude adds objects, they show in plan and in 3D, she
     // The plan view shows them: the spot's level, the tree in Prospector.
     assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('canvas')).visibility), 'visible');
     assert.ok((await page.evaluate(() => window.fpPage.labels())).points.some((l) => l.lines.includes('104.25')), 'the spot elevation is drawn in plan');
-    for (const name of ['Ground', 'Pad', 'Spot']) assert.ok(await page.getByText(name, { exact: true }).first().isVisible(), name);
+    for (const name of ['Ground', 'Pad']) assert.ok(await page.getByText(name, { exact: true }).first().isVisible(), name);
+    await page.locator('.tree .tr', { hasText: 'Points' }).first().click();
+    await settle(page);
+    assert.deepEqual(await page.locator('.iv-row').first().locator('span').nth(3).textContent(), '104.2500', 'and the point is in the list under it');
 
     // The 3D button: the same drawing in 3D, shaded by the graphics card.
-    await page.locator('.vw-btn[data-view-mode="3d"]').click();
+    await page.locator('.nb-btn[data-nav="swap"]').click();
     await settle(page);
     await until(page, (p) => p.evaluate(() => !!window.fpPage.view3.scene()), 'the 3D scene is built');
     assert.equal(await page.evaluate(() => window.fpPage.view3.kind()), 'gl');
-    assert.equal(await page.locator('.vw-btn[data-view-mode="3d"]').getAttribute('aria-pressed'), 'true');
+    assert.deepEqual(await page.locator('.vp-btn').allTextContents(), ['[-]', '[SW Isometric]', '[Shaded]', '[Vertical 1x]']);
+    assert.equal(await page.locator('.vp-btn[data-vp="scale"]').isVisible(), false, 'levels are drawn true');
     assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('canvas')).visibility), 'hidden');
     assert.ok(await page.locator('#canvas3').isVisible());
-    for (const v of ['Top', 'Front', 'Side', 'Corner', 'Fit']) assert.ok(await page.locator('.vw-bar').getByText(v, { exact: true }).isVisible(), v);
     assert.ok((await history(page, 3)).some((l) => /^3D view\. Drag on empty space to turn it/.test(l)));
     await shot(page, 'page3d-corner.png');
 
@@ -198,7 +209,10 @@ test('the one minute test: Claude adds objects, they show in plan and in 3D, she
     const xml = await downloadOf(page, () => type(page, 'EXPORT LANDXML'));
     const cx = checkLandXml(xml.text);
     assert.deepEqual(cx.problems, []);
-    assert.deepEqual([cx.counts.surfaces, cx.counts.points, cx.counts.faces], [1, 121, 200]);
+    // Her ground as it is, and the finished surface of the roundabout set in it.
+    const one = (name) => { const t = xml.text.slice(xml.text.indexOf(`<Surface name="${name}"`)); return t.slice(0, t.indexOf('</Surface>')); };
+    const hers = one('Ground');
+    assert.deepEqual([cx.counts.surfaces, (hers.match(/<P /g) || []).length, (hers.match(/<F>/g) || []).length], [2, 121, 200]);
     assert.equal(await page.evaluate(() => window.fpPage.view3.active()), true, 'still in 3D');
     assert.deepEqual(errors, []);
   } finally { await close(); }
@@ -249,7 +263,7 @@ test('switching keeps the selection and a running command; the view and the came
     await type(page, 'LINE');
     await type(page, `${c.x + 400},${c.y + 400}`);
     assert.match(await page.locator('.cl-prompt').textContent(), /^LINE Specify next point/);
-    await page.locator('.vw-btn[data-view-mode="3d"]').click();
+    await page.locator('.nb-btn[data-nav="swap"]').click();
     await settle(page);
     assert.deepEqual((await state(page)).selection, sel);
     assert.match(await page.locator('.cl-prompt').textContent(), /^LINE Specify next point/);
@@ -275,7 +289,7 @@ test('switching keeps the selection and a running command; the view and the came
     assert.ok(!(await history(page, 6)).some((l) => /Unknown command|is not a view/.test(l)), (await history(page, 6)).join(' / '));
     assert.equal((await history(page, 1))[0], 'Top view.');
     await orbit(page, 60, 30);
-    await page.locator('.vw-scale').selectOption('5');
+    await vertical(page, 5);
     await settle(page);
     await page.waitForTimeout(500);   // the camera is saved after a short pause
     const cam = await camera(page);
@@ -286,7 +300,7 @@ test('switching keeps the selection and a running command; the view and the came
     await until(page, (p) => p.evaluate(() => !!window.fpPage.view3.scene()), 'opened in 3D');
     assert.equal(await page.evaluate(() => window.fpPage.view3.active()), true);
     assert.deepEqual(await camera(page), cam);
-    assert.equal(await page.locator('.vw-scale').inputValue(), '5');
+    assert.equal(await page.locator('.vp-btn[data-vp="scale"]').textContent(), '[Vertical 5x]');
 
     // Taller levels, true numbers: the cursor over the spot's surface reads its true level, not five times it.
     const at = { x: c.x + 180, y: c.y + 180 };
@@ -322,18 +336,18 @@ test('the vertical scale is one for the browser: another tab\'s choice is kept, 
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const one = await openPage(server, a, { browser, context });
   let two = null;
-  const scaleOf = (page) => page.evaluate(() => ({ list: document.querySelector('.vw-scale').value, drawn: window.fpPage.view3.camera.vscale,
+  const scaleOf = (page) => page.evaluate(() => ({ list: document.querySelector('.vp-btn[data-vp="scale"]').textContent.replace(/\D/g, ''), drawn: window.fpPage.view3.camera.vscale,
     saved: JSON.parse(localStorage.getItem('fp.ui') || '{}')['view3.vscale'] }));
   try {
-    await one.page.locator('.vw-btn[data-view-mode="3d"]').click();
+    await one.page.locator('.nb-btn[data-nav="swap"]').click();
     await until(one.page, (p) => p.evaluate(() => !!window.fpPage.view3.scene()), 'the first tab in 3D');
-    await one.page.locator('.vw-scale').selectOption('5');
+    await vertical(one.page, 5);
     await settle(one.page);
 
     two = await openPage(server, b, { browser, context });
     await until(two.page, (p) => p.evaluate(() => !!window.fpPage.view3.scene()), 'the second tab opens in 3D');
     assert.deepEqual(await scaleOf(two.page), { list: '5', drawn: 5, saved: 5 });
-    await two.page.locator('.vw-scale').selectOption('10');
+    await vertical(two.page, 10);
     await settle(two.page);
     assert.deepEqual(await scaleOf(two.page), { list: '10', drawn: 10, saved: 10 });
 

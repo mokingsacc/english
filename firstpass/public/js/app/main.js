@@ -41,6 +41,9 @@ import { createProperties } from '../ui/properties.js';
 import { createDocTabs } from '../ui/doctabs.js';
 import { createViewport } from '../ui/viewport.js';
 import { createView3Panel } from '../ui/view3.js';
+import { createViewportControls } from '../ui/viewport-controls.js';
+import { createCompass } from '../ui/compass.js';
+import { createLook } from './look.js';
 import { createFindMe } from '../ui/findme.js';
 import { createDynInput } from '../ui/dyninput.js';
 import { createPanorama } from '../ui/panorama.js';
@@ -168,6 +171,8 @@ export function boot() {
       const c = shown && shown.checks.find((x) => x.id === id);
       if (c && c.where) app.zoomToWhere(c.where);
     },
+    /** The plan view over the place a 3D camera that looks straight down shows, at its scale. */
+    planFrom(cam3) { pushView(); camera.restore({ cx: cam3.target.x, cy: cam3.target.y, k: 1 / cam3.worldPerPixel() }); app.saveView(); },
     focusDrawing() { (in3d() ? $('canvas3') : canvas).focus({ preventScroll: true }); },
 
     // ---- plan or 3D (ui/view3.js): one drawing area, the choice remembered on this browser
@@ -305,6 +310,9 @@ export function boot() {
   ui.findMe = createFindMe(app, $('viewport'));
   viewport = app.viewport = createViewport(app, canvas);
   app.view3 = ui.view3 = createView3Panel(app, $('viewport'));
+  app.look = createLook(app, $('app'));
+  ui.controls = createViewportControls(app, $('viewport'));
+  ui.compass = createCompass(app, $('viewport'));
   // The view she used last on this browser; a lines-only 3D view says why once the project is open.
   if (prefs.get('view', 'plan') === '3d') { app.view3.show({ quiet: true }); shown3d = true; }
   createTooltips(document.body);

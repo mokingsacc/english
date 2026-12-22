@@ -3,6 +3,7 @@ export default {
   name: 'PROPERTIES',
   aliases: ['PR', 'PROPS', 'MO', 'CH'],
   description: 'Opens the Properties palette for the selection.',
+  transparent: true,
   ribbon: [
     { tab: 'home', panel: 'Palettes', label: 'Properties', icon: 'properties' },
     { tab: 'view', panel: 'Palettes', label: 'Properties', icon: 'properties' },

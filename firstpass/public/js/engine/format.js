@@ -70,6 +70,18 @@ export function sentence(s) {
 }
 
 const COMPASS = [['N', 'North'], ['NE', 'Northeast'], ['E', 'East'], ['SE', 'Southeast'], ['S', 'South'], ['SW', 'Southwest'], ['W', 'West'], ['NW', 'Northwest']];
+/**
+ * A bearing (degrees clockwise from north) the way a survey writes it, to the second: 89.4 is N 89\u00b024'00" E.
+ */
+export function quadrant(bearing) {
+  const az = ((bearing % 360) + 360) % 360, north = az <= 90 || az >= 270, east = az <= 180;
+  let s = Math.round((az <= 90 ? az : az < 180 ? 180 - az : az <= 270 ? az - 180 : 360 - az) * 3600);
+  const d = Math.floor(s / 3600); s -= d * 3600;
+  const m = Math.floor(s / 60); s -= m * 60;
+  const two = (v) => String(v).padStart(2, '0');
+  return `${north ? 'N' : 'S'} ${d}\u00b0${two(m)}'${two(s)}" ${east ? 'E' : 'W'}`;
+}
+
 /** The nearest of the eight compass points to a bearing: { short: 'NE', name: 'Northeast' }. */
 export function compassName(bearing) {
   const [short, name] = COMPASS[Math.round((((bearing % 360) + 360) % 360) / 45) % 8];

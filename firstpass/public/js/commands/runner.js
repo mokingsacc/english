@@ -5,8 +5,10 @@
 // command asks with ctx.number / point / text / keyword / leg / object; the answer comes from the command line, a click in
 // the drawing, or a clicked option. A point prompt may carry a sketch ({ pts, closed }: the points a command has taken
 // so far, drawn as a line while it asks, app/frame.js). Esc cancels ("*Cancel*"). Enter on an empty line repeats the last command.
-// A transparent command (3D, PLAN) typed at a prompt, or started from a button, runs beside the waiting command, which
-// then asks again; at a text prompt it is typed with an apostrophe first ('PLAN).
+// A transparent command (ZOOM, PAN, 3DORBIT, LAYER ...) started from a button, or typed with an apostrophe first ('Z), runs
+// inside the waiting command: it asks its own questions, after ">>", and then that command asks again ("Resuming LINE
+// command."). Esc ends only the one inside. transparent: 'word' lets it be typed without the apostrophe too (3D, PLAN),
+// except at a text prompt.
 // Type-ahead: a line typed while a command waits for the one before it to end (EXPORT sent by Space while U waits for the
 // server) goes to that command's prompts, never runs as a command of its own. A command may name `follow` words (3D:
 // Top, Front, Side, Corner, Fit): typed on the very next line after it ("3D", Space, "Top"), such a word runs it again
@@ -24,10 +26,11 @@
 // null, relative?() -> whether a plain x,y is a step from the last point (Dynamic Input), snapOnce?(word) -> takes an
 // object snap for the next pick, ended?() after each command }; context(base) adds the page's helpers to each ctx.
 
-import { findCommand, words, formatPrompt, matchKeyword, parseNumber, parsePoint, parseAngle, nameWords } from './parser.js';
+import { findCommand, words, formatPrompt, matchKeyword, parseNumber, parsePoint, parseAngle, parseBearing, nameWords } from './parser.js';
 import { POINT_WORDS } from './point-words.js';
 import { SNAP_MODES } from '../app/snaps.js';
 
+const BAD_BEARING = 'Requires a valid bearing: degrees clockwise from north (89.4), or N89d24\'E.';
 export class Cancel extends Error {
   constructor() { super('*Cancel*'); }
 }
@@ -37,11 +40,15 @@ export const SNAP_WORDS = { ...Object.fromEntries(SNAP_MODES.map((m) => [m.word,
 const SNAP_ECHO = { ...Object.fromEntries(SNAP_MODES.map((m) => [m.id, m.echo])), none: 'non of' };
 /** What "Select objects:" takes besides names and clicks. */
 export const SET_WORDS = ['Window', 'Crossing', 'Last', 'Previous', 'ALL', 'Remove', 'Add', 'Undo'];
+/** The questions a command can ask. */
+const ASKS = ['number', 'point', 'text', 'keyword', 'leg', 'object', 'askSet', 'entity', 'angle', 'distance'];
 const NAMED = { object: 'findObject', leg: 'findLeg', set: 'find', entity: 'find' };
 
 export function createRunner({ commands, io, context = (c) => c }) {
   let running = null;      // { cmd, promise }
   let waiting = null;      // { spec, resolve, reject, line }
+  let wording = null;      // a transparent point word asking its questions ('BD): { dropped }
+  let inside = null;       // a transparent command asking its own questions while `running` waits: { cmd, promise, dropped }
   let queue = [];          // words typed ahead for the prompts still to come
   let last = null;         // the last command name, for Enter and Repeat
   let starting = null;     // a command waiting for the one before it to end: { words typed meanwhile, cancelled }
@@ -52,8 +59,10 @@ export function createRunner({ commands, io, context = (c) => c }) {
   function lineOf(spec) {
     // As the CAD original shows a default: a length to four decimals, an angle as short as it is, a count whole.
     const decimals = spec.decimals ?? (spec.angle ? 'trim' : spec.whole ? 0 : spec.type === 'point' ? 4 : 2);
-    return formatPrompt({ text: spec.text, keywords: spec.keywords || [], def: spec.def ?? null, join: spec.join, decimals });
+    return `${inside ? '>>' : ''}${formatPrompt({ text: spec.text, keywords: spec.keywords || [], def: spec.def ?? null, join: spec.join, decimals })}`;
   }
+  /** The name of the command whose question is being asked. */
+  const asking = () => (inside || running).cmd.name;
 
   /** The finder of a prompt that takes a name (an object, a leg, a set of them), else null. */
   const finderOf = (spec) => (NAMED[spec.type] ? spec[NAMED[spec.type]] || null : null);
@@ -86,13 +95,13 @@ export function createRunner({ commands, io, context = (c) => c }) {
     }
     return new Promise((resolve, reject) => {
       waiting = { spec, resolve, reject };
-      io.prompt({ ...spec, command: running.cmd.name, line: lineOf(spec) });
+      io.prompt({ ...spec, command: asking(), line: lineOf(spec) });
     });
   }
 
   /** The value of a prompt, remembered when it is a point. */
   function keep(spec, v) {
-    if (spec.type === 'point' && !spec.vector && v && typeof v === 'object' && Number.isFinite(v.x)) lastPoint = { x: v.x, y: v.y, z: v.z };
+    if (spec.type === 'point' && !spec.vector && !inside && v && typeof v === 'object' && Number.isFinite(v.x)) lastPoint = { x: v.x, y: v.y, z: v.z };
     return v;
   }
 
@@ -105,6 +114,11 @@ export function createRunner({ commands, io, context = (c) => c }) {
     }
     const kw = optionOf(spec, s);
     if (kw) return { ok: true, value: kw };
+    if (spec.bearing || spec.band === 'bearing') {
+      const b = parseBearing(s);
+      if (b !== null) return { ok: true, value: b };
+      if (spec.type === 'number') return { ok: false, error: BAD_BEARING };
+    }
     if (spec.type === 'number') {
       const v = parseNumber(s);
       if (v === null) return { ok: false, error: spec.keywords && spec.keywords.length ? `Enter a number or one of the options in square brackets.` : 'Enter a number.' };
@@ -127,7 +141,7 @@ export function createRunner({ commands, io, context = (c) => c }) {
         if (d > 0) return { ok: true, value: { x: spec.base.x + (dx / d) * v, y: spec.base.y + (dy / d) * v, ...(Number.isFinite(spec.base.z) ? { z: spec.base.z } : {}) } };
         return { ok: false, error: 'Point the cursor the way to go, then type the distance, or type it as distance<angle.' };
       }
-      return { ok: false, error: spec.angle ? 'Requires a valid angle, or a second point.' : 'Point or option keyword required. Click a point, or type x,y or @x,y or distance<angle.' };
+      return { ok: false, error: spec.band === 'bearing' ? BAD_BEARING : spec.angle ? 'Requires a valid angle, or a second point.' : 'Point or option keyword required. Click a point, or type x,y or @x,y or distance<angle.' };
     }
     if (spec.type === 'leg') {
       const id = spec.findLeg ? spec.findLeg(s) : null;
@@ -153,15 +167,16 @@ export function createRunner({ commands, io, context = (c) => c }) {
     const mode = SNAP_WORDS[String(s || '').trim().replace(/^_/, '').toUpperCase()];
     if (!mode || spec.type !== 'point' || !io.snapOnce || matchKeyword(spec.keywords || [], s)) return false;
     io.echo(`${lineOf(spec)} _${SNAP_ECHO[mode]}`, 'prompt');
-    io.prompt({ ...spec, command: running.cmd.name, line: `${lineOf(spec)} _${SNAP_ECHO[mode]}` });
+    io.prompt({ ...spec, command: asking(), line: `${lineOf(spec)} _${SNAP_ECHO[mode]}` });
     io.snapOnce(mode);   // after the prompt, which starts every pick afresh
     return true;
   }
 
   /** A transparent point word ('NE, 'BD, 'PN): its own prompts run, then its point answers the one that waits. */
   async function pointWord(def, typed) {
-    const outer = waiting;
+    const outer = waiting, me = { dropped: false };
     waiting = null;
+    wording = me;
     queue = typed;
     let p = null;
     try {
@@ -171,12 +186,14 @@ export function createRunner({ commands, io, context = (c) => c }) {
       if (!(e instanceof Cancel)) io.echo(e && e.message ? e.message : String(e), 'error');
       else io.echo('*Cancel*', 'cancel');
     }
+    wording = null;
     if (!running) return;
     queue = [];
+    if (me.dropped) { io.prompt(null); outer.reject(new Cancel()); return; }
     if (!p) {
       waiting = outer;
-      io.echo(`Resuming ${running.cmd.name} command.`, 'note');
-      io.prompt({ ...outer.spec, command: running.cmd.name, line: lineOf(outer.spec) });
+      io.echo(`Resuming ${asking()} command.`, 'note');
+      io.prompt({ ...outer.spec, command: asking(), line: lineOf(outer.spec) });
       return;
     }
     io.prompt(null);
@@ -189,7 +206,7 @@ export function createRunner({ commands, io, context = (c) => c }) {
     const got = interpret(w.spec, typed);
     io.echo(`${lineOf(w.spec)} ${echoAs ?? typed}`.trimEnd(), 'prompt');
     // A bad answer asks again; the words typed after it are dropped, so none of them answers a later prompt.
-    if (!got.ok) { queue = []; io.echo(got.error, 'error'); io.prompt({ ...w.spec, command: running.cmd.name, line: lineOf(w.spec) }); return true; }
+    if (!got.ok) { queue = []; io.echo(got.error, 'error'); io.prompt({ ...w.spec, command: asking(), line: lineOf(w.spec) }); return true; }
     if (typed && String(typed).trim()) { recent.unshift(String(typed).trim()); recent.splice(8); }
     waiting = null;
     io.prompt(null);
@@ -207,35 +224,12 @@ export function createRunner({ commands, io, context = (c) => c }) {
     return true;
   }
 
-  /**
-   * Runs a command by its name or an alias. word may also be a command object that is on no list (the grips' STRETCH):
-   * it runs without its name on the command line and is not what Enter repeats. data: handed to it as ctx.data.
-   */
-  async function run(word, args = [], data = null) {
-    follow = null;
-    const own = word && typeof word === 'object';
-    const cmd = own ? word : findCommand(commands, word);
-    if (!cmd) {
-      io.echo(`Unknown command "${String(word).toUpperCase()}". Press F1 for help.`, 'error');
-      return false;
-    }
-    if (running && cmd.transparent) return runBeside(cmd, args);
-    if (running) cancel();
-    // A command started while another winds down waits for it, so prompts never mix; what she types meanwhile is kept
-    // for its prompts (starting.words), and Esc meanwhile means it does not start.
-    if (running && running.promise) {
-      const me = { words: [], cancelled: false };
-      starting = me;
-      try { await running.promise; } catch { /* cancelled */ }
-      if (starting === me) starting = null;
-      if (me.cancelled) return false;
-      args = [...args, ...me.words];
-    }
-    if (!own) io.echo(`Command: ${cmd.name}`, 'command');
-    if (!own && !cmd.noRepeat) last = cmd.name;
-    queue = args.slice();
-    const base = {
+  /** What every command is handed: its name and words, and the questions it can ask. ends: what to do when it is over. */
+  function baseOf(cmd, args, data, ends, typed = cmd.name) {
+    return {
       name: cmd.name,
+      /** Typed with a dash first ("-LAYER"): it then asks on the command line and opens no window. */
+      noWindow: String(typed).replace(/^['_]+/, '').startsWith('-'),
       args: args.slice(),
       data,
       echo: (t, kind) => io.echo(t, kind),
@@ -266,8 +260,37 @@ export function createRunner({ commands, io, context = (c) => c }) {
       /** Runs when the command ends, however it ends. */
       onEnd: (fn) => ends.push(fn),
     };
+  }
+
+  /**
+   * Runs a command by its name or an alias. word may also be a command object that is on no list (the grips' STRETCH):
+   * it runs without its name on the command line and is not what Enter repeats. data: handed to it as ctx.data.
+   */
+  async function run(word, args = [], data = null) {
+    follow = null;
+    const own = word && typeof word === 'object';
+    const cmd = own ? word : findCommand(commands, word);
+    if (!cmd) {
+      io.echo(`Unknown command "${String(word).toUpperCase()}". Press F1 for help.`, 'error');
+      return false;
+    }
+    if (running && cmd.transparent) return runInside(cmd, args, data, own ? cmd.name : word);
+    if (running) cancel({ all: true });
+    // A command started while another winds down waits for it, so prompts never mix; what she types meanwhile is kept
+    // for its prompts (starting.words), and Esc meanwhile means it does not start.
+    if (running && running.promise) {
+      const me = { words: [], cancelled: false };
+      starting = me;
+      try { await running.promise; } catch { /* cancelled */ }
+      if (starting === me) starting = null;
+      if (me.cancelled) return false;
+      args = [...args, ...me.words];
+    }
+    if (!own) io.echo(`Command: ${cmd.name}`, 'command');
+    if (!own && !cmd.noRepeat) last = cmd.name;
+    queue = args.slice();
     const ends = [];
-    const ctx = context(base);
+    const ctx = context(baseOf(cmd, args, data, ends, own ? cmd.name : word));
     const me = { cmd, promise: null };
     running = me;
     me.promise = (async () => {
@@ -287,35 +310,53 @@ export function createRunner({ commands, io, context = (c) => c }) {
   }
 
   /**
-   * A transparent command (3D, PLAN) typed or clicked while another command runs: it runs beside it without asking
-   * anything, and the waiting prompt is asked again ("Resuming LINE command."). Its words come in ctx.args.
+   * A transparent command typed or clicked while another command runs: its questions come first, after ">>", then the
+   * waiting prompt is asked again ("Resuming LINE command."). One at a time: another one ends the one before it.
    */
-  async function runBeside(cmd, args) {
-    const host = running;
+  async function runInside(cmd, args = [], data = null, typed = cmd.name) {
+    while (inside) { const was = inside; cancel(); await was.promise; }
+    if (!running) return run(cmd.name, args, data);
+    const host = running, outer = waiting, me = { cmd, promise: null, dropped: false }, ends = [];
+    waiting = null;
+    queue = args.slice();
     io.echo(`${cmd.name}, while ${host.cmd.name} waits`, 'command');
-    const refuse = () => Promise.reject(new Error(`${cmd.name} cannot ask a question while ${host.cmd.name} waits.`));
-    const ctx = context({ name: cmd.name, args: args.slice(), transparent: true, echo: (t, kind) => io.echo(t, kind), number: refuse, point: refuse, text: refuse, keyword: refuse, leg: refuse, object: refuse, askSet: refuse, entity: refuse, angle: refuse, distance: refuse, moreTyped: () => false, onEnd: (fn) => fn() });
-    try { await cmd.run(ctx); } catch (e) { io.echo(e && e.message ? e.message : String(e), 'error'); }
-    if (running === host && waiting) {
+    const base = baseOf(cmd, args, data, ends, typed);
+    // Between two of its prompts (it is waiting for the server) the other command may ask at any moment, so nothing else can.
+    if (outer) inside = me;
+    else for (const q of ASKS) base[q] = () => Promise.reject(new Error(`${cmd.name} cannot ask a question while ${host.cmd.name} is busy.`));
+    me.promise = (async () => {
+      try { await cmd.run(context({ ...base, transparent: true })); } catch (e) {
+        if (e instanceof Cancel) io.echo('*Cancel*', 'cancel');
+        else io.echo(e && e.message ? e.message : String(e), 'error');
+      }
+      for (const fn of ends) fn();
+      if (!outer) return;
+      inside = null;
+      queue = [];
+      if (me.dropped) { io.prompt(null); outer.reject(new Cancel()); return; }
+      waiting = outer;
       io.echo(`Resuming ${host.cmd.name} command.`, 'note');
-      io.prompt({ ...waiting.spec, command: host.cmd.name, line: lineOf(waiting.spec) });
-    }
+      io.prompt({ ...outer.spec, command: host.cmd.name, line: lineOf(outer.spec) });
+    })();
+    await me.promise;
     return true;
   }
 
-  /** The transparent command a line typed at a prompt names ('3D or 3D), unless its first word answers the prompt. */
-  function besideOf(spec, ws) {
+  /** The transparent command a line typed at a prompt names ('Z, '3D or 3D), unless its first word answers the prompt. */
+  function insideOf(spec, ws) {
     const first = String(ws[0] || '');
     const quoted = first.startsWith("'");
     const cmd = findCommand(commands, quoted ? first.slice(1) : first);
     if (!cmd || !cmd.transparent) return null;
-    if (!quoted && (spec.type === 'text' || matchKeyword(spec.keywords || [], first))) return null;
+    if (!quoted && (cmd.transparent !== 'word' || spec.type === 'text' || matchKeyword(spec.keywords || [], first))) return null;
     return cmd;
   }
 
-  function cancel() {
+  /** Ends the command that asks: a transparent one only (the one it is inside goes on), or, with all, both. */
+  function cancel({ all = false } = {}) {
     queue = [];
     follow = null;
+    if (all) for (const x of [inside, wording]) if (x) x.dropped = true;
     if (starting) { starting.cancelled = true; starting = null; }
     if (waiting) {
       const w = waiting;
@@ -341,7 +382,7 @@ export function createRunner({ commands, io, context = (c) => c }) {
     follow = null;
     const ws = words(line);
     if (follows(f, ws)) {
-      if (running && f.transparent) runBeside(f, ws);
+      if (running && f.transparent) runInside(f, ws);
       else run(f.name, ws);
       return true;
     }
@@ -351,8 +392,8 @@ export function createRunner({ commands, io, context = (c) => c }) {
         if (def && (def.plain || ws[0].startsWith("'"))) { pointWord(def, ws.slice(1)); return true; }
         if (ws.length === 1 && snapWord(waiting.spec, ws[0])) return true;
       }
-      const beside = besideOf(waiting.spec, ws);
-      if (beside) { runBeside(beside, ws.slice(1)); armFollow(beside, ws); return true; }
+      const other = insideOf(waiting.spec, ws);
+      if (other) { runInside(other, ws.slice(1), null, ws[0]); armFollow(other, ws); return true; }
       if (waiting.spec.type === 'text') return answer(line);
       if (!ws.length) return answer('');
       queue = ws;

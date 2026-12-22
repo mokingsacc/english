@@ -181,6 +181,7 @@ export function commandContext(app, base) {
       height: () => app.viewHeight(),
       panMode: (on) => app.panMode(on ? 'pan' : null),
       zoomMode: (on) => app.panMode(on ? 'zoom' : null),
+      orbitMode: (on) => app.panMode(on ? 'orbit' : null),
     },
   };
   return ctx;

@@ -3,6 +3,7 @@ export default {
   name: 'TOOLSPACE',
   aliases: ['PROSPECTOR', 'SHOWTS'],
   description: 'Shows or hides the Toolspace palette.',
+  transparent: true,
   ribbon: [
     { tab: 'home', panel: 'Palettes', label: 'Toolspace', icon: 'toolspace', size: 'large' },
     { tab: 'view', panel: 'Palettes', label: 'Toolspace', icon: 'toolspace' },

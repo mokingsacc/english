@@ -187,3 +187,20 @@ test('ZOOM takes a scale, a window, an object, a center and a height, and Previo
   await p.esc();
   assert.deepEqual(p.calls.pop(), ['panMode', null]);
 });
+
+test('-LAYER asks on the command line until Enter: Make sets the current layer, New takes a list, and one U takes one back', async () => {
+  const p = await commandPage({});
+  const layers = () => (p.app.store.get().project.layers || []).map((l) => l.name);
+  await p.type('-LAYER');
+  assert.match(p.asks(), /^Enter an option or a layer name or \[\?\/Make\/New\/Set/);
+  await p.type('N'); await p.type('EX-CURB, EX-EDGE');
+  assert.deepEqual(layers(), ['EX-CURB', 'EX-EDGE']);
+  assert.match(p.asks(), /^Enter an option or a layer name/, 'it asks again');
+  await p.type('M'); await p.type('PR-CURB');
+  assert.deepEqual(layers(), ['EX-CURB', 'EX-EDGE', 'PR-CURB']);
+  assert.equal(p.app.currentLayer(), 'PR-CURB');
+  await p.enter();
+  assert.equal(p.asks(), null, 'Enter ends it');
+  await p.type('U');
+  assert.ok(layers().length < 3, 'one step back');
+});

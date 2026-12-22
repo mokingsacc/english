@@ -8,6 +8,7 @@
 import { moveBy, rotateAbout, scaleAbout, mirrorAcross, transformed } from '../engine/transform.js';
 import { stretchObject } from '../engine/edit.js';
 import { LEG_COUNT } from '../engine/roundabout/params.js';
+import { quadrant } from '../engine/format.js';
 import { DEG, r3, isPt, samePlace } from './drawing.js';
 
 const fin = Number.isFinite;
@@ -246,10 +247,10 @@ async function angleOf(ctx, text) {
 /** ROTATE of legs alone: one leg to a bearing (typed or picked from the center), or legs by an angle. */
 async function turnLegs(ctx, legs) {
   const id = ctx.option().id, one = legs.length === 1 ? legs[0] : null;
-  const turned = (l, b) => ctx.op.set(id, `legs.${l.id}.bearing`, Math.round(((b % 360) + 360) % 360 * 100) / 100 % 360);
-  const v = one ? await ctx.point({ text: `Specify bearing of ${ctx.legWords(one)}`, keywords: ['Angle'], def: one.bearing, decimals: 'trim', allowNumber: true, base: ctx.round().center, band: 'bearing' }) : 'Angle';
+  const turned = (l, b) => ctx.op.set(id, `legs.${l.id}.bearing`, Math.round(((b % 360) + 360) % 360 * 1e6) / 1e6 % 360);
+  const v = one ? await ctx.point({ text: `Specify bearing of ${ctx.legWords(one)}`, keywords: ['Angle'], def: quadrant(one.bearing), defValue: one.bearing, allowNumber: true, base: ctx.round().center, band: 'bearing' }) : 'Angle';
   if (v === null) return;
-  if (v !== 'Angle') { ctx.change([turned(one, typeof v === 'number' ? v : ctx.bearingTo(v))]); return; }
+  if (v !== 'Angle') { ctx.change([turned(one, typeof v === 'number' ? v : Math.round(ctx.bearingTo(v) * 100) / 100)]); return; }
   const a = await ctx.number({ text: 'Specify rotation angle, clockwise in degrees', def: 0, decimals: 'trim' });
   if (a) ctx.change(legs.map((l) => turned(l, l.bearing + a)));
 }

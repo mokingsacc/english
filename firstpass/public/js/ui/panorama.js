@@ -21,10 +21,10 @@ export const PANO_TABS = [
 ];
 // Column heads (22 px), three rows (23 px each) and the tab strip (25 px).
 export const FIRST_HEIGHT = 22 + 3 * 23 + 25;
-/** The first height for a window this tall: every check row when there is room, so none is cut off at the bottom (Mo,
- * 11 Nov 2026: "the bottom bit just cuts off"); fewer on a lower window, so the drawing keeps most of it. */
+/** The first height for a window this tall: whole rows only, so none is cut off at the bottom (Mo, 11 Nov 2026: "the
+ * bottom bit just cuts off"), and never so many that the drawing is the smaller part; every check on a very tall one. */
 export function firstHeight(windowH, rows = CHECKS.length) {
-  const n = windowH >= 1000 ? rows : windowH >= 860 ? Math.min(rows, 8) : windowH >= 700 ? Math.min(rows, 5) : 3;
+  const n = windowH >= 1250 ? rows : windowH >= 860 ? Math.min(rows, 8) : windowH >= 700 ? Math.min(rows, 5) : 3;
   return 22 + n * 23 + 25 + 2;
 }
 

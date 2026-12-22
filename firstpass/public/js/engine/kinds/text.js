@@ -29,7 +29,7 @@ function corners(obj) {
 const kind = {
   kind: 'text',
   title: 'Text',
-  plural: 'texts',
+  plural: 'text',
   prefix: 'T',
   order: 25,
   fields: [AT, TEXT, HEIGHT, ROTATION],

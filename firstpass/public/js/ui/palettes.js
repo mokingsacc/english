@@ -1,14 +1,17 @@
 // Docked palettes (Toolspace on the left, Properties on the right): a title strip with the name written down its edge,
 // a close button and a collapse button; vertical tabs on the edge where a palette has several; a grip on the inner
-// edge to resize. Collapsed shows only the strip (click it to open again); closed hides the palette until its command
+// edge to resize. Auto-hidden (collapsed) shows only the strip: resting the mouse on it slides the palette out over the
+// drawing until the mouse leaves, and a click on it docks the palette again; closed hides the palette until its command
 // opens it. Sizes and states are remembered on this browser. createPalette(app, el, { name, side, tabs, width }).
 import { h, ico, setClass } from './dom.js';
 import { prefs } from '../app/prefs.js';
 
+const OUT_MS = 160, BACK_MS = 380;   // how long the mouse rests before an auto-hidden palette slides out, and before it goes back
+
 export function createPalette(app, el, { id, name, side, tabs = null, width = 240, min = 180, max = 520 }) {
   const strip = h('div', { class: 'pal-strip' });
   const close = h('button', { type: 'button', class: 'pal-x', 'aria-label': `Close ${name}`, 'data-tip': `Close ${name}`, 'data-tip-text': `Type ${id.toUpperCase()} to open it again.` }, ico('close', 16));
-  const fold = h('button', { type: 'button', class: 'pal-fold', 'aria-label': `Collapse ${name}`, 'data-tip': `Collapse ${name}`, 'data-tip-text': 'Shows only this strip. Click the strip to open it again.' }, ico(side === 'left' ? 'caretRight' : 'caretDown', 16));
+  const fold = h('button', { type: 'button', class: 'pal-fold', 'aria-label': `Auto-hide ${name}`, 'data-tip': 'Auto-hide', 'data-tip-text': 'Shows only this strip until the mouse rests on it. Click the strip to dock it again.' }, ico(side === 'left' ? 'caretRight' : 'caretDown', 16));
   const title = h('span', { class: 'pal-title', text: name.toUpperCase() });
   strip.append(close, fold, title);
   const main = h('div', { class: 'pal-main' });
@@ -37,13 +40,35 @@ export function createPalette(app, el, { id, name, side, tabs = null, width = 24
   const apply = () => { el.style.setProperty('--pal-w', `${w}px`); };
   apply();
   const setState = (s) => {
+    slide(false);
     setClass(el, 'collapsed', s === 'collapsed');
     el.hidden = s === 'closed';
     prefs.set(`${id}.state`, s);
     app.layout();
   };
+  let out = false, timer = 0;
+  /** Slides an auto-hidden palette out over the drawing, or back. */
+  function slide(on) {
+    clearTimeout(timer);
+    if (out === on) return;
+    out = on;
+    setClass(el, 'out', on);
+    if (on) app.request();
+  }
+  const shown = () => state() === 'open' || out;
   const state = () => (el.hidden ? 'closed' : el.classList.contains('collapsed') ? 'collapsed' : 'open');
   setState(prefs.get(`${id}.state`, 'open'));
+
+  el.addEventListener('pointerenter', (e) => {
+    clearTimeout(timer);
+    if (state() === 'collapsed' && !out && e.pointerType !== 'touch' && !e.buttons) timer = setTimeout(() => slide(true), OUT_MS);
+  });
+  el.addEventListener('pointerleave', (e) => {
+    clearTimeout(timer);
+    if (!out || e.buttons) return;
+    const back = () => { if (el.contains(document.activeElement) && document.activeElement.matches('input, select, textarea')) timer = setTimeout(back, BACK_MS); else if (!el.matches(':hover')) slide(false); };
+    timer = setTimeout(back, BACK_MS);
+  });
 
   close.addEventListener('click', (e) => { e.stopPropagation(); setState('closed'); });
   fold.addEventListener('click', (e) => { e.stopPropagation(); setState(state() === 'collapsed' ? 'open' : 'collapsed'); });
@@ -82,6 +107,8 @@ export function createPalette(app, el, { id, name, side, tabs = null, width = 24
     open: () => (tabs ? show(current) : setState('open')),
     toggle: () => setState(state() === 'open' ? 'closed' : 'open'),
     state,
+    /** Whether what is in it can be seen now: docked open, or slid out over the drawing. */
+    shown,
     tab: () => current,
   };
 }

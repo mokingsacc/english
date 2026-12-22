@@ -115,6 +115,7 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/app/grips/quadrant.js: Grips: the four quadrant points of the inscribed circle as drawn. Dragging one in or out changes the inscribed
 - public/js/app/grips/splitter-tip.js: Grip: the nose (tip) of a leg's splitter island as built, which can be further out than the asked length when the
 - public/js/app/last-verdict.js: The truck turns and the finished surface take a moment longer than the rest of a design's answer. Until they are there
+- public/js/app/look.js: How the drawing area looks, in one place for the corner controls, the compass, the ribbon and the commands: which side
 - public/js/app/main.js: The page's start: makes the store, the server link, the drawing and every panel, joins them in one `app` object that
 - public/js/app/model-index.js: What the drawing is made of, for picking and zooming: every primitive of an evaluate result with the object that owns
 - public/js/app/moments.js: The design at the moments a change is measured from (the Impact window, the printed sheet): as the drawing was opened,
@@ -176,14 +177,14 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/commands/report.js: REPORT: opens Report a problem (public/js/shared/report.js): her words, a screenshot, and Copy for Claude.
 - public/js/commands/runner.js: Runs commands the way a CAD command line does. A line she enters is split into words (a space ends a word as Enter does): the first
 - public/js/commands/select.js: Commands that choose what the next ones work on, and what holds the cursor when a point is picked:
-- public/js/commands/settings.js: SETTINGS: opens the Settings tab of the Toolspace: every design limit, where it comes from, editable for this project.
+- public/js/commands/settings.js: SETTINGS: opens the Settings tab of the Toolspace, the design criteria: every limit, where it comes from, editable for this
 - public/js/commands/site.js: SITE (LOCATE): places the roundabout at a place in California from its latitude and longitude, pasted as Google Maps
 - public/js/commands/surface.js: CREATESURFACE (SURF): makes a TIN surface (ground from points with elevations) in one of two ways:
 - public/js/commands/text.js: Words in the drawing, with the CAD original's prompts:
 - public/js/commands/toolspace.js: TOOLSPACE (TS): shows or hides the Toolspace palette (Prospector and Settings) on the left.
 - public/js/commands/trucks.js: The truck commands:
 - public/js/commands/u.js: U: undoes the last command (hers or Claude's), as one step. Ctrl+Z does the same.
-- public/js/commands/view3d.js: 3D (3DO, 3DORBIT): shows the drawing in three dimensions in the drawing area (ui/view3.js), the choice remembered on
+- public/js/commands/view3d.js: The commands that say how the drawing is looked at: 3D (with a view after it: 3D SW), 3DORBIT, VSCURRENT (the visual
 - public/js/commands/zoom.js: ZOOM (Z): real time (the cursor becomes a glass, and dragging it up or down zooms), a window picked in the drawing, a
 - public/js/draw/camera.js: The drawing's camera: world (state plane feet, y north) to screen (CSS px, y down) and back, zoom about a point, pan,
 - public/js/draw/colors.js: The drawing's colors in one table, after the CAD color index habit on a dark model space: white curbs, gray edge
@@ -205,6 +206,7 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/draw3d/index.js: The 3D view's one door: createView3(canvas, opts) picks the WebGL2 drawer (gl.js) or, when WebGL2 is missing or
 - public/js/draw3d/pick3.js: The 3D view's picking and grip dragging, pure maths on a scene3 scene and a camera3 camera (tests/page/pick3.test.mjs).
 - public/js/draw3d/scene3.js: The 3D view's scene: from the drawing's objects (each with its kind's shape) and the roundabout's curbs draped on the
+- public/js/draw3d/styles.js: The 3D view's visual styles, named as the CAD original names them: what is drawn of a surface or a solid. faces is how
 - public/js/draw3d/wire.js: The 3D view drawn as lines on Canvas 2D, for when WebGL2 is missing or the graphics card was lost: the same face as
 - public/js/engine/breaklines.js: Breaklines for a surface (engine/tin.js): the triangles turned so that their edges run along given lines, as a curb, a
 - public/js/engine/checks/crosswalks.js: Crosswalks and splitter islands: how far back each crosswalk is, the length walked across each lane, the room to wait
@@ -282,11 +284,13 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/shared/report-prompt.js: The line Report a problem's Copy for Claude puts on her clipboard (report-sheet.js), kept pure so it can be tested. It
 - public/js/shared/report-sheet.js: Report a problem: the sheet, loaded only when opened (ported from practice-hub). One text box, Add a screenshot, and
 - public/js/shared/report.js: Report a problem, loaded by the page (ported from practice-hub; report-sheet.js explains). Kept small: breadcrumbs, the
+- public/js/ui/app-menu.js: The application menu under the FP button, laid out as the CAD original's: a search of every command along the top,
 - public/js/ui/checks-view.js: The Checks tab of the Panorama window: one row per check with its status icon, title, value, limit, the plain-word
 - public/js/ui/clipboard.js: Copy, cut and paste of drawing objects with Ctrl+C, Ctrl+X and Ctrl+V, between her projects and browser tabs. What is
 - public/js/ui/cmdline.js: The command line: a history scrollback above one input line with the >_ marker and "Type a command"; the running
 - public/js/ui/color-dialog.js: Select Color: the CAD index colors as a table to pick from (the 24 hues in ten shades each, the nine standard colors,
 - public/js/ui/compare-view.js: The Compare tab of the Panorama window: the options as columns, one row per headline value and per check, the best
+- public/js/ui/compass.js: The compass at the top right of the drawing, and the navigation bar under it. The compass is our own: a ring with the
 - public/js/ui/context-menu.js: The drawing's shortcut menu (right click), for the plan and the 3D view. While a command asks: Enter, Cancel, its
 - public/js/ui/dialogs.js: The page's small windows (ui/modal.js): Check myself (one green or red line each, with what to do), Open (her projects
 - public/js/ui/doctabs.js: The file tabs above the drawing: one tab per option (Option A, Option B, ...) as drawing tabs, the one on screen
@@ -294,7 +298,9 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/ui/dyninput.js: Dynamic input: what is asked and its values beside the cursor, as in the CAD original (F12).
 - public/js/ui/findme.js: "Show the roundabout": a button over the top of the drawing that appears only when the roundabout is off the screen
 - public/js/ui/impact-view.js: The Impact tab of the Panorama window: what a change does. On the left what was changed and the outcome in a sentence;
+- public/js/ui/item-view.js: The item view: the list under the Prospector tree, as in the CAD original, of what the branch picked there holds (the
 - public/js/ui/keys.js: The keyboard, as in the CAD original: typing anywhere outside a text field goes to the command line without a click
+- public/js/ui/layer-combo.js: The layer list on the Home tab's Layers panel, as the CAD original's: closed, it shows the layer of what is selected,
 - public/js/ui/layer-manager.js: The Layer Properties Manager (LAYER, LA): a floating palette with every layer of the drawing, laid out as the CAD
 - public/js/ui/limits.js: The Limits window (LIMITS): her own limits on any figure of the design, one line each: the figure, every leg or one, at
 - public/js/ui/menu.js: Shortcut menus (right click) and flyout lists: one floating menu at a time, closed by a click elsewhere, Esc or a
@@ -305,15 +311,16 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/ui/panorama.js: The Panorama window docked under the drawing: its name down a strip at the left with close and collapse, its tabs
 - public/js/ui/plot.js: The Plot window (PLOT, Ctrl+P): the option on screen as printable sheets, laid out on white paper before she prints them
 - public/js/ui/properties.js: The Properties palette: a dropdown naming the selection ("Roundabout", "Leg (1)", "Line (3)", "All (5)" with each kind to
-- public/js/ui/prospector.js: Prospector, the Toolspace's tree: the project, its Options, each option with its Roundabout, Legs, Fastest paths and
+- public/js/ui/prospector.js: Prospector, the Toolspace's tree, in the CAD original's order: the project, then its Points, Surfaces and Alignments,
 - public/js/ui/ribbon.js: The ribbon: tabs Home, Insert, Annotate, Modify, Analyze, View, Manage, Output and Roundabout, each with panels titled
 - public/js/ui/search-view.js: The Find a Design tab of the Panorama window: what has to be kept (every check, and her own limits), what may change and
 - public/js/ui/settings.js: Settings, the Toolspace's second tab: at the top, two choices kept on this computer (what scrolling on the drawing
 - public/js/ui/statusbar.js: The status bar along the very bottom, laid out as the CAD original's: the Model tab at the left; then, at the right, the
-- public/js/ui/titlebar.js: The title bar: the application button with our own FP mark (its menu: New, Open, Save, Export, Check myself, Report a
+- public/js/ui/titlebar.js: The title bar: the application button with our own FP mark (ui/app-menu.js opens under it), the quick access toolbar
 - public/js/ui/tooltip.js: Tooltips in two stages, as CAD ribbons show them: rest on a button and its name, its command and one line come up;
 - public/js/ui/trucks-view.js: The Truck Turns tab of the Panorama window: which design vehicles are checked, then one row for each turn with how
 - public/js/ui/view3.js: The 3D view in the drawing area (docs/design.md Phase 2, "5. Page, 3D view"): the same drawing as the plan view, in
+- public/js/ui/viewport-controls.js: The words at the top left of the drawing, laid out as in the CAD original: [-] [Top] [2D Wireframe]. Each opens its
 - public/js/ui/viewport.js: The drawing area's mouse, trackpad and touch, as in the CAD original.
 
 ## Scripts (scripts)

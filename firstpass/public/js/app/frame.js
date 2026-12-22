@@ -98,19 +98,20 @@ export function createFrames(app) {
       if (app.viewport.dragging() && vs.cursor) app.dyn.place(vs.cursor.sx, vs.cursor.sy, dragShown());
       app.dyn.prompt(st.toggles.dyn && !app.viewport.dragging() && app.runner ? app.runner.waiting() : null, vs.cursor && vs.cursor.visible ? vs.cursor : null);
     }
+    if (app.ui.controls) { app.ui.controls.update(); app.ui.compass.update(); }   // after the drawing: a view asked for is set as it draws
     if (panelsDirty) {
       panelsDirty = false;
       const legs = selectedLegs(st);
       app.ui.titlebar.update(st.project);
       app.ui.ribbon.update(st, F.option, legs);
       app.ui.doctabs.update(st, F.option);
-      if (app.ui.toolspace.state() === 'open') {
+      if (app.ui.toolspace.shown()) {
         if (app.ui.toolspace.tab() === 'prospector') app.ui.prospector.update(st, F.option);
         else app.ui.settings.update(st);
       }
       // The palette keeps the last elevations and volumes until the new ones are there, so they do not blink on every change.
       const told = app.verdicts.told(F.option.id, F.result), figures = told.grading || !F.grading ? told : { ...told, grading: F.grading.D };
-      if (app.ui.properties.state() === 'open') app.ui.propertiesView.update(st, st.preview ? { ...F.option, round: F.round } : F.option, legs, figures);
+      if (app.ui.properties.shown()) app.ui.propertiesView.update(st, st.preview ? { ...F.option, round: F.round } : F.option, legs, figures);
       app.ui.panorama.update(st, F.option, F.result, told);
       app.ui.layers.update();
     }

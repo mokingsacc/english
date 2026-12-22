@@ -9,13 +9,16 @@
 // reset) stops drawing and calls onLost; when the browser gives it back everything is uploaded again.
 // A scene may carry scene.extra, a second small scene drawn in the same frame with the same depth buffer (the page's
 // grip drag: the drawing stays uploaded and only the moving piece is built and sent each frame).
-//   opts: { onFrame(now), maxDpr, overlay (a 2D canvas laid over this one for point labels), edges (triangle edges,
-//   default off), antialias ('auto': smoothed edges unless the drawing is done in software), onLost, onRestored }
+// setStyle(name) picks a visual style (styles.js): the faces drawn, left out or see-through, the triangle edges on or off.
+//   opts: { onFrame(now), maxDpr, overlay (a 2D canvas laid over this one for point labels), style, antialias ('auto':
+//   smoothed edges unless the drawing is done in software), onLost, onRestored }
 
-import { COLORS3, LINE_GROUPS, rgba, gripSetsShown } from './scene3.js';
+import { COLORS3, WIRE_COLORS, LINE_GROUPS, rgba, gripSetsShown } from './scene3.js';
+import { STYLES, FIRST_STYLE } from './styles.js';
 import { paintLabels } from './wire.js';
 
 const SUN = norm3([-0.5, 0.5, 0.8]);   // toward the sun: north-west and high
+const NO_TINT = [0, 0, 0, 0];
 const PULL_LINE = 0.0015, PULL_MARK = 0.008;   // fraction of the depth lines and markers are drawn toward the eye
 
 const SURF_VS = `#version 300 es
@@ -35,8 +38,14 @@ void main() {
 const SURF_FS = `#version 300 es
 precision mediump float;
 in vec3 vCol;
+uniform float uAlpha;
 out vec4 o;
-void main() { o = vec4(vCol, 1.0); }`;
+void main() { o = vec4(vCol, uAlpha); }`;
+
+// Lines and markers are drawn a hair nearer the eye than they are: along the ray by a share of the depth, or, in a
+// parallel picture (uFlat above 0), straight back by uFlat feet, so they stay where they are on the screen.
+const PULL_VS = `uniform float uPull, uFlat;
+vec4 pulled(vec4 p) { return uFlat > 0.0 ? vec4(p.xy, p.z + uFlat, 1.0) : vec4(p.xyz * (1.0 - uPull), 1.0); }`;
 
 const LINE_VS = `#version 300 es
 layout(location=0) in vec2 aCorner;
@@ -46,16 +55,19 @@ layout(location=3) in vec4 aCol;
 layout(location=4) in float aW;
 uniform mat4 uMV, uP;
 uniform vec2 uHalf;
-uniform float uNear, uPull, uDpr;
+uniform float uNear, uDpr, uGain;
+uniform vec4 uTint;
+${PULL_VS}
 out vec4 vCol;
 void main() {
   vec4 a = uMV * vec4(aA, 1.0), b = uMV * vec4(aB, 1.0);
   float lim = -uNear;
-  vCol = aCol;
+  vCol = uTint.a > 0.0 ? uTint : aCol;
+  vCol.a = min(vCol.a * uGain, 1.0);
   if (a.z > lim && b.z > lim) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   if (a.z > lim) a = mix(a, b, (a.z - lim) / (a.z - b.z));
   else if (b.z > lim) b = mix(b, a, (b.z - lim) / (b.z - a.z));
-  a.xyz *= 1.0 - uPull; b.xyz *= 1.0 - uPull;
+  a = pulled(a); b = pulled(b);
   vec4 ca = uP * a, cb = uP * b;
   vec2 sa = ca.xy / ca.w * uHalf, sb = cb.xy / cb.w * uHalf;
   vec2 d = sb - sa;
@@ -81,7 +93,8 @@ layout(location=2) in vec4 aCol;
 layout(location=3) in float aSize;
 uniform mat4 uMV, uP;
 uniform vec2 uHalf;
-uniform float uNear, uPull, uDpr;
+uniform float uNear, uDpr;
+${PULL_VS}
 out vec2 vUv;
 out vec4 vCol;
 out float vPx;
@@ -89,8 +102,7 @@ void main() {
   vec4 p = uMV * vec4(aPos, 1.0);
   vCol = aCol; vUv = aCorner; vPx = aSize * uDpr;
   if (p.z > -uNear) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
-  p.xyz *= 1.0 - uPull;
-  vec4 c = uP * p;
+  vec4 c = uP * pulled(p);
   c.xy += aCorner * (0.5 * aSize * uDpr) / uHalf * c.w;
   gl_Position = c;
 }`;
@@ -141,14 +153,14 @@ export function expandMarks(M, from, to) {
   return buf;
 }
 
-export function createView3(canvas, { onFrame = null, maxDpr = 3, overlay = null, edges = false, antialias = 'auto', onLost = null, onRestored = null } = {}) {
+export function createView3(canvas, { onFrame = null, maxDpr = 3, overlay = null, style = FIRST_STYLE, antialias = 'auto', onLost = null, onRestored = null } = {}) {
   const aa = antialias === 'auto' ? !softwareDrawer(canvas) : !!antialias;
   const gl = canvas.getContext('webgl2', { antialias: aa, alpha: false, depth: true, stencil: false, premultipliedAlpha: false, preserveDrawingBuffer: false });
   if (!gl) return null;
   const loseExt = gl.getExtension('WEBGL_lose_context');
   const octx = overlay ? overlay.getContext('2d') : null;
   let res = null, up = null, upx = null, lost = false, alive = true, raf = 0, needSize = true;
-  let w = 1, h = 1, dpr = 1, last = { scene: null, camera: null };
+  let w = 1, h = 1, dpr = 1, last = { scene: null, camera: null }, look = STYLES[style] || STYLES[FIRST_STYLE];
   const bg = rgba(COLORS3.bg).map((v) => v / 255), edge = rgba(COLORS3.gripEdge).map((v) => v / 255);
   const stats = { kind: 'gl', frames: 0, uploads: 0, lastDrawMs: 0, lastUploadMs: 0, draws: [], lost: 0, restored: 0, renderer: '', antialias: aa };
 
@@ -238,11 +250,7 @@ export function createView3(canvas, { onFrame = null, maxDpr = 3, overlay = null
       u.vaos.push(vao); u.bufs.push(bp, bn, bc, bi);
       u.surf = { vao, count: s.indexCount };
     }
-    for (const g of LINE_GROUPS) {
-      const L = scene.lines[g];
-      if (!L || !L.n || (g === 'edges' && !edges)) continue;
-      u.lines[g] = { ...keep(lineVao(expandLines(L))), count: L.n * 6 };
-    }
+    for (const g of LINE_GROUPS) if (g !== 'edges') linesUp(u, scene, g);   // the edges go up when a style first draws them
     if (scene.points && scene.points.n) {
       const P = scene.points;
       u.points = { ...keep(markVao(expandMarks(P, 0, P.n))), count: P.n * 6 };
@@ -253,6 +261,15 @@ export function createView3(canvas, { onFrame = null, maxDpr = 3, overlay = null
     stats.uploads++;
     stats.lastUploadMs = performance.now() - t0;
     return u;
+  }
+
+  /** One group of lines on the card. */
+  function linesUp(u, scene, g) {
+    const L = scene.lines[g];
+    if (!L || !L.n) return;
+    const v = lineVao(expandLines(L));
+    u.vaos.push(v.vao); u.bufs.push(v.buf);
+    u.lines[g] = { ...v, count: L.n * 6 };
   }
 
   function size(camera) {
@@ -283,6 +300,7 @@ export function createView3(canvas, { onFrame = null, maxDpr = 3, overlay = null
     if (P.u.uNear) gl.uniform1f(P.u.uNear, m.near);
     if (P.u.uDpr) gl.uniform1f(P.u.uDpr, dpr);
   }
+  const setPull = (P, m, pull) => { gl.uniform1f(P.u.uPull, pull); gl.uniform1f(P.u.uFlat, m.parallel ? pull * m.dist : 0); };
 
   function marksOf(scene) {
     const mk = scene.marks || {}, G = scene.grips;
@@ -320,6 +338,8 @@ export function createView3(canvas, { onFrame = null, maxDpr = 3, overlay = null
     /** Read the canvas size again at the next frame. */
     resize() { needSize = true; api.request(); },
     request() { if (alive && !lost && !raf) raf = requestAnimationFrame(frame); },
+    /** Another visual style (styles.js), from the next frame. */
+    setStyle(name) { if (STYLES[name] && STYLES[name] !== look) { look = STYLES[name]; api.request(); } },
     /** The size in CSS px. */
     size(camera) { if (needSize || (globalThis.devicePixelRatio || 1) !== dpr) size(camera); return { w, h, dpr }; },
     draw(scene, camera) {
@@ -341,13 +361,16 @@ export function createView3(canvas, { onFrame = null, maxDpr = 3, overlay = null
       gl.enable(gl.DEPTH_TEST);
       gl.depthFunc(gl.LEQUAL);
       gl.disable(gl.CULL_FACE);
-      gl.disable(gl.BLEND);
+      gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      // See-through faces hide nothing: they are blended, and leave the depth buffer alone.
+      if (look.faces < 1) { gl.enable(gl.BLEND); gl.depthMask(false); } else gl.disable(gl.BLEND);
       for (const [, u, m] of parts) {
-        if (!u.surf) continue;
+        if (!u.surf || !look.faces) continue;
         const P = res.surf;
         gl.useProgram(P.p);
         setCommon(P, m);
         gl.uniform1f(P.u.uZ, m.vscale);
+        gl.uniform1f(P.u.uAlpha, look.faces);
         gl.uniform3f(P.u.uSun, SUN[0], SUN[1], SUN[2]);
         gl.uniform3f(P.u.uEye, m.toEye.x, m.toEye.y, m.toEye.z);
         gl.enable(gl.POLYGON_OFFSET_FILL);
@@ -357,26 +380,30 @@ export function createView3(canvas, { onFrame = null, maxDpr = 3, overlay = null
         gl.disable(gl.POLYGON_OFFSET_FILL);
       }
       gl.enable(gl.BLEND);
-      gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       gl.depthMask(false);
       const LP = res.line;
       gl.useProgram(LP.p);
-      gl.uniform1f(LP.u.uPull, PULL_LINE);
-      for (const [, u, m] of parts) {
+      for (const [sc, u, m] of parts) {
         setCommon(LP, m);
+        setPull(LP, m, PULL_LINE);
+        if (look.edges && !u.lines.edges) linesUp(u, sc, 'edges');
         for (const g of LINE_GROUPS) {
           const L = u.lines[g];
-          if (!L) continue;
+          if (!L || (g === 'edges' && !look.edges)) continue;
+          gl.uniform1f(LP.u.uGain, g === 'edges' ? look.gain : 1);
+          // Contours and edges are dark, to read on a shaded surface; with no face behind them they are drawn light.
+          const light = look.faces < 1 && WIRE_COLORS[g] ? rgba(WIRE_COLORS[g]) : NO_TINT;
+          gl.uniform4f(LP.u.uTint, light[0] / 255, light[1] / 255, light[2] / 255, light[3] / 255);
           gl.bindVertexArray(L.vao);
           gl.drawArrays(gl.TRIANGLES, 0, L.count);
         }
       }
       const MP = res.mark;
       gl.useProgram(MP.p);
-      gl.uniform1f(MP.u.uPull, PULL_MARK);
       gl.uniform4f(MP.u.uEdge, edge[0], edge[1], edge[2], 1);
       for (const [sc, u, m] of parts) {
         setCommon(MP, m);
+        setPull(MP, m, PULL_MARK);
         if (u.points) {
           gl.bindVertexArray(u.points.vao);
           gl.drawArrays(gl.TRIANGLES, 0, u.points.count);
@@ -392,6 +419,7 @@ export function createView3(canvas, { onFrame = null, maxDpr = 3, overlay = null
         const hot = marksOf(sc);
         if (!hot.length) continue;
         setCommon(MP, m);
+        setPull(MP, m, PULL_MARK);
         const G = sc.grips, one = { pos: new Float32Array(6), col: new Uint8Array(8), size: new Float32Array(2) };
         hot.forEach(([i, c], k) => {
           one.pos.set(G.pos.subarray(i * 3, i * 3 + 3), k * 3);

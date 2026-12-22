@@ -108,8 +108,9 @@ export function paintWire(ctx, scene, camera, { edges = true } = {}) {
         ctx.beginPath();
         open = true;
       }
-      ctx.moveTo(pr.cx + (va.xc * pr.fp) / va.depth, pr.cy - (va.yc * pr.fp) / va.depth);
-      ctx.lineTo(pr.cx + (vb.xc * pr.fp) / vb.depth, pr.cy - (vb.yc * pr.fp) / vb.depth);
+      const ka = pr.k(va.depth), kb = pr.k(vb.depth);
+      ctx.moveTo(pr.cx + va.xc * ka, pr.cy - va.yc * ka);
+      ctx.lineTo(pr.cx + vb.xc * kb, pr.cy - vb.yc * kb);
     }
     flush();
   }

@@ -19,6 +19,7 @@
 // when the guess is wrong. Touch: one finger taps, drags a grip or drags out a window; two fingers pinch-zoom and pan and
 // never select; hit boxes are larger for a finger; a cancelled touch puts a grip back.
 import { nearest } from '../draw/hit.js';
+import { quadrant } from '../engine/format.js';
 import { boxRegion, lassoRegion } from '../draw/region.js';
 import { wheelFactor, pinchFactor, dragZoom } from '../draw/camera.js';
 import { GRIP } from '../draw/colors.js';
@@ -226,7 +227,7 @@ export function createViewport(app, canvas) {
     if (!spec || spec.type !== 'point' || !spec.base || !spec.band) { st.band = null; return; }
     const x0 = cam.sx(spec.base.x), y0 = cam.sy(spec.base.y), x1 = cam.sx(p.x), y1 = cam.sy(p.y);
     if (spec.band === 'window' || spec.band === 'crossing') st.band = { kind: 'window', x0, y0, x1, y1, crossing: spec.band === 'crossing' };
-    else st.band = { kind: 'line', x0, y0, x1, y1, label: spec.band === 'bearing' ? `Bearing ${app.bearingTo(p).toFixed(2)} degrees` : '' };
+    else st.band = { kind: 'line', x0, y0, x1, y1, label: spec.band === 'bearing' ? quadrant(app.bearingTo(p)) : '' };
   }
   const PICKS = new Set(['set', 'entity', 'object', 'leg']);
 

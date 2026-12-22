@@ -1,5 +1,6 @@
 // Shortcut menus (right click) and flyout lists: one floating menu at a time, closed by a click elsewhere, Esc or a
 // choice. Items: { label, run, disabled, checked, sep: true, sub: [items], hint }. openMenu(items, x, y).
+// openPanel(el, x, y, { items }) floats any other panel the same way; items is the selector the arrow keys walk.
 import { h } from './dom.js';
 
 let open = null;
@@ -14,16 +15,23 @@ export function closeMenu() {
 export function menuOpen() { return !!open; }
 
 export function openMenu(items, x, y, { className = '' } = {}) {
-  closeMenu();
-  const el = build(items, className);
-  document.body.append(el);
-  open = el;
-  const r = el.getBoundingClientRect();
-  const nx = Math.min(x, window.innerWidth - r.width - 4), ny = Math.min(y, window.innerHeight - r.height - 4);
-  el.style.left = `${Math.max(4, nx)}px`;
-  el.style.top = `${Math.max(4, ny)}px`;
+  const el = openPanel(build(items, className), x, y);
   const first = el.querySelector('button:not([disabled])');
   if (first) first.focus({ preventScroll: true });
+  return el;
+}
+
+const ROWS = ':scope > .menu-row > button:not([disabled])';
+
+/** Floats a panel at x, y, moved in where it would go off the window, in place of any other. */
+export function openPanel(el, x, y, { items = ROWS } = {}) {
+  closeMenu();
+  document.body.append(el);
+  open = el;
+  el.__items = items;
+  const r = el.getBoundingClientRect();
+  el.style.left = `${Math.max(4, Math.min(x, window.innerWidth - r.width - 4))}px`;
+  el.style.top = `${Math.max(4, Math.min(y, window.innerHeight - r.height - 4))}px`;
   return el;
 }
 
@@ -61,9 +69,8 @@ if (typeof document !== 'undefined') {
     if (!open) return;
     if (e.key === 'Escape') { closeMenu(); e.stopPropagation(); e.preventDefault(); return; }
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      const list = [...open.querySelectorAll(':scope > .menu-row > button:not([disabled])')];
-      const i = list.indexOf(document.activeElement);
-      const n = list[(i + (e.key === 'ArrowDown' ? 1 : -1) + list.length) % list.length];
+      const list = [...open.querySelectorAll(open.__items)].filter((x) => x.offsetParent), i = list.indexOf(document.activeElement), down = e.key === 'ArrowDown';
+      const n = list[i < 0 ? (down ? 0 : list.length - 1) : (i + (down ? 1 : -1) + list.length) % list.length];
       if (n) n.focus();
       e.preventDefault();
     }

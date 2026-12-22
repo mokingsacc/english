@@ -6,17 +6,22 @@
 // A new tab or panel: one row in TABS (a panel a command names that is not listed is added at the end of its tab).
 // A short window (under SHORT_PX high, as a laptop at 150 percent scaling) folds the ribbon to its tab row so the drawing
 // keeps its room; a tab then opens its panels over the drawing until she presses a button or clicks elsewhere, and the
-// arrow at the right keeps them open on this browser. A narrow window folds panels from the right end into one button
-// each, named for the panel, that lists its buttons, until the tab fits (fit()); the page never scrolls sideways.
+// arrow at the right keeps them open on this browser. In a narrow window the small buttons lose their words first, panel
+// by panel from the right end (their tips still name them), then panels fold into one button each, named for the panel,
+// that lists its buttons, until the tab fits (fit()); the page never scrolls sideways. A panel in WIDGETS has something
+// of its own besides buttons: the Layers panel its list of layers.
 
 import { h, ico, setText, setClass } from './dom.js';
 import { tipFor } from './tooltip.js';
 import { openMenu } from './menu.js';
 import { prefs } from '../app/prefs.js';
 import { selectedObjects } from '../app/selection.js';
-import { kindOf } from '../engine/objects.js';
+import { typeNameOf } from '../engine/objects.js';
+import { createLayerCombo } from './layer-combo.js';
 
 export const SHORT_PX = 700;
+/** What a panel holds besides its buttons, by 'tab/panel': made once, updated with the ribbon. */
+const WIDGETS = { 'home/Layers': createLayerCombo };
 
 export const TABS = [
   { id: 'home', label: 'Home', panels: ['Palettes', 'Create Ground Data', 'Create Design', 'Draw', 'Modify', 'Layers', 'Clipboard', 'Utilities'] },
@@ -24,7 +29,7 @@ export const TABS = [
   { id: 'annotate', label: 'Annotate', panels: ['Text'] },
   { id: 'modify', label: 'Modify', panels: ['Modify', 'Ground Data'] },
   { id: 'analyze', label: 'Analyze', panels: ['Design Checks', 'Show', 'Inquiry'] },
-  { id: 'view', label: 'View', panels: ['Views', 'Navigate', 'Show', 'Palettes'] },
+  { id: 'view', label: 'View', panels: ['Viewport Tools', 'Views', 'Visual Styles', 'Navigate', 'Show', 'Palettes'] },
   { id: 'manage', label: 'Manage', panels: ['Project', 'Settings', 'Help'] },
   { id: 'output', label: 'Output', panels: ['Export', 'Reports'] },
   { id: 'roundabout', label: 'Roundabout', panels: ['Circle', 'Legs', 'Grading', 'Options'] },
@@ -33,12 +38,15 @@ export const TABS = [
   { id: 'ctx-obj', contextual: 'object', panels: ['Modify', 'General'] },
 ];
 
+/** The kinds whose tab does not open by itself: plain drawing objects. */
+const PLAIN = ['line', 'arc', 'circle', 'text'];
+
 export function createRibbon(app, root, entries) {
   const tabsEl = h('div', { class: 'rb-tabs', role: 'tablist' });
   const body = h('div', { class: 'rb-body' });
   const minBtn = h('button', { class: 'rb-min', type: 'button', 'data-tip': 'Minimize the ribbon', 'data-tip-text': 'Shows only the tab names, to give the drawing more room. Click again to show the panels.' }, ico('caretDown', 16));
   root.append(tabsEl, body);
-  const tabBtns = new Map(), panes = new Map(), folds = new Map();
+  const tabBtns = new Map(), panes = new Map(), folds = new Map(), widgets = [];
   let active = prefs.get('ribbon.tab', 'home');
   let beforeCtx = null;
 
@@ -56,7 +64,7 @@ export function createRibbon(app, root, entries) {
     folds.set(t.id, []);
     for (const name of names) {
       const list = mine.filter((e) => e.panel === name);
-      if (list.length) { const p = panel(name, list); folds.get(t.id).push(p); pane.append(p.el); }
+      if (list.length) { const p = panel(name, list, WIDGETS[`${t.id}/${name}`]); folds.get(t.id).push(p); pane.append(p.el); }
     }
   }
   tabsEl.append(h('span', { class: 'rb-spacer' }), minBtn);
@@ -94,9 +102,15 @@ export function createRibbon(app, root, entries) {
   }
 
   /** One panel: its buttons, and the single button it folds into when the window is too narrow for the whole tab. */
-  function panel(name, list) {
+  function panel(name, list, widget = null) {
     const row = h('div', { class: 'rb-panel-body' });
-    let col = null;
+    let col = null, icons = null;
+    if (widget) {
+      const w = widget(app);
+      widgets.push(w);
+      icons = h('div', { class: 'rb-icons' });
+      row.append(h('div', { class: 'rb-wide' }, w.el, icons));
+    }
     const items = [];
     // Large buttons first, then the small ones stacked three to a column, as a CAD ribbon panel lays them out.
     const ordered = [...list.filter((e) => e.size === 'large'), ...list.filter((e) => e.size !== 'large')];
@@ -106,7 +120,8 @@ export function createRibbon(app, root, entries) {
       items.push(e.flyout
         ? { label: e.label, sub: [{ label: e.label, run: () => main.click() }, ...e.flyout.map((f) => ({ label: f.label, run: () => app.runCommand(f.command || e.command, f.args || [], f.data) }))] }
         : { label: e.label, run: () => main.click() });
-      if (e.size === 'large') { row.append(b); col = null; continue; }
+      if (e.size === 'large') { if (icons) row.insertBefore(b, icons.parentNode); else row.append(b); col = null; continue; }
+      if (icons) { icons.append(b); continue; }
       if (!col || col.children.length >= 3) { col = h('div', { class: 'rb-col' }); row.append(col); }
       col.append(b);
     }
@@ -118,15 +133,17 @@ export function createRibbon(app, root, entries) {
     });
     const folded = h('div', { class: 'rb-panel-body', hidden: true }, foldBtn);
     const el = h('section', { class: 'rb-panel', 'data-panel': name }, row, folded, h('div', { class: 'rb-panel-title', text: name }));
-    return { el, fold(on) { row.hidden = on; folded.hidden = !on; setClass(el, 'folded', on); } };
+    return { el, fold(on) { row.hidden = on; folded.hidden = !on; setClass(el, 'folded', on); }, bare(on) { setClass(el, 'bare', on); } };
   }
 
-  /** Folds panels from the right end of the open tab, one at a time, until the tab fits the window. */
+  /** Makes the open tab fit the window: words off the small buttons first, then whole panels folded, from the right end. */
   function fit() {
     const pane = panes.get(active), list = folds.get(active) || [];
-    for (const p of list) p.fold(false);
+    for (const p of list) { p.fold(false); p.bare(false); }
     if (!pane || !pane.clientWidth) return;
-    for (let i = list.length - 1; i > 0 && pane.scrollWidth > pane.clientWidth; i--) list[i].fold(true);
+    const over = () => pane.scrollWidth > pane.clientWidth;
+    for (let i = list.length - 1; i >= 0 && over(); i--) list[i].bare(true);
+    for (let i = list.length - 1; i > 0 && over(); i--) list[i].fold(true);
   }
   if (typeof ResizeObserver === 'function') new ResizeObserver(() => fit()).observe(root);
 
@@ -166,8 +183,9 @@ export function createRibbon(app, root, entries) {
   let shownCtx = null;
   return {
     select,
-    /** Contextual tabs follow the selection: the roundabout's, a leg's or an object's tab appears and opens; it goes when cleared. */
+    /** Contextual tabs follow the selection: the roundabout's, a leg's, a point's or a surface's tab appears and opens; it goes when cleared. */
     update(st, option, legs) {
+      for (const w of widgets) w.update(st);
       const hasRound = st.selection.includes('round');
       const objects = selectedObjects(st);
       const want = legs.length ? 'ctx-leg' : hasRound ? 'ctx-round' : objects.length ? 'ctx-obj' : null;
@@ -178,15 +196,16 @@ export function createRibbon(app, root, entries) {
       if (option) setText(rb, `Roundabout: ${option.name}`);
       if (legs.length) setText(lb, legs.length === 1 ? `Leg: ${legs[0].name}` : `Legs: ${legs.length} selected`);
       if (objects.length) {
-        const k = objects.length === 1 ? kindOf(objects[0]) : null;
-        setText(ob, k ? `${k.title}: ${objects[0].name}` : `Objects: ${objects.length} selected`);
+        setText(ob, objects.length === 1 ? `${typeNameOf(objects[0])}: ${objects[0].name}` : `Objects: ${objects.length} selected`);
       }
-      if (want !== shownCtx) {
-        if (want) { if (!beforeCtx && !active.startsWith('ctx-')) beforeCtx = active; select(want); }
+      // As in the CAD original, lines, arcs, circles and text leave the ribbon where it is; their tab is there to be clicked.
+      const opens = want === 'ctx-obj' && objects.every((o) => PLAIN.includes(o.kind)) ? null : want;
+      if (opens !== shownCtx) {
+        if (opens) { if (!beforeCtx && !active.startsWith('ctx-')) beforeCtx = active; select(opens); }
         else select(beforeCtx || prefs.get('ribbon.tab', 'home'));
-        shownCtx = want;
-        if (!want) beforeCtx = null;
-      }
+        shownCtx = opens;
+        if (!opens) beforeCtx = null;
+      } else if (tabBtns.get(active).hidden) select(prefs.get('ribbon.tab', 'home'));
     },
     active: () => active,
   };
