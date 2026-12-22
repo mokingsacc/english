@@ -96,7 +96,7 @@ test('the picture a Civil 3D object keeps of itself is drawn, with its colors, l
 
 test('a drawing of Civil 3D objects with no pictures, references to other drawings, and files of another sort', () => {
   const bare = readDxfFile(dxf({ entities: [[0, 'AECC_ALIGNMENT', 8, '0', 100, 'AeccDbAlignment']] }));
-  assert.match(bare.error, /Export Civil 3D Drawing/);
+  assert.match(bare.error, /application menu, Export, DXF/);
   const text = dxf({ blocks: [['C-BASE', [], [1, 'P:\\Job\\C-BASE.dwg']]], entities: [line('0', 0, 0, 5, 5)] }).replace(/C-BASE\n 70\n0/, 'C-BASE\n 70\n4');
   assert.deepEqual(readDxfFile(text).xrefs, ['C-BASE.dwg']);
   assert.match(readDxfFile('AC1032\u0000\u0000binary').error, /not a DXF/);

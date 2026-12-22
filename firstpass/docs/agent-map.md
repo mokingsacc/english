@@ -114,6 +114,9 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/app/grips/index.js: The grips registry. Each grip is one file that default-exports { id, on: 'round' | 'leg', path, points(g),
 - public/js/app/grips/quadrant.js: Grips: the four quadrant points of the inscribed circle as drawn. Dragging one in or out changes the inscribed
 - public/js/app/grips/splitter-tip.js: Grip: the nose (tip) of a leg's splitter island as built, which can be further out than the asked length when the
+- public/js/app/import-file.js: A file she picks or drops, opened in a worker of its own (app/import-worker.js), or here where workers cannot start.
+- public/js/app/import-session.js: One file being opened: read once, told about in a few plain facts for the window that asks what to do with it, then the
+- public/js/app/import-worker.js: The worker a file is opened in, so a big one never holds the page up. It keeps the one file of an import-session.js.
 - public/js/app/last-verdict.js: The truck turns and the finished surface take a moment longer than the rest of a design's answer. Until they are there
 - public/js/app/look.js: How the drawing area looks, in one place for the corner controls, the compass, the ribbon and the commands: which side
 - public/js/app/main.js: The page's start: makes the store, the server link, the drawing and every panel, joins them in one `app` object that
@@ -245,6 +248,13 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/engine/geom.js: Plane geometry on true line segments and circular arcs.
 - public/js/engine/ground.js: The ground a design is set on: the surface marked Existing ground, else the first one that is not marked Drawing only.
 - public/js/engine/impact.js: What a change does to a design: two designs side by side, what was changed to get from one to the other, and every
+- public/js/engine/import/dxf-file.js: Reads a drawing file (DXF, the text form) made by a CAD program into a sheet (sheet.js): lines, polylines, arcs, circles,
+- public/js/engine/import/landxml-file.js: Reads a LandXML file made by another program (her CAD program's own export, a surveyor's) into plain numbers: surfaces
+- public/js/engine/import/open.js: What a file she opens is, told from its first bytes and not from its name, and its text in the right alphabet. Pure.
+- public/js/engine/import/points-file.js: Reads a point file as surveys and the CAD original write them: one point a line, its number, northing, easting,
+- public/js/engine/import/proxy.js: The picture a Civil 3D object (an alignment, a surface, a label) keeps of itself inside a drawing file, for programs that
+- public/js/engine/import/sheet.js: A drawing brought in from a file, kept small: plain numbers in typed arrays, so a base of a hundred thousand lines can be
+- public/js/engine/import/thin.js: Fits a surface from a file into a drawing: the part round the roundabout, with few enough points to edit and draw, and the
 - public/js/engine/index.js: The engine's public API. The page and the server import from here (and from the parameter, model and
 - public/js/engine/kinds/alignment.js: The alignment kind: a road center line, set out from its points of intersection (PIs) with circular curves between
 - public/js/engine/kinds/arc.js: The arc kind: a center, a radius and two directions from the center, in degrees counterclockwise from east, as the CAD

@@ -359,7 +359,7 @@ export function readDxfFile(source) {
   out.sheet = S.done();
   // A text's far end counts in the drawing's extents too.
   if (out.sheet.bounds) for (const t of out.sheet.texts) for (const c of textBox(t)) { const b = out.sheet.bounds; b.x0 = Math.min(b.x0, c.x); b.x1 = Math.max(b.x1, c.x); b.y0 = Math.min(b.y0, c.y); b.y1 = Math.max(b.y1, c.y); }
-  if (!out.sheet.bounds) return bad(out.civil.n ? 'The drawing holds only Civil 3D objects, and their pictures are not in the file. In Civil 3D, use Output, Export Civil 3D Drawing, then save that drawing as DXF.' : 'The drawing has nothing in model space that First Pass can show.');
+  if (!out.sheet.bounds) return bad(out.civil.n ? 'The drawing holds only Civil 3D objects, and their pictures are not in the file. In Civil 3D, use the application menu, Export, DXF, which turns them into lines, and open that file.' : 'The drawing has nothing in model space that First Pass can show.');
   return out;
 }
 
