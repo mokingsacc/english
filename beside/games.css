@@ -108,7 +108,8 @@ body.play-open .stage.watch::before{content:"";position:fixed;inset:0;background
 .gm-all b{font:var(--headline)}
 .gm-all small{font:var(--callout);line-height:19px;color:var(--ink-2)}
 .gm-chev{transform:rotate(180deg);color:var(--ink-3);display:grid}
-@container gm (max-width:350px){.gm-pick{padding-inline:12px}.gm-cards{gap:8px}.gm-cap{padding:6px 4px 8px 8px}.gm-cap b{font-size:13px}}
+@container gm (max-width:430px){.gm-card:not(.first) .gm-cap b{font-size:13px;letter-spacing:-.03em}}
+@container gm (max-width:370px){.gm-pick{padding-inline:12px}.gm-cards{gap:8px}.gm-cap{padding:6px 4px 8px 8px}.gm-card:not(.first) .gm-cap b{line-height:16px;white-space:normal}}
 @container gm (min-width:600px){.gm-pick,.gm-log{padding:8px 24px 24px;gap:16px}.gm-cards{grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}.gm-card,.gm-card.first{border-radius:24px}.gm-card.first{grid-column:span 2}.gm-card .gm-art,.gm-card.first .gm-art{aspect-ratio:auto;height:clamp(84px,19cqh,150px)}.gm-cap,.gm-card.first .gm-cap{padding:9px 12px 11px 14px}.gm-cap b,.gm-card.first .gm-cap b{font:600 16px/21px var(--font-ui)}.gm-cap small,.gm-card.first .gm-cap small{font:var(--caption)}}
 @container gm (max-height:470px) and (max-width:599px){.gm-card.first{grid-column:auto;border-radius:20px}.gm-card.first .gm-art{aspect-ratio:16/10;height:auto}.gm-card.first .gm-cap{padding:7px 3px 9px 9px;gap:0}.gm-card.first .gm-cap b{font:600 14px/19px var(--font-ui)}.gm-card.first .gm-cap small{font:500 12px/16px var(--font-ui)}}
 @container gm (min-width:600px){.gm-all{grid-column:auto;min-height:0;padding:12px 10px 12px 16px;gap:10px}.gm-all small{font:var(--caption)}}
