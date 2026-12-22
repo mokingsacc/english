@@ -918,9 +918,9 @@ input[type=range]:disabled{cursor:default}
 .menu.boardsheet{max-width:1100px}
 .menu.boardsheet[data-part=count]{max-width:440px}
 /* ───────────────────────── TABS: Home, Plans, Hearts (not in a call) ───────────────────────── */
-/* the page scrolls behind the floating bar, so it ends well above it */
-.shell{min-height:100dvh;padding:calc(max(12px,env(safe-area-inset-top)) + 6px) max(16px,env(safe-area-inset-right)) calc(112px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
-.tabpanel{max-width:1100px;margin:0 auto;display:flex;flex-direction:column;gap:14px;min-width:0}
+/* the page scrolls behind the floating bar, so it ends above it */
+.shell{--page-b:calc(var(--tabbar-top) + 10px);display:flex;flex-direction:column;min-height:100dvh;padding:calc(max(12px,env(safe-area-inset-top)) + 6px) max(16px,env(safe-area-inset-right)) var(--page-b) max(16px,env(safe-area-inset-left))}
+.tabpanel{width:100%;max-width:1100px;margin:0 auto;display:flex;flex-direction:column;gap:14px;min-width:0}
 .tabpanel.tab-in{animation:tabin var(--move) var(--ease) both}
 @keyframes tabin{from{opacity:0;transform:translateX(calc(var(--dir,1) * 14px))}to{opacity:1;transform:none}}
 .tabhead{display:flex;flex-direction:column;gap:2px;min-height:56px;justify-content:center}
@@ -951,7 +951,7 @@ button:disabled{opacity:.55;cursor:default}
 @media (min-width:700px){
   :root{--side-size:calc(80px + env(safe-area-inset-left))}
   :root:has(#boardZone:not([hidden])):not(:has(#joinStage:not([hidden]),.endsheet:not([hidden]))){--side-w:var(--side-size);--tabbar-top:env(safe-area-inset-bottom,0px)}
-  .shell{padding:max(24px,calc(env(safe-area-inset-top) + 8px)) max(24px,env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) calc(var(--side-w) + 24px)}
+  .shell{--page-b:calc(24px + env(safe-area-inset-bottom));padding:max(24px,calc(env(safe-area-inset-top) + 8px)) max(24px,env(safe-area-inset-right)) var(--page-b) calc(var(--side-w) + 24px)}
   .tabbar{left:0;top:0;bottom:0;transform:none;width:var(--side-size);display:flex;flex-direction:column;gap:4px;padding:max(20px,calc(env(safe-area-inset-top) + 8px)) 12px max(16px,env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));border:0;border-right:1px solid var(--line);border-radius:0;box-shadow:none;--side-bg:color-mix(in srgb,var(--surface) 60%,var(--bg));background:var(--side-bg);-webkit-backdrop-filter:none;backdrop-filter:none;overflow-y:auto;overscroll-behavior:contain}
   .tabbar .brand{display:flex;justify-content:center;height:44px;margin-bottom:14px}
   .tabbar .brand .mark .dot{box-shadow:0 0 0 3px var(--side-bg)}
@@ -1234,7 +1234,7 @@ try {
   </div>
 
   <div class="tabpanel" id="tabHearts" data-tab="hearts" role="region" aria-label="Hearts" hidden>
-    <header class="tabhead tabhead-row"><button type="button" class="rb rb44" data-go="talk" aria-label="Back to messages"><i data-icon="chevl" data-size="20"></i></button><h1 class="display hearts-h">Hearts</h1><span class="hint" id="bHeartsToday"></span></header>
+    <header class="tabhead tabhead-row"><button type="button" class="rb rb44" id="heartsBack" data-go="home" aria-label="Back"><i data-icon="chevl" data-size="20"></i></button><h1 class="display hearts-h">Hearts</h1><span class="hint" id="bHeartsToday"></span></header>
     <div id="bHearts"></div>
   </div>
 
@@ -1460,7 +1460,7 @@ try {
       <div class="link rec-code" id="recCode"></div>
       <div class="row linkcard-acts">
         <button class="btn quiet" id="recCopy"><i data-icon="copy"></i><span class="label-t">Copy</span></button>
-        <button class="btn primary" id="recDone">Done</button>
+        <button class="btn ink" id="recDone">Done</button>
       </div>
     </div>
   </div>

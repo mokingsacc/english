@@ -674,7 +674,7 @@
     SH = { el, title, line, pic, body, back: null, kind: '' };
     return SH;
   }
-  const LOOKS = { Countdown: ['chain', 'It hangs in the corner of the house.'], 'New plan': ['cal', 'It goes on both calendars.'], 'Notes and photos': ['heart', 'Every heart that came with words or a picture.'] };
+  const LOOKS = { Countdown: ['chain', 'The paper chain in the corner of the house.'], 'New plan': ['cal', 'It goes on both calendars.'], 'Notes and photos': ['heart', 'Every heart that came with words or a picture.'] };
   function sheetOpen(title, content, focus, kind) {
     const sh = sheetEl();
     const bs = document.getElementById('boardSheet');
@@ -796,8 +796,8 @@
           if (S.ui.talkIn.value.trim() === t) S.ui.talkIn.value = '';
           const undo = j.undo || [];
           note('Added ' + j.added.map(said).join(', and ') + '.', undo.length ? { label: 'Undo', fn: () => undo.forEach((o) => send(o, 'the undo')) } : null);
-        } else note(j.reply || 'Nothing in that could go on the board.');
-      } else msg = [400, 429, 503].includes(r.status) ? (await r.text()).slice(0, 200) : 'The board isn’t answering. Please try again.';
+        } else note(j.reply || 'Nothing to add in that. Try a day, a time or a thing to do.');
+      } else msg = [400, 429, 503].includes(r.status) ? (await r.text()).slice(0, 200) : 'Beside isn’t answering. Please try again.';
     } catch (e) {
       msg = 'The connection dropped. Please try again.';
     } finally {
@@ -890,7 +890,7 @@
         ui.cdShow.hidden = false;
         if (!c) {
           sec.sum.textContent = '';
-          ui.cdShow.append(h('div', { class: 'bb-empty' }, h('p', { text: S.loaded ? 'Counting down to something? Pick the day.' : 'Opening the board…' })));
+          ui.cdShow.append(h('div', { class: 'bb-empty' }, h('p', { text: S.loaded ? 'Counting down to something? Pick the day.' : 'Opening…' })));
           if (S.split && S.loaded) ui.cdShow.prepend(meet(60));
           if (S.loaded) ui.cdShow.append(h('button', { type: 'button', class: 'bb-btn bb-quiet bb-wide', onclick: ui.cdOpen }, 'Set a countdown'));
         } else if (S.split) {
@@ -1295,7 +1295,7 @@
   // The top of Plans: the countdown leads; with nothing planned at all, the empty page instead.
   function plansTop(b, now) {
     const ui = S.ui;
-    const c = b.countdown;
+    const c = b.countdown && now < b.countdown.at + 2 * DAY ? b.countdown : null; // it has been and gone: room for the next one
     const nothing = S.loaded && !c && !b.todos.length && !b.events.some((e) => (e.allDay ? evKey(e) >= keyOf(now, HERE) : e.at >= now - 36e5));
     if (S.t.plans) S.t.plans.classList.toggle('bb-plans-empty', nothing);
     const key = nothing ? 'none' : !c ? (S.loaded ? 'set' : '') : JSON.stringify([c.title, c.at, Math.floor((c.at - now) / 6e4), themName()]);
@@ -1653,7 +1653,7 @@
 .bb-tabs .bb-add-row .bb-ri{color:var(--ink-3)}
 /* Say it: one line that stays above the tab bar */
 .bboard.bb-tabs .bb-talk{position:sticky;bottom:8px;z-index:4;display:flex;align-items:center;gap:8px;min-height:52px;padding:4px 4px 4px 16px;margin:14px 0 0;border-radius:var(--round);background:var(--surface);box-shadow:var(--e2)}
-.tabpanel .bboard.bb-tabs .bb-talk{bottom:calc(var(--tabbar-top,78px) + 10px)}
+.tabpanel .bboard.bb-tabs .bb-talk{bottom:var(--page-b,24px)}
 .bboard.bb-tabs .bb-talk .bb-in{flex:1;background:transparent;padding:0;min-height:44px;border-radius:0}
 .bboard.bb-tabs .bb-talk .bb-in:focus{outline:none}
 .bboard.bb-tabs .bb-talk:focus-within{box-shadow:0 0 0 2px var(--ink),var(--e2)}
@@ -1663,9 +1663,13 @@
 /* On the tab, Say it floats over the list: a soft fade of the page colour behind it, down to the bottom of the
    screen, so no row shows around it; and room above it, so the last row scrolls clear. The pill is drawn by
    ::after, because a sticky bar paints its own layers above its background. */
-.tabpanel .bboard.bb-tabs .bb-talk{margin-top:24px;background:none;box-shadow:none}
+/* However little there is, it stands at the bottom of the page. */
+#tabPlans{flex:1 0 auto}
+#tabPlans > #boardMount{flex:1 0 auto;display:flex;flex-direction:column}
+#tabPlans > #boardMount > .bb-grid{padding-bottom:24px}
+.tabpanel .bboard.bb-tabs .bb-talk{margin-top:auto;background:none;box-shadow:none}
 .tabpanel .bboard.bb-tabs .bb-talk::before,.tabpanel .bboard.bb-tabs .bb-talk::after{content:"";position:absolute;z-index:-1;pointer-events:none}
-.tabpanel .bboard.bb-tabs .bb-talk::before{left:calc(-1 * max(16px,env(safe-area-inset-left)));right:calc(-1 * max(16px,env(safe-area-inset-right)));top:-24px;bottom:calc(-1 * (var(--tabbar-top,78px) + 10px));background:linear-gradient(color-mix(in srgb,var(--bg) 0%,transparent),var(--bg) 24px)}
+.tabpanel .bboard.bb-tabs .bb-talk::before{left:calc(-1 * max(16px,env(safe-area-inset-left)));right:calc(-1 * max(16px,env(safe-area-inset-right)));top:-24px;bottom:calc(-1 * var(--page-b,24px));background:linear-gradient(color-mix(in srgb,var(--bg) 0%,transparent),var(--bg) 24px)}
 .tabpanel .bboard.bb-tabs .bb-talk::after{inset:0;border-radius:var(--round);background:var(--surface);box-shadow:var(--e2)}
 .tabpanel .bboard.bb-tabs .bb-talk:focus-within{box-shadow:none}
 .tabpanel .bboard.bb-tabs .bb-talk:focus-within::after{box-shadow:0 0 0 2px var(--ink),var(--e2)}
@@ -1719,7 +1723,7 @@
 @container bpanel (min-width:760px){
   /* Plans: the countdown, the week and the plans on the left, the to-dos on the right. Say it spans the whole
      grid from the bottom, so it can still float while you scroll; the last row keeps its place free. */
-  #boardMount.bb-tabs:not(.bb-plans-empty){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto 1fr auto 76px;column-gap:18px;align-items:start}
+  #tabPlans > #boardMount.bb-tabs:not(.bb-plans-empty){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto 1fr auto 76px;column-gap:18px;align-items:start}
   #boardMount.bb-tabs:not(.bb-plans-empty) > *{grid-column:1 / -1}
   #boardMount.bb-tabs:not(.bb-plans-empty) > .bb-ptop{grid-column:1;grid-row:1}
   #boardMount.bb-tabs:not(.bb-plans-empty) > .bb-grid{display:contents}
@@ -1727,12 +1731,6 @@
   #boardMount.bb-tabs:not(.bb-plans-empty) > .bb-grid > .bb-col:last-child{grid-column:2;grid-row:1 / span 2}
   #boardMount.bb-tabs:not(.bb-plans-empty) > .bb-status{grid-row:3}
   #boardMount.bb-tabs:not(.bb-plans-empty) > .bb-talk{grid-row:1 / -1;align-self:end;margin:0}
-  /* The page is at least as tall as the window (94 px above it, 24 px under it), so Say it always stands at the bottom */
-  #boardMount.bb-tabs{min-height:calc(100dvh - 118px - env(safe-area-inset-bottom))}
-  #boardMount.bb-tabs > .bb-talk{bottom:calc(24px + env(safe-area-inset-bottom))}
-  #boardMount.bb-tabs > .bb-talk::before{bottom:calc(-24px - env(safe-area-inset-bottom))}
-  #boardMount.bb-plans-empty{display:flex;flex-direction:column}
-  #boardMount.bb-plans-empty > .bb-talk{margin-top:auto}
   /* Hearts: the newest note and the button on the left, the week and the notes on the right */
   #bHearts [data-sec=think] > .bb-body{grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:18px;align-items:start}
   #bHearts [data-sec=think] > .bb-body > .bb-empty-pat{grid-column:1 / -1}
@@ -1756,7 +1754,7 @@ html.is-hidden .bboard *,html.is-hidden .bboard *::before,html.is-hidden .bboard
       split: !!o.targets, t: o.targets || {}, opts: o, them: String(o.them || '').trim().slice(0, 40), role: o.role === 'host' || o.role === 'guest' ? o.role : '' };
     if (!ROOM_RE.test(room)) {
       el.classList.add('bboard');
-      el.replaceChildren(h('p', { class: 'bb-empty', text: 'The board opens once you’re on a Beside link.' }));
+      el.replaceChildren(h('p', { class: 'bb-empty', text: 'This opens once you’re on a Beside link.' }));
       S = null;
       return;
     }

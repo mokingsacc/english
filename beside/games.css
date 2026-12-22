@@ -11,7 +11,7 @@
 .gm-sheet > .menu > header{padding:14px 14px 10px 10px;gap:2px;flex:none;background:none}
 .gm-sheet > .menu > header h2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media (max-width:599px){.gm-sheet > .menu > header{padding-top:22px}}
-@media (min-width:700px) and (min-height:521px){.sheet.gm-sheet{padding:24px}.sheet.gm-sheet > .menu{width:min(1080px,100%);height:min(740px,100%);border-radius:var(--r4)}}
+@media (min-width:700px) and (min-height:521px){.sheet.gm-sheet{padding:24px 24px 24px calc(24px + var(--side-w,0px))}.sheet.gm-sheet > .menu{width:min(1080px,100%);height:min(740px,100%);border-radius:var(--r4)}}
 @media (max-height:520px){.sheet.gm-sheet{padding:6px env(safe-area-inset-right) 0 env(safe-area-inset-left)}.gm-sheet > .menu > header{min-height:48px;padding:2px 10px}.gm-sheet > .menu > header h2{font-size:18px;line-height:24px}}
 .gm-ic{width:44px;height:44px;flex:none;border-radius:50%;display:grid;place-items:center;color:var(--ink-2);transition:background-color var(--press),transform var(--press) var(--ease)}
 .gm-ic:active{transform:scale(.92)}

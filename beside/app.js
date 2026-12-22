@@ -272,7 +272,8 @@
     if (prev !== name) tabScroll[prev] = window.scrollY;
     app.tab = name;
     document.body.dataset.tab = name;
-    const lit = name === 'hearts' ? 'talk' : name;
+    if (name === 'hearts' && prev !== 'hearts') $('heartsBack').dataset.go = prev; // Hearts is opened from any of the three, and goes back there
+    const lit = name === 'hearts' ? $('heartsBack').dataset.go : name;
     PAGES.forEach((t) => {
       const p = tabEl(t), b = $('tb-' + t);
       if (p) p.hidden = t !== name;
@@ -3210,7 +3211,7 @@
       const perm = await Notification.requestPermission(); // first, while the tap still counts
       if (perm !== 'granted') throw Object.assign(new Error('Rings need notifications. Turn them on for Beside in Settings, then tap this again.'), { steps: 'notify' });
       const k = await fetch((srv ? 'http://' + srv : '') + '/peerjs/push/key', { cache: 'no-store' }).then((r) => r.json()).catch(() => ({}));
-      if (!k.key) throw new Error('Rings aren’t switched on at Beside’s server yet.');
+      if (!k.key) throw new Error('Rings can’t be turned on just now. Try again later.');
       const reg = await ringSw();
       if (!reg) throw new Error('This browser can’t ring.');
       let s = await reg.pushManager.getSubscription();
@@ -6878,11 +6879,11 @@
       screenMac: { icon: 'screen', title: 'Your Mac is blocking screen sharing', why: 'The Mac itself is not letting ' + br + ' share windows.',
         steps: [['Open System Settings', 'From the Apple menu.'], ['Privacy and Security, then Screen and System Audio Recording', 'Turn ' + br + ' on.'], ['Reopen ' + br, 'Quit it and open it again.']], more: 'Sharing a tab works without this.' },
       homescreen: { icon: 'bell', title: 'Add Beside to your Home Screen', why: 'On iPhone and iPad, rings need Beside on your Home Screen.',
-        steps: [['Tap Share', 'The Share button in Safari.'], ['Tap Add to Home Screen', 'Scroll down the list to find it.'], ['Open Beside from there', 'Then tap Let Beside ring me again.']] },
+        steps: [['Tap Share', 'The Share button in Safari.'], ['Tap Add to Home Screen', 'Scroll down the list to find it.'], ['Open Beside from there', 'Then press Rings and messages here again.']] },
       notify: { icon: 'bell', title: 'Turn on notifications', why: 'Rings need notifications, and they are off for Beside.',
         steps: ios
-          ? [['Open Settings', 'On this ' + deviceWord() + ', open the Settings app.'], ['Notifications, then Beside', 'Turn on Allow Notifications.'], ['Come back', 'Then tap Let Beside ring me again.']]
-          : [['Click the icon at the left of the address bar', 'It shows what this site may use.'], ['Allow notifications', 'Turn Notifications on for this site.'], ['Come back', 'Then tap Let Beside ring me again.']] },
+          ? [['Open Settings', 'On this ' + deviceWord() + ', open the Settings app.'], ['Notifications, then Beside', 'Turn on Allow Notifications.'], ['Come back', 'Then press Rings and messages here again.']]
+          : [['Click the icon at the left of the address bar', 'It shows what this site may use.'], ['Allow notifications', 'Turn Notifications on for this site.'], ['Come back', 'Then press Rings and messages here again.']] },
     };
     return P[kind] || null;
   }
