@@ -291,7 +291,7 @@ Gatwick|a||200`.split('\n').map((l) => { const [name, k, set, price] = l.split('
     const look = { n: 0, x: 0, y: 0 }, pt = { host: { x: 0, y: 0, h: 0, a: null }, guest: { x: 0, y: 0, h: 0, a: null } }, pop = {}, tweens = [], naps = new Set(), cache = {};
 
     // ----- the eye over the board -----
-    const world = () => (tall ? [RING, RING * 2 + SEA] : [RING * 2 + SEA, RING]), fit = () => { const [w, v] = world(); return Math.min(W / (w + 44), H / (v + 50)); }, near = () => Math.max(fit(), clamp(Math.min(W, H) / (RING + 40), H < 290 ? .92 : NEAR, 1.6)), axis = (v, lo, hi, half) => (hi - lo <= half * 2 ? (lo + hi) / 2 : clamp(v, lo + half, hi - half));
+    const world = () => (tall ? [RING, RING * 2 + SEA] : [RING * 2 + SEA, RING]), fit = () => { const [w, v] = world(); return Math.min(W / (w + 44), H / (v + 50)); }, near = () => { const ring = Math.min(W, H) / (RING + 40); return Math.max(fit(), ring >= .9 ? Math.min(ring, 1.6) : H < 290 ? .92 : NEAR); }, axis = (v, lo, hi, half) => (hi - lo <= half * 2 ? (lo + hi) / 2 : clamp(v, lo + half, hi - half));
     function aim(jump) {
       if (!W) return; if (!free) { if (far) { const [w, v] = world(); to = { x: w / 2, y: v / 2 + 3, z: fit() }; } else { const z = near(), [a, b] = origin(look.n, tall), P = 18; to = { z, x: axis(look.x, a - P, a + RING + P, W / 2 / z), y: axis(look.y, b - P, b + RING + P + 6, H / 2 / z) }; } res = to.z * k; }
       if (jump || calm() || !cam) cam = { ...to }; fx.wake();
