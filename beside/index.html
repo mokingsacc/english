@@ -21,7 +21,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..700;1,9..144,400&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..700;1,9..144,400&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <style>
 /* ───────────────────────── the one system: every colour, type style, corner, speed and shadow ───────────────────────── */
 /* system:start */
@@ -1393,7 +1393,10 @@ body[data-role=host] [data-role=guest],body[data-role=guest] [data-role=host]{di
 /* nobody is looking (window minimised, another tab, phone locked): every animation waits, to save battery */
 html.is-hidden *,html.is-hidden *::before,html.is-hidden *::after{animation-play-state:paused !important;transition:none !important}
 </style>
-<link rel="stylesheet" href="us.css?v=2">
+<link rel="stylesheet" href="us.css?v=3">
+<!-- the house on the front page (home.js draws it): fetched at once, beside the page's own code -->
+<link rel="preload" href="vendor/three.r128.min.js" as="script">
+<link rel="preload" href="house3d.js?v=2" as="script">
 <link rel="stylesheet" href="games.css?v=1">
 </head>
 <body>
@@ -1954,9 +1957,9 @@ html.is-hidden *,html.is-hidden *::before,html.is-hidden *::after{animation-play
 <script src="us.js?v=1"></script>
 <script src="talk.js?v=2"></script>
 <script src="tunes.js?v=1"></script>
-<script src="home.js?v=2"></script>
+<script src="home.js?v=3"></script>
 <script src="games.js?v=1"></script>
 <script src="voiceiso.js?v=2"></script>
-<script src="app.js?v=59"></script>
+<script src="app.js?v=60"></script>
 </body>
 </html>

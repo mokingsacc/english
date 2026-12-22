@@ -51,7 +51,7 @@
   const FAIRY = (() => { const L = []; const swag = (a, b, n, dip) => { const l = []; for (let i = 0; i <= n; i++) { const t = i / n; l.push([mix(a[0], b[0], t), mix(a[2], b[2], t) - dip * sin(PI * (dip < .3 ? (t * 3) % 1 : t)), -mix(a[1], b[1], t)]); } L.push(l); }; swag([5.75, -7.44, 2.55], [8.95, -7.44, 2.55], 33, .22); swag([.10, -6.4, 2.93], [.10, -.9, 2.93], 40, .05); swag([8.9, -5.1, 2.93], [8.9, -.9, 2.93], 32, .05); swag([3.5, -.66, 1.31], [5.5, -.66, 1.31], 20, 0); return L; })();
 
   F.make = async (canvas, o) => {
-    const small = Math.min(screen.width, screen.height) < 600 || /iPhone|iPad|Android/.test(navigator.userAgent), tier = o.tier || (small || navigator.deviceMemory < 8 ? 's' : 'l'), folkP = F.folkData(), wayP = F.bytes('way.bin', true), data = await F.load(tier, o.onLoad), st = F.stage(canvas, data, { keep: o.keep, ratio: o.ratio }), S = st.S, cam = st.cam, phone = st.phone, who = await F.folk(st, folkP), way8 = new Uint8Array(await wayP);
+    const tier = o.tier || F.tierFor(), folkP = F.folkData(), wayP = F.bytes('way.bin', true), data = await F.load(tier, o.onLoad), st = F.stage(canvas, data, { keep: o.keep, ratio: o.ratio }), S = st.S, cam = st.cam, phone = st.phone, who = await F.folk(st, folkP), way8 = new Uint8Array(await wayP);
     const calm = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches), me = () => who[o.me], them = () => who[o.me === 'mo' ? 'semal' : 'mo']; let clock = 0, due = []; const soon = (s, f) => due.push([clock + s, f]);
 
     // ---------- where there is room to walk ----------

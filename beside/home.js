@@ -1,16 +1,19 @@
-/* Home: the flat they share, seen through their own eyes, and everything they can do in it together or leave for each
-   other. flat3d.js, flat-folk.js and flat-life.js draw it (house3d.js is the simpler house, for a device that can't);
-   us.js keeps and locks what is in it, talk.js shows the messages; this file joins them: walking and looking, hugs,
-   notes, the record player, the plant, presents, the question of the day, games, a drawing, photos in frames.
-   Mo, 21 Dec 2026: "make the house here like a 3d game please, where we can do things and leave eachother messages"; and an hour later "make it wayyy better graphics, and the 3d house
-   needs to be like a first person game". */
+/* Home: the front page, and the way into the game. The front page is their little house, whole and still (house3d.js):
+   everything in it opens with a tap, and everything they can do together is one tap away. Step inside, and it is a
+   first-person flat (flat3d.js, flat-folk.js, flat-life.js), fetched quietly behind the front page beforehand. us.js
+   keeps and locks what is in both, talk.js shows the messages; this file joins them: hugs, notes, the record player, the
+   plant, presents, the question of the day, games, a drawing, photos in frames, and walking and looking about.
+   Mo, 21 Dec 2026: "make the house here like a 3d game please, where we can do things and leave eachother messages".
+   Mo, 22 Dec 2026: "i want the landing page to be like of a 3d house like it was before and then when i press it we can
+   jump in into the game", "i want the game play to be a feature of the app not the whole thing", and "whatwevr features
+   we can access in the game play we should be able to access it outside of the gameplay". */
 (() => {
   'use strict';
   if (window.BesideHome) return;
   const U = window.BesideUs, T = window.BesideTalk, N = window.BesideTunes, { h, ico, btn, sheet, closeSheet, clock, ago, Z } = T.ui;
   const get = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* private mode */ } };
   const other = (r) => (r === 'host' ? 'guest' : 'host'), whoOf = (r) => (r === 'host' ? 'mo' : 'semal');
-  let O = null, H = null, E = {}, hs = null, on = false, flat = false, ready = false, me = 'host', them = 'guest';
+  let O = null, H = null, D = null, F = null, inn = false, E = {}, hs = null, on = false, flat = false, me = 'host', them = 'guest'; // D: the house on the front page. F: the flat. H: the one being looked at. inn: inside, in the game
   const their = () => O.them(), fail = (e) => O.note(e && e.name === 'TypeError' && /fetch|load|network/i.test(e.message) ? 'No connection. Try again in a moment.' : (e && e.message) || 'That didn’t work. Try again.');
   // One day for both of them, wherever they are: it turns at 4 in the morning in London, 8 in the evening in Los Angeles.
   const today = () => new Date(U.now() - 4 * 36e5).toISOString().slice(0, 10), dayNo = () => Math.floor((U.now() - 4 * 36e5) / 864e5);
@@ -19,64 +22,120 @@
   const script = (src) => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error(src)); document.head.append(s); });
   function can3d() { try { const c = document.createElement('canvas'), g = c.getContext('webgl2') || c.getContext('webgl'); if (!g) return false; const x = g.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); return true; } catch (e) { return false; } }
   function boot(root, o) {
-    O = o; me = o.role; them = other(me); E.root = root; if (N) N.boot({ role: me, them: their, busy: () => O.busy(), fail, note: (x) => O.note(x), volume: loud, sheet: () => records(), music, changed: () => tags() }); if (!can3d()) return flatNow(); build(); show3d();
+    O = o; me = o.role; them = other(me); E.root = root; if (N) N.boot({ role: me, them: their, busy: () => O.busy(), fail, note: (x) => O.note(x), volume: loud, sheet: () => records(), music, changed: () => tags() }); if (!can3d()) return flatNow(); build(); front();
   }
-  function flatNow() { flat = true; ready = false; E.root.classList.add('flat'); O.flat(); }
-  // The full flat wants WebGL 2 and a fair graphics chip. A device that stopped twice while opening it, or that asked for
-  // the simpler house, gets that one; a device with no 3D at all gets the drawn house.
-  const MODE = 'beside.flat.mode', TRY = 'beside.flat.try'; let lost = 0, okT = 0, away = false;
-  const fullOk = () => { if (get(MODE) === 'lite' || +(get(TRY) || 0) > 1 || lost > 1 || !window.DecompressionStream) return false; try { const g = document.createElement('canvas').getContext('webgl2'); if (!g) return false; const y = !!(g.getExtension('EXT_color_buffer_float') || g.getExtension('EXT_color_buffer_half_float')) && g.getParameter(g.MAX_TEXTURE_SIZE) >= 4096, x = g.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); return y; } catch (e) { return false; } };
-  const fonts = () => (document.fonts && document.fonts.load ? Promise.race([Promise.all(['700 40px Figtree', '500 30px Fraunces'].map((f) => document.fonts.load(f))), new Promise((r) => setTimeout(r, 1500))]).catch(() => {}) : 0);
-  const eyes = (o) => ({ me: whoOf(me), onPose: posed, onFrame: frame, onDraw: labels, slow: () => (window.BesideGames && window.BesideGames.isOpen() ? 500 : T.ui.sheetOpen() || O.sheetOpen() ? 100 : 0), ...o });
-  async function full3d() {
-    const n = +(get(TRY) || 0), settled = () => { clearTimeout(okT); set(TRY, '0'); }; set(TRY, String(n + 1)); addEventListener('pagehide', settled, { once: true });
-    await Promise.all([script('vendor/three.r180.min.js'), fonts()]); await script('flat3d.js?v=1'); await script('flat-folk.js?v=1'); await script('flat-life.js?v=1');
-    H = await window.BesideFlat.make(E.canvas, eyes({ onLoad: (k) => { E.bar.style.transform = 'scaleX(' + Math.max(.04, k) + ')'; }, onView: viewUi })); okT = setTimeout(settled, 12000);
+  function flatNow() { flat = true; H = D = null; E.root.classList.add('flat'); O.flat(); }
+  // The flat wants WebGL 2 and a fair graphics chip. On a device that stopped twice while opening it, or that asked for
+  // the simpler house, Step inside walks about in the front page's own house; with no 3D at all it is the drawn house.
+  const MODE = 'beside.flat.mode', TRY = 'beside.flat.try', phone = Math.min(screen.width, screen.height) < 600 || /iPhone|iPad|Android/.test(navigator.userAgent), mouse = !!window.matchMedia && matchMedia('(hover:hover) and (pointer:fine)').matches; let lost = 0, lostD = 0, okT = 0, gl2 = null;
+  const strong = () => { if (gl2 == null) try { const g = document.createElement('canvas').getContext('webgl2'); gl2 = !!g && !!(g.getExtension('EXT_color_buffer_float') || g.getExtension('EXT_color_buffer_half_float')) && g.getParameter(g.MAX_TEXTURE_SIZE) >= 4096; const x = g && g.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); } catch (e) { gl2 = false; } return gl2; };
+  const fullOk = () => get(MODE) !== 'lite' && +(get(TRY) || 0) < 2 && lost < 2 && !!window.DecompressionStream && strong();
+  const fonts = () => (document.fonts && document.fonts.load ? Promise.race([Promise.all(['700 40px Figtree', '500 30px Fraunces'].map((f) => document.fonts.load(f))), new Promise((r) => setTimeout(r, 1500))]).catch(() => {}) : Promise.resolve());
+  const pause = (ms) => new Promise((r) => setTimeout(r, ms)), once = {}, js = (src) => once[src] || (once[src] = script(src).catch((e) => { delete once[src]; throw e; }));
+  const eyes = (is, o) => ({ me: whoOf(me), onPose: (p) => { if (is() === H) posed(p); }, onFrame: (c) => { if (is() === H) frame(c); }, onDraw: () => { if (is() === H) labels(); }, slow: () => (window.BesideGames && window.BesideGames.isOpen() ? 500 : T.ui.sheetOpen() || O.sheetOpen() ? 100 : 0), ...o });
+  const FACE = 'beside.face', faceOf = () => get(FACE + '4.' + whoOf(them)) || get(FACE + '3.' + whoOf(them)); // round pictures of them for the messages, from whichever house drew one
+  const face = (h1, n) => { const k = FACE + n + '.' + whoOf(them); if (get(k) || !h1) return; const p = h1.portrait(whoOf(them), 176); if (p.length > 500) { set(k, p); T.face(p); O.face(p); } };
+
+  // The front page's house: small, so it is there almost at once; until then, the picture of it from last time.
+  async function front() {
+    const f = faceOf(); if (f) T.face(f); still();
+    try { await Promise.all([js('vendor/three.r128.min.js'), js('house3d.js?v=2')]); D = window.BesideHouse.make(E.front, eyes(() => D, { onHeart: landed })); } catch (e) { console.warn('Beside: the house stays flat.', e); return flatNow(); }
+    E.front.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (!D) return; if (inn && H === D) leave(true); try { D.stop(); } catch (q) { /* gone */ } if (H === D) H = null; D = null; if (++lostD > 2) return flatNow(); E.root.classList.remove('ready'); E.front = fresh(E.front); setTimeout(front, 900); });
+    H = H || D; size(true); D.front(!inn, inset); feed(D); if (H === D) { stand(); H.settle(); } runs(); requestAnimationFrame(() => requestAnimationFrame(() => E.root.classList.add('ready')));
+    fonts().then(() => { if (D) { D.redo(); setTimeout(keepStill, 2500); } }); setTimeout(() => { if (D && !inn) face(D, 3); }, 1200); setTimeout(welcome, 1300); setTimeout(ahead, 1800);
   }
-  async function lite3d() { await Promise.all([script('vendor/three.r128.min.js'), fonts()]); await script('house3d.js?v=1'); H = window.BesideHouse.make(E.canvas, eyes()); }
-  function canvas2() { const c = E.canvas.cloneNode(false); E.canvas.replaceWith(c); E.canvas = c; pointer(c); }
-  async function show3d() {
-    E.root.classList.remove('ready'); if (fullOk()) { E.load.hidden = false; try { await full3d(); } catch (e) { console.warn('Beside: the simpler house instead.', e); if (/fetch|load|network|\.(bin|json|avif|webp|js)\b/i.test(String(e && e.message))) set(TRY, '0'); /* a download cut short says nothing about the device */ if (H) try { H.stop(); } catch (q) { /* gone */ } H = null; canvas2(); } }
-    if (!H) { E.load.hidden = true; try { await lite3d(); } catch (e) { console.warn('Beside: the house stays flat.', e); return flatNow(); } }
-    E.canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (!H) return; play(false); try { H.stop(); } catch (q) { /* gone */ } H = null; clearTimeout(okT); if (++lost > 2) return flatNow(); reset(); const again = () => { if (document.visibilityState !== 'visible') return; document.removeEventListener('visibilitychange', again); show3d(); }; document.addEventListener('visibilitychange', again); setTimeout(again, 900); });
-    if (!on && O.busy() && putAway()) { away = true; return; } // a call began while the door was opening
-    E.root.classList.toggle('real', !!H.flat); H.wrapHere = true; ready = true; size(); if (!on) H.run(false);
-    const F = 'beside.face' + (H.flat ? 4 : 3) + '.', f = get(F + whoOf(them)); if (f) T.face(f); else setTimeout(() => { if (!H) return; const p = H.portrait(whoOf(them), 176); if (p.length > 500) { set(F + whoOf(them), p); T.face(p); O.face(p); } }, 60);
-    stand(); all(); if (hs) board(hs); if (H.flat && on) H.intro(); viewUi(); requestAnimationFrame(() => requestAnimationFrame(() => { E.root.classList.add('ready'); setTimeout(() => { E.load.hidden = true; }, 1200); })); setTimeout(welcome, H.flat ? 3200 : 1300); if (H.flat) setTimeout(coach, 4200);
+  const fresh = (old) => { const c = old.cloneNode(false); old.replaceWith(c); pointer(c); return c; };
+  // The picture that stands in for it while it opens: how it looked last time, or the one that comes with the page.
+  const STILL = 'beside.still';
+  function still() { let q = null; try { q = JSON.parse(get(STILL) || 'null'); } catch (e) { /* not kept */ } const h1 = new Date().getHours(); E.still.src = (q && q.u) || 'house-' + (h1 > 6 && h1 < 18 ? 'd' : 'n') + '.webp?v=1'; if (q && q.s) { E.skyA.style.background = q.s[0]; E.skyB.style.background = q.s[1]; E.stars.style.opacity = q.s[2]; } }
+  function keepStill() { if (!D || H !== D || inn || !on || document.visibilityState !== 'visible' || O.busy()) return; try { set(STILL, JSON.stringify({ u: D.still(), s: [E.skyA.style.background, E.skyB.style.background, E.stars.style.opacity] })); } catch (e) { /* no room for it */ } }
+
+  // Behind the front page: once it is up and nobody is busy, the flat's files are fetched one after another, and on a
+  // computer the flat itself is made ready too, so that stepping in takes a moment and not a wait.
+  let making = null, warm = false;
+  const idle = (ms) => new Promise((ok) => { const go = () => (window.requestIdleCallback ? requestIdleCallback(() => ok(), { timeout: 4000 }) : setTimeout(ok, 60)); setTimeout(go, ms); });
+  const quietNow = () => on && !O.busy() && document.visibilityState === 'visible' && !(navigator.connection && navigator.connection.saveData);
+  async function ahead() {
+    if (ahead.on || F || flat || !fullOk()) return; ahead.on = true;
+    try {
+      await idle(0); const calmly = async () => { while (!quietNow() && !inn) await pause(1500); }; await calmly();
+      for (const f of FLAT) { await calmly(); await (await fetch(f, { priority: 'low' })).arrayBuffer(); } await idle(200); await scripts(); await window.BesideFlat.ahead(calmly);
+      if (phone || inn || F || making) return; let still1 = 0; while (still1 < 3) { await pause(700); still1 = quietNow() && !inn && Date.now() - moved > 1500 && !T.ui.sheetOpen() && !O.sheetOpen() ? still1 + 1 : 0; if (inn || F || making) return; } await idle(0); await flatReady();
+    } catch (e) { ahead.on = false; /* no connection: it comes when they step in */ }
   }
+  let moved = 0; for (const ev of ['pointermove', 'pointerdown', 'keydown']) addEventListener(ev, () => { moved = Date.now(); }, { passive: true, capture: true });
+  const FLAT = ['vendor/three.r180.min.js', 'flat3d.js?v=2', 'flat-folk.js?v=2', 'flat-life.js?v=2'], scripts = async () => { for (const f of FLAT) await js(f); };
+  // Makes the flat (once). It stays made on a computer; a phone gives its memory back a minute after leaving.
+  function flatReady() { return F ? Promise.resolve(F) : making || (making = make1().finally(() => { making = null; })); }
+  async function make1() {
+    const n = +(get(TRY) || 0), settled = () => { clearTimeout(okT); set(TRY, '0'); }; set(TRY, String(n + 1)); addEventListener('pagehide', settled, { once: true }); let f = null;
+    try { await Promise.all([scripts(), fonts()]); f = await window.BesideFlat.make(E.canvas, eyes(() => F, { onLoad: (k) => { E.bar.style.transform = 'scaleX(' + Math.max(.04, k * .9) + ')'; }, onView: viewUi })); } catch (e) { if (/fetch|load|network|\.(bin|json|avif|webp|js)\b/i.test(String(e && e.message))) set(TRY, String(n)); /* a download cut short says nothing about the device */ E.canvas = fresh(E.canvas); throw e; }
+    okT = setTimeout(settled, 12000); F = f; F.wrapHere = true; F.size(innerWidth, innerHeight); feed(F);
+    E.canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (F !== f) return; lost++; if (inn && H === F) { leave(); O.note('The flat had to close. Step in again in a moment.'); } drop(); });
+    warm = true; runs(); await pause(500); warm = false; runs(); setTimeout(() => { if (F === f && H !== F) face(F, 4); }, 400); return F; // drawn a few times unseen, so the first look has nothing left to prepare
+  }
+  function drop() { clearTimeout(okT); set(TRY, '0'); if (!F) return; const f = F; F = null; try { f.stop(); } catch (e) { /* gone */ } E.canvas = fresh(E.canvas); }
+
+  // ---------- stepping in, and out again ----------
+  let going = 0, dropT = 0, freed = 0;
+  const START = { a: 'stand', v: 2, x: 6.6, z: 5.0, r: -2.45 };
+  const layout = (v) => { const a = E.stage.getBoundingClientRect(); document.body.classList.toggle('hs-in', v); E.root.classList.toggle('in', v); O.place(); const b = E.stage.getBoundingClientRect(); size(true); if (D) D.shift(b.left + b.width / 2 - a.left - a.width / 2, b.top + b.height / 2 - a.top - a.height / 2); };
+  async function enter() {
+    if (inn || flat || !D) return; inn = true; const n = ++going, full = fullOk(), t0 = Date.now(); clearTimeout(dropT); quietBubbles(); closeSheet(); E.hover.hidden = true; E.root.classList.remove('real'); E.box.classList.remove('back');
+    D.front(false); D.lookAt({ x: 6.4, y: 1.7, z: 6.4, d: 15 }); layout(true); // up to the house while the rest opens
+    if (full && mouse) play(true); music(); if (!full) return walkHere(n);
+    E.bar.style.transform = ''; const slow = setTimeout(() => { if (n === going) E.root.classList.add('wait'); }, 500);
+    try { if (!F) await pause(phone ? 750 : 420); await flatReady(); await pause(Math.max(0, 620 - (Date.now() - t0))); } catch (e) { console.warn('Beside: the simpler house instead.', e); if (n === going) { play(false); O.note('Couldn’t open the flat just now, so here is the little house.'); walkHere(n); } return; } finally { clearTimeout(slow); if (n === going) E.root.classList.remove('wait'); }
+    if (n !== going || !F) return; H = F; F.size(E.stage.clientWidth, E.stage.clientHeight); feed(F); F.put(whoOf(me), START, true); theirs(U.pose[them], true); U.stand(F.pose()); if (F.mode() !== 'eyes') F.view('eyes'); runs(); F.intro(); viewUi(); statusUi(); tags(true); E.root.classList.add('real'); music(); setTimeout(() => { if (H === F) runs(); }, 900); setTimeout(coach, 2600);
+  }
+  function walkHere(n) { setTimeout(() => { if (n !== going || !inn) return; D.lookAt(null); D.stand(); tags(true); E.canvas.blur(); setTimeout(coach, 1200); }, 700); } // the simpler house: walk about in this one
+  function leave(now) {
+    if (!inn) return; inn = false; going++; play(false); if (E.tip) { E.tip.remove(); E.tip = null; } E.root.classList.remove('real', 'wait'); quietBubbles(); if (H) H.keys(null); H = D; tags(true); statusUi(); useId = ''; E.use.hidden = true;
+    if (D) { feed(D); D.put(whoOf(me), { a: 'sofa' }, true); theirs(U.pose[them], true); D.lookAt(null); U.stand(D.pose()); } if (!now) layout(false); else { document.body.classList.remove('hs-in'); E.root.classList.remove('in'); } if (D) D.front(true, inset, !now); runs(); music(); setTimeout(runs, 700); setTimeout(() => { size(); keepStill(); }, 4000);
+    if (F && F.tier === 's') { clearTimeout(dropT); dropT = setTimeout(() => { if (!inn) drop(); }, 60000); }
+  }
+  // Only what can be seen is drawn: the front page's house, or the flat, and both for the moment one becomes the other.
+  let fadeT = 0; const seen = () => on && document.visibilityState === 'visible';
+  function runs() { const v = seen(); if (H !== runs.was) { runs.was = H; fadeT = Date.now() + 650; } const both = Date.now() < fadeT; if (D) D.run(v && (H === D || both)); if (F) F.run(v && (H === F || (both && !inn) || warm)); }
   function build() {
-    const c = h('canvas', { class: 'hs-canvas', tabindex: '0', role: 'img', 'aria-label': 'Your home. Tap where you want to walk, or use the arrow keys. Everything in it is also under Around the house.' });
-    E = { ...E, canvas: c, skyA: h('i'), skyB: h('i'), stars: h('i', { class: 'st' }), title: h('h1', {}), sub: h('p', {}), tags: h('div', { class: 'hs-tags' }), over: h('div', { class: 'hs-over', 'aria-live': 'polite' }), hover: h('span', { class: 'hs-hover', hidden: true }), bar: h('i'), dot: h('i', { class: 'hs-dot', 'aria-hidden': 'true' }) };
-    E.load = h('div', { class: 'hs-load ' + (new Date().getHours() % 19 < 7 ? 'n' : 'd'), role: 'status' }, h('p', {}, 'Opening the door'), h('span', {}, E.bar));
+    E = { ...E, front: h('canvas', { class: 'hs-canvas hs-front', role: 'img', 'aria-label': 'Your home. Tap a thing to open it, or anywhere else to step inside. Everything in it is also under Everything.' }), canvas: h('canvas', { class: 'hs-canvas hs-game', tabindex: '-1', role: 'img', 'aria-label': 'Inside your flat. The arrow keys walk, and Escape leaves. Everything in it is also under Everything.' }), still: h('img', { class: 'hs-still', alt: '' }), skyA: h('i'), skyB: h('i'), stars: h('i', { class: 'st' }), title: h('h1', {}), sub: h('p', {}), tags: h('div', { class: 'hs-tags' }), over: h('div', { class: 'hs-over', 'aria-live': 'polite' }), hover: h('span', { class: 'hs-hover', hidden: true }), bar: h('i'), dot: h('i', { class: 'hs-dot', 'aria-hidden': 'true' }) };
+    E.load = h('div', { class: 'hs-load', role: 'status' }, h('p', {}, 'Opening the door'), h('span', {}, E.bar));
+    // the hearts on each wall, counted: the wall in London holds the ones for Mo, the wall in Los Angeles the ones for Semal
+    E.wall = {}; for (const [w, n] of [['mo', 'London'], ['semal', 'Los Angeles']]) { const b = h('b', {}, '0'); E.wall[w] = { b, n: 0, el: h('button', { type: 'button', class: 'hs-wall ' + w, onclick: () => O.hearts() }, h('span', {}, n), ico('heartf', 15), b) }; }
     E.use = h('button', { type: 'button', class: 'hs-use', hidden: true, onclick: () => use() }, h('kbd', {}, 'E'), h('span', {}));
     E.stick = h('div', { class: 'hs-stick', 'aria-hidden': 'true' }, h('i')); thumb(E.stick);
-    E.view = btn('hs-r hs-view', 'eye', 'See yourself from behind', () => { if (H && H.flat) H.view(H.mode() === 'eyes' ? 'back' : 'eyes'); }); E.play = h('button', { type: 'button', class: 'hs-play', onclick: () => play(true) }, ico('pad', 20), h('span', {}, 'Play'));
-    E.keys = h('div', { class: 'hs-keys', 'aria-hidden': 'true' }, [['W A S D', 'walk'], ['Shift', 'run'], ['E', 'use'], ['H', 'hug'], ['Q', 'wave'], ['F', 'high five'], ['G', 'dance'], ['V', 'view'], ['Enter', 'talk'], ['Esc', 'leave']].map(([a, b]) => h('span', {}, a.split(' ').map((x) => h('kbd', {}, x)), b)));
+    E.view = btn('hs-r hs-view', 'eye', 'See yourself from behind', () => { if (H && H.flat) H.view(H.mode() === 'eyes' ? 'back' : 'eyes'); }); E.out = h('button', { type: 'button', class: 'hs-out', onclick: () => leave() }, ico('chevl', 20), h('span', {}, 'Leave'));
+    E.keys = h('div', { class: 'hs-keys', 'aria-hidden': 'true' }, [['W A S D', 'walk'], ['Shift', 'run'], ['E', 'use'], ['H', 'hug'], ['Q', 'wave'], ['F', 'high five'], ['G', 'dance'], ['V', 'view'], ['Enter', 'talk'], ['Esc', 'free the mouse']].map(([a, b]) => h('span', {}, a.split(' ').map((x) => h('kbd', {}, x)), b)));
     const A = [['hug', 'Hug'], ['wave', 'Wave'], ['five', 'High five'], ['music', 'Dance', 'dance'], ['sofa', 'Sit', 'sofa'], ['bed', 'Sleep', 'bed']];
-    E.acts = h('div', { class: 'hs-acts', role: 'toolbar', 'aria-label': 'Do something' }, A.map(([i, l, k]) => h('button', { type: 'button', 'data-act': k || i, onclick: () => act(k || i) }, h('i', {}, ico(i, 24)), h('span', {}, l))), h('button', { type: 'button', 'data-act': 'around', onclick: around }, h('i', {}, ico('spark', 24)), h('span', {}, 'Around the house')));
+    E.acts = h('div', { class: 'hs-acts', role: 'toolbar', 'aria-label': 'Do something' }, A.map(([i, l, k]) => h('button', { type: 'button', 'data-act': k || i, onclick: () => act(k || i) }, h('i', {}, ico(i, 24)), h('span', {}, l))), h('button', { type: 'button', 'data-act': 'around', onclick: around }, h('i', {}, ico('spark', 24)), h('span', {}, 'Everything')));
     E.say = h('input', { type: 'text', maxlength: 1000, 'aria-label': 'Say something', enterkeyhint: 'send', autocomplete: 'off' });
     E.form = h('form', { class: 'hs-say', onsubmit: (e) => { e.preventDefault(); if (T.sendWords(E.say.value)) { E.say.value = ''; sayUi(); } if (E.playing) quick(false); } }, btn('hs-r', 'smile', 'What are you up to?', status), h('label', {}, E.say), E.heart = btn('hs-r hot', 'heart', 'Send a heart', () => heart()), E.go = h('button', { type: 'submit', class: 'hs-r go', 'aria-label': 'Send', hidden: true }, ico('send', 20)));
     const sayUi = () => { const v = !!E.say.value.trim(); E.go.hidden = !v; E.heart.hidden = v; }; E.say.addEventListener('input', sayUi);
     E.ring = h('button', { type: 'button', class: 'btn primary hs-ring', onclick: () => O.ring() }, ico('video', 22), h('span', {}, 'Ring'));
-    E.box = h('div', { class: 'hs' }, h('div', { class: 'hs-sky', 'aria-hidden': 'true' }, E.skyA, E.skyB, E.stars), h('div', { class: 'hs-stage' }, c, E.load, E.dot, E.tags, E.over, E.hover, h('header', { class: 'hs-top' }, h('div', {}, E.title, E.sub), E.ring, btn('hs-r set', 'sliders', 'Calls and setup', () => O.setup())), h('div', { class: 'hs-tools' }, E.play, E.view), E.keys, h('div', { class: 'hs-dock' }, h('div', { class: 'hs-pad' }, E.stick, E.use), E.acts, E.form)), E.side = h('aside', { class: 'hs-side', 'aria-label': 'Messages' }));
-    E.root.prepend(E.box); E.stage = E.box.children[1]; pointer(c); keyboard(); if (window.ResizeObserver) new ResizeObserver(size).observe(E.stage);
+    // the front page: step inside, a heart, and the five things done most; the rest is under Everything
+    const Q = [['four', 'Games', () => open('four')], ['music', 'Music', () => open('music')], ['note', 'Notes', () => open('notes')], ['hug', 'Hug', () => act('hug')], ['spark', 'Everything', around]];
+    E.news = h('div', { class: 'hs-news' }); E.home = h('div', { class: 'hs-home' }, E.news, h('div', { class: 'hs-bar' }, h('button', { type: 'button', class: 'btn primary hs-step', onclick: () => enter() }, ico('house', 22), h('span', {}, 'Step inside')), E.heart2 = btn('hs-love', 'heart', 'Send a heart', () => heart(E.heart2)), h('div', { class: 'hs-quick' }, Q.map(([i, l, f]) => h('button', { type: 'button', onclick: f }, ico(i, 24), h('span', {}, l))))));
+    E.head = h('header', { class: 'hs-top' }, h('div', {}, E.title, E.sub), E.ring, btn('hs-r set', 'sliders', 'Calls and setup', () => O.setup()));
+    E.dock = h('div', { class: 'hs-dock' }, h('div', { class: 'hs-pad' }, E.stick, E.use), E.acts, E.home, E.form);
+    E.box = h('div', { class: 'hs' }, h('div', { class: 'hs-sky', 'aria-hidden': 'true' }, E.skyA, E.skyB, E.stars), h('div', { class: 'hs-stage' }, E.still, E.front, E.canvas, E.dot, E.tags, E.wall.mo.el, E.wall.semal.el, E.over, E.hover, E.head, h('div', { class: 'hs-tools' }, E.out, h('p', { class: 'hs-free', 'aria-hidden': 'true' }, 'Click to look around. Escape to leave.'), E.view, btn('hs-r', 'video', 'Ring', () => O.ring())), E.load, E.keys, E.dock), E.side = h('aside', { class: 'hs-side', 'aria-label': 'Messages' }));
+    E.root.prepend(E.box); E.stage = E.box.children[1]; pointer(E.front); pointer(E.canvas); keyboard(); if (window.ResizeObserver) { const o = new ResizeObserver(() => size()); o.observe(E.stage); o.observe(E.dock); } requestAnimationFrame(() => size());
   }
-  function size() { if (H && E.stage) { const r = E.stage.getBoundingClientRect(); if (r.width > 40) H.size(Math.round(r.width), Math.round(r.height)); } }
-  // A phone needs its memory for the call: the flat is put away while one lasts, and built again after.
-  function putAway() { if (!H || !H.flat || H.tier !== 's') return false; clearTimeout(okT); set(TRY, '0'); try { H.stop(); } catch (e) { /* gone */ } H = null; reset(); return true; }
-  const reset = () => { stand.done = false; frameSig.fill(''); boardSig = ''; skyT = 0; useId = ''; E.root.classList.remove('ready'); canvas2(); };
-  function show(v) { on = v; if (!v) play(false); if (!v && O && O.busy() && putAway()) { away = true; quietBubbles(); return music(); } if (v && away) { away = false; show3d(); } if (H) { H.run(v && document.visibilityState === 'visible'); if (v) { size(); stand(); all(); } } if (!v) quietBubbles(); music(); }
-  document.addEventListener('visibilitychange', () => { if (H) H.run(on && document.visibilityState === 'visible'); music(); });
+  // What the house may fill on the front page: under the names, above the buttons.
+  let inset = { t: 0, r: 0, b: 0, l: 0 }, sized = '';
+  function size(force) {
+    if (!E.stage) return; const r = E.stage.getBoundingClientRect(); if (r.width < 40) return; const w = Math.round(r.width), h1 = Math.round(r.height), hd = E.head.getBoundingClientRect(), dk = E.dock.getBoundingClientRect(), typing = document.documentElement.classList.contains('kb-up');
+    if (!inn && !typing && hd.height) { inset = { t: Math.round(E.head.firstChild.getBoundingClientRect().bottom - r.top + 34), b: Math.round(r.bottom - dk.top + 8), l: 10, r: 10 }; Object.assign(E.still.style, { top: inset.t + 'px', bottom: inset.b + 'px', left: '10px', right: '10px' }); }
+    const s1 = [w, h1, inn, JSON.stringify(inset)].join(); if (!force && s1 === sized) return; sized = s1; if (D && !typing) { D.size(w, h1); if (!inn) D.front(true, inset); } if (F && H === F) F.size(w, h1);
+  }
+  function show(v) { on = v; if (!v) { if (inn) leave(true); quietBubbles(); if (O && O.busy() && F && F.tier === 's') { clearTimeout(dropT); drop(); } /* a phone needs its memory for the call */ } runs(); if (v && H) { size(); stand(); all(); } music(); }
+  document.addEventListener('visibilitychange', () => { runs(); music(); });
 
   // ---------- where the two of them are ----------
   const asleep = (role) => { const r = hs && hs.rooms.find((x) => x.who === whoOf(role)); return !!r && r.late; };
   let stoodAt = 0, stoodT = 0;
   function posed(p) { clearTimeout(stoodT); const go = () => { stoodAt = Date.now(); U.stand(p); if (U.pose) U.pose[me] = p; }, w = 110 - (Date.now() - stoodAt); if (w <= 0) go(); else stoodT = setTimeout(go, w); }
-  // On opening: me where I was, them where they are. Away and late there, they are in bed.
-  function stand() {
-    if (!H) return; if (!stand.done && U.pose[me]) { stand.done = true; const p = U.pose[me]; H.put(whoOf(me), p.a === 'bed' && !asleep(me) ? (H.flat ? { a: 'stand', r: .6 } : { x: 5.4, z: 10.2, r: 1, a: 'stand' }) : p, true); }
-    theirs(U.pose[them], true);
-  }
+  // On the front page I am on the sofa; they are where they are. Away and late there, they are in bed.
+  function stand() { if (!H) return; if (H === D && !inn && !stand.done) { stand.done = true; D.put(whoOf(me), { a: 'sofa' }, true); } theirs(U.pose[them], true); }
   function theirs(p, now) { if (!H) return; const here = U.here[them] > 0; if (!here && asleep(them)) p = { a: 'bed' }; else if (!p) p = { a: 'sofa' }; else if (!here && p.a === 'bed') p = { a: 'sofa' }; if (!H.flat && p.v === 2) { if (p.m && Math.hypot(...p.m) > .05) return; p = { ...p, x: p.x / 9 * 14.2, z: p.z / 7.5 * 14.2 }; } H.put(whoOf(them), p, now); }
   U.on('here', (role, p, first) => { if (role === them && p) theirs(p, !!first); }).on('who', () => { const h1 = U.here[them] > 0; if (h1 !== E.was) { E.was = h1; if (h1) { if (!O.sheetOpen() && !T.ui.sheetOpen()) toast(their() + ' is here', 'house'); U.stand(H ? H.pose() : { a: 'sofa' }); } else theirs(U.pose[them]); } top(); }).on('live', () => { if (U.live && H) U.stand(H.pose()); });
 
@@ -102,7 +161,7 @@
     if (!H || !on) { toast(their() + ' ' + WORDS[k], k === 'heart' ? 'heartf' : k === 'dance' ? 'music' : k); return; }
     if (k === 'heart') H.throwHeart(w); else if (k === 'wave') H.act(w, 'wave', 2300); else if (k === 'dance') H.state(w, 'dance'); else { H.together(w, k); buzz(); }
   });
-  function heart() { if (O.heart(E.heart)) { if (H) H.throwHeart(whoOf(me)); U.do('heart'); } }
+  function heart(b) { if (O.heart(b || E.heart)) { if (H) H.throwHeart(whoOf(me)); U.do('heart'); } }
   function welcome() { // what was left while I was away
     if (!H || !on || !U.loaded) { if (H) setTimeout(welcome, 1500); return; }
     const L = U.get('left:' + me); if (!L || document.visibilityState !== 'visible') return;
@@ -115,16 +174,16 @@
   const hush = (w) => { if (says[w]) { says[w].el.remove(); delete says[w]; } }, quietBubbles = () => { hush('mo'); hush('semal'); };
   U.on('rows', (ids, fresh) => {
     const r = fresh.filter((q) => q.m && !/^(c|h)$/.test(q.m.t)).pop(); if (!r) return; const x = T.gist(r).slice(0, 130), mine = r.role === me;
-    if (on && H) { if (!mine || !r.e) speak(r.role, x, 5000 + x.length * 70); } else if (!mine && !T.isShown()) toast(x, null, () => O.talk());
+    if (on && H && (inn || !T.isShown())) { if (!mine || !r.e) speak(r.role, x, 5000 + x.length * 70); } else if (!mine && !T.isShown()) toast(x, null, () => O.talk());
     if (!mine) ding();
-  }).on('typing', (role, v) => { if (role !== them || !on || !H) return; const w = whoOf(them); if (v) { if (!says[w] || says[w].dots) { speak(them, '', 7000); says[w].dots = true; says[w].el.classList.add('dots'); says[w].el.firstChild.append(h('i'), h('i'), h('i')); } } else if (says[w] && says[w].dots) hush(w); });
+  }).on('typing', (role, v) => { if (role !== them || !on || !H || (!inn && T.isShown())) return; const w = whoOf(them); if (v) { if (!says[w] || says[w].dots) { speak(them, '', 7000); says[w].dots = true; says[w].el.classList.add('dots'); says[w].el.firstChild.append(h('i'), h('i'), h('i')); } } else if (says[w] && says[w].dots) hush(w); });
   // On opening, their last unread words wait over their head.
   function waiting() { if (!on || !H || waiting.done || !U.loaded) return; waiting.done = true; const n = U.unread(), r = [...U.rows].reverse().find((q) => q.role === them && q.m && !q.del && q.m.t !== 'h' && q.m.t !== 'c'); if (n && r && !T.isShown()) speak(them, (n > 1 ? n + ' messages. ' : '') + T.gist(r).slice(0, 110), 0); }
   function put(el, x, y) { const W = E.stage.clientWidth, w = el.offsetWidth / 2 + 8; el.style.transform = 'translate(' + Math.round(Math.max(w, Math.min(W - w, x))) + 'px,' + Math.round(Math.max(96, y)) + 'px) translate(-50%,-100%)'; }
   function labels() {
     if (!H || !on) return; for (const w in says) { if (Date.now() > says[w].until) { hush(w); continue; } put(says[w].el, ...H.at(w)); }
     for (const role of [me, them]) { const w = whoOf(role), s = E['st_' + role]; if (s) { s.hidden = !!says[w]; if (!says[w]) put(s, ...H.at(w)); } }
-    if (!H.flat) { for (const t of tagEls) put(t.el, ...H.spot(t.id)); return; }
+    if (!H.flat) { for (const t of tagEls) put(t.el, ...H.spot(t.id)); if (!inn) for (const [w, x, z] of [['mo', 0, 7.4], ['semal', 7.4, 0]]) { const [a, b] = H.point(x, H.top + .3, z); E.wall[w].el.style.transform = 'translate(' + Math.round(a) + 'px,' + Math.round(b) + 'px) translate(-50%,-100%)'; } return; }
     let l = 0, q = 0; const W = E.stage.clientWidth, top = innerWidth < 700 ? 132 : 150; for (const t of tagEls) { const [x, y, d] = H.spot(t.id), off = x < 0 || x > W, side = off ? (x < 0 ? 'l' : 'r') : '', hide = H.filming() || (off && !t.hot) || (!off && d > 7.5); if (t.side !== side + hide) { t.side = side + hide; t.el.className = 'hs-tag' + (t.hot ? ' hot' : '') + (side ? ' ' + side : ''); t.el.style.visibility = hide ? 'hidden' : ''; } if (hide) continue; if (off) t.el.style.transform = 'translate(' + (x < 0 ? 10 : W - 10) + 'px,' + (top + 44 * (x < 0 ? l++ : q++)) + 'px)' + (x < 0 ? '' : ' translateX(-100%)'); else put(t.el, x, y); }
   }
   // Every frame in the full flat: the glide after a finger lifts, and what is in front of you.
@@ -144,24 +203,31 @@
     E.title.textContent = here ? nm + ' is here with you' : nm + (r.late ? ' is asleep' : ' is awake'); const s = U.get('status:' + them), st = s && s.until > U.now() ? s.x : '';
     E.sub.textContent = r.clock + ' in ' + r.place + (r.wx ? ', ' + r.wx : '') + (st && !here ? '. ' + st : ''); E.ring.lastChild.textContent = 'Ring'; E.ring.setAttribute('aria-label', 'Ring ' + nm); E.say.placeholder = 'Say something to ' + nm; E.root.classList.toggle('here', here);
   }
-  let boardSig = '', skyT = 0;
-  function board(x) {
-    hs = x; top(); if (!H || flat) return; const m = hs.month, R = Object.fromEntries(hs.rooms.map((r) => [r.who, r])), sig = JSON.stringify([m, hs.todos, hs.countdown, (hs.hearts || []).map((q) => q.id)]);
-    if (sig !== boardSig) { boardSig = sig; H.calendar({ ...m, first: m.first }); H.todos(hs.todos.slice().reverse(), hs.todos.length - 4); H.chain(hs.countdown && !hs.countdown.past ? (hs.countdown.today ? 1 : hs.countdown.days) : null); H.hearts(hs.hearts || []); }
-    H.clocks(R.mo.h + R.mo.mi / 60, R.semal.h + R.semal.mi / 60); const k = [R.mo.kind, R.semal.kind, Math.floor(Date.now() / 300000)].join(); if (k !== skyT) { skyT = k; H.light({ t: Date.now(), wx: { ldn: R.mo.kind, la: R.semal.kind } }); if (!H.flat) skyUi(); }
-    if (!U.here[them]) theirs(U.pose[them]);
+  const told = new WeakMap(), of = (h1) => { let t = told.get(h1); if (!t) told.set(h1, t = { board: '', sky: '', frame: ['', '', ''] }); return t; };
+  function board(x) { hs = x; top(); if (flat) return; walls(); if (H) { boardOn(H); if (!U.here[them]) theirs(U.pose[them]); } }
+  function boardOn(h1) {
+    if (!hs) return; const m = hs.month, R = Object.fromEntries(hs.rooms.map((r) => [r.who, r])), sig = JSON.stringify([m, hs.todos, hs.countdown, (hs.hearts || []).map((q) => q.id)]), t = of(h1);
+    if (sig !== t.board) { t.board = sig; h1.calendar({ ...m, first: m.first }); h1.todos(hs.todos.slice().reverse(), hs.todos.length - 4); h1.chain(hs.countdown && !hs.countdown.past ? (hs.countdown.today ? 1 : hs.countdown.days) : null); h1.hearts(hs.hearts || []); }
+    h1.clocks(R.mo.h + R.mo.mi / 60, R.semal.h + R.semal.mi / 60); const k = [R.mo.kind, R.semal.kind, Math.floor(Date.now() / 300000)].join(); if (k !== t.sky) { t.sky = k; h1.light({ t: Date.now(), wx: { ldn: R.mo.kind, la: R.semal.kind } }); if (h1 === D) skyUi(); }
   }
-  function skyUi() { if (!H || !H.sky) return; const { ldn: a, la: b } = H.sky; E.skyA.style.background = 'linear-gradient(' + a.top + ',' + a.low + ')'; E.skyB.style.background = 'linear-gradient(' + b.top + ',' + b.low + ')'; E.stars.style.opacity = Math.max(0, 1 - Math.min(a.day, b.day) * 2.5) * .9; E.box.classList.toggle('starry-a', a.day < .3); E.box.classList.toggle('starry-b', b.day < .3); }
+  // How many hearts are on each wall. A new one is counted when it lands there, not when it sets off.
+  const onWall = (w) => ((hs && hs.hearts) || []).filter((q) => q.who === w).length; let wallT = 0;
+  function walls(w) { if (!E.wall) return; for (const k of w ? [w] : ['mo', 'semal']) { const q = E.wall[k], n = onWall(k); if (n === q.n && q.said) continue; if (n > q.n && !w && q.said && D && H === D && !inn && on) { clearTimeout(wallT); wallT = setTimeout(() => { walls('mo'); walls('semal'); }, 2600); continue; } q.said = true; q.b.textContent = n; q.el.setAttribute('aria-label', (k === 'mo' ? 'London' : 'Los Angeles') + ', ' + n + (n === 1 ? ' heart' : ' hearts') + ' for ' + (k === whoOf(me) ? 'you' : their()) + ' today. See them all'); if (n > q.n) { q.el.classList.remove('bump'); void q.el.offsetWidth; q.el.classList.add('bump'); } q.n = n; } }
+  const landed = (w) => walls(w);
+  function skyUi() { if (!D || !D.sky) return; const { ldn: a, la: b } = D.sky; E.skyA.style.background = 'linear-gradient(' + a.top + ',' + a.low + ')'; E.skyB.style.background = 'linear-gradient(' + b.top + ',' + b.low + ')'; E.stars.style.opacity = Math.max(0, 1 - Math.min(a.day, b.day) * 2.5) * .9; E.box.classList.toggle('starry-a', a.day < .3); E.box.classList.toggle('starry-b', b.day < .3); }
 
   // ---------- the things ----------
   const seenAt = (k) => +(get('beside.seen.' + k) || 0), sawIt = (k) => { set('beside.seen.' + k, String(U.now())); tags(); };
-  function all() { ['light:', 'note:', 'frame:', 'gift:', 'plant', 'music', 'game:four', 'draw', 'status:', 'q:'].forEach((k) => thing(k, true)); tags(); top(); waiting(); }
+  const KEYS = ['light:', 'note:', 'frame:', 'gift:', 'plant', 'game:four', 'draw', 'q:'];
+  function feed(h1) { boardOn(h1); KEYS.forEach((k) => into(h1, k)); } // everything there is, into a house that has just been made or come back to
+  function all() { [...KEYS, 'music', 'status:'].forEach((k) => thing(k, true)); tags(); top(); waiting(); }
   U.on('things', (ks, first) => { if (!O) return; [...new Set(ks.map((k) => (/^(light|note|frame|gift|status|q):/.exec(k) || [k])[0]))].forEach((k) => thing(k, first)); tags(); if (sheetFor) sheetFor(ks); }).on('loaded', () => { if (O) { stand(); all(); } });
-  const frameSig = ['', '', ''];
   // The other one put a song on: say which, once.
   let heardAt = 0; function heard(first) { const m = tune(), t = U.things.music; if (!m || !t || first || t.by !== them || m.by !== them || m.at === heardAt || U.now() - m.at > 20000) return; if (heardAt !== m.at && m.t) { heardAt = m.at; toast('put on ' + m.t, null, () => records()); } }
   function thing(k, first) {
-    if (k === 'status:') statusUi(); if (k === 'music') { music(); heard(first); } if (!H) return;
+    if (k === 'status:') statusUi(); if (k === 'music') { music(); heard(first); } if (H) into(H, k);
+  }
+  function into(H, k) {
     if (k === 'light:') { const l = U.get('light:lamp'), f = U.get('light:fairy'); H.light({ lamp: l && U.now() - l.at < 14 * 36e5 ? l.on : null, fairy: f ? f.on : true, fire: lit('fire') }); }
     if (k === 'note:') H.notes(U.list('note').map((n) => ({ id: n.id, x: n.d.x, c: n.d.c, fresh: n.by === them && n.at > seenAt('notes') })));
     if (k === 'gift:') H.gifts(U.list('gift').map((g) => ({ c: g.d.c, mine: g.by === me })));
@@ -169,7 +235,7 @@
     if (k === 'game:four') { const g = U.get('game:four'); H.four(g ? g.b : ''); }
     if (k === 'draw') { const d = U.get('draw'); H.drawing(d && d.s); }
     if (k === 'q:') { H.asking = !answers().mine; }
-    if (k === 'frame:') [1, 2, 3].forEach((n) => { const f = U.get('frame:' + n), id = f && f.p ? f.p.id : ''; if (frameSig[n - 1] === id) return; frameSig[n - 1] = id; if (!id) return H.frame(n - 1, null); U.url(f.p).then((u) => { const i = new Image(); i.onload = () => { if (frameSig[n - 1] === id && H) H.frame(n - 1, i); }; i.src = u; }).catch(() => { frameSig[n - 1] = ''; }); });
+    if (k === 'frame:') { const sig = of(H).frame; [1, 2, 3].forEach((n) => { const f = U.get('frame:' + n), id = f && f.p ? f.p.id : ''; if (sig[n - 1] === id) return; sig[n - 1] = id; if (!id) return H.frame(n - 1, null); U.url(f.p).then((u) => { const i = new Image(); i.onload = () => { if (sig[n - 1] === id && (H === D || H === F)) H.frame(n - 1, i); }; i.src = u; }).catch(() => { sig[n - 1] = ''; }); }); }
   }
   function statusUi() { if (!E.over) return; for (const role of [me, them]) { const s = U.get('status:' + role), x = s && s.until > U.now() ? s.x : ''; let el = E['st_' + role]; if (!x) { if (el) { el.remove(); E['st_' + role] = null; } continue; } if (!el) { el = E['st_' + role] = h('span', { class: 'hs-stat' }); E.over.append(el); } el.textContent = x; } top(); labels(); }
 
@@ -187,13 +253,16 @@
     if (p && p.w && p.w[me] !== today() && p.w[them] === today()) n.push(['plant', 'Water me', 0]);
     return n;
   }
-  function tags() { if (!E.tags) return; const n = U.loaded || U.rows.length || Object.keys(U.things).length ? news().slice(0, innerWidth < 700 ? 3 : 6) : [], sig = JSON.stringify(n); if (sig === tagSig) return; tagSig = sig; tagEls = n.map(([id, w, hot]) => ({ id, hot, el: h('button', { type: 'button', class: 'hs-tag' + (hot ? ' hot' : ''), onclick: () => visit(id) }, ico(ICON[id], 16), h('span', {}, w)) })); E.tags.replaceChildren(...tagEls.map((t) => t.el)); labels(); }
+  function tags(anew) {
+    if (!E.tags || (!U.loaded && !U.rows.length && !Object.keys(U.things).length)) return; const l = news(), hot = l.filter((x) => x[2]), n = inn ? l.slice(0, innerWidth < 700 ? 3 : 6) : hot.length ? hot.slice(0, 2) : l.filter((x) => x[0] === 'ask'), sig = inn + JSON.stringify(n); if (!anew && sig === tagSig) return; tagSig = sig;
+    const made = n.map(([id, w, hot]) => ({ id, hot, el: h('button', { type: 'button', class: 'hs-tag' + (hot ? ' hot' : ''), onclick: () => visit(id) }, ico(ICON[id], 16), h('span', {}, w)) })); tagEls = inn ? made : []; E.tags.replaceChildren(...tagEls.map((t) => t.el)); E.news.replaceChildren(...(inn ? [] : made.map((t) => t.el))); labels();
+  }
 
   // ---------- going to a thing and using it ----------
   const ICON = { cal: 'calendar', todo: 'list', chain: 'clock', notes: 'note', ask: 'ask', four: 'four', draw: 'draw', music: 'music', plant: 'plant', frames: 'photo', gift: 'gift', lamp: 'lamp', fire: 'fire', sofa: 'sofa', bed: 'bed', ldn: 'cloud', la: 'sun' };
   const NAME = { cal: 'Calendar', todo: 'To do', chain: 'Countdown', notes: 'Notes', ask: 'Today’s question', four: 'Games', draw: 'Easel', music: 'Record player', plant: 'Our plant', frames: 'Photos', gift: 'Presents', lamp: 'Lamp', fire: 'Fire', sofa: 'Sit down', bed: 'Go to bed', ldn: 'London', la: 'Los Angeles' };
   function visit(id) {
-    if (id === 'sofa' || id === 'bed') return act(id); if (!H || flat) return open(id); if (H.flat) return void H.visit(id, () => { if (/^(notes|draw|music)$/.test(id)) H.act(whoOf(me), 'reach', 900); setTimeout(() => open(id), 260); });
+    if (id === 'sofa' || id === 'bed') return act(id); if (!H || flat || !inn) return open(id); if (H.flat) return void H.visit(id, () => { if (/^(notes|draw|music)$/.test(id)) H.act(whoOf(me), 'reach', 900); setTimeout(() => open(id), 260); });
     let done = false; const go = () => { if (!done) { done = true; open(id); } }; H.visit(id, () => { if (id === 'plant' || id === 'lamp') return go(); go(); }); setTimeout(go, id === 'plant' || id === 'lamp' ? 1600 : 620);
   }
   function open(id) {
@@ -202,15 +271,17 @@
     else if (id === 'fire') { if (H) H.act(whoOf(me), 'reach', 900); U.thing('light:fire', { on: !lit('fire') }).catch(fail); }
     else if (id === 'ldn' || id === 'la') { const r = hs && hs.rooms.find((x) => x.who === (id === 'ldn' ? 'mo' : 'semal')); if (r) O.note(r.place + ', ' + r.clock + (r.wx ? ', ' + r.wx : '')); }
   }
-  const simple = () => (H ? !H.flat : get(MODE) === 'lite'); // while the door is still opening, what was asked for
+  const simple = () => !fullOk();
   let sheetFor = null; const put2 = (t, b, o, live) => { const s = sheet(t, b, { ...(o || {}), end: () => { sheetFor = null; if (o && o.end) o.end(); } }); sheetFor = live || null; return s; };
 
   function around() {
     const w = Object.fromEntries(news().map(([id, x]) => [id, x])), f = U.get('light:fairy'), c = hs && hs.countdown;
     const tile = (id, sub) => h('button', { type: 'button', class: 'ush-tile' + (w[id] && id !== 'music' ? ' hot' : ''), onclick: () => { closeSheet(); visit(id); } }, ico(ICON[id], 26), h('b', {}, NAME[id]), h('small', {}, id === 'ask' && w.ask === 'Today’s question' ? 'Answer it' : w[id] || sub || ''));
     const row = (icon, a, b, fn) => h('button', { type: 'button', class: 'rowbtn', onclick: () => { closeSheet(); fn(); } }, ico(icon, 22), h('span', {}, a), b && h('span', { class: 'rv' }, b), ico('chev', 18));
-    put2('Around the house', [h('div', { class: 'ush-tiles' }, tile('ask', w.ask === 'Today’s question' ? '' : 'Answered'), tile('notes', U.list('note').length + ' on the board'), tile('four', 'Play'), tile('music', 'Put a record on'), tile('gift', 'Wrap one'), tile('draw', 'Draw together'), tile('plant', 'Water it'), tile('frames', 'Hang one'), tile('cal', hs && hs.next ? hs.next.title : 'Plans'), tile('todo', hs && hs.todos.length ? hs.todos.length + ' to do' : 'Nothing yet'), tile('chain', c ? (c.today ? 'Today' : c.days + (c.days === 1 ? ' day' : ' days')) : 'Set one'), tile('lamp', 'On or off')),
-      h('div', { class: 'card rows' }, row('smile', 'What are you up to?', (U.get('status:' + me) || {}).x || '', status), row('bell', 'Ask ' + their() + ' to come in', '', nudge), row('spark', 'Fairy lights', (f ? f.on : true) ? 'On' : 'Off', () => open('fairy')), H && H.flat ? row('fire', 'The fire', lit('fire') ? 'Lit' : 'Out', () => open('fire')) : null, O.ios ? null : row('speaker', 'Sounds of the house', get('beside.air') === '0' ? 'Off' : 'On', () => { set('beside.air', get('beside.air') === '0' ? '1' : '0'); air(); }), !window.WebGL2RenderingContext ? null : row('house', 'Simpler house', simple() ? 'On' : 'Off', () => { set(MODE, simple() ? '' : 'lite'); set(TRY, '0'); location.reload(); }))], { wide: true });
+    const DOES = [['hug', 'Hug'], ['wave', 'Wave'], ['five', 'High five'], ['dance', 'Dance', 'music'], ['sofa', 'Sit'], ['bed', 'Sleep'], ['heart', 'Heart']];
+    put2('Everything', [h('div', { class: 'ush-does' }, DOES.map(([k, l, i]) => h('button', { type: 'button', onclick: () => { closeSheet(); setTimeout(() => (k === 'heart' ? heart(inn ? null : E.heart2) : act(k)), 220); } }, h('i', {}, ico(i || k, 24)), h('span', {}, l)))),
+      h('div', { class: 'ush-tiles' }, tile('four', 'Play'), tile('music', 'Put a record on'), tile('notes', U.list('note').length + ' on the board'), tile('ask', w.ask === 'Today’s question' ? '' : 'Answered'), tile('gift', 'Wrap one'), tile('draw', 'Draw together'), tile('plant', 'Water it'), tile('frames', 'Hang one'), tile('cal', hs && hs.next ? hs.next.title : 'Plans'), tile('todo', hs && hs.todos.length ? hs.todos.length + ' to do' : 'Nothing yet'), tile('chain', c ? (c.today ? 'Today' : c.days + (c.days === 1 ? ' day' : ' days')) : 'Set one'), tile('lamp', 'On or off')),
+      h('div', { class: 'card rows' }, row('smile', 'What are you up to?', (U.get('status:' + me) || {}).x || '', status), row('bell', 'Ask ' + their() + ' to come in', '', nudge), row('spark', 'Fairy lights', (f ? f.on : true) ? 'On' : 'Off', () => open('fairy')), strong() ? row('fire', 'The fire', lit('fire') ? 'Lit' : 'Out', () => open('fire')) : null, O.ios || !strong() ? null : row('speaker', 'Sounds of the house', get('beside.air') === '0' ? 'Off' : 'On', () => { set('beside.air', get('beside.air') === '0' ? '1' : '0'); air(); }), !strong() ? null : row('house', 'Simpler house inside', simple() ? 'On' : 'Off', () => { const v = !simple(); if (inn) leave(); lost = 0; set(MODE, v ? 'lite' : ''); set(TRY, '0'); if (v) drop(); O.note(v ? 'Step inside now opens the simpler house.' : 'Step inside now opens the full flat.'); ahead.on = false; ahead(); }))], { wide: true });
   }
   async function nudge() { if (U.here[them]) return O.note(their() + ' is already here.'); try { const j = await U.nudge(); O.note(j.again ? 'You just asked. Give them a minute.' : 'Asked. ' + their() + ' will see it on their phone.'); } catch (e) { fail(e); } }
 
@@ -238,7 +309,7 @@
     const draw1 = () => { const a = answers(); box.replaceChildren(h('p', { class: 'ush-ask' }, theQ()), ...(a.mine && a.theirs ? [me, them].map((r) => h('div', { class: 'ush-ans ' + whoOf(r) }, h('b', {}, r === me ? 'You' : their()), h('p', {}, r === me ? a.mine : a.theirs))).concat(h('p', { class: 'hint' }, 'Kept in your messages. A new one comes tomorrow.')) : a.mine ? [h('div', { class: 'ush-ans ' + whoOf(me) }, h('b', {}, 'You'), h('p', {}, a.mine)), h('p', { class: 'hint' }, their() + ' hasn’t answered yet. You’ll both see the answers when they have.')] : [h('p', { class: 'hint' }, a.theirs ? their() + ' has answered. Answer to see it.' : 'You see each other’s answer once you have both answered.'), x, save])); if (a.mine && a.theirs) setTimeout(() => sawIt('ask'), 600); };
     draw1(); put2('Today’s question', box, {}, (ks) => { if (ks.some((k) => k.startsWith('q:'))) draw1(); });
   }
-  const burst = () => { if (!H || !on) return; if (!H.flat) return H.burst([7.4, 3, 7.4], 12); const e = H.who[whoOf(me)].headAt, a = H.G.yaw; H.burst([e.x + Math.sin(a) * 1.2, e.y - .25, e.z + Math.cos(a) * 1.2], 12); };
+  const burst = () => { if (!H || !on) return; if (!H.flat) return H.burst([7.4, 3.6, 7.4], 12); const e = H.who[whoOf(me)].headAt, a = H.G.yaw; H.burst([e.x + Math.sin(a) * 1.2, e.y - .25, e.z + Math.cos(a) * 1.2], 12); };
 
   // ---------- the easel ----------
   function draw() {
@@ -354,7 +425,7 @@
   }
 
   // ---------- a word at the top when something happens elsewhere; a soft sound on a computer ----------
-  let toastT = 0; function toast(x, icon, go) { let t = E.toast; if (!t) { t = E.toast = h('button', { type: 'button', class: 'us-toast', hidden: true }); document.body.append(t); } if (O.busy()) return; const f = get('beside.face4.' + whoOf(them)) || get('beside.face3.' + whoOf(them)); t.replaceChildren(icon ? ico(icon, 22) : f ? h('img', { src: f, alt: '' }) : ico('chat', 22), h('span', {}, icon ? null : h('b', {}, their()), x)); t.onclick = () => { t.hidden = true; if (go) go(); }; t.hidden = false; t.classList.remove('in'); void t.offsetWidth; t.classList.add('in'); clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 5000); }
+  let toastT = 0; function toast(x, icon, go) { let t = E.toast; if (!t) { t = E.toast = h('button', { type: 'button', class: 'us-toast', hidden: true }); document.body.append(t); } if (O.busy()) return; const f = faceOf(); t.replaceChildren(icon ? ico(icon, 22) : f ? h('img', { src: f, alt: '' }) : ico('chat', 22), h('span', {}, icon ? null : h('b', {}, their()), x)); t.onclick = () => { t.hidden = true; if (go) go(); }; t.hidden = false; t.classList.remove('in'); void t.offsetWidth; t.classList.add('in'); clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 5000); }
   function ding() { if (O.ios || O.busy() || !tapped || document.visibilityState !== 'visible' || get('beside.quiet') === '1') return; try { const c = new (window.AudioContext || window.webkitAudioContext)(), g = c.createGain(); g.connect(c.destination); [[659, 0], [988, .09]].forEach(([f, d]) => { const o = c.createOscillator(), q = c.createGain(); o.frequency.value = f; q.gain.setValueAtTime(0, c.currentTime + d); q.gain.linearRampToValueAtTime(.07, c.currentTime + d + .01); q.gain.exponentialRampToValueAtTime(.0004, c.currentTime + d + .35); o.connect(q); q.connect(g); o.start(c.currentTime + d); o.stop(c.currentTime + d + .4); }); setTimeout(() => c.close(), 900); } catch (e) { /* no sound */ } }
 
   // ---------- fingers, mouse and keys ----------
@@ -362,16 +433,18 @@
   // the mouse alone. The simpler house keeps its own ways: drag to turn it, tap to walk.
   function pointer(c) {
     const P = new Map(); let moved = 0, x0 = 0, y0 = 0, gap = 0, hoverT = 0, t0 = 0;
-    c.addEventListener('pointerdown', (e) => { if (E.playing) { if (E.paused) grab(); else use(); return; } P.set(e.pointerId, [e.clientX, e.clientY]); try { c.setPointerCapture(e.pointerId); } catch (q) { /* gone */ } moved = P.size > 1 ? 99 : 0; x0 = e.clientX; y0 = e.clientY; gap = 0; t0 = e.timeStamp; glide[0] = glide[1] = 0; E.hover.hidden = true; });
+    c.addEventListener('pointerdown', (e) => { if (E.playing) { if (E.paused) grab(); else use(); return; } if (inn && H && H.flat && e.pointerType === 'mouse' && !E.nolock) return play(true); P.set(e.pointerId, [e.clientX, e.clientY]); try { c.setPointerCapture(e.pointerId); } catch (q) { /* gone */ } moved = P.size > 1 ? 99 : 0; x0 = e.clientX; y0 = e.clientY; gap = 0; t0 = e.timeStamp; glide[0] = glide[1] = 0; E.hover.hidden = true; });
     c.addEventListener('pointermove', (e) => {
       if (!H) return; if (E.playing) { if (document.pointerLockElement === c) H.nudgeView(clampM(e.movementX), clampM(e.movementY), .0021); return; }
-      const p = P.get(e.pointerId); if (!p) { if (e.pointerType === 'mouse') { const r = c.getBoundingClientRect(); H.lean((e.clientX - r.left) / r.width * 2 - 1, (e.clientY - r.top) / r.height * 2 - 1); if (Date.now() - hoverT > 60) { hoverT = Date.now(); const k = H.pick(e.clientX - r.left, e.clientY - r.top), n = k && (k.id === whoOf(them) ? 'Hug ' + their() : k.id === whoOf(me) ? 'Wave' : NAME[k.id]); c.style.cursor = k ? 'pointer' : 'grab'; E.hover.hidden = !n; if (n) { E.hover.textContent = n; E.hover.style.transform = 'translate(' + (e.clientX - r.left + 14) + 'px,' + (e.clientY - r.top + 18) + 'px)'; } } } return; }
-      const dx = e.clientX - p[0], dy = e.clientY - p[1], dt = Math.max(4, e.timeStamp - t0); t0 = e.timeStamp; P.set(e.pointerId, [e.clientX, e.clientY]); moved = Math.max(moved, Math.hypot(e.clientX - x0, e.clientY - y0)); if (P.size === 2) { const [a, b] = [...P.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (gap) H.zoom(d / gap); gap = d; } else if (moved > 8) { H.nudgeView(dx, dy); if (H.flat && e.pointerType === 'touch') { glide[0] = 0; c._v = [dx / dt * 16, dy / dt * 16, e.timeStamp]; } }
+      const p = P.get(e.pointerId); if (!p) { if (e.pointerType === 'mouse') { const r = c.getBoundingClientRect(); H.lean((e.clientX - r.left) / r.width * 2 - 1, (e.clientY - r.top) / r.height * 2 - 1); if (Date.now() - hoverT > 60) { hoverT = Date.now(); const k = H.pick(e.clientX - r.left, e.clientY - r.top), n = k && (!inn ? NAME[opens(k)] || 'Step inside' : k.id === whoOf(them) ? 'Hug ' + their() : k.id === whoOf(me) ? 'Wave' : NAME[k.id]); c.style.cursor = k ? 'pointer' : inn ? 'grab' : ''; E.hover.hidden = !n; if (n) { E.hover.textContent = n; E.hover.style.transform = 'translate(' + (e.clientX - r.left + 14) + 'px,' + (e.clientY - r.top + 18) + 'px)'; } } } return; }
+      const dx = e.clientX - p[0], dy = e.clientY - p[1], dt = Math.max(4, e.timeStamp - t0); t0 = e.timeStamp; P.set(e.pointerId, [e.clientX, e.clientY]); moved = Math.max(moved, Math.hypot(e.clientX - x0, e.clientY - y0)); if (P.size === 2) { const [a, b] = [...P.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (gap && inn) H.zoom(d / gap); gap = d; } else if (moved > 8) { H.nudgeView(dx, dy); if (H.flat && e.pointerType === 'touch') { glide[0] = 0; c._v = [dx / dt * 16, dy / dt * 16, e.timeStamp]; } }
     });
-    const end = (e) => { const had = P.delete(e.pointerId); if (c._v && e.timeStamp - c._v[2] < 60 && !P.size) { glide[0] = c._v[0] * .8; glide[1] = c._v[1] * .5; } c._v = null; if (!had || e.type === 'pointercancel' || moved > 8 || !H) return; const r = c.getBoundingClientRect(), k = H.pick(e.clientX - r.left, e.clientY - r.top); if (!k) return; if (k.floor) { H.walk(...k.floor); ping(e.clientX - r.left, e.clientY - r.top); } else if (k.id === whoOf(them)) act('hug'); else if (k.id === whoOf(me)) act('wave'); else visit(k.id); };
+    const end = (e) => { const had = P.delete(e.pointerId); if (!inn && H === D && D && !P.size) D.settle(); if (c._v && e.timeStamp - c._v[2] < 60 && !P.size) { glide[0] = c._v[0] * .8; glide[1] = c._v[1] * .5; } c._v = null; if (!had || e.type === 'pointercancel' || moved > 8 || !H) return; const r = c.getBoundingClientRect(), k = H.pick(e.clientX - r.left, e.clientY - r.top); if (!k) return; if (!inn) { const id = opens(k); if (id) open(id); else enter(); return; } if (k.floor) { H.walk(...k.floor); ping(e.clientX - r.left, e.clientY - r.top); } else if (k.id === whoOf(them)) act('hug'); else if (k.id === whoOf(me)) act('wave'); else visit(k.id); };
     c.addEventListener('pointerup', end); c.addEventListener('pointercancel', end); c.addEventListener('pointerleave', () => { E.hover.hidden = true; if (H) H.lean(0, 0); });
-    c.addEventListener('wheel', (e) => { if (!H) return; e.preventDefault(); if (e.ctrlKey || Math.abs(e.deltaY) > Math.abs(e.deltaX)) H.zoom(Math.exp(-e.deltaY * (e.ctrlKey ? .012 : .0022))); else H.nudgeView((H.flat ? 1 : -1) * e.deltaX * .6, 0); }, { passive: false });
+    c.addEventListener('wheel', (e) => { if (!H || !inn) return; e.preventDefault(); if (e.ctrlKey || Math.abs(e.deltaY) > Math.abs(e.deltaX)) H.zoom(Math.exp(-e.deltaY * (e.ctrlKey ? .012 : .0022))); else H.nudgeView((H.flat ? 1 : -1) * e.deltaX * .6, 0); }, { passive: false });
   }
+  // On the front page a thing opens; the sofa, the bed, the two of them and the house itself are the way in.
+  const opens = (k) => (k.id && NAME[k.id] && !/^(sofa|bed)$/.test(k.id) ? k.id : '');
   const clampM = (v) => Math.max(-140, Math.min(140, v || 0)); // a mouse sometimes reports one wild jump
   function thumb(el) { // the left thumb: how far you push is how fast you go
     let id = null, cx = 0, cy = 0; const k = el.firstChild, set1 = (x, y) => { const n = Math.hypot(x, y), m = Math.min(1, n / 42), a = n ? x / n * m : 0, b = n ? y / n * m : 0; k.style.transform = 'translate(' + a * 38 + 'px,' + b * 38 + 'px)'; if (H) H.keys(m > .14 ? [a, -b] : null, n > 60); };
@@ -380,25 +453,27 @@
   }
   function keyboard() {
     const K = new Set(), MAP = { arrowup: [0, 1], w: [0, 1], arrowdown: [0, -1], s: [0, -1], arrowleft: [-1, 0], a: [-1, 0], arrowright: [1, 0], d: [1, 0] }; let run = false; const go = () => { if (!H) return; const v = [0, 0]; K.forEach((k) => { v[0] += MAP[k][0]; v[1] += MAP[k][1]; }); H.keys(v[0] || v[1] ? v : null, run); if (K.size) E.dot.classList.add('see'); };
-    const DO = { e: use, h: () => act('hug'), q: () => act('wave'), f: () => act('five'), g: () => act('dance'), v: () => E.view.click(), p: () => play(!E.playing), enter: () => { if (E.playing) quick(); else O.talk(); } };
+    const DO = { e: use, h: () => act('hug'), q: () => act('wave'), f: () => act('five'), g: () => act('dance'), v: () => E.view.click(), enter: () => quick() };
     addEventListener('keydown', (e) => {
-      const k = e.key.toLowerCase(), typing = /^(INPUT|TEXTAREA|SELECT)$/.test((e.target || {}).tagName); if (!on || !H) return; if (k === 'escape' && E.playing && !T.ui.sheetOpen() && !O.sheetOpen()) { if (typing) quick(false); else play(false); return; }
-      if (e.key === 'Shift' && !run) { run = true; if (K.size) go(); } if (e.metaKey || e.ctrlKey || e.altKey || typing || T.ui.sheetOpen() || O.sheetOpen()) return; const w = e.target.closest && e.target.closest('.talk,.tabbar,.sheet,button,a'); if (MAP[k]) { if (w && !w.closest('.hs-stage')) return; e.preventDefault(); if (!K.has(k)) { K.add(k); go(); } } else if (H.flat && DO[k] && !e.repeat && !w) { e.preventDefault(); DO[k](); }
+      const k = e.key.toLowerCase(), typing = /^(INPUT|TEXTAREA|SELECT)$/.test((e.target || {}).tagName); if (!on || !H || !inn) return; if (k === 'escape' && !T.ui.sheetOpen() && !O.sheetOpen()) { if (typing) { quick(false); return; } if (E.playing) play(false); else if (Date.now() - freed > 350) leave(); return; }
+      if (e.key === 'Shift' && !run) { run = true; if (K.size) go(); } if (e.metaKey || e.ctrlKey || e.altKey || typing || T.ui.sheetOpen() || O.sheetOpen()) return; const w = e.target.closest && e.target.closest('.sheet,.hs-stage button'); if (MAP[k]) { if (w && !w.closest('.hs-stage')) return; e.preventDefault(); if (!K.has(k)) { K.add(k); go(); } } else if (H.flat && DO[k] && !e.repeat && !w) { e.preventDefault(); DO[k](); }
     });
     addEventListener('keyup', (e) => { if (e.key === 'Shift') { run = false; if (K.size) go(); } if (K.delete(e.key.toLowerCase())) go(); }); addEventListener('blur', () => { run = false; if (K.size) { K.clear(); go(); } });
     document.addEventListener('pointerlockchange', () => { if (!E.playing || document.pointerLockElement) return; if (E.paused || T.ui.sheetOpen() || O.sheetOpen()) { E.paused = true; return; } play(false); });
   }
-  // Play: the whole window is the flat, the mouse looks and the keys walk, until Escape.
-  function grab() { E.paused = false; const c = E.canvas; try { const p = c.requestPointerLock && c.requestPointerLock({ unadjustedMovement: true }); if (p && p.catch) p.catch(() => { try { const q = c.requestPointerLock(); if (q && q.catch) q.catch(() => { E.paused = true; }); } catch (e) { E.paused = true; } }); } catch (e) { E.paused = true; } }
+  // On a computer the mouse looks and the keys walk, like any game. Escape gives the mouse back, and once more leaves.
+  // Where a page may not hold the mouse, dragging looks and a click walks or uses, as with a finger.
+  function noHold() { E.nolock = true; if (E.playing) play(false); }
+  function grab() { E.paused = false; const c = E.canvas; try { if (!c.requestPointerLock) return noHold(); const p = c.requestPointerLock({ unadjustedMovement: true }); if (p && p.catch) p.catch((e) => { if (e && e.name === 'NotSupportedError') { const q = c.requestPointerLock(); if (q && q.catch) q.catch(() => { E.paused = true; }); } else E.paused = true; }); } catch (e) { noHold(); } }
   function play(v) {
-    if (!!E.playing === !!v || (v && (!H || !H.flat))) return; E.playing = v; E.paused = false; document.body.classList.toggle('hs-playing', v); O.place(); E.box.classList.remove('typing'); set('beside.coach', '9'); if (E.tip) { E.tip.remove(); E.tip = null; }
-    if (v) { E.hover.hidden = true; E.keys.classList.remove('gone'); setTimeout(() => E.keys.classList.add('gone'), 9000); grab(); E.canvas.focus({ preventScroll: true }); } else if (document.pointerLockElement) document.exitPointerLock(); requestAnimationFrame(size);
+    if (!!E.playing === !!v || (v && (!inn || E.nolock))) return; E.playing = v; E.paused = false; document.body.classList.toggle('hs-playing', v); E.box.classList.remove('typing');
+    if (v) { E.hover.hidden = true; if (!E.keyed) { E.keyed = true; E.keys.classList.remove('gone'); setTimeout(() => E.keys.classList.add('gone'), 12000); } grab(); E.canvas.focus({ preventScroll: true }); } else { freed = Date.now(); if (H) H.keys(null); if (document.pointerLockElement) document.exitPointerLock(); }
   }
-  function quick(v) { const o = v !== false; E.box.classList.toggle('typing', o); if (o) { if (H) H.keys(null); E.say.focus(); } else { E.say.blur(); E.canvas.focus({ preventScroll: true }); } }
+  function quick(v) { const o = v !== false; if (o && !E.playing && E.form.offsetParent) return E.say.focus(); E.box.classList.toggle('typing', o); if (o) { if (H) H.keys(null); E.say.focus(); } else { E.say.blur(); E.canvas.focus({ preventScroll: true }); } }
   // How to move, said once or twice and never again.
-  function coach() { const n = +(get('beside.coach') || 0); if (n > 1 || !on || !H || !H.flat || E.tip) return; set('beside.coach', String(n + 1)); const touch = window.matchMedia && matchMedia('(hover:none)').matches, t = E.tip = h('button', { type: 'button', class: 'hs-tip', onclick: () => t.remove() }, h('b', {}, 'Have a walk around'), h('span', {}, touch ? 'Left thumb on the circle to walk. Drag anywhere to look. Tap a thing to use it.' : 'W A S D to walk, drag to look, E to use what is in front of you. Press Play for the whole window.')); E.stage.append(t); setTimeout(() => t.classList.add('gone'), 9000); setTimeout(() => t.remove(), 9600); }
+  function coach() { const n = +(get('beside.coach') || 0); if (n > 1 || !inn || !H || mouse || E.tip) return; set('beside.coach', String(n + 1)); const t = E.tip = h('button', { type: 'button', class: 'hs-tip', onclick: () => t.remove() }, h('b', {}, 'Have a walk around'), h('span', {}, H.flat ? 'Left thumb on the circle to walk. Drag anywhere to look. Tap a thing to use it.' : 'Tap where you want to go, or tap a thing to use it.')); E.stage.append(t); setTimeout(() => t.classList.add('gone'), 9000); setTimeout(() => t.remove(), 9600); }
   function ping(x, y) { const p = h('i', { class: 'hs-ping', style: 'left:' + x + 'px;top:' + y + 'px' }); E.over.append(p); setTimeout(() => p.remove(), 500); }
 
   setInterval(() => { if (O && on) { top(); tags(); statusUi(); } }, 30000);
-  window.BesideHome = { boot, show, board, playing: () => !!E.playing, isFlat: () => flat, side: () => E.side, unwrap, hang, wrap, draw, open, music, quiet, toast, status, house: () => H, today, theQ };
+  window.BesideHome = { boot, show, board, playing: () => inn, enter, leave, isFlat: () => flat, side: () => E.side, unwrap, hang, wrap, draw, open, music, quiet, toast, status, house: () => H, today, theQ };
 })();

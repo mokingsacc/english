@@ -2,6 +2,9 @@
    the one on the right, each with its own real sky, and the light in the room comes from them. The two figures (the same
    clothes as figures.js, no faces) walk about, sit, sleep, hug and dance.
    Mo, 21 Dec 2026: "make the house here like a 3d game please, where we can do things and leave eachother messages".
+   Mo, 22 Dec 2026: "i want the landing page to be like of a 3d house like it was before and then when i press it we can
+   jump in into the game". So this is the front page, whole and still (front(true)); the game is flat3d.js. A device that
+   can't draw that one walks about in this one instead (front(false)).
    This file only draws and moves things. What is kept, sent and opened is in us.js.
    Use:  const H = BesideHouse.make(canvas, { me: 'mo', onPose(p), onArrive(id) });  (needs THREE, vendor/three.r128.min.js) */
 (() => {
@@ -42,14 +45,14 @@
     return { ...s, day: d, top: mixHex(c.top, gr, g * .8), low: mixHex(c.low, mixHex('#2A3050', '#D6DEE4', d), g * .8) };
   }
 
-  const SIZE = 14, HT = 5.4;
+  const SIZE = 14, HT = 7;
   const WL = { a: 3.3, b: 7.1, y0: 1.7, y1: 4.5 }; // London's window, along the left wall
   const WA = { a: 5.5, b: 9.3, y0: 1.7, y1: 4.5 }; // Los Angeles', along the right wall
   // Where each thing is reached from (x, z, and which way you then face), and where its name floats.
   const SPOTS = {
     cal: { at: [1.6, 2.6, -Math.PI / 2], tag: [.2, 4.15, 1.75] },
     todo: { at: [1.7, 2.2, Math.PI], tag: [1.75, 3.75, .8] },
-    chain: { at: [1.6, 3.0, -2.3], tag: [.55, 3.1, .55] },
+    chain: { at: [1.6, 3.0, -2.3], tag: [.55, 4.7, .55] },
     ldn: { at: [1.75, 5.2, -Math.PI / 2], tag: [.2, 4.65, 5.2] },
     la: { at: [7.4, 1.6, Math.PI], tag: [7.4, 4.65, .2] },
     notes: { at: [1.7, 8.6, -Math.PI / 2], tag: [.2, 4.15, 8.75] },
@@ -246,12 +249,12 @@
     { const b = add(rbox(1.75, 2.0, .06, .02), white, .05, 3.0, 1.75, still3d); b.rotation.y = Math.PI / 2; const f = live(add(new T.PlaneGeometry(1.69, 1.94), mat('#FFFFFF', { map: calT, roughness: .9 }), .09, 3.0, 1.75, still3d)); f.rotation.y = Math.PI / 2; f.castShadow = false; }
     const todoT = paint(360, 420, (g, w, h, list, more) => { g.fillStyle = '#FFF3BF'; g.fillRect(0, 0, w, h); g.fillStyle = '#2A2620'; g.font = '700 46px ' + FONT; g.fillText('To do', 28, 66); g.font = '500 31px ' + FONT; const L = (list || []).slice(0, 4); if (!L.length) { g.globalAlpha = .6; g.fillText('Nothing yet', 28, 130); return; } L.forEach((t, i) => { const y = 132 + i * 62; g.lineWidth = 4; g.strokeStyle = '#2A2620'; g.strokeRect(28, y - 24, 25, 25); let s = t; while (s.length > 2 && g.measureText(s + '…').width > w - 92) s = s.slice(0, -1); g.fillText(s === t ? t : s.trim() + '…', 70, y); }); if (more > 0) { g.globalAlpha = .6; g.fillText('and ' + more + ' more', 28, 132 + 4 * 62 + 6); } });
     { const n = live(add(new T.PlaneGeometry(.98, 1.14), mat('#FFFFFF', { map: todoT, roughness: .9 }), -.2, 1.62, .665, fr)); n.rotation.z = .045; n.castShadow = false; add(ball(.05, 14, 10), red, -.2, 2.14, .69, fr); }
-    const chain = live(group(still3d, .62, 5.3, .62)); const linkG = new T.TorusGeometry(.13, .032, 8, 20); linkG.scale(1, .82, 1.7); const linkM = ['#D6463A', '#F3B557', '#FFFFFF', '#3F6EA6', '#79A88F'].map((c) => mat(c, { roughness: .9, side: T.DoubleSide }));
+    const chain = live(group(still3d, .62, HT - .1, .62)); const linkG = new T.TorusGeometry(.13, .032, 8, 20); linkG.scale(1, .82, 1.7); const linkM = ['#D6463A', '#F3B557', '#FFFFFF', '#3F6EA6', '#79A88F'].map((c) => mat(c, { roughness: .9, side: T.DoubleSide }));
     function setChain(days) { while (chain.children.length) chain.remove(chain.children[0]); const n = days == null ? 0 : clamp(days, 1, 17); for (let i = 0; i < n; i++) { const l = add(linkG, linkM[i % 5], 0, -.12 - i * .205, 0, chain); l.rotation.y = i % 2 ? Math.PI / 4 + Math.PI / 2 : Math.PI / 4; } shadows(); }
 
     // fairy lights along the top of both walls
     const fairyM = new T.MeshStandardMaterial({ color: col('#FFE9BF'), emissive: col('#FFC56B'), emissiveIntensity: 2.4, roughness: .4 }), fairy = group(still3d);
-    { const g = ball(.055, 10, 8), w = mat('#2A3A33', { roughness: .8 }); for (const s of [0, 1]) for (let k = 0; k < 5; k++) { const a = .25 + k * 2.75, b = a + 2.75, pts = []; for (let i = 0; i <= 10; i++) { const u = mix(a, b, i / 10), y = 5.12 - Math.sin(i / 10 * Math.PI) * .32; pts.push(s ? [u, y, .1] : [.1, y, u]); if (i < 10 && i % 2 === 0) { const e = add(g, fairyM, s ? u : .13, y - .08, s ? .13 : u, fairy); e.castShadow = false; e.receiveShadow = false; } } add(tube(pts, .012, 20), w, 0, 0, 0, still3d).castShadow = false; } }
+    { const g = ball(.055, 10, 8), w = mat('#2A3A33', { roughness: .8 }); for (const s of [0, 1]) for (let k = 0; k < 5; k++) { const a = .25 + k * 2.75, b = a + 2.75, pts = []; for (let i = 0; i <= 10; i++) { const u = mix(a, b, i / 10), y = HT - .28 - Math.sin(i / 10 * Math.PI) * .3; pts.push(s ? [u, y, .1] : [.1, y, u]); if (i < 10 && i % 2 === 0) { const e = add(g, fairyM, s ? u : .13, y - .08, s ? .13 : u, fairy); e.castShadow = false; e.receiveShadow = false; } } add(tube(pts, .012, 20), w, 0, 0, 0, still3d).castShadow = false; } }
 
     // a palm in the corner
     const corner = group(still3d, 12.75, 0, 2.45);
@@ -280,7 +283,7 @@
       bake(plantG); shadows();
     }
 
-    // presents waiting to be opened, on the floor by the tree
+    // presents waiting to be opened, on the floor by the palm
     const giftsG = live(group(still3d)), GIFT = [['#D6463A', '#FBF8F3'], ['#3F6EA6', '#F3B557'], ['#F3B557', '#D6463A'], ['#79A88F', '#FBF8F3'], ['#F0A98E', '#3F6EA6']], giftAt = [[12.1, 4.0], [13.0, 4.5], [11.3, 3.6], [13.1, 5.4], [12.2, 4.9]]; let gifts = [];
     function setGifts(list) { while (giftsG.children.length) giftsG.remove(giftsG.children[0]); gifts = list.slice(0, 5).map((it, i) => { const [a, b] = GIFT[(it.c || 0) % 5], s = .62 + (i % 3) * .1, g = group(giftsG, giftAt[i][0], 0, giftAt[i][1], .4 + i); add(rbox(s, s * .85, s, .03), mat(a), 0, s * .425, 0, g); add(rbox(s + .02, s * .87, .13, .02), mat(b), 0, s * .43, 0, g); add(rbox(.13, s * .87, s + .02, .02), mat(b), 0, s * .43, 0, g); for (const r of [-1, 1]) { const w = add(new T.TorusGeometry(.12, .035, 8, 18), mat(b), r * .11, s * .85 + .1, 0, g); w.rotation.set(0, 0, r * .5); w.scale.set(1.15, .8, 1); } g.userData.mine = it.mine; return g; }); bakeKids(giftsG); shadows(); }
     const bakeKids = (g) => g.children.forEach(bake);
@@ -300,10 +303,32 @@
     const pic = FRAME.map(([x, y, w, h], i) => { add(rbox(w, h, .09, .03), i === 1 ? brass : white, x, y, .05, framesG); const f = add(new T.PlaneGeometry(w - .16, h - .16), new T.MeshStandardMaterial({ color: col('#DDD5C8'), roughness: .6 }), x, y, .1, framesG); f.castShadow = false; return f; });
     function setFrame(i, img) { const m = pic[i].material, [, , w, h] = FRAME[i]; if (m.map) { m.map.dispose(); m.map = null; } photos[i] = img || null; if (img) { const t = new T.Texture(img); t.encoding = T.sRGBEncoding; const a = img.width / img.height, b = (w - .16) / (h - .16); if (a > b) { t.repeat.set(b / a, 1); t.offset.set((1 - b / a) / 2, 0); } else { t.repeat.set(1, a / b); t.offset.set(0, (1 - a / b) / 2); } t.needsUpdate = true; m.map = t; m.color.set(0xffffff); } else m.color.copy(col('#DDD5C8')); m.needsUpdate = true; dirty = 2; }
 
-    // hearts on the wall: each heart of the last day, on the wall of the one it was sent to
+    // The heart wall: each heart of the last day is on the wall of the one it was sent to, London's or Los Angeles', in the
+    // place its id picks, only ever on bare wall. A new one flies over from the one who sent it and pops on where it lands.
+    // Mo, 22 Dec 2026: "i also want the heart counter, the original heart animations on the different walls ect ok".
     const heartS = new T.Shape(); heartS.moveTo(0, -.2); heartS.bezierCurveTo(-.42, .06, -.24, .34, 0, .15); heartS.bezierCurveTo(.24, .34, .42, .06, 0, -.2);
-    const heartG = new T.ExtrudeGeometry(heartS, { depth: .03, bevelEnabled: true, bevelSize: .02, bevelThickness: .02, bevelSegments: 2, curveSegments: 10 }), heartM = mat('#E5483C', { roughness: .6 }), wallH = live(group(still3d));
-    function setHearts(list) { while (wallH.children.length) wallH.remove(wallH.children[0]); const spots = { mo: [], semal: [] }; for (const y of [4.55, 4.05, 2.35, 1.95]) for (const u of [10.75, 11.35, 11.95, 12.55, 13.15, 13.6]) spots.mo.push([u, y]); for (const y of [4.7, 4.25]) for (const u of [9.75, 10.1, 13.15, 13.6]) spots.semal.push([u, y]); for (const y of [3.75, 3.3, 2.85, 2.4]) for (const u of [2.95, 3.45, 3.95, 4.45, 9.75]) spots.semal.push([u, y]); const taken = {}; list.slice(-40).forEach((h) => { const P = spots[h.who], r = seeded(h.id); let i = Math.floor(r() * P.length), k = 0; while (taken[h.who + i] && k++ < P.length) i = (i + 1) % P.length; if (k > P.length) return; taken[h.who + i] = 1; const [u, y] = P[i], m = add(heartG, heartM, h.who === 'semal' ? u : .02, y, h.who === 'semal' ? .02 : u, wallH); m.castShadow = false; if (h.who === 'mo') m.rotation.y = Math.PI / 2; m.rotateZ((r() - .5) * .5); m.scale.setScalar(.72 + r() * .3); }); bake(wallH); dirty = 2; }
+    const heartG = new T.ExtrudeGeometry(heartS, { depth: .05, bevelEnabled: true, bevelSize: .025, bevelThickness: .03, bevelSegments: 3, curveSegments: 12 }), heartM = mat('#E5483C', { roughness: .5, emissive: col('#E5483C'), emissiveIntensity: .22 }), wallH = live(group(still3d));
+    const BARE = (() => { const out = { mo: [], semal: [] }, keep = { mo: [[.85, 3.95, 2.65, 5.3], [2.3, 1.4, 8.1, 5.05], [7.1, 1.8, 10.4, 4.25], [10, 0, 14, 2.3]], semal: [[0, 0, 2.75, 3.6], [3.8, 3.85, 4.9, 4.85], [2.6, 0, 4.9, 2.4], [4.5, 1.4, 10.3, 5.05], [9.3, 0, 14, 4.5]] }; for (const w in out) for (let y = 6.05, r = 0; y > 2.2; y -= .86, r++) for (let u = 1.35 + (r % 2) * .5; u < 13.6; u += 1.02) if (!keep[w].some((b) => u + .42 > b[0] && u - .42 < b[2] && y + .4 > b[1] && y - .4 < b[3])) out[w].push([u, y]); return out; })();
+    const heartKnown = new Set(), heartAt = new Map(); let heartsIn = false, landing = 0;
+    const pose1 = (m, who, u, y, r, s) => { m.position.set(who === 'semal' ? u : .03, y, who === 'semal' ? .03 : u); m.rotation.set(0, who === 'mo' ? Math.PI / 2 : 0, 0); m.rotateZ(r); m.scale.setScalar(Math.max(.001, s)); };
+    function setHearts(list) {
+      const L = list.slice(-60), ids = new Set(L.map((h) => h.id)); for (const [id, q] of heartAt) if (!ids.has(id)) { wallH.remove(q.m); heartAt.delete(id); }
+      for (const h of L) {
+        if (heartAt.has(h.id)) continue; const P = BARE[h.who], used = new Set([...heartAt.values()].filter((q) => q.who === h.who).map((q) => q.i)), r = seeded(h.id); if (!P) continue;
+        if (used.size >= P.length) { const old = [...heartAt].find(([, q]) => q.who === h.who); wallH.remove(old[1].m); heartAt.delete(old[0]); used.delete(old[1].i); }
+        let i = Math.floor(r() * P.length); while (used.has(i)) i = (i + 1) % P.length; const tilt = (r() - .5) * .5, s = 1.38 + r() * .2, m = add(heartG, heartM, 0, 0, 0, wallH), q = { m, i, who: h.who, tilt, s, t: 9, from: null }; m.castShadow = false; const [u, y] = [P[i][0] + (r() - .5) * .12, P[i][1] + (r() - .5) * .12]; q.u = u; q.y = y; heartAt.set(h.id, q); pose1(m, h.who, u, y, tilt, s);
+        if (heartsIn && !heartKnown.has(h.id) && !calm) { const a = headAt(who[h.who === 'mo' ? 'semal' : 'mo']); q.t = 0; q.from = [a.x, a.y + .4, a.z]; m.scale.setScalar(.001); landing = clock; }
+        heartKnown.add(h.id);
+      }
+      L.forEach((h) => heartKnown.add(h.id)); heartsIn = true; dirty = 2;
+    }
+    const FLY = 1.25, POP = .7, spring = (k) => 1 + Math.sin(k * 9.4) * Math.exp(-k * 4.2) * .55 - Math.exp(-k * 9); // out past its size, then back to it
+    function heartsMove(dt) { // true while one is on its way
+      let on = false; for (const q of heartAt.values()) { if (q.t > FLY + POP) continue; on = true; q.t += dt; const w = q.who, m = q.m, to = w === 'semal' ? [q.u, q.y, .03] : [.03, q.y, q.u];
+        if (q.t < FLY) { const k = q.t / FLY, e = k * k * (3 - 2 * k), out = Math.sin(k * Math.PI) * 1.5; m.position.set(mix(q.from[0], to[0], e) + (w === 'mo' ? out * .5 : 0), mix(q.from[1], to[1], e) + out * .8, mix(q.from[2], to[2], e) + (w === 'semal' ? out * .5 : 0)); m.rotation.set(0, mix(Math.PI / 4, w === 'mo' ? Math.PI / 2 : 0, e), Math.sin(k * 7) * .22); m.scale.setScalar(Math.min(1, k * 7) * q.s * .95); }
+        else { const k = clamp((q.t - FLY) / POP, 0, 1); if (!q.hit) { q.hit = true; burst([to[0] + (w === 'mo' ? .5 : 0), to[1], to[2] + (w === 'semal' ? .5 : 0)], 5); if (o.onHeart) o.onHeart(w); } pose1(m, w, q.u, q.y, q.tilt, q.s * (k >= 1 ? 1 : .55 + .45 * spring(k))); } }
+      return on;
+    }
 
     bake(still3d);
 
@@ -422,7 +447,7 @@
     const hemi = new T.HemisphereLight(0xffffff, 0xffffff, .5), fill = new T.DirectionalLight(0xffffff, .25); fill.position.set(26, 20, 26); S.add(hemi, fill);
     const sun = new T.DirectionalLight(0xffffff, 0); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); { const c = sun.shadow.camera; c.left = c.bottom = -15; c.right = c.top = 15; c.near = 1; c.far = 70; } sun.shadow.bias = -.0007; sun.shadow.normalBias = .035; sun.shadow.radius = 3; sun.target.position.set(6.5, 1, 6.5); S.add(sun, sun.target);
     const lamp = new T.SpotLight(0xffc27a, 1, 30, 1.32, .9, 1.35); lamp.position.set(2.2, 5.0, 9.0); lamp.target.position.set(6.6, 0, 7.2); lamp.castShadow = true; lamp.shadow.mapSize.set(1024, 1024); lamp.shadow.bias = -.002; lamp.shadow.normalBias = .04; lamp.shadow.radius = 5; S.add(lamp, lamp.target);
-    const glow = new T.PointLight(0xffb566, .6, 10, 1.7); glow.position.set(1.3, 3.4, 9.4); const twinkle = new T.PointLight(0xffc98c, 0, 22, 1.5); twinkle.position.set(8.6, 5.2, 2.4); const treeL = new T.PointLight(0xffb866, 0, 7, 1.6); treeL.position.set(11.9, 2.2, 3.6); S.add(glow, twinkle, treeL);
+    const glow = new T.PointLight(0xffb566, .6, 10, 1.7); glow.position.set(1.3, 3.4, 9.4); const twinkle = new T.PointLight(0xffc98c, 0, 22, 1.5); twinkle.position.set(8.6, 6, 2.6); S.add(glow, twinkle);
     // a soft shadow under the whole house, which floats in the sky
     const shT = paint(256, 256, (g) => { const G = g.createRadialGradient(128, 128, 20, 128, 128, 126); G.addColorStop(0, 'rgba(4,6,24,.55)'); G.addColorStop(.6, 'rgba(4,6,24,.25)'); G.addColorStop(1, 'rgba(4,6,24,0)'); g.clearRect(0, 0, 256, 256); g.fillStyle = G; g.fillRect(0, 0, 256, 256); }); shT.redo();
     const under = live(add(new T.PlaneGeometry(27, 27), new T.MeshBasicMaterial({ map: shT, transparent: true, depthWrite: false, toneMapped: false }), 7.6, -2.2, 7.6)); under.rotation.x = -Math.PI / 2; under.castShadow = under.receiveShadow = false; under.renderOrder = -1;
@@ -433,23 +458,31 @@
       const el = clamp(s.alt * RAD, .2, .95), q = clamp(s.ha / 1.6, -1, 1) * .45, d = side > 0 ? new T.Vector3(-.1 - q, -Math.tan(clamp(el, .3, .72)), 1) : new T.Vector3(1, -Math.tan(clamp(el, .3, .72)), -.1 - q);
       sun.position.copy(sun.target.position).addScaledVector(d.normalize(), -34); sun.color.copy(col(mixHex('#FF9550', '#FFF3DD', clamp(s.alt / 22, 0, 1)))); sun.intensity = s.alt > -2 ? (1.0 + 2.5 * s.day) * dim : 0;
       hemi.color.copy(col(mixHex('#7585D6', '#EDF4FF', day))); hemi.groundColor.copy(col(mixHex('#43324A', '#EBCBA9', day))); hemi.intensity = mix(.46, .74, day * dim); fill.intensity = mix(.2, .3, day); fill.color.copy(col(mixHex('#A9B8FF', '#FFFFFF', day)));
-      const want = lit.lamp == null ? L.day < .45 : lit.lamp, on = want ? 1 : 0, k = mix(1, .35, day); lamp.intensity = 2.5 * on * k; glow.intensity = 1.2 * on * mix(1, .5, day); shadeM.emissiveIntensity = .1 + 1.2 * on; const f = lit.fairy ? 1 : 0; fairyM.emissiveIntensity = .15 + 2.3 * f; twinkle.intensity = (1.15 * mix(1, .3, day)) * f; treeL.intensity = xmas ? .9 * f * mix(1, .4, day) : 0;
+      const want = lit.lamp == null ? L.day < .45 : lit.lamp, on = want ? 1 : 0, k = mix(1, .35, day); lamp.intensity = 2.5 * on * k; glow.intensity = 1.2 * on * mix(1, .5, day); shadeM.emissiveIntensity = .1 + 1.2 * on; const f = lit.fairy ? 1 : 0; fairyM.emissiveIntensity = .15 + 2.3 * f; twinkle.intensity = (1.15 * mix(1, .3, day)) * f;
       for (const id of ['ldn', 'la']) { seen[id].redo(lit.t, lit.wx[id]); const w = lit.wx[id], fall = /^(rain|drizzle|thunder|snow)$/.test(w || ''); falls[id].visible = fall; falls[id].userData.snow = w === 'snow'; }
       api.sky = { ldn: L, la: A, lamp: !!want }; shadows();
     }
     function setClocks(ldn, la) { for (const [k, h] of [['ldn', ldn], ['la', la]]) { clocks[k][0].rotation.z = -h / 12 * Math.PI * 2; clocks[k][1].rotation.z = -(h % 1) * Math.PI * 2; } dirty = 2; }
 
     // ---------- the camera ----------
-    let W0 = 0, H0 = 0, px = 0, py = 0, zoom = 1, first = true; const TAN = Math.tan(12 * RAD), eye = { az: Math.PI / 4, el: .5, x: 6.4, y: 1.5, z: 6.4, d: 60 }, want = { az: Math.PI / 4, el: .5 }; let look = null;
+    let W0 = 0, H0 = 0, px = 0, py = 0, zoom = 1, first = true; const TAN = Math.tan(12 * RAD), eye = { az: Math.PI / 4, el: .5, x: 6.4, y: 1.5, z: 6.4, d: 60, ox: 0, oy: 0 }, want = { az: Math.PI / 4, el: .5 }; let look = null, front = false, inset = { t: 0, r: 0, b: 0, l: 0 }, fit = null;
+    // The whole house, as large as the free part of the page allows, in the middle of it.
+    const EDGE = [[-.53, -.5, -.53], [14.23, -.5, -.53], [-.53, -.5, 14.23], [14.23, -.5, 14.23], [-.35, HT + .05, -.35], [14, HT + .05, -.35], [-.35, HT + .05, 14]];
+    function fitAll() {
+      const w = Math.max(80, W0 - inset.l - inset.r), h = Math.max(80, H0 - inset.t - inset.b), el = clamp(mix(.34, .56, clamp((1.5 - w / h) / .8, 0, 1)), .34, .56), f = { x: 6.85, y: 2.9, z: 6.85, d: 60, az: Math.PI / 4, el, ox: 0, oy: 0 }, c2 = cam.clone(); c2.clearViewOffset(); c2.aspect = W0 / H0; let b;
+      for (let i = 0; i < 6; i++) { const c = Math.cos(el); c2.position.set(f.x + f.d * c * Math.sin(f.az), f.y + f.d * Math.sin(el), f.z + f.d * c * Math.cos(f.az)); c2.lookAt(f.x, f.y, f.z); c2.near = 1; c2.far = 400; c2.updateProjectionMatrix(); c2.updateMatrixWorld(); b = [1e9, -1e9, 1e9, -1e9]; for (const e of EDGE) { const v = new T.Vector3(...e).project(c2), x = (v.x + 1) / 2 * W0, y = (1 - v.y) / 2 * H0; b = [Math.min(b[0], x), Math.max(b[1], x), Math.min(b[2], y), Math.max(b[3], y)]; } if (i < 5) f.d /= Math.min(w * .965 / (b[1] - b[0]), h * .97 / (b[3] - b[2])); }
+      f.ox = (b[0] + b[1]) / 2 - (inset.l + w / 2); f.oy = (b[2] + b[3]) / 2 - (inset.t + h / 2); return f;
+    }
     function aim() {
+      if (front) { fit = fit || fitAll(); return { x: fit.x, y: fit.y, z: fit.z, d: fit.d, ox: fit.ox, oy: fit.oy, az: fit.az + px * .07 + (want.az - Math.PI / 4) * .6, el: fit.el + py * .03 }; }
       const a = W0 / Math.max(1, H0), whole = Math.max(6.9 / TAN, 10.6 / (TAN * a)); // far enough to see the whole room
       // A narrow screen comes closer and follows you; a wide one shows it all and leans your way.
       const near = clamp((1 - a) / .45, 0, 1), P = me(), d0 = mix(whole, Math.max(5.4 / TAN, 4.9 / (TAN * a)), near), z = clamp(zoom, .8, 3), f = clamp(near * .8 + (z - 1) * .7, .06, 1);
       const g = look || { x: mix(6.6, P.x, f), y: mix(1.55, 1.75, f), z: mix(6.6, P.z, f), d: d0 / z }; if (!look) { g.x = clamp(g.x, 3.2, 10.8); g.z = clamp(g.z, 3.2, 10.8); }
-      return { ...g, az: want.az + px * .09, el: want.el + py * .05 };
+      return { ...g, ox: 0, oy: 0, az: want.az + px * .09, el: want.el + py * .05 };
     }
-    function place() { const c = Math.cos(eye.el); cam.position.set(eye.x + eye.d * c * Math.sin(eye.az), eye.y + eye.d * Math.sin(eye.el), eye.z + eye.d * c * Math.cos(eye.az)); cam.lookAt(eye.x, eye.y, eye.z); cam.near = Math.max(1, eye.d - 26); cam.far = eye.d + 60; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); }
-    function size(w, h) { if (!w || !h) return; W0 = w; H0 = h; R.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); R.setSize(w, h, false); cam.aspect = w / h; if (first) { Object.assign(eye, aim()); first = false; } dirty = 2; }
+    function place() { const c = Math.cos(eye.el); cam.position.set(eye.x + eye.d * c * Math.sin(eye.az), eye.y + eye.d * Math.sin(eye.el), eye.z + eye.d * c * Math.cos(eye.az)); cam.lookAt(eye.x, eye.y, eye.z); cam.near = Math.max(1, eye.d - 26); cam.far = eye.d + 60; if (Math.abs(eye.ox) + Math.abs(eye.oy) > .5) cam.setViewOffset(W0, H0, eye.ox, eye.oy, W0, H0); else cam.clearViewOffset(); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); }
+    function size(w, h) { if (!w || !h) return; W0 = w; H0 = h; R.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); R.setSize(w, h, false); cam.aspect = w / h; fit = null; if (front) Object.assign(eye, aim()); if (first) { Object.assign(eye, aim()); first = false; } dirty = 2; }
 
     // ---------- time passes ----------
     let clock = 0, last = 0, drawn = 0, on = true, raf = 0, spin = 0, due = []; const soon = (s, f) => due.push([clock + s, f]);
@@ -457,8 +490,8 @@
       raf = requestAnimationFrame(tick); if (!on || !W0) return;
       const dt = Math.min(.1, (ms - last) / 1000 || 0); last = ms; const moving = move(dt);
       if (o.onFrame) o.onFrame(clock);
-      // Breathing alone is drawn at a quarter of the pace, and shadows only when something really moved: kinder to a phone.
-      if (!moving && dirty <= 0 && ms - drawn < 60) return; if (moving) R.shadowMap.needsUpdate = true;
+      // Breathing alone is drawn at half the pace, and shadows only when somebody moved: kinder to a phone.
+      if (!moving && dirty <= 0 && ms - drawn < 30) return; if (moving === 2) R.shadowMap.needsUpdate = true;
       drawn = ms; dirty--; place(); R.render(S, cam); if (o.onDraw) o.onDraw();
     }
     function move(dt) {
@@ -473,24 +506,24 @@
       }
       const lay = Math.max(who.mo.cur.lie, who.semal.cur.lie); duvet.scale.y = mix(duvet.scale.y, 1 + lay * .95, .15);
       for (const h of air) { if (h.t === 9 || h.t >= h.life) { if (h.m.visible) h.m.visible = false; continue; } h.t += dt; if (h.t < 0) continue; moving = true; const k = clamp(h.t / h.life, 0, 1), s = h.s * Math.min(1, h.t * 5) * (h.b ? 1 : Math.min(1, (1 - k) * 2.5)); h.m.visible = true; if (h.b) h.m.position.set(mix(h.a[0], h.b[0], k), mix(h.a[1], h.b[1], k) + Math.sin(k * Math.PI) * 1.5, mix(h.a[2], h.b[2], k)); else h.m.position.set(h.a[0] + Math.sin(h.w + h.t * 2) * .18, h.a[1] + h.t * .95, h.a[2] + Math.cos(h.w + h.t * 2) * .18); h.m.rotation.y = eye.az + Math.sin(h.t * 3 + h.w) * .35; h.m.scale.setScalar(Math.max(.001, s)); }
-      if (api.playing) { spin += dt; deck.rotation.y = -spin * 3.5; moving = true; } arm.rotation.y = mix(arm.rotation.y, api.playing ? -.62 : .1, .08);
+      if (moving) moving = 2; if (heartsMove(dt)) moving = moving || true; if (api.playing) { spin += dt; deck.rotation.y = -spin * 3.5; moving = moving || true; } arm.rotation.y = mix(arm.rotation.y, api.playing ? -.62 : .1, .08);
       askLid.rotation.x = mix(askLid.rotation.x, api.asking ? -.75 : 0, .1);
       for (const id of ['ldn', 'la']) if (falls[id].visible) { const f = falls[id]; f.material.map.offset.y += dt * (f.userData.snow ? .16 : 1.5); if (f.userData.snow) f.material.map.offset.x = Math.sin(clock * .5) * .05; }
       gifts.forEach((g, i) => { if (!g.userData.mine) { const q = (clock + i * .7) % 4; g.rotation.z = q < .7 ? Math.sin(q * 26) * .05 * (1 - q / .7) : 0; } });
-      const g = aim(), e = calm ? 1 : 1 - Math.exp(-dt * 4.4); for (const k in g) { const d = g[k] - eye[k]; if (Math.abs(d) > .0015) { eye[k] += d * e; moving = true; } }
+      const g = aim(), e = calm ? 1 : 1 - Math.exp(-dt * 4.4); for (const k in g) { const d = g[k] - eye[k]; if (Math.abs(d) > (k === 'ox' || k === 'oy' ? .05 : .0015)) { eye[k] += d * e; moving = moving || true; } }
       return moving;
     }
 
     // ---------- taps ----------
     const ray = new T.Raycaster(), ground = new T.Plane(new T.Vector3(0, 1, 0), 0);
-    const HIT = { cal: [[.2, 3, 1.75], [.5, 2.1, 1.9]], todo: [[1.75, 1.75, .8], [1.8, 3.5, 1.5]], ldn: [[.0, 3.1, 5.2], [.6, 2.8, 3.8]], la: [[7.4, 3.1, 0], [3.8, 2.8, .6]], notes: [[.1, 3, 8.75], [.5, 2.2, 3.1]], bed: [[2.45, .9, 11.68], [4.6, 1.8, 3.5]], sofa: [[6.35, 1, 6.35], [4.9, 2, 2], Math.PI / 4], plant: [[10.1, 1.2, .95], [1.1, 2.4, 1.1]], music: [[11.6, 1.1, .62], [2.8, 1.6, 1.2]], frames: [[11.6, 3.25, .1], [2.8, 2.3, .5]], draw: [[12.5, 2, 6.6], [2.2, 3.4, 1], .12], ask: [[8.3, 1.05, 9.6], [.9, .9, .9], Math.PI / 4], four: [[9.7, 1.2, 8.35], [1.3, 1.1, .8], Math.PI / 4], lamp: [[.95, 2.3, 9.72], [1.1, 4, .9]], chain: [[.6, 4.4, .6], [.6, 2.2, .6]] };
+    const HIT = { cal: [[.2, 3, 1.75], [.5, 2.1, 1.9]], todo: [[1.75, 1.75, .8], [1.8, 3.5, 1.5]], ldn: [[.0, 3.1, 5.2], [.6, 2.8, 3.8]], la: [[7.4, 3.1, 0], [3.8, 2.8, .6]], notes: [[.1, 3, 8.75], [.5, 2.2, 3.1]], bed: [[2.45, .9, 11.68], [4.6, 1.8, 3.5]], sofa: [[6.35, 1, 6.35], [4.9, 2, 2], Math.PI / 4], plant: [[10.1, 1.2, .95], [1.1, 2.4, 1.1]], music: [[11.6, 1.1, .62], [2.8, 1.6, 1.2]], frames: [[11.6, 3.25, .1], [2.8, 2.3, .5]], draw: [[12.5, 2, 6.6], [2.2, 3.4, 1], .12], ask: [[8.3, 1.05, 9.6], [.9, .9, .9], Math.PI / 4], four: [[9.7, 1.2, 8.35], [1.3, 1.1, .8], Math.PI / 4], lamp: [[.95, 2.3, 9.72], [1.1, 4, .9]], chain: [[.6, 5.7, .6], [.7, 2.6, .7]] };
     const hits = Object.entries(HIT).map(([id, [p, s, r]]) => { const m = new T.Mesh(new T.BoxGeometry(...s), new T.MeshBasicMaterial()); m.position.set(...p); if (r) m.rotation.y = r; m.updateMatrixWorld(); m.userData.id = id; return m; });
     const bodies = ['mo', 'semal'].map((w) => { const m = new T.Mesh(new T.CylinderGeometry(.62, .62, 3, 10), new T.MeshBasicMaterial()); m.userData.id = w; return m; });
     const giftHit = () => gifts.map((g) => { const m = new T.Mesh(new T.BoxGeometry(.95, 1.1, .95), new T.MeshBasicMaterial()); m.position.set(g.position.x, .5, g.position.z); m.updateMatrixWorld(); m.userData.id = 'gift'; return m; });
     function pick(x, y) {
       ray.setFromCamera({ x: x / W0 * 2 - 1, y: -(y / H0) * 2 + 1 }, cam); bodies.forEach((m) => { const P = who[m.userData.id]; m.position.set(P.x - (P.a === 'bed' ? 1.6 : 0), P.a === 'bed' ? 1.6 : 1.6, P.z); m.rotation.z = P.a === 'bed' ? Math.PI / 2 : 0; m.updateMatrixWorld(); });
       const f = ray.intersectObjects(hits.concat(bodies, giftHit()))[0], p = ray.ray.intersectPlane(ground, V), onFloor = p && p.x > 0 && p.z > 0 && p.x < SIZE && p.z < SIZE;
-      if (f && f.object.userData.id !== o.me) return { id: f.object.userData.id }; if (f) return { id: o.me }; return onFloor ? { floor: [p.x, p.z] } : null;
+      if (f && f.object.userData.id !== o.me) return { id: f.object.userData.id }; if (f) return { id: o.me }; if (onFloor) return { floor: [p.x, p.z] }; if (!front) return null; const O = ray.ray.origin, D = ray.ray.direction; for (const [a, b] of [['x', 'z'], ['z', 'x']]) { const t = -O[a] / D[a], y = O.y + D.y * t, u = O[b] + D[b] * t; if (t > 0 && y > 0 && y < HT && u > 0 && u < SIZE) return { wall: a === 'x' ? 'mo' : 'semal' }; } return null;
     }
     const spot = (x, y, z) => { V.set(x, y, z).project(cam); return [(V.x + 1) / 2 * W0, (1 - V.y) / 2 * H0]; };
 
@@ -508,7 +541,7 @@
     let poseT = 0; function tellPose() { clearTimeout(poseT); poseT = setTimeout(() => { if (o.onPose) o.onPose(poseNow()); }, 30); }
     const api = {
       SPOTS, sky: null, playing: false, asking: false, who, route, solidAt: (x, z) => { map(); return !!solid[cellOf(x, z)]; },
-      size, light, clocks: setClocks, wave() {}, pick, portrait, burst, throwHeart: (from) => throwHeart(from),
+      size, light, clocks: setClocks, wave() {}, pick, portrait, burst, throwHeart: (from) => soon(.7, () => { if (clock - landing > 1.6) throwHeart(from); }), // it lands on the wall as soon as the board has it
       redo() { [askT, calT, todoT, drawT].forEach((t) => t.args && t.redo(...t.args)); },
       calendar(m) { calT.args = [m]; calT.redo(m); }, todos(list, more) { todoT.args = [list, more]; todoT.redo(list, more); }, chain: setChain, plant: setPlant, gifts: setGifts, notes: setNotes, frame: setFrame, hearts: setHearts,
       drawing(s) { drawT.args = [s]; drawT.redo(s); }, strokes: line,
@@ -524,7 +557,14 @@
       at: (w) => { const v = headAt(who[w]); return spot(v.x, v.y + .75, v.z); }, spot: (id) => spot(...SPOTS[id].tag), near: (id) => { const P = me(), s = SPOTS[id].at; return Math.hypot(P.x - s[0], P.z - s[1]); },
       apart: () => Math.hypot(who.mo.x - who.semal.x, who.mo.z - who.semal.z),
       nudgeView(dx, dy) { want.az = clamp(want.az - dx * .005, Math.PI / 4 - .62, Math.PI / 4 + .62); want.el = clamp(want.el + dy * .004, .24, .95); }, lean(x, y) { px = x; py = y; }, zoom(k, set) { zoom = clamp(set ? k : zoom * k, .8, 3); return zoom; }, lookAt(l) { look = l; },
-      run(v) { on = v; if (v) { last = performance.now(); dirty = 2; } }, stop() { cancelAnimationFrame(raf); on = false; R.dispose(); }, frame() { place(); R.shadowMap.needsUpdate = true; R.render(S, cam); }, step(s) { for (let t = 0; t < s; t += .04) move(.04); dirty = 2; R.shadowMap.needsUpdate = true; }, info: () => R.info.render, me: () => me(), them: () => them(),
+      run(v) { on = v; if (v) { last = performance.now(); dirty = 2; } },
+      // front(true, { t, r, b, l }): the front page, the house whole in what is left free; front(false): follow me about in it.
+      front(v, i, glide) { front = !!v; if (i) inset = i; fit = null; zoom = 1; want.az = Math.PI / 4; if (W0 && front && !glide) Object.assign(eye, aim()); dirty = 2; },
+      settle() { want.az = Math.PI / 4; }, // turned by a finger, it swings back
+      shift(x, y) { eye.ox += x; eye.oy += y; dirty = 2; }, // the page moved under it: it stays where it was, and glides on from there
+      point: (x, y, z) => spot(x, y, z), top: HT,
+      // A picture of the house alone, cut to its edges, for the moment before the next time it opens.
+      still() { place(); let b = [1e9, -1e9, 1e9, -1e9]; for (const e of EDGE) { const [x, y] = spot(...e); b = [Math.min(b[0], x), Math.max(b[1], x), Math.min(b[2], y), Math.max(b[3], y)]; } const w = b[1] - b[0], h = b[3] - b[2], c = document.createElement('canvas'), k = Math.min(canvas.width / W0, 900 / w), q = canvas.width / W0; c.width = Math.round(w * k); c.height = Math.round(h * k); R.render(S, cam); c.getContext('2d').drawImage(canvas, b[0] * q, b[2] * q, w * q, h * q, 0, 0, c.width, c.height); const u = c.toDataURL('image/webp', .82); return u.startsWith('data:image/webp') ? u : ''; },
       setMe(w) { o.me = w; },
     };
     const turn = ([x, y]) => { const a = eye.az, n = Math.hypot(x, y) || 1; const fx = -Math.sin(a), fz = -Math.cos(a), rx = Math.cos(a), rz = -Math.sin(a); return [(fx * y + rx * x) / n, (fz * y + rz * x) / n]; };

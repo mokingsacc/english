@@ -184,6 +184,13 @@ void main(){ vec3 v = normalize(cameraPosition - vP), n = vec3(sign(v.x), 0., 0.
     names.forEach((n) => { jobs.push(P(n + '.webp', { ...wrap, srgb: true }).then((x) => { (tex[n] = tex[n] || {}).d = x; }), P(n + '_n.avif', wrap).then((x) => { (tex[n] = tex[n] || {}).n = x; })); });
     const [g, light, tint, sheet, sheetN] = await Promise.all(jobs); tex.things = { d: sheet, n: sheetN }; return { info, ...g, light, tint, tex, tier };
   };
+  // The files alone, one after another and at the back of the queue, so that opening it later finds them on the device.
+  F.tierFor = () => (Math.min(screen.width, screen.height) < 600 || /iPhone|iPad|Android/.test(navigator.userAgent) || navigator.deviceMemory < 8 ? 's' : 'l');
+  F.ahead = async (wait) => {
+    const d = F.tierFor() + '/', take = async (u) => { if (wait) await wait(); const r = await fetch(HERE + u + '?v=' + (NEWER[u] || V), { priority: 'low' }); if (!r.ok) throw new Error(u + ' ' + r.status); return r.arrayBuffer(); }, info = JSON.parse(new TextDecoder().decode(await take('flat.json')));
+    const L = ['flat.bin', 'folk.json', 'folk.bin', 'way.bin', ...GROUPS.map((g, i) => d + 'light' + i + '.avif'), d + 'tint.avif', d + 'things.webp', d + 'things_n.avif', ...Object.keys(info.cloth).flatMap((n) => [d + n + '.webp', d + n + '_n.avif']), ...['ldn', 'la'].flatMap((c) => ['d', 's', 'n'].map((k) => d + c + '_' + k + '.avif'))];
+    await Promise.all([0, 1, 2].map(async (k) => { for (let i = k; i < L.length; i += 3) await take(L[i]); }));
+  };
   F.view = (tier, city, k) => picture(tier + '/' + city + '_' + k + '.avif', { srgb: true, wx: T.MirroredRepeatWrapping, wy: T.ClampToEdgeWrapping, an: 4 });
 
   // ---------- the stage ----------
