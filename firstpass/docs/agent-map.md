@@ -203,6 +203,7 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/draw3d/pick3.js: The 3D view's picking and grip dragging, pure maths on a scene3 scene and a camera3 camera (tests/page/pick3.test.mjs).
 - public/js/draw3d/scene3.js: The 3D view's scene: from the drawing's objects (each with its kind's shape) and the roundabout's curbs draped on the
 - public/js/draw3d/wire.js: The 3D view drawn as lines on Canvas 2D, for when WebGL2 is missing or the graphics card was lost: the same face as
+- public/js/engine/breaklines.js: Breaklines for a surface (engine/tin.js): the triangles turned so that their edges run along given lines, as a curb, a
 - public/js/engine/checks/crosswalks.js: Crosswalks and splitter islands: how far back each crosswalk is, the length walked across each lane, the room to wait
 - public/js/engine/checks/entry-angle.js: Entry angle (phi): how sharply entering traffic meets the traffic it has to give way to. Worked out in
 - public/js/engine/checks/entry-speed.js: Entry speed: the fastest path speed on entry (V1, from the entry curve R1) and on the right turn (V5, from
