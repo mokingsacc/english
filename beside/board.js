@@ -747,9 +747,8 @@
 
   // ---------- empty moments: the two of you, one sentence, one button ----------
   function emptyPat(head, line, btnText, fn, big) {
-    const f = FIG();
     return h('div', { class: 'bb-empty-pat' + (big ? ' bb-big-empty' : '') },
-      h('span', { class: 'bb-pair bb-figs', html: f ? f.pair({ label: '' }) : '' }),
+      h('img', { class: 'bb-pair', src: 'things/wave.webp', alt: '', width: 256, height: 256 }),
       head ? h('p', { class: 'bb-empty-h', text: head }) : null,
       h('p', { class: 'bb-empty-line', text: line }),
       btnText ? h('button', { type: 'button', class: 'bb-btn bb-primary bb-empty-btn', onclick: fn }, h('span', { html: I.plus }), h('span', { text: btnText })) : null);
@@ -1063,7 +1062,7 @@
           note('Deleted “' + short(t.text) + '”.', { label: 'Undo', fn: () => send({ op: 'todo.add', id: t.id, text: t.text }, '“' + short(t.text) + '”') });
         } }));
       ui.todoList.replaceChildren();
-      if (!open.length && S.split && S.loaded) ui.todoList.append(h('div', { class: 'bb-empty bb-empty-sofa' }, h('div', { class: 'bb-sofa', html: FIG() ? FIG().sofa() : '' }),
+      if (!open.length && S.split && S.loaded) ui.todoList.append(h('div', { class: 'bb-empty bb-empty-sofa' }, h('img', { class: 'bb-pair', src: 'things/sofa.webp', alt: '', width: 256, height: 256 }),
         h('p', { class: 'bb-empty-h', text: done.length ? 'All done for today' : 'Nothing on the list yet' }), h('p', { text: 'Say it at the top to add one.' })));
       else if (!open.length) ui.todoList.append(h('p', { class: 'bb-empty', text: S.loaded ? (done.length ? 'All done. Lovely.' : 'Nothing on the list yet.') : '' }));
       else {
@@ -1735,8 +1734,6 @@
 .bb-tabs .bb-ev::before{display:none}
 .bb-tabs .bb-past .bb-ev-title{font:var(--headline)}
 .bb-tabs .bb-empty-sofa{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 0 4px}
-.bb-tabs .bb-sofa{width:150px;margin-bottom:4px}
-.bb-tabs .bb-sofa svg{width:100%;height:auto;display:block}
 .bb-tabs .bb-empty-h{font:var(--headline);color:var(--ink)}
 /* Hearts */
 .bb-tabs .bb-dot-fig{overflow:hidden}
@@ -1849,8 +1846,7 @@
 .tabpanel .bboard.bb-tabs .bb-talk:focus-within::after{box-shadow:0 0 0 2px var(--ink),var(--e2)}
 /* empty moments: the two of you, one sentence, one button */
 .bb-tabs .bb-empty-pat{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;padding:20px 16px}
-.bboard.bb-tabs .bb-pair{display:block;width:104px;margin-bottom:6px}
-.bboard.bb-tabs .bb-pair svg{width:100%;height:auto;display:block}
+.bboard.bb-tabs .bb-pair{display:block;width:132px;height:auto;margin-bottom:2px}
 .bb-tabs .bb-empty-pat .bb-empty-h{font:var(--title);color:var(--ink)}
 .bb-tabs .bb-empty-line{font:var(--body);color:var(--ink-2);max-width:32ch;text-wrap:balance}
 .bb-tabs .bb-empty-btn{margin-top:10px}
@@ -1983,7 +1979,7 @@ html.is-hidden .bboard *,html.is-hidden .bboard *::before,html.is-hidden .bboard
       const t = parts(now, p.z);
       const w = WX.now[p.z];
       const night = w && typeof w.is_day === 'number' ? w.is_day === 0 : t.h < 6 || t.h >= 19;
-      return { who, mine: who === whoMe(), name: S ? nameFor(who, b) : F ? F.NAME[who] : '', place: p.label, time: timeIn(now, p.z), h: t.h, mi: t.mi,
+      return { who, zone: p.z, mine: who === whoMe(), name: S ? nameFor(who, b) : F ? F.NAME[who] : '', place: p.label, time: timeIn(now, p.z), h: t.h, mi: t.mi,
         words: wxWords(p, w), kind: w ? winKind(w.weather_code) : 'none', night, late: t.h >= 23 || t.h < 6,
         // Home's line under the house: "04:24" and "21° clear", both in this viewer's own degrees
         clock: pad(t.h) + ':' + pad(t.mi), wx: wxShort(w) };

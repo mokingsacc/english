@@ -890,39 +890,13 @@
   // ---------- MOTION: the TV opens into the call, and the call shrinks back into it ----------
   const still = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
   const rectOf = (r) => ({ left: r.left, top: r.top, width: r.width, height: r.height });
-  // A copy of what's on screen, with nothing in it a person (or a test) could find or press.
-  let copies = 0;
-  function quietCopy(el) {
-    const c = el.cloneNode(true);
-    // Pictures keep their knit and check patterns, under new names so they never clash with the originals.
-    const tag = '-q' + (++copies);
-    c.querySelectorAll('pattern[id]').forEach((x) => { x.id += tag; });
-    c.querySelectorAll('[fill^="url(#"]').forEach((x) => { x.setAttribute('fill', x.getAttribute('fill').replace(/\)$/, tag + ')')); });
-    [c, ...c.querySelectorAll('*')].forEach((x) => {
-      if (x.tagName === 'pattern') return;
-      ['id', 'data-state', 'data-shell', 'data-check-open', 'data-go', 'for', 'name'].forEach((a) => x.removeAttribute(a));
-      if (x.classList) x.classList.remove('ring-me', 'tab-in');
-      // A copy of a busy button would show greyed out; the picture should look like the page did.
-      if ('disabled' in x) x.disabled = false;
-    });
-    c.setAttribute('aria-hidden', 'true');
-    c.inert = true;
-    return c;
-  }
+  // Into a call: the button you pressed opens out into the call's dark room. Out of it, the room closes again.
   function tvSnap() {
     if (still()) return null;
-    const box = $('tvBox');
-    const scr = box && box.querySelector('.tv-screen');
-    const panel = tabEl(app.tab);
-    if (app.tab === 'calls' && scr && box.getClientRects().length) {
-      const pr = panel.getBoundingClientRect();
-      const bar = document.querySelector('.tabbar');
-      return { panel: quietCopy(panel), panelRect: rectOf(pr), bar: bar ? quietCopy(bar) : null, screen: rectOf(scr.getBoundingClientRect()), tv: true };
-    }
     // Safari does not focus a tapped button, so the button's place is noted when the finger goes down.
     const a = document.activeElement;
     const r = lastTap && Date.now() - lastTap.at < 4000 ? lastTap.r : a && a !== document.body && a.getBoundingClientRect ? a.getBoundingClientRect() : null;
-    return { screen: r && r.width ? rectOf(r) : { left: innerWidth / 2 - 60, top: innerHeight / 2 - 40, width: 120, height: 80 } };
+    return r && r.width ? { ...rectOf(r), round: 32 } : { left: innerWidth / 2 - 60, top: innerHeight / 2 - 40, width: 120, height: 80, round: 32 };
   }
   let lastTap = null;
   document.addEventListener('pointerdown', (e) => {
@@ -933,64 +907,34 @@
   const FULL = () => ({ left: 0, top: 0, width: innerWidth, height: innerHeight, round: 0.01 });
   let tvFx = null;
   function tvDone() { if (tvFx) { tvFx.remove(); tvFx = null; } }
-  function tvOpen(snap) {
+  function tvRoom() {
     tvDone();
-    if (!snap || !document.body.animate) return;
-    const fx = document.createElement('div');
+    const fx = document.createElement('div'), scr = document.createElement('div');
     fx.className = 'tvfx';
     fx.setAttribute('aria-hidden', 'true');
-    tvFx = fx;
-    let lead = 0;
-    if (snap.tv) {
-      const pane = document.createElement('div');
-      pane.className = 'tvfx-pane';
-      const pr = snap.panelRect;
-      Object.assign(snap.panel.style, { position: 'absolute', left: pr.left + 'px', top: pr.top + 'px', width: pr.width + 'px', margin: '0' });
-      snap.panel.hidden = false;
-      pane.append(snap.panel);
-      if (snap.bar) pane.append(snap.bar);
-      fx.append(pane);
-      lead = 820; // he lifts the remote, the TV clicks on, she leans in
-      requestAnimationFrame(() => { const room = snap.panel.querySelector('.tv-room'); if (room) room.classList.add('tv-go'); });
-      pane.animate([{ opacity: 1 }, { opacity: 1, offset: 0.6 }, { opacity: 0 }], { duration: lead + 500, easing: 'ease-in-out', fill: 'forwards' });
-    }
-    const scr = document.createElement('div');
     scr.className = 'tvfx-screen dark';
     fx.append(scr);
     document.body.append(fx);
-    const ground = getComputedStyle(scr).getPropertyValue('--bg').trim();
-    const from = { ...snap.screen, round: snap.tv ? 3 : 32 };
-    scr.animate([
-      // paint:start (the TV's warm glow and its switched-off grey belong to the drawing)
-      { clipPath: clip(from), opacity: snap.tv ? 0 : 1, backgroundColor: '#E8A87C' },
-      { clipPath: clip(from), opacity: 1, backgroundColor: '#E8A87C', offset: lead ? lead / (lead + 700) : 0.001 },
-      { clipPath: clip(FULL()), opacity: 1, backgroundColor: ground },
-      // paint:end
-    ], { duration: lead + 700, easing: 'cubic-bezier(.65,0,.35,1)', fill: 'forwards' });
-    const end = fx.animate([{ opacity: 1 }, { opacity: 1, offset: (lead + 700) / (lead + 1050) }, { opacity: 0 }], { duration: lead + 1050, fill: 'forwards' });
-    end.onfinish = () => { if (tvFx === fx) tvDone(); };
+    tvFx = fx;
+    const look = getComputedStyle(scr);
+    return { fx, scr, ground: look.getPropertyValue('--bg').trim(), warm: look.getPropertyValue('--them').trim() };
+  }
+  function tvOpen(from) {
+    if (!from || !document.body.animate) return;
+    const { fx, scr, ground, warm } = tvRoom();
+    scr.animate([{ clipPath: clip(from), backgroundColor: warm }, { clipPath: clip(FULL()), backgroundColor: ground }], { duration: 620, easing: 'cubic-bezier(.65,0,.35,1)', fill: 'forwards' });
+    fx.animate([{ opacity: 1 }, { opacity: 1, offset: 0.66 }, { opacity: 0 }], { duration: 940, fill: 'forwards' }).onfinish = () => { if (tvFx === fx) tvDone(); };
   }
   function tvClose() {
     tvDone();
     if (still() || !document.body.animate) return;
-    const fx = document.createElement('div');
-    fx.className = 'tvfx';
-    fx.setAttribute('aria-hidden', 'true');
-    tvFx = fx;
-    const scr = document.createElement('div');
-    scr.className = 'tvfx-screen dark';
-    fx.append(scr);
-    document.body.append(fx);
-    const ground = getComputedStyle(scr).getPropertyValue('--bg').trim();
-    const tv = app.tab === 'calls' && $('tvBox') && $('tvBox').querySelector('.tv-screen');
-    const r = tv && tv.getClientRects().length ? { ...rectOf(tv.getBoundingClientRect()), round: 3 } : { left: innerWidth / 2 - 50, top: innerHeight / 2 - 32, width: 100, height: 64, round: 18 };
+    const { fx, scr, ground } = tvRoom();
+    const to = { left: innerWidth / 2 - 50, top: innerHeight / 2 - 32, width: 100, height: 64, round: 18 };
     scr.animate([
-      // paint:start
       { clipPath: clip(FULL()), backgroundColor: ground, opacity: 1 },
-      { clipPath: clip(r), backgroundColor: tv ? '#2A2D35' : ground, opacity: 1, offset: 0.8 },
-      { clipPath: clip(r), backgroundColor: '#2A2D35', opacity: 0 },
-      // paint:end
-    ], { duration: 760, easing: 'cubic-bezier(.65,0,.35,1)', fill: 'forwards' }).onfinish = () => { if (tvFx === fx) tvDone(); };
+      { clipPath: clip(to), backgroundColor: ground, opacity: 1, offset: 0.8 },
+      { clipPath: clip(to), backgroundColor: ground, opacity: 0 },
+    ], { duration: 640, easing: 'cubic-bezier(.65,0,.35,1)', fill: 'forwards' }).onfinish = () => { if (tvFx === fx) tvDone(); };
   }
 
   function on(id, ev, fn) { const el = $(id); if (el) el.addEventListener(ev, fn); }
@@ -2434,29 +2378,24 @@
     else if (v.srcObject) v.srcObject = null;
     v.classList.toggle('on', !!cam);
   }
-  // Their camera is off: the sky where they are (day or night, and the weather, the same as their window on Home),
-  // and the two of you on one sofa, seen from behind, looking at it together.
-  const SKY_CLOUD = (c) => '<svg class="sky-cloud ' + c + '" viewBox="0 0 120 42"><g fill="currentColor"><rect y="16" width="120" height="26" rx="13"/><rect x="30" width="60" height="32" rx="16"/></g></svg>';
-  const SKY_STARS = [[18, 22, 1.4], [52, 60, 1], [80, 14, 1.2], [118, 40, 1], [150, 18, 1.5], [176, 70, 1], [210, 30, 1.2], [240, 58, 1], [268, 16, 1.3], [290, 48, 1], [32, 96, 1], [132, 92, 1.1], [228, 100, 1]];
-  const SKY_FALL = { rain: 'ndRain', thunder: 'ndRain', drizzle: 'ndDrizzle', snow: 'ndSnow' };
+  // Their camera is off: the sky over their city, by the sun and the weather there right now, and the two of you on
+  // one sofa, seen from behind, looking at it together. Pictures: things/ (the city is one flat shape, so it takes the
+  // colour of the sky behind it; its lit windows are a second one).
   function skyDraw() {
-    const el = $('avatarSky');
-    if (!el || (el.firstChild && Date.now() - V.skyAt < 60000)) return;
+    const el = $('avatarSky'), L = window.BesideLook;
+    if (!el || !L || (el.firstChild && Date.now() - V.skyAt < 60000)) return;
     V.skyAt = Date.now();
-    const r = theirRoom() || { kind: 'none', night: false };
-    const kind = r.kind || 'none';
-    el.dataset.sky = r.night ? 'night' : ['cloud', 'fog', 'drizzle', 'rain', 'thunder', 'snow'].includes(kind) ? 'grey' : '';
-    el.dataset.wx = kind;
+    const r = theirRoom() || {}, kind = r.kind || 'none', zone = r.zone || (whoThem() === 'mo' ? 'Europe/London' : 'America/Los_Angeles');
+    const o = L.over(zone, kind), t = o.day ? 'd' : 'n', town = zone === 'Europe/London' ? 'london' : 'la';
     if (!el.firstChild) {
-      el.innerHTML = '<svg class="sky-stars" viewBox="0 0 300 120" preserveAspectRatio="xMidYMid slice"><g fill="currentColor">' +
-        SKY_STARS.map((s) => '<circle cx="' + s[0] + '" cy="' + s[1] + '" r="' + s[2] + '"/>').join('') + '</g></svg>' +
-        '<span class="sky-sun"></span>' + SKY_CLOUD('c1') + SKY_CLOUD('c2') + SKY_CLOUD('c3') +
-        '<svg class="sky-wx"><rect width="100%" height="100%"/></svg><span class="sky-fog"></span>' +
-        '<svg class="sky-hills" viewBox="0 0 374 200" preserveAspectRatio="none"><path class="h1" d="M0 64q90 -40 190 -10t184 -16V200H0z"/><path class="h2" d="M0 114q120 -30 220 0t154 -10V200H0z"/></svg>' +
-        '<div class="sky-sofa">' + (window.BesideFigures ? window.BesideFigures.sofaBack({ label: '' }) : '') + '</div>';
+      el.innerHTML = '<i class="sk-stars"></i><i class="sk-orb"></i><i class="sk-cloud"></i><i class="sk-cloud sk-c2"></i><i class="sk-cloud sk-c3"></i><i class="sk-city"></i><i class="sk-lit"></i>' +
+        '<i class="sk-wet"></i><i class="sk-fog"></i><div class="sk-sofa"><img class="sk-folk" alt=""><img alt=""></div>';
     }
-    const fall = el.querySelector('.sky-wx rect');
-    if (fall) fall.setAttribute('fill', 'url(#' + (SKY_FALL[kind] || 'ndRain') + ')');
+    Object.assign(el.dataset, { sky: o.day ? 'day' : 'night', wx: kind, town });
+    el.style.background = o.base;
+    [['--low', o.low], ['--grey', o.grey], ['--stars', o.stars], ['--sun-x', o.x + '%'], ['--sun-y', o.y + '%'], ['--town', 'url("' + new URL('things/' + town + '.svg', document.baseURI) + '")'], ['--townlit', 'url("' + new URL('things/' + town + '-lit.svg', document.baseURI) + '")']].forEach(([k, v]) => el.style.setProperty(k, v));
+    const im = el.querySelectorAll('.sk-sofa img');
+    ['folk', 'couch'].forEach((n, i) => { const src = 'things/' + n + '-' + t + '.webp'; if (im[i].getAttribute('src') !== src) im[i].src = src; });
   }
   // The waiting stage (a guest): your own camera, or your figure; their head in the empty dot.
   function preCam() {
@@ -2532,6 +2471,7 @@
     t.hidden = !on;
     if (b) b.setAttribute('aria-expanded', on ? 'true' : 'false');
     if (on) {
+      t.dataset.n = t.querySelectorAll('.tb:not([hidden])').length;
       soundOpen(false);
       wakeControls();
       const f = t.querySelector('.tb:not([hidden])');
@@ -5765,7 +5705,7 @@
     if (hb) { hb.hidden = !heart; hb.disabled = false; const t = hb.querySelector('span'); if (t) t.textContent = 'Send a heart'; }
     if (ab) ab.hidden = heart;
     const heads = $('endHeads');
-    if (heads) heads.innerHTML = window.BesideFigures ? '<span>' + headSvg(whoMe()) + '</span><span>' + headSvg(whoThem()) + '</span>' : '';
+    if (heads) heads.innerHTML = '<img src="things/wave.webp" alt="" width="256" height="256">';
     const c = document.querySelector('#endBg canvas');
     if (c) c.hidden = !together;
     show('ended');
@@ -6415,7 +6355,7 @@
   function lostText() {
     if (G.movingAt && Date.now() - G.movingAt < 15000) wait('Moving the call…', 'Back in a moment…', (theirName || 'They') + ' is moving the call to another device.');
     else if (G.dropped) wait('The connection dropped.', 'Reconnecting…', 'Usually a Wi-Fi hiccup. Keep this open.');
-    else wait((theirName || 'They') + ' ended the call.', 'Waiting for ' + (theirName || 'them') + ' to start again…', 'Keep this open and it reconnects by itself.');
+    else wait((theirName || 'They') + ' ended the call.', '', 'Keep this open and you are back together the moment ' + (theirName ? theirName + ' starts' : 'they start') + ' again.');
   }
   function wait(title, status, hint) {
     if (app.state !== 'waiting') G.waitSince = Date.now();
