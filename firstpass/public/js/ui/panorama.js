@@ -1,8 +1,9 @@
 // The Panorama window docked under the drawing: its name down a strip at the left with close and collapse, its tabs
-// (Checks, Truck Turns, Impact, Compare) along its bottom edge as in the CAD original, and a grip on its top edge to resize it.
+// (Checks, Truck Turns, Impact, Profile, Compare) along its bottom edge as in the CAD original, and a grip on its top edge to resize it.
 // Height and state are remembered on this browser; CHECK, TRUCKTURNS, IMPACT, COMPARE and PANORAMA (and the ribbon) open it again.
 // A new tab is one row in TABS: its name, and the view that fills it (createView(app, body) -> { update(st, option, result) });
 // told: the tab shows verdicts, so it gets the answer with the last ones while new ones are worked out (app/last-verdict.js).
+// tall: a tab that needs more room than rows do (a drawing) opens at least this high while the window has it.
 import { h, ico, setClass } from './dom.js';
 import { prefs } from '../app/prefs.js';
 import { CHECKS } from '../engine/index.js';
@@ -11,11 +12,13 @@ import { createTrucksView } from './trucks-view.js';
 import { createCompareView } from './compare-view.js';
 import { createImpactView } from './impact-view.js';
 import { createSearchView } from './search-view.js';
+import { createProfileView } from './profile-view.js';
 
 export const PANO_TABS = [
   { id: 'checks', label: 'Checks', make: createChecksView, told: true },
   { id: 'trucks', label: 'Truck Turns', make: createTrucksView },
   { id: 'impact', label: 'Impact', make: createImpactView },
+  { id: 'profile', label: 'Profile', make: createProfileView, told: true, tall: 300 },
   { id: 'search', label: 'Find a Design', make: createSearchView },
   { id: 'compare', label: 'Compare', make: createCompareView, told: true },
 ];
@@ -51,7 +54,7 @@ export function createPanorama(app, root) {
   // First height: the column heads, every check row that fits the window (firstHeight) and the tabs.
   // Dragging the top edge sets her own height, remembered on this browser.
   let height = prefs.get('panorama.height', firstHeight(window.innerHeight));
-  const setH = () => root.style.setProperty('--pano-h', `${height}px`);
+  const setH = () => { const t = PANO_TABS.find((x) => x.id === tab); root.style.setProperty('--pano-h', `${t && t.tall ? Math.max(height, Math.min(t.tall, Math.round(window.innerHeight * 0.42))) : height}px`); };
   setH();
   const setState = (s) => {
     root.hidden = s === 'closed';
@@ -67,7 +70,8 @@ export function createPanorama(app, root) {
     tab = bodies[id] ? id : 'checks';
     for (const t of PANO_TABS) { bodies[t.id].hidden = t.id !== tab; setClass(tabBtns[t.id], 'active', t.id === tab); }
     prefs.set('panorama.tab', tab);
-    if (state() !== 'open') setState('open');
+    setH();
+    if (state() !== 'open') setState('open'); else app.layout();
     app.request('panels');
   }
   show(tab);
@@ -78,7 +82,7 @@ export function createPanorama(app, root) {
   grip.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     grip.setPointerCapture(e.pointerId);
-    const y0 = e.clientY, h0 = height;
+    const y0 = e.clientY, h0 = root.getBoundingClientRect().height;
     const move = (ev) => { height = Math.max(70, Math.min(window.innerHeight * 0.6, Math.round(h0 - (ev.clientY - y0)))); setH(); app.layout(); };
     const up = () => { grip.removeEventListener('pointermove', move); grip.removeEventListener('pointerup', up); prefs.set('panorama.height', height); };
     grip.addEventListener('pointermove', move);
@@ -88,6 +92,7 @@ export function createPanorama(app, root) {
   return {
     show,
     toggle: () => setState(state() === 'open' ? 'closed' : 'open'),
+    view: (id) => made[id],
     state,
     update(st, current, result, told = result) {
       if (state() !== 'open') return;

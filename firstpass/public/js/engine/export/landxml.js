@@ -19,8 +19,9 @@
 //     elevation</P> with ids from 1, and <Faces> one <F>a b c</F> per triangle, counterclockwise seen from above. Points the
 //     triangulation left out (on top of another point) are not listed. Contour lines are not written: the CAD program makes
 //     its own.
-//   <Alignments>: the center line of each leg from the edge of the circle outward, called "<option> North leg", with its
-//     finished profile (<ProfAlign>: PVIs, a vertical curve as a <ParaCurve>) and the ground under it (<ProfSurf>).
+//   <Alignments>: her alignments, their curves as <Curve> and their stations from the one she starts at, then the center
+//     line of each leg from the edge of the circle outward, called "<option> North leg"; each with its finished profile when
+//     it has one (<ProfAlign>: PVIs, a vertical curve as a <ParaCurve>) and the ground under it (<ProfSurf>).
 // With no ground drawn the finished surface lies at the elevation she gave the roundabout, or 0; opts.notes says so.
 // Her points are written as she stored them (export/mesh.js exportMesh), not the triangulation's grid copy, unless that
 // would turn a triangle the wrong way (a long thin one on a surface more than about 6 miles across): then the grid's are
@@ -33,6 +34,9 @@
 
 import { kindOf, shapeOf } from '../objects.js';
 import { surfaceMeasures } from '../tin.js';
+import { layoutOf } from '../alignment.js';
+import { profileOf, groundAlong } from '../profile.js';
+import { groundOf, groundAt } from '../ground.js';
 import { exportMesh, turn, shiftNote } from './mesh.js';
 import { checkLandXml, LANDXML_NS } from './landxml-check.js';
 
@@ -51,7 +55,7 @@ const refuse = (message) => Object.assign(new Error(message), { refused: true })
 
 /** Why there is nothing to write, in a plain sentence, or null: every option that builds has its finished surface. */
 export function landXmlRefusal(result, objects = []) {
-  if ((result && result.ok) || (objects || []).some((o) => o && (o.kind === 'surface' || o.kind === 'point'))) return null;
+  if ((result && result.ok) || (objects || []).some((o) => o && (o.kind === 'surface' || o.kind === 'point' || o.kind === 'alignment'))) return null;
   if (!result) return 'There is no surface, point or center line to put in a LandXML file. Save a DXF drawing instead.';
   return `This option cannot be built, so there is no surface to put in a LandXML file. ${whyNot(result)}`;
 }
@@ -183,6 +187,23 @@ function legLines(D, option, taken) {
   });
 }
 
+/** Her alignments, each with its curves, its finished profile and the ground under it every 10 ft. */
+function roadLines(objects, taken) {
+  const roads = (objects || []).filter((o) => o.kind === 'alignment'), ground = roads.length ? groundOf(objects) : null, at = ground ? groundAt(ground) : null;
+  return roads.map((o) => {
+    const L = layoutOf(o), P = profileOf(o.profile), name = safeName(o, taken, 'Alignment'), names = new Set(), runs = [];
+    let run = null;
+    for (const q of groundAlong(L, at)) { if (q.z === null) { run = null; continue; } if (!run) runs.push(run = []); run.push([q.s, q.z]); }
+    return {
+      name, desc: `${o.id}: ${o.name}, ${o.speed} mph`, start: L.start, length: L.length,
+      elements: L.elements.map((e) => ({ type: e.type, a: r6(e.a), b: r6(e.b), length: e.length, ...(e.type === 'arc' ? { c: r6(e.c), r: e.r, ccw: e.sweep > 0 } : {}) })),
+      profiles: P ? [{ name: safeName({ name: `${name} Finished Grade` }, names, 'Profile'), pvis: P.pvis.map((p) => ({ s: p.s, z: p.z, length: p.length })) }] : [],
+      ground: runs.some((r) => r.length > 1) ? [{ name: safeName({ name: `${name} ${ground.name || 'Existing Ground'}` }, names, 'Profile'), runs: runs.filter((r) => r.length > 1) }] : [],
+    };
+  });
+}
+const r6 = (p) => ({ x: Math.round(p.x * 1e6) / 1e6, y: Math.round(p.y * 1e6) / 1e6 });
+
 const r4 = (v) => Math.round(v * 1e4) / 1e4;
 const place = (p) => `${xmlNum(p.y)} ${xmlNum(p.x)}`;
 
@@ -225,7 +246,7 @@ export function toLandXml(result, { name = 'First Pass project', epsg = 2226, op
     surfaces.push(finishedSurface(D, opt, taken));
     if (!D.placed) say('There is no ground under the roundabout, so its finished surface is at elevation 0. To set it at its real height, draw or import the ground, or give the roundabout an elevation in Properties.');
   }
-  const lines = D ? legLines(D, opt, new Set()) : [];
+  const named = new Set(), lines = [...roadLines(objects, named), ...(D ? legLines(D, opt, named) : [])];
   if (result && !result.ok) say(`${opt} cannot be built, so its finished surface is not in the file. ${whyNot(result)}`);
   if (result && result.ok && !D) throw new Error('the finished surface was not worked out');
   const { day, at } = stamp(date, time);

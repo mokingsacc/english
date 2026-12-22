@@ -17,8 +17,9 @@ import arc from './arc.js';
 import circle from './circle.js';
 import text from './text.js';
 import surface from './surface.js';
+import alignment from './alignment.js';
 
-export const KINDS = [point, line, arc, circle, text, surface].sort((a, b) => a.order - b.order);
+export const KINDS = [point, line, arc, circle, text, surface, alignment].sort((a, b) => a.order - b.order);
 
 /** The kind called name ('surface'), or null. */
 export const kindByName = (name) => KINDS.find((k) => k.kind === name) || null;

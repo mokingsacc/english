@@ -19,23 +19,29 @@ export const CHANGES_MAX = 1000;   // changes in one call; more than LIMITS.opsP
 const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const clone = v => JSON.parse(JSON.stringify(v));
 
-/** The kind's field of type points that a change replaces whole, or null: a {fields} value with it, or its own path. */
+/** A field that is a list she may have changed since: of points, or a profile. */
+const isList = f => f.type === 'points' || f.type === 'profile';
+
+/** The kind's list that a change replaces whole, or null: a {fields} value with it, or its own path. */
 function wholeList(doc, c) {
   const obj = objectsOf(doc).find(o => o.id === c.object);
   const kind = obj ? kindOf(obj) : null;
   if (!kind) return null;
-  if (c.path == null) return isObj(c.value) ? kind.fields.find(f => f.type === 'points' && c.value[f.path] !== undefined) || null : null;
+  if (c.path == null) return isObj(c.value) ? kind.fields.find(f => isList(f) && c.value[f.path] !== undefined) || null : null;
   const info = pathInfo(obj, c.path);
-  return info.ok && info.part === 'field' && info.field.type === 'points' ? info.field : null;
+  return info.ok && info.part === 'field' && isList(info.field) ? info.field : null;
 }
 
-/** A point as the kinds store it: [x, y, z, bulge?] becomes {x, y, z, bulge?}, so a later change to one of its numbers finds it. */
-const asPoint = v => (Array.isArray(v) ? { x: v[0], y: v[1], z: v[2], ...(v[3] ? { bulge: v[3] } : {}) } : v);
+/**
+ * A point as the kinds store it: [x, y, z, fourth?] becomes {x, y, z, bulge or radius}, so a later change to one of its
+ * numbers finds it. The field says which of the two its fourth number is.
+ */
+const asPoint = (v, f) => (Array.isArray(v) ? { x: v[0], y: v[1], z: v[2] ?? null, ...(v[3] ? { [f && f.radius ? 'radius' : 'bulge']: v[3] } : {}) } : v);
 /** A value for a path, with any point in it in the stored form. */
 function stored(info, value) {
   const v = clone(value);
-  if (info.part === 'point' || (info.part === 'field' && info.field.type === 'point')) return asPoint(v);
-  if (info.part === 'field' && info.field.type === 'points' && Array.isArray(v)) return v.map(asPoint);
+  if (info.part === 'point' || (info.part === 'field' && info.field.type === 'point')) return asPoint(v, info.field);
+  if (info.part === 'field' && info.field.type === 'points' && Array.isArray(v)) return v.map(p => asPoint(p, info.field));
   return v;
 }
 
@@ -60,7 +66,7 @@ function fold(doc, changes) {
       const info = pathInfo(w, c.path);
       if (!info.ok) refuse(info.error);
       if (!setPath(w, info.path, stored(info, c.value))) {
-        refuse(`${obj.name} cannot take that. An earlier change in this list left ${info.path.replace(/\.([xyz]|bulge)$/, '')} without x, y and z, so ${info.path} cannot be set.`);
+        refuse(`${obj.name} cannot take that. An earlier change in this list left ${info.path.replace(/\.([xyz]|bulge|radius)$/, '')} without x, y and z, so ${info.path} cannot be set.`);
       }
     }
   }
@@ -74,7 +80,7 @@ export default {
   get description() {
     return 'Change objects as one step she can undo, with your reason as its name. Each change is {object, path, value} for '
       + `one part, or {object, value: {fields}}. Paths: ${pathsText()} For many points give one change per point (up to `
-      + `${CHANGES_MAX}), made from the points as they are now. A whole points list needs seq (from the answer you read them `
+      + `${CHANGES_MAX}), made from the points as they are now. A whole list (points or profile) needs seq (from the answer you read them `
       + 'in), so a change of hers since is refused, not undone. Answers with what changed and the measures after. Whole '
       + 'objects: move_objects.';
   },
@@ -117,7 +123,7 @@ export default {
         const f = wholeList(before, c);
         if (f) {
           const [obj] = pickObjects(before, [c.object]);
-          refuse(`Give seq: the project's seq in the get_objects answer you read the ${f.path} of ${obj.name} from. A whole list of points replaces every point, so without it a change she made since would be undone. Or change the points one by one (${f.path}.N), which keeps the rest as they are now.`);
+          refuse(`Give seq: the project's seq in the get_objects answer you read the ${f.path} of ${obj.name} from. A whole list replaces all of it, so without it a change she made since would be undone.${f.type === 'points' ? ` Or change the points one by one (${f.path}.N), which keeps the rest as they are now.` : ''}`);
         }
       }
     }

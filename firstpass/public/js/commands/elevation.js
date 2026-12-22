@@ -14,14 +14,17 @@ const r3 = (v) => Math.round(v * 1000) / 1000;
 const SPEC = { min: LEVEL.min, max: LEVEL.max, unit: 'ft' };
 const SAME = 'Nothing changed: the point already has that elevation.';
 
-/** The path of each point an object has: 'at' for a point, 'points.0' to 'points.<n-1>' for a line or a surface. */
+/**
+ * The path of each point an object has that can have an elevation: 'at' for a point, 'points.0' to 'points.<n-1>' for a
+ * line or a surface. An alignment has none: its elevations are its profile's.
+ */
 export function pointPaths(obj) {
   const kind = kindOf(obj);
   if (!kind) return [];
   const out = [];
   for (const f of kind.fields) {
     if (f.type === 'point') out.push(f.path);
-    else if (f.type === 'points' && Array.isArray(obj[f.path])) obj[f.path].forEach((_, i) => out.push(`${f.path}.${i}`));
+    else if (f.type === 'points' && !f.flat && Array.isArray(obj[f.path])) obj[f.path].forEach((_, i) => out.push(`${f.path}.${i}`));
   }
   return out;
 }
@@ -33,7 +36,7 @@ export function everyPointOps(op, obj, z) {
   const out = [];
   for (const f of kind.fields) {
     if (f.type === 'point' && obj[f.path]) out.push(op.setObject(obj.id, `${f.path}.z`, z));
-    else if (f.type === 'points' && Array.isArray(obj[f.path])) out.push(op.setObject(obj.id, f.path, obj[f.path].map((p) => ({ ...p, z }))));
+    else if (f.type === 'points' && !f.flat && Array.isArray(obj[f.path])) out.push(op.setObject(obj.id, f.path, obj[f.path].map((p) => ({ ...p, z }))));
   }
   return out;
 }
@@ -44,13 +47,14 @@ const edit = {
   description: 'Sets the elevation of a point, of every point of an object, or raises them all by an amount.',
   ribbon: [
     { tab: 'modify', panel: 'Ground Data', label: 'Edit Elevations', icon: 'level', size: 'large' },
-    { tab: 'ctx-obj', panel: 'Modify', label: 'Edit Elevations', icon: 'level', size: 'large' },
+    { tab: 'ctx-obj', panel: 'Modify', label: 'Edit Elevations', icon: 'level', size: 'large', not: ['alignment'] },
   ],
   menu: { when: 'object', label: 'Edit Elevations...' },
   async run(ctx) {
     const set = await ctx.pickSet();
     if (!set) return;
     const { objects } = set, single = objects.length === 1 ? objects[0] : null, paths = single ? pointPaths(single) : [];
+    if (objects.every((o) => !pointPaths(o).length)) { ctx.echo(`The elevations of ${single ? single.name : 'an alignment'} are in its profile. Use PROFILE to set them, or RAISELOWERFEATURES to move them all up or down.`); return; }
     if (paths.length === 1) {
       const at = getPath(single, paths[0]), now = at && fin(at.z) ? at.z : null;
       const v = await ctx.number({ text: `Specify elevation of ${single.name}`, keywords: ['None', 'Raise'], def: now === null ? 'None' : now, ...SPEC });

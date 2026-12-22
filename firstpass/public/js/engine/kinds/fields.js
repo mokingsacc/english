@@ -4,7 +4,9 @@
 // text stays short and a shift by a whole number of thousandths of a foot can always be taken back exactly.
 //
 // A field's type (kind.fields[].type): 'point', 'points' (with bulge: true a point may carry the bulge of the arc that
-// starts there, curves.js), 'number', 'bool', 'text', 'choice' (options: [{ value, label }], null for none). A field
+// starts there, curves.js; with radius: true the radius of the curve that rounds the corner there, alignment.js; with flat: true its points
+// never have an elevation of their own),
+// 'number', 'bool', 'text', 'choice' (options: [{ value, label }], null for none), 'profile' (profile.js). A field
 // marked optional is left out of the stored object while it is empty, so a drawing from before it reads the same.
 import { paramFor } from '../roundabout/params.js';
 import { whole } from '../format.js';
@@ -12,6 +14,7 @@ import { whole } from '../format.js';
 /** Eastings and northings: the same range as the roundabout's center. Elevations: below sea level to above any summit. */
 export const COORD = { min: paramFor('center.x').min, max: paramFor('center.x').max };
 export const LEVEL = { min: -1000, max: 20000 };
+export const RADIUS_MAX = 1000000;                       // ft: the largest radius of a road curve
 export const BULGE_MAX = 1000;                           // a sweep within half a degree of a whole turn
 export const COMMON = ['id', 'kind', 'name', 'layer'];   // the keys an object has besides its kind's fields
 
@@ -37,12 +40,13 @@ const range = (label, whose, lim, v, unit = 'ft') =>
 
 /**
  * One point, given as {x, y, z} or [x, y, z]: { value: {x, y, z}, problems }. needZ: the elevation must be a number (a
- * surface); otherwise a missing one is kept as null. withBulge: a fourth value, bulge, is kept when it is not 0.
+ * surface); otherwise a missing one is kept as null. withBulge or withRadius: a fourth value, bulge or radius, is kept
+ * when it is not 0.
  */
-export function cleanPoint(raw, whose, { needZ = false, withBulge = false } = {}) {
-  let x, y, z, bulge;
+export function cleanPoint(raw, whose, { needZ = false, withBulge = false, withRadius = false } = {}) {
+  let x, y, z, bulge, radius;
   if (Array.isArray(raw)) [x, y, z, bulge] = raw;
-  else if (raw !== null && typeof raw === 'object') ({ x, y, z, bulge } = raw);
+  else if (raw !== null && typeof raw === 'object') ({ x, y, z, bulge, radius } = raw);
   else return { value: null, problems: [`Give ${whose} as x (easting), y (northing) and z (elevation), in feet.`] };
   const problems = [];
   const coord = (v, label) => {
@@ -58,19 +62,26 @@ export function cleanPoint(raw, whose, { needZ = false, withBulge = false } = {}
   else if (z < LEVEL.min || z > LEVEL.max) problems.push(range('Elevation', whose, LEVEL, z));
   else cz = r3(z);
   let cb = 0;
-  if (bulge !== undefined && bulge !== null && bulge !== 0) {
+  if (!withRadius && bulge !== undefined && bulge !== null && bulge !== 0) {
     if (!withBulge) problems.push(`${whose.charAt(0).toUpperCase()}${whose.slice(1)} cannot have a bulge: only the points of a polyline can.`);
     else if (!isNum(bulge) || Math.abs(bulge) > BULGE_MAX) problems.push(`Bulge of ${whose} must be a number between -${BULGE_MAX} and ${BULGE_MAX}: the tangent of a quarter of the arc's angle, positive to the left.`);
     else cb = r7(bulge);
   }
-  return { value: problems.length ? null : { x: cx, y: cy, z: cz, ...(cb ? { bulge: cb } : {}) }, problems };
+  let cr = 0;
+  if (withRadius && Array.isArray(raw)) { radius = bulge; }
+  if (radius !== undefined && radius !== null && radius !== 0) {
+    if (!withRadius) problems.push(`${whose.charAt(0).toUpperCase()}${whose.slice(1)} cannot have a radius: only the points of an alignment can.`);
+    else if (!isNum(radius) || radius < 0 || radius > RADIUS_MAX) problems.push(`Radius at ${whose} must be a number from 0 to ${whole(RADIUS_MAX)} ft; 0 is no curve.`);
+    else cr = r3(radius);
+  }
+  return { value: problems.length ? null : { x: cx, y: cy, z: cz, ...(cb ? { bulge: cb } : {}), ...(cr ? { radius: cr } : {}) }, problems };
 }
 
 /**
  * A list of points: { value: [{x, y, z}], problems }. At most three points' problems are spelled out, then a count.
  * what: the kind's title in lower case ("surface"), for the count sentences.
  */
-export function cleanPoints(raw, { what, min, max, needZ = false, withBulge = false }) {
+export function cleanPoints(raw, { what, min, max, needZ = false, withBulge = false, withRadius = false }) {
   const a = aOrAn(what);
   if (!Array.isArray(raw)) return { value: null, problems: [`The points of ${a.toLowerCase()} ${what} must be a list, each point with x, y and z in feet.`] };
   if (raw.length < min) return { value: null, problems: [`${a} ${what} needs at least ${whole(min)} points; this one has ${whole(raw.length)}.`] };
@@ -79,7 +90,7 @@ export function cleanPoints(raw, { what, min, max, needZ = false, withBulge = fa
   const problems = [];
   let bad = 0;
   for (let i = 0; i < raw.length; i++) {
-    const p = cleanPoint(raw[i], pointWords(i), { needZ, withBulge });
+    const p = cleanPoint(raw[i], pointWords(i), { needZ, withBulge, withRadius });
     if (p.problems.length) {
       bad++;
       if (bad <= 3) problems.push(...p.problems);

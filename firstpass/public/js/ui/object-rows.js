@@ -5,16 +5,18 @@
 // share, or *VARIES*; objects of different kinds share the General rows only. A change is one set_object (or put_object,
 // for a figure such as a diameter) per object, handed to change() in one list, which one U takes back
 // (app.changeAll). Pure: tests/page/objects-view.test.mjs.
-//   objectRows(objects, { op, change, current, layers, shapeOf, vertex, epsg }) -> { key, rows }
+//   objectRows(objects, { op, change, current, layers, shapeOf, vertex, epsg, rules }) -> { key, rows }
 //     objects: the selected objects now; current(): them again at the moment a row is read or set; layers: the names she
 //     can put them on; shapeOf(obj): the shape already made; vertex: the vertex the stepper is on, from 0; epsg: the zone,
-//     for a point's latitude and longitude
+//     for a point's latitude and longitude; rules: the project's design criteria, for what is said of an alignment
 //   A row: { cat, key, label, get(), raw?(), set?(v), parse?(text), type?, options?, of?, at?, exact?, lines?, help? }
 import { kindOf, propsOf, typeNameOf } from '../engine/objects.js';
 import { LEVEL, ft } from '../engine/kinds/fields.js';
 import { layerOf, defaultLayer, sameName } from '../engine/layers.js';
 import { toLatLon } from '../engine/crs.js';
 import { parseNumber } from '../commands/parser.js';
+import { parseStation } from '../engine/alignment.js';
+import { roadChecks, roadWords } from '../engine/road-checks.js';
 
 export const VARIES = '*VARIES*';
 export const NONE = '<none>';
@@ -48,6 +50,7 @@ function parse(p, text) {
   const t = String(text).trim();
   if (p.type === 'text') return t || p.empty ? { ok: true, value: t || null } : { ok: false, error: `${p.label} cannot be empty.` };
   if (p.type === 'elevation' && (t === '' || /^(<?none>?|-)$/i.test(t))) return { ok: true, value: null };
+  if (p.type === 'station') { const s = parseStation(t); return s === null ? { ok: false, error: `${p.label} must be a station such as 10+00, or its distance in ft.` } : { ok: true, value: Math.round(s * 1000) / 1000 }; }
   const v = parseNumber(t);
   if (v === null) return { ok: false, error: `${p.label} must be a number${p.type === 'elevation' ? `, or ${NONE} for no elevation` : ''}.` };
   if (p.type === 'elevation' && (v < LEVEL.min || v > LEVEL.max)) return { ok: false, error: `${p.label} must be between ${LEVEL.min} and ${LEVEL.max} ft.` };
@@ -55,7 +58,7 @@ function parse(p, text) {
   return { ok: true, value: Math.round(v * 1000) / 1000 };
 }
 
-export function objectRows(objects, { op, change, current = () => objects, layers = [], shapeOf = () => null, vertex = 0, epsg = null }) {
+export function objectRows(objects, { op, change, current = () => objects, layers = [], shapeOf = () => null, vertex = 0, epsg = null, rules = {} }) {
   const ids = objects.map((o) => o.id);
   const now = () => { const list = current(); return ids.map((id) => list.find((o) => o.id === id)).filter(Boolean); };
   const one = objects.length === 1 ? objects[0] : null;
@@ -101,6 +104,10 @@ export function objectRows(objects, { op, change, current = () => objects, layer
       row.set = p.to ? (v) => change(now().map((o) => op.putObject(o.id, { ...o, ...at(o).to(v) }))) : setAll(p.path);
     }
     rows.push(row);
+  }
+  if (one && one.kind === 'alignment') {
+    const at = rows.findIndex((r) => r.label === 'Design Speed'), told = () => { const o = now()[0]; return o ? roadWords(roadChecks([o], rules)[0]) : '-'; };
+    rows.splice(at + 1, 0, { cat: 'Design', key: 'o-road-checks', label: 'Checks', get: told, help: 'Its curves, grades and vertical curves against what the design speed asks. The Checks window lists them.' });
   }
   if (one && one.kind === 'point' && epsg) {
     const geo = (k) => () => { const o = now()[0]; try { return o ? toLatLon(epsg, o.at.x, o.at.y)[k].toFixed(6) : '-'; } catch { return '-'; } };

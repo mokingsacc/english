@@ -186,7 +186,7 @@ test('add_objects: bad input is refused in plain words that say what exists', as
   const { t, p, c } = await fresh();
   const before = docText(t, p.id);
   const refusals = [
-    [{ objects: [{ kind: 'blob' }], reason: 'x' }, /^Fix these and call add_objects again: objects\[0\]\.kind must be one of "point", "line", "arc", "circle", "text", "surface" \(got "blob"\)\.$/],
+    [{ objects: [{ kind: 'blob' }], reason: 'x' }, /^Fix these and call add_objects again: objects\[0\]\.kind must be one of "point", "line", "arc", "circle", "text", "surface", "alignment" \(got "blob"\)\.$/],
     [{ objects: [{ name: 'No kind' }], reason: 'x' }, /objects\[0\]\.kind is needed\./],
     [{ objects: [{ kind: 'surface', closed: true, points: grid(c.x, c.y, 3, 5, () => 1) }], reason: 'x' }, /^Surface 1 cannot be added\. A surface has no field called "closed"\. Its fields are points, interval and use\.$/],
     [{ objects: [{ kind: 'surface', points: [[c.x, c.y, 1], [c.x + 5, c.y, null], [c.x, c.y + 5, 2]] }], reason: 'x' }, /^Surface 1 cannot be added\. Elevation of point 2 must be a number in ft\. Every point of a surface needs an elevation\.$/],

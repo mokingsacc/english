@@ -12,6 +12,7 @@ import { shapeOf } from '../engine/objects.js';
 import { flatten } from '../engine/curves.js';
 import { linesOf } from './evaluator.js';
 import { shownTurns, turnKey } from '../engine/index.js';
+import { roadChecks } from '../engine/road-checks.js';
 
 // These redraw the canvas but leave the panels alone ('objdraft': an object's point under her hand, app/object-drag.js).
 const QUIET = new Set(['cursor', 'view', 'objdraft']);
@@ -50,9 +51,9 @@ export function createFrames(app) {
     return { st, option, round, result, fresh, shown, grading, dim: !result.ok, grips, objects, layers, index: indexOf(shown), problem: result.ok ? null : result.problems[0] };
   }
 
-  function focusOf(st, shown) {
+  function focusOf(st, shown, roads) {
     if (!st.focusCheck || !shown || st.focusCheck.option !== st.optionId) return null;
-    const c = shown.checks.find((x) => x.id === st.focusCheck.id);
+    const c = shown.checks.concat(roads).find((x) => x.id === st.focusCheck.id);
     return c ? { where: c.where, status: c.status } : null;
   }
 
@@ -65,7 +66,9 @@ export function createFrames(app) {
     if (!F) return;
     const st = F.st;
     const vs = app.viewport.state();
-    const focus = focusOf(st, F.shown);
+    // The roads' own checks are marked on the plan as the roundabout's are, while their layer is on.
+    const roads = roadChecks((st.project.objects || []).filter((o) => F.layers.shows(o)), st.project.rules);
+    const focus = focusOf(st, F.shown, roads);
     // The photo is not in this key: the layers keep it in its own bitmap and paint it again when it changes.
     // Truck turns show while their layer is on, and while their check is the one chosen.
     const turns = F.turns = F.layers.partOn('truck') || F.layers.partOn('truckBody') || (focus && st.focusCheck.id === 'truck-turns') ? shownTurns(F.shown, st.turns) : [];
@@ -78,10 +81,10 @@ export function createFrames(app) {
     const cursor = vs.cursor ? { ...vs.cursor, mode: app.viewport.cursorMode() } : null;
     const scene = {
       modelVersion, shown: F.shown, grading: F.grading, dim: F.dim, display: st.display, layers: F.layers, toggles: st.toggles, index: F.index,
-      turns, limits,
+      turns, limits, roads,
       selection: st.selection, hover: vs.hover, grips: F.grips, hotGrip: vs.hotGrip, hoverGrip: vs.hoverGrip,
       band: vs.band, cursor, problem: F.dim && cursor && cursor.visible ? F.problem : null, focus,
-      underlay: app.underlayFace, objects: F.objects, gripsHidden: F.objects.gripsHidden, sketch: sketchOf(), ghost: ghostOf(), mark: st.mark,
+      underlay: app.underlayFace, objects: F.objects, gripsHidden: F.objects.gripsHidden, sketch: sketchOf(), ghost: ghostOf(), mark: st.mark, road: st.road,
       driving: app.drive.now(),
     };
     if (app.ui.findMe) app.ui.findMe.say(st.preview);
@@ -112,7 +115,7 @@ export function createFrames(app) {
       // The palette keeps the last elevations and volumes until the new ones are there, so they do not blink on every change.
       const told = app.verdicts.told(F.option.id, F.result), figures = told.grading || !F.grading ? told : { ...told, grading: F.grading.D };
       if (app.ui.properties.shown()) app.ui.propertiesView.update(st, st.preview ? { ...F.option, round: F.round } : F.option, legs, figures);
-      app.ui.panorama.update(st, F.option, F.result, told);
+      app.ui.panorama.update(st, F.option, F.result, figures);
       app.ui.layers.update();
     }
     // The frame's work as the meter counts it: evaluate, then everything else (drawing and the panels).

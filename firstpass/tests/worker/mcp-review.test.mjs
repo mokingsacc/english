@@ -54,7 +54,7 @@ test('a whole points list built from an old read never undoes her later drag: se
   list[12][2] = 98;
   const noSeq = await t.tool('change_objects', { changes: [{ object: 'S1', value: { points: list } }], reason: 'Lower the middle by 2 ft' });
   assert.equal(noSeq.isError, true, noSeq.summary);
-  assert.equal(noSeq.summary, 'Give seq: the project\'s seq in the get_objects answer you read the points of Ground from. A whole list of points replaces every point, so without it a change she made since would be undone. Or change the points one by one (points.N), which keeps the rest as they are now.');
+  assert.equal(noSeq.summary, 'Give seq: the project\'s seq in the get_objects answer you read the points of Ground from. A whole list replaces all of it, so without it a change she made since would be undone. Or change the points one by one (points.N), which keeps the rest as they are now.');
   assert.equal(docText(t, p.id), dragged, 'nothing changed');
   const stale = await t.tool('change_objects', { seq, changes: [{ object: 'S1', value: { points: list } }], reason: 'Lower the middle by 2 ft' });
   assert.equal(stale.isError, true, stale.summary);

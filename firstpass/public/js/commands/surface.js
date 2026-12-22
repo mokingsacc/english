@@ -14,15 +14,18 @@ const INTERVAL = kindOf('surface').fields.find((f) => f.path === 'interval');
 const MAX = POINTS.max;
 const whole = (n) => n.toLocaleString('en-US');
 
-/** Every point with an elevation of these objects, in order, each place once: { points, noLevel }. */
+/**
+ * Every point with an elevation of these objects, in order, each place once: { points, noLevel }. An alignment gives the
+ * points of its finished line (kind.levels).
+ */
 export function levelPoints(objects) {
   const points = [], seen = new Set();
   let noLevel = 0;
   for (const o of objects) {
     const kind = kindOf(o);
     if (!kind) continue;
-    for (const f of kind.fields) {
-      const list = f.type === 'point' ? [o[f.path]] : f.type === 'points' && Array.isArray(o[f.path]) ? o[f.path] : [];
+    for (const f of kind.levels ? [null] : kind.fields) {
+      const list = !f ? kind.levels(o) : f.type === 'point' ? [o[f.path]] : f.type === 'points' && Array.isArray(o[f.path]) ? o[f.path] : [];
       for (const p of list) {
         if (!p || !fin(p.x) || !fin(p.y)) continue;
         if (!fin(p.z)) { noLevel++; continue; }

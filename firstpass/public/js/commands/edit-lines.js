@@ -8,7 +8,7 @@
 // The geometry is engine/edit.js and engine/fillet.js. Each pick is a change of its own while the command runs (its Undo
 // takes back the last), and one U afterwards takes back the command.
 import { segmentsOf } from '../engine/objects.js';
-import { crossings, segAt, nearestPiece, trimObject, extendObject, offsetObject, explodeObject, joinObjects, breakObject, reverseObject } from '../engine/edit.js';
+import { crossings, segAt, nearestPiece, trimObject, extendObject, offsetObject, explodeObject, joinObjects, breakObject, reverseObject, lineOf } from '../engine/edit.js';
 import { filletObjects, filletSides, filletAll } from '../engine/fillet.js';
 import { isPt } from './drawing.js';
 
@@ -80,7 +80,7 @@ const offset = {
       const v = await ctx.entity({ text: 'Select object to offset', keywords: ['Exit', 'Undo'], def: 'Exit' });
       if (v === null || v === 'Exit') return;
       if (v === 'Undo') { await undo(); continue; }
-      let src = ctx.objectAt(v) || ctx.tracePick(v);
+      let src = lineOf(ctx.objectAt(v)) || ctx.tracePick(v);   // an alignment's offset is a polyline
       if (!src || !THIN.has(src.kind)) { ctx.echo('Cannot offset that object.', 'error'); continue; }
       let many = false;
       for (;;) {
@@ -311,13 +311,13 @@ const breakAt = {
 const explode = {
   name: 'EXPLODE',
   aliases: ['X'],
-  description: 'Takes a polyline apart into its lines and arcs.',
+  description: 'Takes a polyline apart into its lines and arcs, and makes an alignment a plain polyline.',
   ribbon: [
     { tab: 'home', panel: 'Modify', label: 'Explode', icon: 'explode' },
     { tab: 'modify', panel: 'Modify', label: 'Explode', icon: 'explode' },
   ],
   async run(ctx) {
-    const set = await ctx.pickSet({ allow: (o) => explodeObject(o).length > 0, without: 'only polylines with more than one piece can be exploded' });
+    const set = await ctx.pickSet({ allow: (o) => explodeObject(o).length > 0, without: 'only polylines with more than one piece, and alignments, can be exploded' });
     if (!set) return;
     const items = set.objects.map((o) => [ctx.op.removeObject(o.id), ...explodeObject(o).map((p) => piece(ctx, o, p))]);
     // A long polyline's pieces go over several changes: what is taken away and what is put back are in order.
@@ -405,7 +405,7 @@ const reverse = {
   ribbon: [{ tab: 'modify', panel: 'Modify', label: 'Reverse', icon: 'reverse' }],
   async run(ctx) {
     ctx.echo('Select a line or polyline to reverse direction:');
-    const set = await ctx.pickSet({ allow: (o) => o.kind === 'line', without: 'only lines and polylines have a direction' });
+    const set = await ctx.pickSet({ allow: (o) => !!reverseObject(o), without: 'only lines, polylines and alignments have a direction' });
     if (!set) return;
     if (ctx.changeAll(set.objects.map((o) => ctx.puts(o, reverseObject(o).fields)), `Reversed ${count(set.objects.length, 'object')}`).ok) ctx.echo("Object's direction has been reversed.");
   },

@@ -95,9 +95,9 @@ test('page and server give the same project for the same object changes', () => 
 test('page and server refuse the same object changes, in plain words that say what there is', () => {
   const p = withObjects();
   const refused = [
-    [[op.addObject({ kind: 'cloud' })], 'There is no kind of object called "cloud". The kinds are point, line, arc, circle, text and surface.'],
-    [[op.addObject({})], 'Say what kind of object to add: point, line, arc, circle, text or surface.'],
-    [[op.addObject('surface')], 'Give the new object as object, with its kind (point, line, arc, circle, text or surface) and its fields.'],
+    [[op.addObject({ kind: 'cloud' })], 'There is no kind of object called "cloud". The kinds are point, line, arc, circle, text, surface and alignment.'],
+    [[op.addObject({})], 'Say what kind of object to add: point, line, arc, circle, text, surface or alignment.'],
+    [[op.addObject('surface')], 'Give the new object as object, with its kind (point, line, arc, circle, text, surface or alignment) and its fields.'],
     [[op.addObject({ kind: 'surface' }, { id: 'L3' })], 'An id for a surface is S and a number, such as S1.'],
     [[op.addObject({ kind: 'surface' }, { id: 'S1' })], 'There is already an object S1. Give the new one another id, or leave the id out.'],
     [[op.removeObject('S1'), op.addObject({ kind: 'surface' }, { id: 'S1' })], 'S1 is used earlier in this change. Give the new object another id, or leave the id out.'],

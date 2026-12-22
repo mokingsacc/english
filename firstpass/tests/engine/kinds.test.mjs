@@ -27,8 +27,8 @@ function grid(n, step, f, x0 = 6638000, y0 = 1987000) {
 }
 
 test('the registry: every kind in order, each with the whole contract and its own prefix', () => {
-  assert.deepEqual(KINDS.map((k) => k.kind), ['point', 'line', 'arc', 'circle', 'text', 'surface']);
-  assert.deepEqual(KINDS.map((k) => k.prefix), ['P', 'L', 'A', 'C', 'T', 'S']);
+  assert.deepEqual(KINDS.map((k) => k.kind), ['point', 'line', 'arc', 'circle', 'text', 'surface', 'alignment']);
+  assert.deepEqual(KINDS.map((k) => k.prefix), ['P', 'L', 'A', 'C', 'T', 'S', 'AL']);
   for (const k of KINDS) {
     for (const key of ['kind', 'title', 'plural', 'prefix', 'order', 'fields', 'describe']) assert.ok(k[key] !== undefined, `${k.kind} ${key}`);
     for (const fn of ['create', 'validate', 'shape', 'grips', 'measures']) assert.equal(typeof k[fn], 'function', `${k.kind} ${fn}`);
@@ -42,8 +42,8 @@ test('the registry: every kind in order, each with the whole contract and its ow
   assert.equal(kindOf('cloud'), null);
   assert.equal(kindOf({ kind: 'line' }), line);
   assert.equal(kindOf(null), null);
-  assert.equal(kindList(), 'point, line, arc, circle, text and surface');
-  assert.equal(kindList('or'), 'point, line, arc, circle, text or surface');
+  assert.equal(kindList(), 'point, line, arc, circle, text, surface and alignment');
+  assert.equal(kindList('or'), 'point, line, arc, circle, text, surface or alignment');
 });
 
 test('create then validate: every kind makes a good default where she is looking', () => {
@@ -108,8 +108,8 @@ test('bad input is refused in plain sentences that say what is wrong and what is
     'Easting of point 7 must be a number in ft.', '3 more points have problems too.']);
   // Whole objects: kind, id and name.
   const w = (raw) => validateObject(raw).problems;
-  assert.deepEqual(w({ kind: 'cloud', id: 'A1', name: 'x' }), ['There is no kind of object called "cloud". The kinds are point, line, arc, circle, text and surface.']);
-  assert.deepEqual(w({ id: 'P1', name: 'x' }), ['Say what kind of object it is: point, line, arc, circle, text or surface.']);
+  assert.deepEqual(w({ kind: 'cloud', id: 'A1', name: 'x' }), ['There is no kind of object called "cloud". The kinds are point, line, arc, circle, text, surface and alignment.']);
+  assert.deepEqual(w({ id: 'P1', name: 'x' }), ['Say what kind of object it is: point, line, arc, circle, text, surface or alignment.']);
   assert.deepEqual(w({ kind: 'point', id: 'S1', name: 'x', at: { x: 0, y: 0 } }), ['An id for a point is P and a number, such as P1.']);
   assert.deepEqual(w({ kind: 'point', id: 'P0', name: 'x', at: { x: 0, y: 0 } }), ['An id for a point is P and a number, such as P1.']);
   assert.deepEqual(w({ kind: 'point', id: 'P1', name: '   ', at: { x: 0, y: 0 } }), ['An object name cannot be empty.']);

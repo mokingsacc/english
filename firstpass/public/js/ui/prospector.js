@@ -12,6 +12,7 @@ import { checkNotes } from './checks-view.js';
 import { KINDS, objectsOf, typeNameOf, measuresOf } from '../engine/objects.js';
 import { layerOf } from '../engine/layers.js';
 import { mph1, quadrant, degrees } from '../engine/format.js';
+import { roadChecks, roadWords } from '../engine/road-checks.js';
 import { objKey } from '../app/selection.js';
 
 const KIND_WORD = { through: 'through', left: 'left turn', right: 'right turn' };
@@ -30,7 +31,7 @@ const col = (label, width, right = false) => ({ label, width, right });
 const COLUMNS = {
   point: [col('Point Number', 82, true), col('Easting', 92, true), col('Northing', 92, true), col('Point Elevation', 94, true), col('Raw Description', 150)],
   surface: [col('Name', 130), col('Points', 58, true), col('Minimum Elevation', 116, true), col('Maximum Elevation', 118, true), col('Use', 110)],
-  alignment: [col('Name', 130), col('Length', 80, true), col('Start Station', 88, true), col('End Station', 88, true), col('Curves', 56, true)],
+  alignment: [col('Name', 130), col('Length', 80, true), col('Start Station', 88, true), col('End Station', 88, true), col('Curves', 56, true), col('Checks', 90)],
   objects: [col('Name', 130), col('Type', 110), col('Layer', 130)],
   options: [col('Name', 110), col('Inscribed Circle', 100, true), col('Legs', 44, true), col('Fastest Entry', 86, true), col('Checks', 130)],
   legs: [col('Name', 96), col('Bearing', 104, true), col('Fastest Entry', 86, true), col('Entry Angle', 80, true), col('Grade', 62, true)],
@@ -45,7 +46,7 @@ function worst(list) {
 }
 
 /** What the object is listed with: the words of its cells and the values they sort by. */
-export function itemOf(o) {
+export function itemOf(o, rules = {}) {
   if (o.kind === 'point') {
     const n = Number((/(\d+)$/.exec(o.id) || [])[1]);
     return { cells: [String(n), f4(o.at.x), f4(o.at.y), f4(o.at.z ?? NaN), o.description || ''], values: [n, o.at.x, o.at.y, o.at.z ?? null, o.description || ''] };
@@ -59,7 +60,8 @@ export function itemOf(o) {
   if (o.kind === 'alignment') {
     const m = Object.fromEntries(measuresOf(o).map((x) => [x.id || x.label, x]));
     const at = (id) => (m[id] ? m[id].text ?? f2(m[id].value) : ''), v = (id) => (m[id] ? m[id].value : null);
-    return { cells: [o.name, at('length'), at('start'), at('end'), at('curves')], values: [o.name, v('length'), v('start'), v('end'), v('curves')] };
+    const words = roadWords(roadChecks([o], rules)[0]);
+    return { cells: [o.name, at('length'), at('start'), at('end'), at('curves'), words], values: [o.name, v('length'), v('start'), v('end'), v('curves'), words] };
   }
   const type = typeNameOf(o), layer = layerOf(o);
   return { cells: [o.name, type, layer], values: [o.name, type, layer] };
@@ -84,7 +86,8 @@ export function createProspector(app, body) {
       const mine = objects.filter((o) => o.kind === f.kind);
       add({ key: `kind:${f.kind}`, depth: 1, icon: f.kind, label: f.label, count: mine.length, branch: !f.listed && mine.length > 0, list: f.kind, folder: f });
       if (f.listed || !open.has(`kind:${f.kind}`)) continue;
-      for (const o of mine) add(objectRow(o, 2));
+      const verdict = f.kind === 'alignment' ? new Map(roadChecks(mine, p.rules).map((c) => [c.object, c.status])) : null;
+      for (const o of mine) add({ ...objectRow(o, 2), status: verdict ? verdict.get(o.id) : null });
     }
     add({ key: 'options', depth: 1, icon: 'roundabout', label: 'Roundabouts', count: p.options.length, branch: true, list: 'options' });
     for (const o of open.has('options') ? p.options : []) optionRows(o, current, add);
@@ -150,7 +153,7 @@ export function createProspector(app, body) {
       });
     }
     const kinds = r.list === 'objects' ? OTHER.map((k) => k.kind) : [r.list];
-    return objects.filter((o) => kinds.includes(o.kind)).map((o) => ({ ...itemOf(o), row: objectRow(o, 0) }));
+    return objects.filter((o) => kinds.includes(o.kind)).map((o) => ({ ...itemOf(o, p.rules), row: objectRow(o, 0) }));
   }
 
   function make() {

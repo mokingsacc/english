@@ -136,6 +136,7 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/app/store.js: The page's one store: the project, the current option, the selection, the draft roundabout while a grip is dragged,
 - public/js/app/sync.js: Changes, undo and the poll. change(ops) applies the ops on the page at once (app/ops.js) and sends them to
 - public/js/app/view3-scene.js: The 3D view's scene for the page (docs/design.md Phase 2, "5. Page, 3D view"): what the drawing holds, handed to
+- public/js/commands/alignment.js: The road center line commands, with the CAD original's names:
 - public/js/commands/check.js: CHECK: opens the Checks tab of the Panorama window: every check, its value and limit, and what to do.
 - public/js/commands/checkmyself.js: CHECKMYSELF: the page checks itself and the server, one plain line each, green or red with what to do.
 - public/js/commands/clipboard.js: The clipboard commands (the keys Ctrl+C, X and V and what a copy holds are in ui/clipboard.js):
@@ -169,6 +170,7 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/commands/plot.js: PLOT (PRINT, Ctrl+P): the option on screen as printable sheets: the plan at a true scale with a title block, then what
 - public/js/commands/point-words.js: The transparent point words of the CAD original's civil toolbar, typed with an apostrophe while a command waits for a
 - public/js/commands/point.js: COGO points (docs/design.md, Phase 2):
+- public/js/commands/profile.js: The profile commands, on an alignment (engine/profile.js works the profiles out):
 - public/js/commands/properties.js: PROPERTIES (PR): opens the Properties palette for the selection. Ctrl+1 does the same.
 - public/js/commands/qsave.js: QSAVE (SAVE): every change is saved as she makes it; this sends anything still waiting and says where things stand.
 - public/js/commands/redo.js: REDO: puts back the change the last undo took away. Ctrl+Y does the same.
@@ -199,6 +201,7 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/draw/paint-overlay.js: Paints what sits over the model and changes with every mouse move: the grid, selection and rollover highlights, grips
 - public/js/draw/paint-trucks.js: Paints truck turns: for each one the ground its body sweeps (a tint inside its edges), the tracks of its tires, and the
 - public/js/draw/prims.js: Tracing the engine's true lines and arcs onto a 2D canvas through the camera: arcs stay arcs (canvas arc() in screen
+- public/js/draw/profile-chart.js: The drawing of the Profile window: a road seen from the side, stations along and elevations up, stretched upward as
 - public/js/draw/region.js: What a selection window or a lasso takes. Both are a region: a window is a box, a lasso the loop the cursor drew.
 - public/js/draw/underlay.js: The aerial photo under the drawing: standard Web Mercator XYZ tiles from /tiles/naip/{z}/{x}/{y} (zoom 10 to 18),
 - public/js/draw3d/camera3.js: The 3D view's camera: an orbit camera about a target point, its matrices, a point to the screen and the ray under the
@@ -208,6 +211,7 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/draw3d/scene3.js: The 3D view's scene: from the drawing's objects (each with its kind's shape) and the roundabout's curbs draped on the
 - public/js/draw3d/styles.js: The 3D view's visual styles, named as the CAD original names them: what is drawn of a surface or a solid. faces is how
 - public/js/draw3d/wire.js: The 3D view drawn as lines on Canvas 2D, for when WebGL2 is missing or the graphics card was lost: the same face as
+- public/js/engine/alignment.js: The plan of a road center line: straight pieces and circular curves set out from its points of intersection (PIs), and
 - public/js/engine/breaklines.js: Breaklines for a surface (engine/tin.js): the triangles turned so that their edges run along given lines, as a curb, a
 - public/js/engine/checks/crosswalks.js: Crosswalks and splitter islands: how far back each crosswalk is, the length walked across each lane, the room to wait
 - public/js/engine/checks/entry-angle.js: Entry angle (phi): how sharply entering traffic meets the traffic it has to give way to. Worked out in
@@ -242,6 +246,7 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/engine/ground.js: The ground a design is set on: the surface marked Existing ground, else the first one that is not marked Drawing only.
 - public/js/engine/impact.js: What a change does to a design: two designs side by side, what was changed to get from one to the other, and every
 - public/js/engine/index.js: The engine's public API. The page and the server import from here (and from the parameter, model and
+- public/js/engine/kinds/alignment.js: The alignment kind: a road center line, set out from its points of intersection (PIs) with circular curves between
 - public/js/engine/kinds/arc.js: The arc kind: a center, a radius and two directions from the center, in degrees counterclockwise from east, as the CAD
 - public/js/engine/kinds/circle.js: The circle kind: a center with an optional elevation, and a radius.
 - public/js/engine/kinds/fields.js: Shared checks for the kinds' fields (public/js/engine/kinds/): a point, a list of points, a number, a yes or no, a
@@ -254,7 +259,10 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/engine/limits.js: Limits of her own: any figure of the design (engine/measures.js) held at most, or at least, at a value she gives, on
 - public/js/engine/measures.js: Every figure of a design in one list: what a change moves (engine/impact.js), what her own limits hold
 - public/js/engine/objects.js: What every object shares, whatever its kind (docs/design.md, Phase 2: any object, and 3D): the kinds registry, an object
+- public/js/engine/profile.js: The profile of a road center line: its grades and vertical curves, set out from points of vertical intersection
 - public/js/engine/qp.js: Box-constrained quadratic programme with a pentadiagonal symmetric positive definite matrix:
+- public/js/engine/road-checks.js: What the design speed of a road asks of its alignment and its profile, point by point: the radius of each curve, the
+- public/js/engine/road-criteria.js: What a road's design speed asks of its center line: the least radius of a curve, the stopping sight distance, and how
 - public/js/engine/roundabout/angles.js: The two angles an entry is judged by, worked out as the guides measure them on the drawing.
 - public/js/engine/roundabout/balance.js: The elevation at which a roundabout's cut and fill come out even: the whole of it raised or lowered, everything else
 - public/js/engine/roundabout/corridor.js: The corridor a fastest path must stay inside, for one movement from leg i to leg j.
@@ -310,6 +318,7 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/ui/palettes.js: Docked palettes (Toolspace on the left, Properties on the right): a title strip with the name written down its edge,
 - public/js/ui/panorama.js: The Panorama window docked under the drawing: its name down a strip at the left with close and collapse, its tabs
 - public/js/ui/plot.js: The Plot window (PLOT, Ctrl+P): the option on screen as printable sheets, laid out on white paper before she prints them
+- public/js/ui/profile-view.js: The Profile tab of the Panorama window: a road seen from the side. The existing ground along it is dashed, the finished
 - public/js/ui/properties.js: The Properties palette: a dropdown naming the selection ("Roundabout", "Leg (1)", "Line (3)", "All (5)" with each kind to
 - public/js/ui/prospector.js: Prospector, the Toolspace's tree, in the CAD original's order: the project, then its Points, Surfaces and Alignments,
 - public/js/ui/ribbon.js: The ribbon: tabs Home, Insert, Annotate, Modify, Analyze, View, Manage, Output and Roundabout, each with panels titled

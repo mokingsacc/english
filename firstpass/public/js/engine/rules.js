@@ -119,6 +119,14 @@ export const RULES = [
   { id: 'row.want', value: 7, unit: 'ft', min: 0, max: 100, source: `A 5 ft sidewalk and the 2 ft buffer of ${GUIDE} (page 10-19)`,
     label: 'Room wanted between an outer curb and a right of way line' },
 
+  // Road center lines (road-criteria.js has the tables by design speed)
+  { id: 'align.e', value: 6, unit: 'percent', min: 4, max: 12, source: `${HDM}, Index 202.2 (page 200-10): 4 to 12 percent by the kind of road`,
+    label: 'Superelevation the least curve radius of a road is worked out with' },
+  { id: 'align.grade.max', value: 6, unit: 'percent', min: 0, max: 20, source: `${HDM}, Table 204.3 (page 200-27), for urban highways in level terrain; 4 in rural`,
+    label: 'Steepest grade of a road' },
+  { id: 'align.grade.min', value: 0.3, unit: 'percent', min: 0, max: 5, source: `${HDM}, Index 204.3 (page 200-27)`,
+    label: 'Flattest grade of a road that still drains' },
+
   // Grading: the roundabout as a surface in the ground (roundabout/grading.js)
   { id: 'grade.circ', value: 2, unit: 'percent', min: 0, max: 4, source: `${REPORT}, section 6.8.7.2 (page 6-83); ${GUIDE}, section 11.4.1 (page 11-10): 1.5 to 3 percent`,
     label: 'Slope of the circulatory roadway, down from the truck apron to the outer curb' },

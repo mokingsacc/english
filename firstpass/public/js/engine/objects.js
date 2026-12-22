@@ -10,12 +10,13 @@
 //   typeNameOf(obj) -> what the CAD original calls it: 'Line', 'Polyline', 'COGO Point', 'TIN Surface'
 //   propsOf(obj, { vertex, shape }) -> its property sheet, as the Properties palette and LIST show it, in order:
 //     [{ cat, label, value, type?, path?, to?, unit?, min?, options?, of?, count?, empty? }]   type 'number' | 'elevation' (may
-//     be none) | 'text' | 'lines' | 'yesno' | 'choice' (options) | 'vertex' (of: how many). path: what set_object changes;
+//     be none) | 'text' | 'lines' | 'yesno' | 'choice' (options) | 'station' (written 10+00.00) | 'vertex' (of: how many).
+//     path: what set_object changes;
 //     to(v): the fields a new value gives instead (put_object); neither: a figure. count: a whole number.
 //   nextId(objects, kind, taken?) -> 'S3'  the prefix and one more than the highest number of that kind in use or taken
 //   pathInfo(obj, path) -> { ok, path, part, field?, index?, coord? } | { ok: false, error }
 //     path: name; layer; a field (points, closed, interval, at); one point (points.<i>, counting from 0, or at); one
-//     number of it (points.<i>.z, at.z, and .x or .y, and .bulge in a line). part: 'name' | 'layer' | 'field' | 'point' |
+//     number of it (points.<i>.z, at.z, and .x or .y, .bulge in a line, .radius in an alignment). part: 'name' | 'layer' | 'field' | 'point' |
 //     'coord'. path comes back canonical.
 //   getPath(obj, path) -> the value or undefined.  setPath(obj, path, value) -> true when set (obj is changed in place).
 // A field marked optional, a layer and a bulge are left out of the object while they are empty: getPath gives null for
@@ -205,7 +206,7 @@ function pathInfoOf(obj, path) {
   const parts = () => {
     const list = ['name', 'layer'];
     for (const f of kind.fields) {
-      if (f.type === 'points') list.push(`${f.path} (one point is ${f.path}.0, its elevation ${f.path}.0.z)`);
+      if (f.type === 'points') list.push(f.flat ? `${f.path} (one point is ${f.path}.1, the radius of its curve ${f.path}.1.radius)` : `${f.path} (one point is ${f.path}.0, its elevation ${f.path}.0.z)`);
       else if (f.type === 'point') list.push(`${f.path} (its elevation is ${f.path}.z)`);
       else list.push(f.path);
     }
@@ -218,10 +219,10 @@ function pathInfoOf(obj, path) {
   if (path === 'layer') return { ok: true, path, part: 'layer' };
   const direct = kind.fields.find((f) => f.path === path);
   if (direct) return { ok: true, path, part: 'field', field: direct };
-  const m = /^([A-Za-z]+)\.(\d{1,6})(?:\.([xyz]|bulge))?$/.exec(path);
+  const m = /^([A-Za-z]+)\.(\d{1,6})(?:\.([xyz]|bulge|radius))?$/.exec(path);
   if (m) {
     const field = kind.fields.find((f) => f.path === m[1] && f.type === 'points');
-    if (field && (m[3] !== 'bulge' || field.bulge)) {
+    if (field && (m[3] !== 'bulge' || field.bulge) && (m[3] !== 'radius' || field.radius) && (m[3] !== 'z' || !field.flat)) {
       const i = Number(m[2]);
       const list = Array.isArray(obj[field.path]) ? obj[field.path] : [];
       if (i >= list.length) {
@@ -248,7 +249,7 @@ export function getPath(obj, path) {
   const pt = info.index === null ? obj[info.field.path] : obj[info.field.path][info.index];
   if (info.part === 'point') return pt;
   if (!isObj(pt)) return undefined;
-  return info.coord === 'bulge' ? pt.bulge || 0 : pt[info.coord];
+  return info.coord === 'bulge' || info.coord === 'radius' ? pt[info.coord] || 0 : pt[info.coord];
 }
 
 /** Puts value at a path in obj (in place). False when the path names nothing there. */
@@ -262,7 +263,7 @@ export function setPath(obj, path, value) {
   else {
     const pt = info.index === null ? obj[info.field.path] : obj[info.field.path][info.index];
     if (!isObj(pt)) return false;
-    if (info.coord === 'bulge' && !value) delete pt.bulge;
+    if ((info.coord === 'bulge' || info.coord === 'radius') && !value) delete pt[info.coord];
     else pt[info.coord] = value;
   }
   return true;

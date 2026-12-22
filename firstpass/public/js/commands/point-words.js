@@ -2,10 +2,12 @@
 // point ("LINE", then 'BD): each asks its own questions and answers the waiting prompt with the point it works out.
 //   'NE  a northing and an easting        'PN  a COGO point's number
 //   'BD  a bearing and a distance         'ZD  an azimuth (clockwise from north) and a distance
+//   'SO  a station along an alignment and an offset from it, to the right when it is positive
 // Two are typed plain, as the CAD original takes them:   M2P  the middle of two points   FROM  an offset from a base point
-// A new word: one entry here. run(ask) has number, text, point, echo, base (the last point, or null) and points;
-// plain: true, it needs no apostrophe.
+// A new word: one entry here. run(ask) has number, text, point, echo, base (the last point, or null) and points (the
+// drawing's objects); plain: true, it needs no apostrophe.
 import { parseAngle } from './parser.js';
+import { layoutOf, nearestOn, beside, parseStation, stationText } from '../engine/alignment.js';
 
 const fin = Number.isFinite;
 const DEG = Math.PI / 180;
@@ -62,6 +64,32 @@ export const POINT_WORDS = {
       if (a === null) return null;
       const d = await ask.number({ text: 'Specify distance' });
       return d === null ? null : away(from, 90 - a, d);
+    },
+  },
+  SO: {
+    label: 'Station Offset',
+    async run(ask) {
+      const roads = (ask.points ? ask.points() : []).filter((o) => o.kind === 'alignment');
+      if (!roads.length) throw new Error('There is no alignment in the drawing. CREATEALIGNMENTLAYOUT draws one.');
+      let road = roads[0];
+      if (roads.length > 1) {
+        const p = await ask.point({ text: 'Select alignment' });
+        if (!p || typeof p !== 'object') return null;
+        const near = (o) => nearestOn(layoutOf(o), p).away;
+        road = roads.reduce((a, b) => (near(b) < near(a) ? b : a));
+        ask.echo(road.name, 'note');
+      }
+      const L = layoutOf(road);
+      for (;;) {
+        const t = await ask.text({ text: `Specify station along ${road.name}` });
+        if (t === null || t === '') return null;
+        const s = parseStation(t);
+        if (s === null || s < L.start - 0.001 || s > L.end + 0.001) { ask.echo(`Enter a station from ${stationText(L.start)} to ${stationText(L.end)}.`, 'error'); continue; }
+        const off = await ask.number({ text: 'Specify station offset', def: 0 });
+        if (off === null) return null;
+        const p = beside(L, Math.max(0, Math.min(L.length, s - L.start)), off);
+        return { x: p.x, y: p.y };
+      }
     },
   },
   PN: {

@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { shortcutOf, matchKeyword, parseNumber, parsePoint, formatPrompt, findCommand, suggest, words, nameMatch, nameGoesOn, nameWords } from '../../public/js/commands/parser.js';
 import { createRunner } from '../../public/js/commands/runner.js';
 import { COMMANDS, ribbonEntries } from '../../public/js/commands/index.js';
-import { TABS } from '../../public/js/ui/ribbon.js';
+import { TABS, entriesOf } from '../../public/js/ui/ribbon.js';
 import { ICONS } from '../../public/icons/icons.js';
 import site, { parseLatLon } from '../../public/js/commands/site.js';
 import newProject from '../../public/js/commands/new.js';
@@ -381,7 +381,7 @@ test('every ribbon button is on a tab that exists, with an icon that exists, and
     for (const f of e.flyout || []) assert.ok(ICONS[f.icon], `${e.command} flyout icon ${f.icon}`);
   }
   // Each listed panel has at least one button, so no empty panel is drawn.
-  for (const t of TABS) for (const p of t.panels) assert.ok(entries.some((e) => e.tab === t.id && e.panel === p), `${t.id} panel ${p} is empty`);
+  for (const t of TABS) for (const p of t.panels) assert.ok(entriesOf(t, entries).some((e) => e.panel === p), `${t.id} panel ${p} is empty`);
   for (const id of ['home', 'roundabout', 'analyze', 'output', 'manage']) assert.ok(tabs.has(id));
 });
 

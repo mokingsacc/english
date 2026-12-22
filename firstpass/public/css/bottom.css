@@ -238,3 +238,27 @@
 .se-list .se-row.on { background: var(--c-select); }
 .se-row.bad > span:last-child { color: #ff8b7f; }
 .se-head { position: sticky; top: 0; z-index: 1; background: var(--c-cat); color: var(--c-ink-dim); font-weight: 600; border-bottom: 1px solid #262c35; }
+
+/* ---- the Profile tab: the road from the side, and the table of its PVIs */
+.pf-body { flex: 1; min-height: 0; display: flex; }
+.pf-empty .pf-body { display: none; }
+.pf-chart { flex: 1; min-width: 0; position: relative; overflow: hidden; background: var(--c-model); }
+.pf-canvas { position: absolute; left: 0; top: 0; outline: none; touch-action: none; }
+.pf-canvas:focus-visible { box-shadow: inset 0 0 0 1px var(--c-accent); }
+.pf-table { flex: none; width: min(50%, 640px); overflow: auto; border-left: 1px solid #262c35; }
+.pf-table > * { min-width: 618px; }
+.pf-row { display: grid; grid-template-columns: 24px 34px 82px 92px 64px 72px 54px 90px 46px minmax(58px, 1fr); align-items: center; min-height: 21px; border-bottom: 1px solid #2d343e; }
+.pf-row > span { padding: 2px 5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; min-height: 20px; }
+.pf-row > .ck-icon { padding: 2px 0 0 5px; overflow: visible; }
+.pf-row > span:nth-child(2) { text-align: center; color: var(--c-ink-dim); }
+.pf-list .pf-row { cursor: default; }
+.pf-list .pf-row:hover { background: #424b59; }
+.pf-list .pf-row.on { background: var(--c-select); }
+.pf-list .pf-row > .edit { cursor: text; }
+.pf-list .pf-row > .edit:hover { box-shadow: inset 0 0 0 1px #5a6675; }
+.pf-row.st-fail > span:nth-child(8) { color: #ff8b7f; font-weight: 600; }
+.pf-row.st-warn > span:nth-child(8) { color: #ffdc5c; }
+.pf-row .pr-input { width: 100%; height: 18px; text-align: right; }
+.pf-head { position: sticky; top: 0; z-index: 1; background: var(--c-cat); color: var(--c-ink-dim); font-weight: 600; border-bottom: 1px solid #262c35; }
+.pf-read { color: var(--c-ink); font-variant-numeric: tabular-nums; margin-left: auto; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 1180px) { .pf-table { width: 40%; } }

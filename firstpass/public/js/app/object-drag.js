@@ -28,7 +28,7 @@ const fin = Number.isFinite;
 /** Whether a path names one whole point: points.3 of a line or a surface, or a point object's at. */
 const isPoint = (info) => info.ok && (info.part === 'point' || (info.part === 'field' && info.field.type === 'point'));
 /** Whether a path is a grip that is no point of the object, such as the middle of a line's piece: 'mid.2'. */
-const VIRTUAL = /^(mid|quad|from|to)\.\d+$/;
+const VIRTUAL = /^(mid|quad|from|to|curve)\.\d+$/;
 export const isVirtual = (path) => VIRTUAL.test(String(path));
 
 /** The object with the point at path replaced by at. Only the list holding that point is copied. */
@@ -42,11 +42,11 @@ export function draftObject(base, path, at) {
   const f = info.field.path;
   if (info.index === null || info.index === undefined) return { ...base, [f]: at };
   const list = base[f].slice();
-  list[info.index] = keepBulge(at, base[f][info.index]);
+  list[info.index] = keepShape(at, base[f][info.index]);
   return { ...base, [f]: list };
 }
-/** A polyline's point keeps the arc that starts there when it moves. */
-const keepBulge = (at, was) => (was && was.bulge && at.bulge === undefined ? { ...at, bulge: was.bulge } : at);
+/** A polyline's point keeps the arc that starts there when it moves, and an alignment's its curve. */
+const keepShape = (at, was) => ({ ...at, ...(was && was.bulge && at.bulge === undefined ? { bulge: was.bulge } : {}), ...(was && was.radius && at.radius === undefined ? { radius: was.radius } : {}) });
 
 /** "point 4 of Surface 1", "the middle of segment 2 of Line 1", or the object's name for a one-point object. */
 export function gripWords(obj, path) {
@@ -179,7 +179,7 @@ export function createObjectDrag(app) {
       if (!h.ok) return { ok: false, error: h.why };
       if (s.now.x === s.from.x && s.now.y === s.from.y && s.now.z === s.from.z) return { ok: true, nothing: true };
       if (isVirtual(s.path)) return app.change([app.op.putObject(s.id, draftObject(s.base, s.path, s.now))]);
-      return app.change([app.op.setObject(s.id, s.path, keepBulge({ ...s.now }, getPath(s.base, s.path)))]);
+      return app.change([app.op.setObject(s.id, s.path, keepShape({ ...s.now }, getPath(s.base, s.path)))]);
     },
     /** Puts the point back: no change is made. */
     cancel() {

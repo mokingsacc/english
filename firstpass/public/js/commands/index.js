@@ -9,6 +9,8 @@ import drawLines from './draw-lines.js';
 import drawCurves from './draw-curves.js';
 import text from './text.js';
 import point from './point.js';
+import alignment from './alignment.js';
+import profile from './profile.js';
 import modify from './modify.js';
 import editLines from './edit-lines.js';
 import clipboard from './clipboard.js';
@@ -51,7 +53,7 @@ import plan from './plan.js';
 
 /** In the order the ribbon's panels and the menus list them. */
 export const COMMANDS = [
-  toolspace, properties, panorama, point, surface, leg, icd, grading, option, site, drawLines, drawCurves, text, modify, editLines, layer,
+  toolspace, properties, panorama, point, surface, alignment, profile, leg, icd, grading, option, site, drawLines, drawCurves, text, modify, editLines, layer,
   clipboard, select, inquiry, zoom, pan, view3d, plan, regen, elevation, rename, deleteoption, check, trucks, impact, limits, compare, exportFile, plot,
   u, redo, newProject, open, qsave, settings, help, checkmyself, report,
 ].flat();

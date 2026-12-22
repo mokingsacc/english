@@ -21,6 +21,7 @@ export function fieldText(f) {
     case 'choice': return `${f.path} (${list(f.options.filter(o => o.value !== null).map(o => o.value), 'or')}, may be left out)`;
     case 'point': return `${f.path} (${label}a point)`;
     case 'points': return `${f.path} (${label}${commas(f.min)} to ${commas(f.max)} points)`;
+    case 'profile': return `${f.path} (${label}up to ${commas(f.max)} PVIs {s, z, length}, or [] for none)`;
     default: return `${f.path} (${label}${unit ? `in${unit}` : 'a value'})`.replace(', )', ')');
   }
 }
@@ -52,7 +53,7 @@ export function pathsText() {
     else if (f.type === 'point') { one.push(f.path); num.push(`${f.path}.z`); }
   }
   const parts = ['name', 'layer (null for its own)', `a whole field (${list(fields.map(f => f.path), 'or')})`];
-  if (one.length) parts.push(`one point (${list(one, 'or')}), as {x, y, z}`, `one number of a point (${list(num, 'or')}, or .x or .y; points.N.bulge in a line)`);
+  if (one.length) parts.push(`one point (${list(one, 'or')}), as {x, y, z}`, `one number of a point (${list(num, 'or')}, or .x or .y; points.N.bulge in a line, points.N.radius in an alignment)`);
   return `${parts.join('; ')}. N counts from 0, so her "point 4" is points.3.`;
 }
 
@@ -64,7 +65,8 @@ function fieldSchema(f) {
     case 'text': return { type: 'string' };
     case 'choice': return { type: 'string', enum: f.options.filter(o => o.value !== null).map(o => o.value) };
     case 'point': return { type: ['object', 'array'] };
-    case 'points': return { type: 'array', items: { type: ['object', 'array'] } };
+    case 'points':
+    case 'profile': return { type: 'array', items: { type: ['object', 'array'] } };
     default: return {};
   }
 }

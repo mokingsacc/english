@@ -16,10 +16,11 @@ import { prefs } from './prefs.js';
 import { indexOf, roughExtents, whereBox } from './model-index.js';
 import { commandContext } from './context.js';
 import { objectsOf } from '../engine/objects.js';
+import { roadChecks } from '../engine/road-checks.js';
 import { createObjectDrag } from './object-drag.js';
 import { createDrive } from './drive.js';
 import { boxWithObjects } from './object-scene.js';
-import { objIdOf } from './selection.js';
+import { objIdOf, objKey } from './selection.js';
 import { createNewerWatch } from './newer.js';
 import { createOffer } from '../ui/offer.js';
 import { createCamera, boxOf } from '../draw/camera.js';
@@ -167,10 +168,14 @@ export function boot() {
       const st = store.get();
       store.set({ focusCheck: id ? { id, option: st.optionId } : null }, 'focus');
       if (!zoom || !id) return;
-      const shown = app.frameInfo().shown;
-      const c = shown && shown.checks.find((x) => x.id === id);
+      const shown = app.frameInfo().shown, road = app.roadChecks().find((x) => x.id === id);
+      // A road's check chooses the road, so its Properties and its profile show, and goes to what is wrong with it.
+      if (road) { app.select([objKey(road.object)]); if (!road.where.points.length) { app.zoomToKeys([objKey(road.object)]); return; } }
+      const c = road || (shown && shown.checks.find((x) => x.id === id));
       if (c && c.where) app.zoomToWhere(c.where);
     },
+    /** What the design speed of each alignment asks of it (engine/road-checks.js). */
+    roadChecks: () => roadChecks(app.objects(), app.project().rules),
     /** The plan view over the place a 3D camera that looks straight down shows, at its scale. */
     planFrom(cam3) { pushView(); camera.restore({ cx: cam3.target.x, cy: cam3.target.y, k: 1 / cam3.worldPerPixel() }); app.saveView(); },
     focusDrawing() { (in3d() ? $('canvas3') : canvas).focus({ preventScroll: true }); },
@@ -403,6 +408,7 @@ export function boot() {
     state: () => store.get(), info: () => frames.info(), meter, layers: layers.stats, camera, evaluator, ready: null,
     shapes: app.shapes.stats, checkNewer: () => newer.check(), offer: () => offer.shown(), labels: drawnLabels, stats: app.stats,
     view3: app.view3, cursor: () => app.viewport.state().cursor, currentLayer: () => app.currentLayer(), layersOff: () => app.store.get().layersOff.slice(),
+    profile: () => ui.panorama.view('profile').facts(),
   };
 
   // A project that appears while the page is open, such as one Claude made with new_project: offered once (app/newer.js).

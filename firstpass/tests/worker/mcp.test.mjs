@@ -47,7 +47,7 @@ test('tools/list: one file per tool, listed by the registry, small, and change_o
   for (const x of tools) {
     // A description is short, apart from what the registries add to it (add_objects lists every kind; change_objects
     // every path into an object).
-    assert.ok(x.description.length <= (x.name === 'add_objects' ? 2600 : x.name === 'change_objects' ? 900 : 500), `${x.name}: ${x.description.length}`);
+    assert.ok(x.description.length <= (x.name === 'add_objects' ? 3200 : x.name === 'change_objects' ? 900 : 500), `${x.name}: ${x.description.length}`);
     assert.equal(x.inputSchema.type, 'object');
     assert.equal(typeof x.annotations.readOnlyHint, 'boolean');
   }

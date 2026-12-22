@@ -13,18 +13,17 @@ const TEXT = { path: 'text', label: 'Contents', unit: null, type: 'text', min: n
 export const HEIGHT = { path: 'height', label: 'Text height', unit: 'ft', type: 'number', min: 0.1, max: 500, default: 4, help: 'The height of a capital letter, in feet on the ground.' };
 const ROTATION = { path: 'rotation', label: 'Rotation', unit: 'degrees', type: 'number', min: -360, max: 360, default: 0, help: 'Degrees counterclockwise from east.' };
 export const LINE_SPACING = 5 / 3;   // from one line's foot to the next, in text heights
-const LETTER = 0.75;                 // about how wide a letter is, in text heights
+export const LETTER = 0.75;          // about how wide a letter is, in text heights
 
 const turn = (d) => { const a = Math.round((((d % 360) + 360) % 360) * 1e6) / 1e6; return a >= 360 ? 0 : a; };
 
-/** The four corners of the text's box, turned with it. */
-function corners(obj) {
-  const lines = obj.text.split('\n');
-  const w = Math.max(...lines.map((l) => l.length)) * LETTER * obj.height;
-  const down = (lines.length - 1) * LINE_SPACING * obj.height;
-  const c = Math.cos(obj.rotation * DEG), s = Math.sin(obj.rotation * DEG);
-  return [[0, -down], [w, -down], [w, obj.height], [0, obj.height]].map(([x, y]) => ({ x: obj.at.x + x * c - y * s, y: obj.at.y + x * s + y * c, z: obj.at.z }));
+/** Words as a shape draws them ({ x, y, z, lines, height, rotation }) with the four corners of their box, turned with them. */
+export function placedText(t) {
+  const w = Math.max(...t.lines.map((l) => l.length)) * LETTER * t.height, down = (t.lines.length - 1) * LINE_SPACING * t.height;
+  const c = Math.cos(t.rotation * DEG), s = Math.sin(t.rotation * DEG);
+  return { ...t, box: [[0, -down], [w, -down], [w, t.height], [0, t.height]].map(([x, y]) => ({ x: t.x + x * c - y * s, y: t.y + x * s + y * c, z: t.z })) };
 }
+const drawn = (obj) => placedText({ x: obj.at.x, y: obj.at.y, z: obj.at.z, lines: obj.text.split('\n'), height: obj.height, rotation: obj.rotation });
 
 const kind = {
   kind: 'text',
@@ -59,14 +58,11 @@ const kind = {
     }
   },
 
-  shape(obj) {
-    const box = corners(obj);
-    return { paths: [], points: [], mesh: null, contours: [], texts: [{ x: obj.at.x, y: obj.at.y, z: obj.at.z, lines: obj.text.split('\n'), height: obj.height, rotation: obj.rotation, box }] };
-  },
+  shape: (obj) => ({ paths: [], points: [], mesh: null, contours: [], texts: [drawn(obj)] }),
 
   grips: (obj) => [{ path: 'at', x: obj.at.x, y: obj.at.y, z: obj.at.z }],
   snaps: (obj) => [{ x: obj.at.x, y: obj.at.y, z: obj.at.z, kind: 'insert' }],
-  bounds: (obj) => corners(obj),
+  bounds: (obj) => drawn(obj).box,
   /** Text stays readable in a mirror, as the CAD original keeps it. */
   transform: (obj, T) => ({ at: T.point(obj.at), height: r3(obj.height * T.scale), rotation: T.flip ? obj.rotation : turn(T.angle(obj.rotation)) }),
 

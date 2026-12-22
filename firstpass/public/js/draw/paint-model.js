@@ -240,7 +240,7 @@ function paintLegNames(ctx, places) {
 function paintFailures(ctx, cam, scene) {
   const res = scene.shown;
   const marks = [];
-  for (const c of res.checks) {
+  for (const c of res.checks.concat(scene.roads || [])) {
     if (c.status === 'fail') marks.push({ where: c.where, color: LAYERS.fail.color, width: 3.5 });
   }
   if (scene.focus) marks.push({ where: scene.focus.where, color: STATUS_COLOR[scene.focus.status] || LAYERS.focus.color, width: 4.5, chosen: true });

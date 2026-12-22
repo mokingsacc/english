@@ -27,7 +27,7 @@ export const TABS = [
   { id: 'home', label: 'Home', panels: ['Palettes', 'Create Ground Data', 'Create Design', 'Draw', 'Modify', 'Layers', 'Clipboard', 'Utilities'] },
   { id: 'insert', label: 'Insert', panels: ['Import', 'Location'] },
   { id: 'annotate', label: 'Annotate', panels: ['Text'] },
-  { id: 'modify', label: 'Modify', panels: ['Modify', 'Ground Data'] },
+  { id: 'modify', label: 'Modify', panels: ['Modify', 'Ground Data', 'Alignment'] },
   { id: 'analyze', label: 'Analyze', panels: ['Design Checks', 'Show', 'Inquiry'] },
   { id: 'view', label: 'View', panels: ['Viewport Tools', 'Views', 'Visual Styles', 'Navigate', 'Show', 'Palettes'] },
   { id: 'manage', label: 'Manage', panels: ['Project', 'Settings', 'Help'] },
@@ -35,8 +35,11 @@ export const TABS = [
   { id: 'roundabout', label: 'Roundabout', panels: ['Circle', 'Legs', 'Grading', 'Options'] },
   { id: 'ctx-round', contextual: 'round', panels: ['Modify', 'General', 'Analyze'] },
   { id: 'ctx-leg', contextual: 'leg', panels: ['Modify', 'General'] },
+  { id: 'ctx-align', contextual: 'alignment', panels: ['Modify', 'Profile', 'Analyze', 'General'], also: 'ctx-obj' },
   { id: 'ctx-obj', contextual: 'object', panels: ['Modify', 'General'] },
 ];
+/** The buttons of a tab. also: another tab's come with them, but for those that say they are not for this one (not). */
+export const entriesOf = (tab, entries) => entries.filter((e) => e.tab === tab.id || (tab.also && e.tab === tab.also && !(e.not || []).includes(tab.contextual)));
 
 /** The kinds whose tab does not open by itself: plain drawing objects. */
 const PLAIN = ['line', 'arc', 'circle', 'text'];
@@ -59,7 +62,7 @@ export function createRibbon(app, root, entries) {
     const pane = h('div', { class: 'rb-pane', 'data-tab': t.id, role: 'tabpanel', hidden: true });
     panes.set(t.id, pane);
     body.append(pane);
-    const mine = entries.filter((e) => e.tab === t.id);
+    const mine = entriesOf(t, entries);
     const names = [...t.panels, ...new Set(mine.map((e) => e.panel).filter((p) => !t.panels.includes(p)))];
     folds.set(t.id, []);
     for (const name of names) {
@@ -188,15 +191,17 @@ export function createRibbon(app, root, entries) {
       for (const w of widgets) w.update(st);
       const hasRound = st.selection.includes('round');
       const objects = selectedObjects(st);
-      const want = legs.length ? 'ctx-leg' : hasRound ? 'ctx-round' : objects.length ? 'ctx-obj' : null;
-      const rb = tabBtns.get('ctx-round'), lb = tabBtns.get('ctx-leg'), ob = tabBtns.get('ctx-obj');
+      const roads = objects.length > 0 && objects.every((o) => o.kind === 'alignment');
+      const want = legs.length ? 'ctx-leg' : hasRound ? 'ctx-round' : roads ? 'ctx-align' : objects.length ? 'ctx-obj' : null;
+      const rb = tabBtns.get('ctx-round'), lb = tabBtns.get('ctx-leg'), ob = tabBtns.get('ctx-obj'), al = tabBtns.get('ctx-align');
       rb.hidden = !hasRound || !!legs.length;
       lb.hidden = !legs.length;
       ob.hidden = want !== 'ctx-obj';
+      al.hidden = want !== 'ctx-align';
       if (option) setText(rb, `Roundabout: ${option.name}`);
       if (legs.length) setText(lb, legs.length === 1 ? `Leg: ${legs[0].name}` : `Legs: ${legs.length} selected`);
       if (objects.length) {
-        setText(ob, objects.length === 1 ? `${typeNameOf(objects[0])}: ${objects[0].name}` : `Objects: ${objects.length} selected`);
+        setText(roads ? al : ob, objects.length === 1 ? `${typeNameOf(objects[0])}: ${objects[0].name}` : `Objects: ${objects.length} selected`);
       }
       // As in the CAD original, lines, arcs, circles and text leave the ribbon where it is; their tab is there to be clicked.
       const opens = want === 'ctx-obj' && objects.every((o) => PLAIN.includes(o.kind)) ? null : want;

@@ -14,10 +14,12 @@
 //   extendObject(obj, edges, at) -> { fields } | { error }
 //   explodeObject(obj) -> [{ kind, fields }]              joinObjects([obj]) -> { fields, used: [id], left: [id] } | { error }
 //   breakObject(obj, p, q) -> { parts } | { error }       the part between two places taken out; one place twice cuts it there
-//   reverseObject(obj) -> { fields } | null               a polyline that runs the other way
+//   reverseObject(obj) -> { fields } | null               a polyline or an alignment that runs the other way
+//   lineOf(obj) -> obj                                    an alignment as the plain polyline of its center line (any other as it is)
 //   stretchObject(obj, area, dx, dy) -> fields | null      the points inside an area moved; area.holds(x, y) says which
 import { arcAt, arcParam, arcBulge, segLength, segmentsOf as piecesOf } from './curves.js';
-import { segmentsOf } from './objects.js';
+import { segmentsOf, kindOf } from './objects.js';
+import { layoutOf } from './alignment.js';
 import { arcFields, arcOf } from './kinds/arc.js';
 import { r3, r7 } from './kinds/fields.js';
 import { TAU, wrap2Pi } from './geom.js';
@@ -324,7 +326,11 @@ function leftOf(obj, segs, near, p) {
 
 // ---------------------------------------------------------------- explode, join, break, reverse, stretch
 
+/** An alignment as a plain polyline, its curves as arcs: what an offset or a copy of it to edit is made from. */
+export const lineOf = (obj) => (obj && obj.kind === 'alignment' ? { kind: 'line', name: obj.name, points: layoutOf(obj).verts.map((v) => vertex(v, null, v.bulge || 0)), closed: false } : obj);
+
 export function explodeObject(obj) {
+  if (obj.kind === 'alignment') return [{ kind: 'line', fields: { points: lineOf(obj).points, closed: false } }];
   if (obj.kind !== 'line' || (obj.points.length === 2 && !obj.points[0].bulge && !obj.closed)) return [];
   return segmentsOf(obj).map((s) => (s.type === 'arc'
     ? { kind: 'arc', fields: arcFields(s, fin(s.a.z) && s.a.z === s.b.z ? s.a.z : null) }
@@ -342,7 +348,10 @@ function turned(pts) {
   const n = pts.length;
   return pts.map((_, i) => { const { bulge, ...q } = pts[n - 1 - i]; void bulge; const b = pts[(2 * n - 2 - i) % n].bulge || 0; return b ? { ...q, bulge: -b } : q; });
 }
-export const reverseObject = (obj) => (obj.kind === 'line' ? { fields: { points: turned(obj.points) } } : null);
+export function reverseObject(obj) {
+  const k = kindOf(obj);
+  return obj.kind === 'line' ? { fields: { points: turned(obj.points) } } : k && k.reverse ? { fields: k.reverse(obj) } : null;
+}
 
 /** An object with the part between two places on it taken out (a circle's and a closed shape's from p on to q), or cut in two at one place. */
 export function breakObject(obj, p, q = p) {

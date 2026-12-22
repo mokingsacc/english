@@ -40,6 +40,7 @@ export function paintOverlay(ctx, cam, scene) {
   paintGrips(ctx, cam, scene);
   paintGripsHidden(ctx, cam, scene);
   paintMark(ctx, cam, scene.mark);
+  paintRoad(ctx, cam, scene.road);
   paintBand(ctx, cam, scene);
   paintTrack(ctx, cam, scene);
   paintUcs(ctx, cam);
@@ -109,6 +110,25 @@ function paintMark(ctx, cam, m) {
   ctx.beginPath();
   ctx.moveTo(x - s, y - s); ctx.lineTo(x + s, y + s); ctx.moveTo(x + s, y - s); ctx.lineTo(x - s, y + s);
   ctx.stroke();
+  ctx.restore();
+}
+
+/** A bar across the road where the Profile window is, and an arrow the way its stations run. */
+function paintRoad(ctx, cam, m) {
+  if (!m) return;
+  const x = cam.sx(m.x), y = cam.sy(m.y), c = Math.cos(m.dir), s = -Math.sin(m.dir), half = 15;
+  ctx.save();
+  ctx.setLineDash([]);
+  ctx.strokeStyle = SNAP.color;
+  ctx.fillStyle = SNAP.color;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(x - s * half, y + c * half); ctx.lineTo(x + s * half, y - c * half);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(x + c * 13, y + s * 13); ctx.lineTo(x + c * 4 - s * 5, y + s * 4 + c * 5); ctx.lineTo(x + c * 4 + s * 5, y + s * 4 - c * 5);
+  ctx.closePath();
+  ctx.fill();
   ctx.restore();
 }
 

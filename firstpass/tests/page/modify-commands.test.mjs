@@ -330,7 +330,7 @@ test('BREAK between two points, at one point; EXPLODE a polyline; JOIN them agai
   assert.deepEqual(xy(last(p)), was.reverse());
   assert.equal(p.said('note'), "Object's direction has been reversed.");
   await p.type('X L1', '');
-  assert.match(p.said('note'), /only polylines with more than one piece can be exploded/);
+  assert.match(p.said('note'), /only polylines with more than one piece, and alignments, can be exploded/);
   await p.esc();
 });
 

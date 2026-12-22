@@ -18,6 +18,7 @@ import { planSvg, planBox } from '../engine/export/svg.js';
 import { shownTurns, RULES, METHOD, ruleValue, objectsOf, LEG_PARAMS, ROUND_PARAMS, legField } from '../engine/index.js';
 import { impactOf, mergedRows, changeText } from '../engine/impact.js';
 import { designMeasures, measureText, MEASURES } from '../engine/measures.js';
+import { roadChecks } from '../engine/road-checks.js';
 
 /** Paper by its name, inches across and down when it lies on its long side. */
 export const PAPERS = {
@@ -109,7 +110,7 @@ function textSheet(o, d) {
         [r.label, r.of === 'all' ? '' : r.name, measureText(r, r.before), measureText(r, r.after), [changeText(r), r.verdict === 'changed' ? '' : r.verdict].filter(Boolean).join(', '), r.status ? STATUS_WORD[r.status] : ''], { cls: `v-${r.verdict}` })), 'nums impact') : null));
   }
   if (o.checks) {
-    kids.push(part('Checks', table(['Check', 'Result', 'Value', 'Limit', 'What it means'], result.checks.map((c) => { const [v, l] = valueAndLimit(c); return Object.assign([c.title, STATUS_WORD[c.status], v, l, `${c.explain}${c.fix ? ` ${c.fix}` : ''}`], { cls: `s-${c.status}` }); }), 'checks')));
+    kids.push(part('Checks', table(['Check', 'Result', 'Value', 'Limit', 'What it means'], [...result.checks, ...roadChecks(project.objects, project.rules)].map((c) => { const [v, l] = valueAndLimit(c); return Object.assign([c.title, STATUS_WORD[c.status], v, l, `${c.explain}${c.fix ? ` ${c.fix}` : ''}`], { cls: `s-${c.status}` }); }), 'checks')));
   }
   if (o.figures) {
     const legs = option.round.legs, list = designMeasures(result, project.rules);

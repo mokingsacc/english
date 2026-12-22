@@ -88,6 +88,9 @@ export function createCore({ store, sync, shown }) {
     /** The cross on a polyline's current vertex (Properties), or null for none. */
     setMark(p) { const m = store.get().mark; if ((m && m.x) !== (p && p.x) || (m && m.y) !== (p && p.y)) store.set({ mark: p }, 'cursor'); },
 
+    /** The place on the plan the Profile window is at ({ x, y, dir }), or null. */
+    setTrack(p) { const m = store.get().road; if ((m && m.x) !== (p && p.x) || (m && m.y) !== (p && p.y)) store.set({ road: p }, 'cursor'); },
+
     // ---- picking: what a window takes, and the last selection a command used
     picks: {
       previous: [],

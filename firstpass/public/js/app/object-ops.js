@@ -4,7 +4,7 @@
 //   add_object    {object: {kind, name?, layer?, ...fields}, id?, name?, index?, near?: {x, y}}
 //   remove_object {object: id}
 //   set_object    {object: id, path, value}   path: name, layer, a field (points, closed, interval, at), one point
-//                                             (points.3, at) or one number of it (points.3.z, at.z, .x, .y or .bulge);
+//                                             (points.3, at) or one number of it (points.3.z, at.z, .x, .y, .bulge or .radius);
 //                                             points count from 0; layer null puts it back on its kind's own layer
 //   put_object    {object: id, value: {...fields, name?, layer?}}   the whole object replaced; a field left out keeps its
 //                                                          value; the kind and the id cannot change
@@ -35,6 +35,7 @@ import { KINDS, kindOf, kindList, objectsOf, fieldsOf, nextId, idNumber, cleanNa
 import { r3, ft, pointWords, unknownFields, aOrAn } from '../engine/kinds/fields.js';
 import { layersOf, layerNamed, cleanLayer, cleanLayerName, isBuiltIn, sameName, colorName, LAYER_LIMITS } from '../engine/layers.js';
 import { whole } from '../engine/format.js';
+import { stationText } from '../engine/alignment.js';
 
 export const LAYER_OPS = ['put_layer', 'remove_layer', 'rename_layer'];
 export const OBJECT_OPS = ['add_object', 'remove_object', 'set_object', 'put_object', 'move_object', ...LAYER_OPS];
@@ -239,7 +240,7 @@ function hasLevel(obj, kind) {
   for (const f of kind.fields) {
     const v = obj[f.path];
     if (f.type === 'point' && isObj(v) && Number.isFinite(v.z)) return true;
-    if (f.type === 'points' && Array.isArray(v) && v.some((p) => isObj(p) && Number.isFinite(p.z))) return true;
+    if ((f.type === 'points' || f.type === 'profile') && Array.isArray(v) && v.some((p) => isObj(p) && Number.isFinite(p.z))) return true;
   }
   return false;
 }
@@ -258,6 +259,7 @@ export function movedObject(obj, s) {
   for (const f of kind.fields) {
     if (f.type === 'point') move(out[f.path]);
     else if (f.type === 'points' && Array.isArray(out[f.path])) out[f.path].forEach(move);
+    else if (f.type === 'profile' && Array.isArray(out[f.path])) for (const p of out[f.path]) if (Number.isFinite(p.z)) p.z = r3(p.z + s.dz);
   }
   return out;
 }
@@ -478,6 +480,7 @@ function levelWords(whose, value, was) {
 function coordWords(whose, coord, value, was) {
   if (coord === 'z') return levelWords(whose, value, was);
   if (coord === 'bulge') return value ? `Bent the piece after ${whose} into an arc` : `Straightened the piece after ${whose}`;
+  if (coord === 'radius') return value ? `Radius of the curve at ${whose} set to ${ft(value)} ft (${was ? `was ${ft(was)} ft` : 'had none'})` : `Took the curve at ${whose} away`;
   return `${coord === 'x' ? 'Easting' : 'Northing'} of ${whose} set to ${ft(value)} ft (was ${ft(was)} ft)`;
 }
 function moveWords(whose, was, value) {
@@ -489,7 +492,10 @@ function moveWords(whose, was, value) {
   return `Moved ${whose} by ${ft(d)} ft and ${value.z === null ? 'took its elevation away' : `set its elevation to ${ft(value.z)} ft${was.z === null ? '' : ` (was ${ft(was.z)} ft)`}`}`;
 }
 
-/** Every point pair of two objects of one kind, when only their points differ and none was added or taken out; else null. */
+/**
+ * Every point pair of two objects of one kind, when only their points differ and none was added or taken out; else null.
+ * A profile's PVIs count by their elevation alone: a third value says so.
+ */
 function pointPairs(a, b) {
   const kind = kindOf(a);
   if (!kind || kindOf(b) !== kind) return null;
@@ -500,6 +506,10 @@ function pointPairs(a, b) {
     else if (f.type === 'points') {
       if (!Array.isArray(p) || !Array.isArray(q) || p.length !== q.length) return null;
       p.forEach((x, i) => pairs.push([x, q[i]]));
+      if (p.some((x, i) => (x.radius || 0) !== (q[i].radius || 0))) return null;
+    } else if (f.type === 'profile' && Array.isArray(p) && Array.isArray(q)) {
+      if (p.length !== q.length || p.some((x, i) => x.s !== q[i].s || (x.length || 0) !== (q[i].length || 0))) return null;
+      p.forEach((x, i) => pairs.push([x, q[i], true]));
     } else if (!same(p, q)) return null;
   }
   return pairs;
@@ -511,8 +521,8 @@ function shiftOf(a, b) {
   const [p0, q0] = pairs[0];
   const dx = r3(q0.x - p0.x), dy = r3(q0.y - p0.y);
   let dz = null;
-  for (const [p, q] of pairs) {
-    if (r3(q.x - p.x) !== dx || r3(q.y - p.y) !== dy) return null;
+  for (const [p, q, level] of pairs) {
+    if (!level && (r3(q.x - p.x) !== dx || r3(q.y - p.y) !== dy)) return null;
     if ((p.z === null) !== (q.z === null)) return null;
     if (p.z !== null) {
       const d = r3(q.z - p.z);
@@ -535,13 +545,15 @@ function pointsWords(name, a, b) {
     const d = b.length - a.length;
     return d > 0 ? `Added ${plural(d, 'point')} to ${name}` : `Took ${plural(-d, 'point')} out of ${name}`;
   }
-  const moved = [], levelled = [], bent = [];
+  const moved = [], levelled = [], bent = [], curved = [];
   a.forEach((p, i) => {
     const q = b[i];
     if (p.x !== q.x || p.y !== q.y) moved.push(i);
     else if (p.z !== q.z) levelled.push(i);
     if ((p.bulge || 0) !== (q.bulge || 0)) bent.push(i);
+    if ((p.radius || 0) !== (q.radius || 0)) curved.push(i);
   });
+  if (curved.length && !moved.length) return curved.length === 1 ? coordWords(`${pointWords(curved[0])} of ${name}`, 'radius', b[curved[0]].radius || 0, a[curved[0]].radius || 0) : `Changed ${curved.length} curves of ${name}`;
   if (bent.length && !moved.length && !levelled.length) return `Changed ${plural(bent.length, 'arc')} of ${name}`;
   if (moved.length === 1 && !levelled.length) return moveWords(`${pointWords(moved[0])} of ${name}`, a[moved[0]], b[moved[0]]);
   if (!moved.length && levelled.length === 1) return levelWords(`${pointWords(levelled[0])} of ${name}`, b[levelled[0]].z, a[levelled[0]].z);
@@ -549,7 +561,21 @@ function pointsWords(name, a, b) {
   if (!moved.length) return `Changed the elevation of ${levelled.length} points of ${name}`;
   return `Moved ${plural(moved.length, 'point')} of ${name} and changed the elevation of ${levelled.length} more`;
 }
+/** What changed in a profile: its first and last PVIs, how many there are, or one of them. */
+function profileWords(name, was, value) {
+  const a = Array.isArray(was) ? was : [], b = Array.isArray(value) ? value : [];
+  if (!b.length) return `Took the profile of ${name} away`;
+  if (!a.length) return `Gave ${name} a profile with ${plural(b.length, 'PVI')}`;
+  if (a.length !== b.length) return b.length > a.length ? `Added ${plural(b.length - a.length, 'PVI')} to the profile of ${name}` : `Took ${plural(a.length - b.length, 'PVI')} out of the profile of ${name}`;
+  const at = a.map((p, i) => i).filter((i) => a[i].s !== b[i].s || a[i].z !== b[i].z || (a[i].length || 0) !== (b[i].length || 0));
+  if (at.length !== 1) return `Changed ${at.length} PVIs of the profile of ${name}`;
+  const p = a[at[0]], q = b[at[0]], who = `PVI ${at[0] + 1} of ${name}`;
+  if (p.s === q.s && p.z === q.z) return q.length ? `Vertical curve at ${who} set to ${ft(q.length)} ft (${p.length ? `was ${ft(p.length)} ft` : 'had none'})` : `Took the vertical curve at ${who} away`;
+  if (p.s === q.s) return `Elevation of ${who} set to ${ft(q.z)} ft (was ${ft(p.z)} ft)`;
+  return `Moved ${who} to station ${stationText(q.s)}, elevation ${ft(q.z)} ft`;
+}
 function fieldWords(name, field, was, value) {
+  if (field.type === 'profile') return profileWords(name, was, value);
   if (field.type === 'points') return pointsWords(name, was, value);
   if (field.type === 'point') return moveWords(name, was, value);
   if (field.type === 'bool') return field.words ? `${field.words[String(value)]} ${name}` : `${field.label} of ${name} set to ${value ? 'yes' : 'no'}`;
@@ -594,7 +620,7 @@ export function objectOpWords(doc, op) {
       if (op.path === 'name') return `Renamed ${op.was} to "${op.value}"`;
       if (op.path === 'layer') return layerWords(name, op.value);
       const kind = obj ? kindOf(obj) : kindOfId(op.object);
-      let m = /^([A-Za-z]+)\.(\d+)\.([xyz]|bulge)$/.exec(op.path);
+      let m = /^([A-Za-z]+)\.(\d+)\.([xyz]|bulge|radius)$/.exec(op.path);
       if (m) return coordWords(`${pointWords(Number(m[2]))} of ${name}`, m[3], op.value, op.was);
       m = /^([A-Za-z]+)\.(\d+)$/.exec(op.path);
       if (m) return moveWords(`${pointWords(Number(m[2]))} of ${name}`, op.was, op.value);

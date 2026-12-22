@@ -1,11 +1,13 @@
 // The Checks tab of the Panorama window: one row per check with its status icon, title, value, limit, the plain-word
 // explanation and the fix; the engine's notes (warnings and information, such as a corner built tighter or an island
 // built longer) show under their row; a caret opens every line. Clicking a row zooms to the check's `where` and
-// highlights it in the drawing. Rows are kept by check id and only changed cells are written, so it follows a drag live.
+// highlights it in the drawing. Below the roundabout's checks each alignment has a row of its own, held to its design
+// speed (engine/road-checks.js). Rows are kept by check id and only changed cells are written, so it follows a drag live.
 import { h, ico, setText, setAttr, setClass, keyed, whole, STATUS_WORD } from './dom.js';
+import { roadChecks } from '../engine/road-checks.js';
 
 // Units that count things: what none, one and several read as. Whole numbers, and no limit column (the limit is always none).
-const COUNTS = { problem: ['No problems', 'problem', 'problems'], warning: ['No warnings', 'warning', 'warnings'], broken: ['All kept', 'broken', 'broken'] };
+const COUNTS = { problem: ['No problems', 'problem', 'problems'], warning: ['No warnings', 'warning', 'warnings'], broken: ['All kept', 'broken', 'broken'], 'to fix': ['Nothing to fix', 'to fix', 'to fix'] };
 COUNTS.problems = COUNTS.problem; COUNTS.warnings = COUNTS.warning;
 export const isCount = (unit) => Object.hasOwn(COUNTS, unit || '');
 
@@ -108,9 +110,10 @@ export function createChecksView(app, body) {
       if (!result) return;
       banner.hidden = result.ok;
       if (!result.ok) setText(banner, `The shape cannot be built: ${result.problems[0] || ''} The drawing shows the last shape that could be built, dimmed.`);
-      keyed(list, result.checks, (c) => c.id, make, update);
+      const checks = [...result.checks, ...roadChecks(st.project.objects, st.project.rules)];
+      keyed(list, checks, (c) => c.id, make, update);
       // A check that has just turned red is brought into view (a drag can turn one red below the rows on show).
-      const fails = new Set(result.checks.filter((c) => c.status === 'fail').map((c) => c.id));
+      const fails = new Set(checks.filter((c) => c.status === 'fail').map((c) => c.id));
       const fresh = [...fails].find((id) => !lastFails.has(id));
       lastFails = fails;
       if (fresh) {

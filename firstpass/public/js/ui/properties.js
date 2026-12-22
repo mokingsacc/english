@@ -72,7 +72,7 @@ export function createProperties(app, body) {
         current: () => app.objects(),
         layers: layersOf(st.project).map((l) => l.name),
         shapeOf: (o) => app.shapes.entry(o).shape,
-        vertex, epsg: st.project.epsg,
+        vertex, epsg: st.project.epsg, rules: st.project.rules,
       });
       return { kind, rows: spec.rows, key: spec.key };
     }

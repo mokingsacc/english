@@ -50,8 +50,8 @@ export function pointCount(obj) {
 /**
  * One object for Claude: {id, kind, name, type, layer, ...its fields, counts?, box, measures, contours?}. type: what the CAD
  * original calls it. A list of points is left out
- * unless points is true (then each point is [x, y, z], with its bulge fourth where an arc starts: the shortest form the
- * changes also take); counts gives its length.
+ * unless points is true (then each point is [x, y, z], with a fourth number where it has one, the bulge of an arc that
+ * starts there or the radius of an alignment's curve: the shortest form the changes also take); counts gives its length.
  * A long list comes in parts: from (counting from 0, as paths do) and count pick the points given; a part says where it
  * starts (points_from) and where the next starts (points_next, left out after the last).
  * shape and measures: worked out here unless given, so a surface is triangulated once for both.
@@ -70,7 +70,7 @@ export function objectView(obj, { points = false, from = 0, count = Infinity, sh
     if (f.type === 'points') {
       counts[f.path] = Array.isArray(v) ? v.length : 0;
       longest = Math.max(longest, counts[f.path]);
-      if (points && Array.isArray(v)) out[f.path] = v.slice(from, from + count).map(p => (p.bulge ? [p.x, p.y, p.z, p.bulge] : [p.x, p.y, p.z]));
+      if (points && Array.isArray(v)) out[f.path] = v.slice(from, from + count).map(p => (p.bulge || p.radius ? [p.x, p.y, p.z, p.bulge || p.radius] : [p.x, p.y, p.z]));
     } else if (v !== undefined) out[f.path] = v;
   }
   if (points && (from > 0 || longest > from + count)) {

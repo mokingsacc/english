@@ -3,6 +3,7 @@
 //   AREA (AA)   the area and perimeter of points she clicks, of objects, or of several added and taken away
 //   LIST (LI)   everything about the objects picked        ID   the coordinates of a point        UNITS
 import { propsOf, typeNameOf, measuresOf, segmentsOf } from '../engine/objects.js';
+import { stationText } from '../engine/alignment.js';
 import { layerOf, layerNamed, colorName } from '../engine/layers.js';
 import { segLength } from '../engine/curves.js';
 import { quadrant } from '../engine/format.js';
@@ -132,6 +133,10 @@ const list = {
       const pts = Array.isArray(o.points) ? o.points : [];
       if (o.kind === 'line') pts.slice(0, 200).forEach((p, i) => ctx.echo(`     at point ${i + 1}  X= ${f4(p.x)}  Y= ${f4(p.y)}${fin(p.z) ? `  Z= ${f4(p.z)}` : ''}${p.bulge ? `  bulge ${p.bulge}` : ''}`));
       if (o.kind === 'line' && pts.length > 200) ctx.echo(`     and ${pts.length - 200} more points`);
+      if (o.kind === 'alignment') {
+        pts.forEach((p, i) => ctx.echo(`     PI ${i + 1}  X= ${f4(p.x)}  Y= ${f4(p.y)}${p.radius ? `  radius ${f4(p.radius)}` : ''}`));
+        o.profile.forEach((p, i) => ctx.echo(`     PVI ${i + 1}  station ${stationText(p.s)}  elevation ${f4(p.z)}${p.length ? `  curve ${f4(p.length)}` : ''}`));
+      }
     }
     if (set.objects.length > 50) ctx.echo(`and ${set.objects.length - 50} more objects.`);
   },

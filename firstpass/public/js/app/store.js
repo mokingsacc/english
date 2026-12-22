@@ -21,6 +21,7 @@ export function initialState() {
     layersOff: OFF_AT_FIRST,   // the names of the layers she turned off in this drawing (draw/layer-view.js)
     layer: null,               // the layer new lines, arcs, circles and texts go on; null: each kind's own
     mark: null,             // the place of a polyline's vertex that Properties is on
+    road: null,             // the place along a road the Profile window is at: { x, y, dir }
     moments: firstMoments(),   // the design as it was at the moments a change is measured from (app/moments.js)
     turns: null,            // the truck turns on show, by key (engine/roundabout/turn-shapes.js turnKey); null: the tightest of each truck
     toggles: { grid: false, snap: false, ortho: false, polar: true, osnap: true, dyn: true },
