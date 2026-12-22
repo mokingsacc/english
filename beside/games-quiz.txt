@@ -2,7 +2,7 @@
 # Most are from The Trivia API (the-trivia-api.com), licence CC BY-NC 4.0. Changed: chosen, sorted, shortened, reworded, British spelling. The rest are our own.
 # New questions go at the end only, so the places in the list stay the same. Start a new set number if that is ever broken.
 # set 1
-00|In which country would you find the city of Saint Petersburg?|Russia|Bosnia & Herzegovina|Greece|Sweden|
+00|In which country would you find the city of Saint Petersburg?|Russia|Bosnia and Herzegovina|Greece|Sweden|
 00|What is the highest mountain in the UK?|Ben Nevis|Mount Snowdon|Scafell Pike|Carrantouhill|Ben Nevis stands 1,345 metres above sea level, and its summit is often cloud-covered.
 00|Which of these US states does NOT have access to the sea?|Arizona|Oregon|Georgia|Maine|Arizona is landlocked. Oregon borders the Pacific, while Georgia and Maine have Atlantic coastlines.
 00|In which British city is the Royal Mile?|Edinburgh|London|Bath|Norwich|
@@ -49,7 +49,7 @@
 00|Which part of London gives its name to the line at zero degrees longitude?|Greenwich|Richmond|Camden|Hampstead|You can stand with one foot on each side of it.
 00|Which country borders South Korea?|North Korea|Pakistan|Malaysia|China|
 00|Which city in Italy is served by the Leonardo da Vinci International Airport?|Rome|Milan|Florence|Naples|Rome's main airport is also commonly called Fiumicino Airport, after the town where it is located.
-00|What line divides Earth into the northern and southern hemispheres?|Equator|Arctic Circle|Equinox|Meridian|The Equator is defined as 0° latitude; meridians, by contrast, are lines of longitude.
+00|What line divides Earth into the northern and southern hemispheres?|Equator|Arctic Circle|Equinox|Meridian|The Equator is defined as 0 degrees latitude; meridians, by contrast, are lines of longitude.
 00|Which of these countries has white on its flag?|France|Gabon|Belgium|Lithuania|
 00|What is the largest city in the United Arab Emirates?|Dubai|Medina|Cairo|Doha|Dubai is also a major international hub for trade and tourism.
 00|Which steel arch structure, opened in 1932, is nicknamed 'the Coathanger'?|Sydney Harbour Bridge|Golden Gate Bridge|Tower Bridge|Brooklyn Bridge|
@@ -98,7 +98,7 @@
 01|What is the second-largest US state by area?|Texas|California|Florida|Montana|Texas covers more than 268,000 square miles, making it larger than every state except Alaska.
 01|Which country is home to the Pantanal, the largest tropical wetland area in the world?|Brazil|The USA|The Republic of the Congo|India|The Pantanal also extends into Bolivia and Paraguay, but most of the wetland lies within Brazil.
 01|What small island is in the bay of Naples?|Capri|Sicily|Corsica|Crete|Capri is famed for the Blue Grotto, where sunlight gives the water a vivid blue glow.
-01|Which is the most populated state/territory in Australia?|New South Wales|Northern Territories|Western Australia|Tasmania|New South Wales includes Sydney, which is both Australia's largest city and the state capital.
+01|Which is the most populated state or territory in Australia?|New South Wales|Northern Territories|Western Australia|Tasmania|New South Wales includes Sydney, which is both Australia's largest city and the state capital.
 01|Which northern Italian city, home of Antonio Stradivari, is famed for violin making?|Cremona|Parma|Mantua|Verona|Cremona's traditional violin craftsmanship is recognised by UNESCO as intangible cultural heritage.
 01|In which African country is the city of Timbuktu?|Mali|Burkina Faso|Mauritania|Ivory Coast|
 01|Which river runs through Rome?|Tiber|Rubicon|Arno|Po|The Tiber empties into the Tyrrhenian Sea, and Ostia developed near its mouth as Rome's port.
@@ -174,7 +174,7 @@
 02|Which port of Sicily shares its name with a city in New York State?|Syracuse|Albany|Utica|Ithaca|
 02|Which of these colours would you find on the flag of Bolivia?|Red|Blue|Black|Maroon|Red forms the upper band of Bolivia's flag, above yellow and green.
 02|Which South Atlantic island group is often called the most remote inhabited place on Earth?|Tristan da Cunha|Saint Helena|Ascension Island|Pitcairn Islands|Tristan da Cunha is a British Overseas Territory, and its inhabited main island is volcanic.
-02|What's the most southerly of these cities?|Toronto|Bordeaux|Seattle|Budapest|Toronto is about 43.7° north, farther south than Bordeaux, Seattle, and Budapest, which all lie north of 44°N.
+02|What's the most southerly of these cities?|Toronto|Bordeaux|Seattle|Budapest|Toronto is farther south than Bordeaux, Seattle and Budapest, which all lie more than 44 degrees north.
 02|Which US state has the least rainfall?|Nevada|Arizona|Colorado|Alaska|
 02|Which Pacific island nation is the only country to lie in all four hemispheres?|Kiribati|Fiji|Tuvalu|Samoa|
 02|In which Asian country is the Hindu Kush mountain range?|Afghanistan|Iraq|Bangladesh|Sri Lanka|
@@ -195,7 +195,7 @@
 02|Which country has taken its name from a line of latitude?|Ecuador|Latvia|Liberia|Indonesia|Ecuador's name comes from the Spanish word for the equator, which crosses the country.
 02|Which hidden river gave its name to the London street of newspapers?|The Fleet|The Tyburn|The Lea|The Wandle|It still runs under Farringdon, out of sight.
 02|Where was one of the Pillars of Hercules located?|Gibraltar|Rhodes|Athens|Carthage|Gibraltar lies beside the Strait of Gibraltar, facing the North African coast across the water.
-02|Which is the largest state in India?|Rajasthan|Madhya Pradesh|Maharashtra|Uttar Pradesh|Rajasthan covers about 10% of India's land area, and its capital is Jaipur.
+02|Which is the largest state in India?|Rajasthan|Madhya Pradesh|Maharashtra|Uttar Pradesh|Rajasthan covers about 10 per cent of India's land area, and its capital is Jaipur.
 02|In which country would you find the Ancient City of Bagan?|Myanmar|Egypt|Italy|Tanzania|Myanmar's Bagan plain is famed for thousands of Buddhist temples and pagodas.
 02|What is the capital city of Saint Vincent and the Grenadines?|Kingstown|Yamoussoukro|Manama|Banjul|Kingstown is the country's largest city and its main port.
 02|Which French island lies southwest of Mauritius in the Indian Ocean?|Réunion|The Seychelles|The Bahamas|The Maldives|Réunion, a French overseas department, lies about 175 km southwest of Mauritius.
@@ -318,7 +318,7 @@
 11|Alexander the Great was king of which kingdom?|Macedon|Thrace|Epirus|Mycenae|
 11|Who made the first phone call to the moon?|Richard Nixon|John F Kennedy|Gerald Ford|Lyndon B Johnson|
 11|Which Whitehall monument in London is the focus of Britain's national Remembrance Sunday ceremony?|The Cenotaph|Marble Arch|Nelson's Column|Wellington Arch|
-11|What was the name of the son of Cleopatra & Julius Caesar?|Caesarion|Octavian|Augustus|Commodus|Caesarion was also known as Ptolemy XV and was presented by Cleopatra as Julius Caesar's heir.
+11|What was the name of the son of Cleopatra and Julius Caesar?|Caesarion|Octavian|Augustus|Commodus|Caesarion was also known as Ptolemy XV and was presented by Cleopatra as Julius Caesar's heir.
 11|In which war did Florence Nightingale earn her reputation?|The Crimean War|World War II|The Vietnam War|The Hundred Years War|
 11|Which Nordic country is home to Nokia, which began as a paper mill in 1865?|Finland|Sweden|Norway|Denmark|
 11|Which Victorian engineer designed the Great Western Railway?|Isambard Kingdom Brunel|Robert Stephenson|Thomas Telford|Joseph Bazalgette|
@@ -356,7 +356,7 @@
 11|Which US president won the Nobel Peace Prize less than a year into his first term?|Barack Obama|Jimmy Carter|Bill Clinton|Woodrow Wilson|
 11|Which Roman emperor followed Claudius?|Nero|Augustus|Justinian|Hadrian|Nero was the last emperor of the Julio-Claudian dynasty, which began with Augustus.
 11|Southern Rhodesia became what country in 1980?|Zimbabwe|Pakistan|Kenya|Panama|
-11|Which American showman founded a circus billed as 'The Greatest Show on Earth'?|P. T. Barnum|Buffalo Bill Cody|John Ringling|Harry Houdini|P. T. Barnum's name later became part of the Barnum & Bailey Circus after he joined forces with James Bailey.
+11|Which American showman founded a circus billed as 'The Greatest Show on Earth'?|P. T. Barnum|Buffalo Bill Cody|John Ringling|Harry Houdini|P. T. Barnum's name later became part of the Barnum and Bailey Circus after he joined forces with James Bailey.
 11|Which British suffragette founded the Women's Social and Political Union in 1903?|Emmeline Pankhurst|Millicent Fawcett|Emily Davison|Elizabeth Garrett Anderson|
 11|What was the term used for a pirate who was licenced by the crown to capture enemy ships and cargo?|A privateer|A smuggler|A mutineer|A sea wolf|
 11|Which new country was formed in 1971 at the end of a conflict between Pakistan and India?|Bangladesh|Sri Lanka|Bhutan|Pakistan|
@@ -467,7 +467,7 @@
 20|Which fingerlike projection is attached to the large intestine?|Appendix|Bowel|Spleen|Pancreas|The appendix is a small pouch connected to the caecum; inflammation of it is called appendicitis.
 20|Which of these dog breeds is the smallest?|Chihuahua|Dachshund|Papillon|Pomeranian|
 20|What country sent the first human to outer space?|Soviet Union|China|USA|Mexico|
-20|What is the square root of 144?|12|11|13|14|A square root is a number that, multiplied by itself, gives the original value; 12 × 12 = 144.
+20|What is the square root of 144?|12|11|13|14|A square root is a number that, multiplied by itself, gives the original value, and 12 times 12 is 144.
 20|What term is used for someone who studies physics?|Physicist|Physician|Physiatrist|Physicalist|A physicist investigates matter, energy, motion, and forces; a physician practices medicine.
 20|What is the only group of birds that can fly backwards?|Hummingbirds|Kiwis|Storks|Parrots|
 20|What is used by submarines to observe the surface from a concealed position?|Periscope|Episcope|Stroboscope|Stethoscope|A periscope redirects light, letting someone see over an obstruction while staying concealed.
@@ -489,7 +489,7 @@
 20|What bird lays the largest eggs?|Ostrich|Blackbird|Penguin|Flamingo|An ostrich egg can weigh about 1.4 kilograms, roughly as much as two dozen chicken eggs.
 20|When referring to an ecosystem, what word is often paired with "Flora" to refer to the animals?|Fauna|Mammalia|Carnivora|Aquatica|
 20|Which armoured mammal is native to the Americas?|Armadillo|Pangolin|Hedgehog|Sloth|Armadillos have bony plates beneath their skin that form a protective covering.
-20|What paper size measures 210 mm × 297 mm?|A4|A3|A5|A2|A4 belongs to ISO 216's A series, whose sheets keep the same proportions when each size is halved.
+20|What paper size measures 210 by 297 millimetres?|A4|A3|A5|A2|A4 belongs to ISO 216's A series, whose sheets keep the same proportions when each size is halved.
 20|Which great ape, along with the chimpanzee, is the closest living relative of humans?|Bonobo|Gorilla|Orangutan|Gibbon|Bonobos live in the wild only in the Democratic Republic of the Congo, south of the Congo River.
 20|What is the word for a young goose?|A Gosling|A Caterpillar|A Joey|A Cub|
 20|What is the name for a piece of glass that separates light into the visible spectrum?|Prism|Lens|Polarizer|Funnel|
@@ -513,7 +513,7 @@
 20|The cranium, which encloses the brain, is part of which larger bony structure?|Skull|Pelvis|Spine|Ribcage|The skull includes both the cranium, which protects the brain, and the facial bones.
 20|What term applies to space devoid of matter?|Vacuum|Dark Matter|Black Hole|White Hole|
 20|Which organs do most fish use to breathe underwater?|Gills|Lungs|Fins|Scales|Fish gills extract dissolved oxygen from water passing over them.
-20|What can we measure with a protractor?|Angles|Pressure|Speed|Force|Angles are measured in degrees; a standard school protractor is marked from 0° to 180°.
+20|What can we measure with a protractor?|Angles|Pressure|Speed|Force|Angles are measured in degrees; a standard school protractor is marked from 0 to 180 degrees.
 20|Who is considered the inventor of the first commercially practical light bulb?|Thomas Edison|Rudolf Diesel|John Fowler|Johannes Gutenberg|
 20|Which of these plants is carnivorous?|Venus flytrap|Alder|Nightshade|Cabbage|The Venus flytrap digests captured insects to supplement nutrients from the poor soil where it grows.
 20|Who wrote 'A Brief History of Time'?|Stephen Hawking|Albert Einstein|Richard Feynman|Charles Darwin|Stephen Hawking's popular science book explores the Big Bang, black holes, and the nature of time.
@@ -601,7 +601,7 @@
 21|Which animal sheds its antlers each year?|Elk|Mountain gazelle|Alpine ibex|Goat|Elk shed and regrow their antlers each year; unlike permanent horns, antlers are made of bone.
 21|Admiral and Monarch belong to which group of animals?|Butterflies|Bears|Seals|Penguins|Admiral and monarch are both names of butterfly types; monarchs are especially known for their long migrations.
 21|In modern non-rigid airships, what gas replaced the explosive hydrogen gas used in past airships?|Helium|Nitrogen|Oxygen|Carbon dioxide|Helium is nonflammable, making it much safer than hydrogen for airships, though it provides slightly less lift.
-21|What is the average body temperature of humans?|37 °C|35 °C|33 °C|39 °C|
+21|What is the average body temperature of humans, in degrees Celsius?|37|35|33|39|
 21|What would you call a male bee?|A Drone|A Buck|A Jack|A Boar|A drone is a male honeybee. Unlike worker bees, drones do not gather pollen or have stingers.
 21|Which instrument measures atmospheric pressure?|Barometer|Hygrometer|Thermometer|Anemometer|
 21|What part of the body is the sclera a part of?|The eyeball|The ear|The brain|The skeleton|
@@ -628,7 +628,7 @@
 22|What is a word for a castrated ram?|Wether|Tup|Hogget|Teg|A tup is an intact male sheep, while a wether has been castrated.
 22|With what body part is otology involved?|Ear|Nose|Mouth|Eyes|The ear is the focus of otology, a branch of otolaryngology, which also covers the nose and throat.
 22|What is the word for a group of badgers?|A cete|A murmuration|A yoke|An unkindness|
-22|Which metallic element makes up about 8% of the Earth's crust by mass?|Aluminium|Iron|Calcium|Sodium|Aluminium is the most abundant metal in Earth's crust and is commonly extracted from bauxite ore.
+22|Which metallic element makes up about 8 per cent of the Earth's crust by mass?|Aluminium|Iron|Calcium|Sodium|Aluminium is the most abundant metal in Earth's crust and is commonly extracted from bauxite ore.
 22|In computer networking, what does DNS stand for?|Domain Name System|Data Network Server|Dynamic Network System|Data Name System|The Domain Name System translates website addresses into IP addresses that computers use to route traffic.
 22|What unit was used to measure the strength of early lasers?|Gillettes|Remingtons|Wahls|Brauns|
 22|Which order of insects is called Lepidoptera?|Butterflies and moths|Beetles|Dragonflies|Bees and wasps|
@@ -685,7 +685,7 @@
 30|What is the name of the Rowan Atkinson character who calls his teddy bear and best friend "Teddy"?|Mr. Bean|Teddy Ruxpin|Paddington Bear|Cornelius Fudge|
 30|Which English singer-songwriter released the song 'Rocket Man'?|Elton John|Rod Stewart|Sting|Phil Collins|
 30|Which actor played Chandler Bing in "Friends"?|Matthew Perry|Matt LeBlanc|David Schwimmer|Hank Azaria|Matthew Perry starred as Oscar Madison opposite Thomas Lennon in the sitcom The Odd Couple.
-30|Which English singer-songwriter released the studio album '÷'?|Ed Sheeran|Mika|Morrissey|Dido|Ed Sheeran's album title is read as "Divide," continuing his arithmetic-themed titles after "+" and "×."
+30|Which English singer-songwriter named albums after plus, multiply and divide signs?|Ed Sheeran|Mika|Morrissey|Dido|The one named after the divide sign came out in 2017.
 30|What colour are Smurfs?|Blue|Green|Yellow|Red|
 30|What was Elvis Presley's wife's name?|Priscilla|Francesca|Lisa Marie|Gladys|
 30|Which Swedish pop group released the song 'Money, Money, Money'?|ABBA|In Flames|HammerFall|Katatonia|ABBA included "Money, Money, Money" on their 1976 album Arrival.
@@ -696,7 +696,7 @@
 30|Which band was Emma Bunton a member of?|Spice Girls|Pussycat Dolls|Girls Aloud|ABBA|The Spice Girls' 1996 debut single, "Wannabe," became their signature hit, and Bunton performed as Baby Spice.
 30|Which of the following brass instruments is the largest in physical size?|Tuba|Cornet|Baritone|French horn|The tuba produces the lowest notes in the brass family and is built with a large, coiled body and broad bell.
 30|What type of instrument is a cowbell?|Percussion|Woodwind|Brass|Stringed|A cowbell is a percussion instrument because it produces sound when struck, often with a stick or beater.
-30|Which band did Paul McCartney belong to?|The Beatles|The Rolling Stones|Oasis|Simon & Garfunkel|
+30|Which band did Paul McCartney belong to?|The Beatles|The Rolling Stones|Oasis|Simon and Garfunkel|
 30|Which of these is a stringed instrument?|Fiddle|Maraca|Gong|Bugle|
 30|Which actor originally played the role of Han Solo in Star Wars?|Harrison Ford|Mark Hamill|Brad Pitt|Pedro Pascal|Harrison Ford returned as Han Solo in Star Wars: The Force Awakens, decades after first playing the character.
 30|What is the title of the Beyoncé song with the line 'put a ring on it'?|Single Ladies|Crazy in Love|Irreplaceable|Formation|
@@ -742,7 +742,7 @@
 30|Which actor plays the role of Nick Fury in the Marvel Cinematic Universe?|Samuel L. Jackson|Paul Rudd|Clark Gregg|Tom Hiddleston|
 30|Which popular '90s show featured the character of Ross Geller?|Friends|Seinfeld|The Simpsons|Frasier|Friends ran for ten seasons, and Ross Geller was played by David Schwimmer.
 30|Which American rock band released the song 'Smells Like Teen Spirit'?|Nirvana|Pearl Jam|Soundgarden|Stone Temple Pilots|Nirvana's song was the lead single from Nevermind, the album that helped bring grunge into the mainstream.
-30|In which iconic '90s film did Leonardo DiCaprio play the role of Jack Dawson?|Titanic|Romeo + Juliet|The Beach|The Great Gatsby|Titanic won 11 Academy Awards, tying the record then held by Ben-Hur.
+30|In which iconic '90s film did Leonardo DiCaprio play the role of Jack Dawson?|Titanic|Romeo and Juliet|The Beach|The Great Gatsby|Titanic won 11 Academy Awards, tying the record then held by Ben-Hur.
 30|'Barbie Girl' was a 1997 hit for which band?|Aqua|Nena|Frankie Goes to Hollywood|OMC|'Barbie Girl' was released by Danish-Norwegian group Aqua in 1997.
 30|How many strings does a violin have?|Four|Five|Six|Three|They are tuned to G, D, A and E.
 30|Which Disney film features the song 'Can You Feel The Love Tonight', written by Elton John and Tim Rice?|The Lion King|Aladdin|Beauty and the Beast|Mulan|
@@ -766,14 +766,14 @@
 31|What film was co-written by Matt Damon and Ben Affleck?|Good Will Hunting|The Bourne Identity|The Departed|Argo|Good Will Hunting won Matt Damon and Ben Affleck the Academy Award for Best Original Screenplay.
 31|Which Disney villainess is the subject of a song with the line "If she doesn't scare you, no evil thing will"?|Cruella de Vil|Maleficent|Ursula|Scar|
 31|In which band does Adam Clayton play bass guitar?|U2|Simple Minds|The Cure|Duran Duran|U2 formed in Dublin in 1976 after Larry Mullen Jr. posted a notice at his school seeking musicians.
-31|In which year was WALL·E first released in the cinema?|2008|2004|2006|2010|WALL·E was Pixar's ninth feature-length film, following Ratatouille.
+31|In which year was WALL-E first released in the cinema?|2008|2004|2006|2010|WALL-E was Pixar's ninth feature-length film, following Ratatouille.
 31|What does LL Cool J.'s name stand for?|Ladies Love Cool James|Live Laugh Cool Jokes|Little Lean Cool Jams|Look Look Cool Jives|LL Cool J stands for Ladies Love Cool James. The rapper's birth name is James Todd Smith.
-31|Which actor has starred in films including The Matrix and Bram Stoker's Dracula?|Keanu Reeves|Christian Bale|Gérard Depardieu|Shah Rukh Khan|Keanu Reeves also became widely known as Ted in the Bill & Ted films.
+31|Which actor has starred in films including The Matrix and Bram Stoker's Dracula?|Keanu Reeves|Christian Bale|Gérard Depardieu|Shah Rukh Khan|Keanu Reeves also became widely known as Ted in the Bill and Ted films.
 31|Which musician released 'Your Song'?|Elton John|Rod Stewart|Sting|Phil Collins|
 31|Which Japanese director made the 1954 film Seven Samurai?|Akira Kurosawa|Yasujiro Ozu|Kenji Mizoguchi|Hayao Miyazaki|Akira Kurosawa's Seven Samurai later inspired the Western The Magnificent Seven.
 31|What is the name of Bambi's rabbit friend?|Thumper|Flower|Faline|Ronno|Thumper is named for his habit of pounding one hind foot against the ground.
 31|Which instrument did Miles Davis play?|Trumpet|Saxophone|Piano|Double bass|
-31|'Mambo No. 5 (A Little Bit Of...)' was a one hit wonder in 1999 by which artist?|Lou Bega|Rockwell|K-Ci & JoJo|Big Country|Lou Bega's hit reworked Pérez Prado's 1949 instrumental mambo, adding lyrics and a pop arrangement.
+31|'Mambo No. 5 (A Little Bit Of...)' was a one hit wonder in 1999 by which artist?|Lou Bega|Rockwell|K-Ci and JoJo|Big Country|Lou Bega's hit reworked Pérez Prado's 1949 instrumental mambo, adding lyrics and a pop arrangement.
 31|Whose ballet music includes Petrushka and The Rite of Spring?|Stravinsky|Tchaikovsky|Prokofiev|Debussy|
 31|Who performed the theme song to the James Bond film Diamonds Are Forever?|Shirley Bassey|Wings|Gladys Knight|Billie Eilish|
 31|Which Christmas film features a must-have toy called 'Turbo Man'?|Jingle All The Way|The Santa Clause|Home Alone|Elf|Jingle All the Way stars Arnold Schwarzenegger and Sinbad as fathers competing to get the same toy.
@@ -783,7 +783,7 @@
 31|Which blues musician's 1950 song 'Rollin' Stone' gave the Rolling Stones their name?|Muddy Waters|Howlin' Wolf|Robert Johnson|B.B. King|Muddy Waters helped shape electric Chicago blues and influenced generations of rock musicians.
 31|What sports icon did Will Smith portray to receive an Oscar nomination in 2002?|Muhammad Ali|Michael Jordan|Tiger Woods|Kobe Bryant|
 31|Who played the title role in the 1989 film "Batman"?|Michael Keaton|Christian Bale|George Clooney|Val Kilmer|Michael Keaton reprised the role in Batman Returns, the 1992 sequel directed by Tim Burton.
-31|Which American music duo released the studio album 'Bridge over Troubled Water'?|Simon & Garfunkel|The Everly Brothers|The Righteous Brothers|Hall & Oates|Simon & Garfunkel's 1970 album won the Grammy for Album of the Year.
+31|Which American music duo released the studio album 'Bridge over Troubled Water'?|Simon and Garfunkel|The Everly Brothers|The Righteous Brothers|Hall and Oates|Simon and Garfunkel's 1970 album won the Grammy for Album of the Year.
 31|Who won the Best Actress Oscar for playing Elizabeth II in 'The Queen'?|Helen Mirren|Penélope Cruz|Judi Dench|Meryl Streep|
 31|Who won the Best Actress Oscar for playing June Carter in Walk the Line?|Reese Witherspoon|Judi Dench|Felicity Huffman|Keira Knightley|
 31|Which musical genre is widely considered a direct predecessor of rock and roll?|Rhythm and blues|Bossa nova|Polka|Classical music|
@@ -841,10 +841,10 @@
 31|In which year was Saving Private Ryan released?|1998|1989|1992|1995|
 31|Which composer wrote the operas 'Tannhäuser' and 'Tristan und Isolde'?|Wagner|Verdi|Puccini|Strauss|Wagner's music dramas use recurring leitmotifs: musical themes associated with characters, places, or ideas.
 31|Which film contains the character 'Raymond Babbitt'?|Rain Man|The Godfather|The 400 Blows|Fast Times at Ridgemont High|Rain Man earned Dustin Hoffman the Academy Award for Best Actor and also won Best Picture.
-31|Which American alternative rock band released the song 'Losing My Religion'?|R.E.M.|Counting Crows|Gin Blossoms|Hootie & the Blowfish|
+31|Which American alternative rock band released the song 'Losing My Religion'?|R.E.M.|Counting Crows|Gin Blossoms|Hootie and the Blowfish|
 31|Who had their first US number one hit with the song "Wannabe" in 1997?|The Spice Girls|Backstreet Boys|NSYNC|Destiny's Child|
 32|In which comedy film does Aretha Franklin play the owner of a soul food restaurant?|The Blues Brothers|Sister Act|National Lampoon's Vacation|Animal House|
-32|Which song was originally recorded by The Beatles and was later covered by Stevie Wonder?|We Can Work It Out|American Woman|Gloria|Woodstock|Stevie Wonder included his version on his 1970 album Signed, Sealed & Delivered.
+32|Which song was originally recorded by The Beatles and was later covered by Stevie Wonder?|We Can Work It Out|American Woman|Gloria|Woodstock|Stevie Wonder included his version on his 1970 album Signed, Sealed and Delivered.
 32|Which actor has featured in both The Big Lebowski and Transformers?|John Turturro|Jean-Claude Van Damme|Pierce Brosnan|Russell Crowe|
 32|Which actor played the role of Detective Virgil Tibbs in In the Heat of the Night?|Sidney Poitier|Dustin Hoffman|Anthony Perkins|Anthony Hopkins|Sidney Poitier reprised Virgil Tibbs in two sequels: They Call Me Mister Tibbs! and The Organization.
 32|Which boy band released the 1992 album 'Walthamstow'?|East 17|Take That|New Kids on the Block|Boyz II Men|East 17 took its name from the postal district covering Walthamstow, where the group formed.
@@ -857,7 +857,7 @@
 32|Which singer began his career in the Moonglows with Harvey Fuqua, brother-in-law of Motown founder Berry Gordy?|Marvin Gaye|Bill Withers|James Brown|Luther Vandross|
 32|'Somebody's Watching Me' was a one hit wonder in 1984 by which artist?|Rockwell|The Verve|Big Country|Deee-Lite|Rockwell was the stage name of Kennedy Gordy; Michael Jackson sang backing vocals on the track.
 32|Which film contains the character 'J. J. Hunsecker'?|Sweet Smell of Success|Network|It's A Wonderful Life|The Shining|
-32|'You Gotta Be' was a one hit wonder in 1995 by which artist?|Des'ree|Gary Numan|Edwyn Collins|Brownsville Station|Des'ree is a British singer-songwriter; "I'm Kissing You" was featured in Baz Luhrmann's Romeo + Juliet.
+32|'You Gotta Be' was a one hit wonder in 1995 by which artist?|Des'ree|Gary Numan|Edwyn Collins|Brownsville Station|Des'ree is a British singer-songwriter; "I'm Kissing You" was featured in Baz Luhrmann's Romeo and Juliet.
 32|Who won the Best Supporting Actress Oscar for playing Velma Kelly in Chicago?|Catherine Zeta-Jones|Kathy Bates|Julianne Moore|Queen Latifah|Catherine Zeta-Jones won the film's only acting Oscar; Chicago also won Best Picture.
 32|Which actor has featured in films including Harry Potter and the Philosopher's Stone and Gladiator?|Richard Harris|Sam Shepard|James Hong|Jon Bernthal|
 32|In which year was Lawrence of Arabia released?|1962|1950|1956|1968|Lawrence of Arabia was released in 1962 and won seven Academy Awards, including Best Picture and Best Director.
@@ -917,13 +917,13 @@
 40|What is the name of the miserly main character in A Christmas Carol?|Ebenezer Scrooge|Charles Dickens|Bob Cratchit|Uriah Heep|Ebenezer Scrooge's surname has become a common term for a miser.
 40|Which fairy tale is about a girl who goes to the woods to visit her grandmother?|Little Red Riding Hood|Cinderella|Rapunzel|Sleeping Beauty|
 40|In which book series does Professor Moriarty appear?|Sherlock Holmes|Harry Potter|The Lord of the Rings|Goosebumps|
-40|In which book series does 'Hermione Granger' appear?|Harry Potter|Goosebumps|Percy Jackson & the Olympians|Twilight|The Harry Potter series follows Harry's years at Hogwarts, where Hermione becomes a close friend and key ally.
+40|In which book series does 'Hermione Granger' appear?|Harry Potter|Goosebumps|Percy Jackson and the Olympians|Twilight|The Harry Potter series follows Harry's years at Hogwarts, where Hermione becomes a close friend and key ally.
 40|Which bear lives in the Hundred Acre Wood?|Winnie-the-Pooh|Paddington|Baloo|Rupert|
 40|What is the title of the final book of the New Testament?|Revelation|Acts|Hebrews|Psalms|
 40|What was Little Miss Muffet eating when the spider sat down beside her?|Curds and Whey|Bread and Butter|Neaps and Tatties|Apples and Pears|Curds are the solid part of curdled milk, while whey is the liquid that separates from it.
 40|Which author wrote 'King Lear'?|William Shakespeare|Arthur C. Clarke|Isaac Newton|Enid Blyton|
 40|If you mix yellow and blue paint together, what colour do you get?|Green|Brown|Purple|Orange|
-40|In which book series does 'Prince Caspian' appear?|The Chronicles of Narnia|Voyages Extraordinaires|Harry Potter|Percy Jackson & the Olympians|
+40|In which book series does 'Prince Caspian' appear?|The Chronicles of Narnia|Voyages Extraordinaires|Harry Potter|Percy Jackson and the Olympians|
 40|What household objects did Sleeping Beauty's parents try to have burned?|Spinning wheels|Candles|Pillows|Dolls|
 40|What nursery rhyme includes a cow jumping over the moon?|Hey Diddle Diddle|Humpty Dumpty|Mary Had a Little Lamb|Baa Baa Black Sheep|
 40|Who loses a glass slipper at a royal ball?|Cinderella|Snow White|Sleeping Beauty|Rapunzel|Cinderella's name is linked to the ashes she was made to sit among while doing household chores.
@@ -933,13 +933,13 @@
 40|Which book contains the character 'Big Brother'?|1984|Parade's End|The Age of Innocence|Howards End|
 40|Which artist painted "The Last Supper"?|Leonardo da Vinci|Salvador Dalí|Sandro Botticelli|Vincent van Gogh|Leonardo da Vinci painted The Last Supper on the wall of a refectory at Santa Maria delle Grazie in Milan.
 40|What is the name of the comic book company whose comics feature Spider-Man?|Marvel|Wonder|DC|Image|
-40|What Italian city is the setting for the opening of 'Romeo & Juliet'?|Verona|Venice|Florence|Rome|Verona is a real city in northern Italy; Shakespeare also set The Two Gentlemen of Verona there.
+40|What Italian city is the setting for the opening of 'Romeo and Juliet'?|Verona|Venice|Florence|Rome|Verona is a real city in northern Italy; Shakespeare also set The Two Gentlemen of Verona there.
 40|In which book series does 'Edward Cullen' appear?|Twilight|Harry Potter|The Hunger Games|The Chronicles of Narnia|Twilight is Stephenie Meyer's young-adult series, which began with a novel of the same name.
 40|What nursery rhyme is about a pair who climbed a hill?|Jack and Jill|Hey Diddle Diddle|Mary Had a Little Lamb|Humpty Dumpty|
 40|Which fairy tale character falls asleep for a hundred years after pricking her finger?|Sleeping Beauty|Alice|Rapunzel|Snow White|
 40|Which book contains the character 'Toad'?|The Wind in the Willows|Tinker, Tailor, Soldier, Spy|The Sun Also Rises|The Big Sleep|
 40|Which of these is a play by Shakespeare?|Macbeth|Tristram Shandy|Twilight|Ivanhoe|Macbeth is one of Shakespeare's tragedies, inspired in part by the story of a medieval Scottish king.
-40|In which book series would you find the character of 'Aslan'?|The Chronicles of Narnia|Percy Jackson & the Olympians|Divergent|The Hunger Games|The Chronicles of Narnia was written by C. S. Lewis, who made Aslan a central figure in its fantasy world.
+40|In which book series would you find the character of 'Aslan'?|The Chronicles of Narnia|Percy Jackson and the Olympians|Divergent|The Hunger Games|The Chronicles of Narnia was written by C. S. Lewis, who made Aslan a central figure in its fantasy world.
 40|In 'The Three Little Pigs', what did the straw house fail to withstand?|A wolf's breath|A dragon's fire|An earthquake|A flood|The wolf also blows down the stick house, but the brick house withstands his huffing and puffing.
 40|Who wrote the epic poem "The Iliad"?|Homer|Ovid|Plato|Heraclitus|
 40|In Harry Potter, what is the name of the magical sport that is played on broomsticks?|Quidditch|Rumple Grump|Twizzlesticks|Nimbrod|Quidditch matches use four balls, including the Golden Snitch, whose capture usually ends the game.
@@ -1026,7 +1026,7 @@
 41|Which author wrote 'Coraline'?|Neil Gaiman|Stephen King|H. P. Lovecraft|Douglas Adams|Neil Gaiman's dark fantasy novella was adapted into a stop-motion film directed by Henry Selick.
 41|Which author wrote 'Les Misérables'?|Victor Hugo|Alphonse Daudet|Jules Verne|Miguel de Cervantes|Victor Hugo was also a poet and playwright. Les Misérables was published in 1862.
 41|Which novel opens with the line: Last night I dreamt I went to Manderley again?|Rebecca|Jane Eyre|Wuthering Heights|Northanger Abbey|
-41|From which London railway station does Harry Potter catch the Hogwarts Express?|King's Cross|Waterloo|Charing Cross|Paddington|King's Cross is associated with the fictional Platform 9¾, which the books place between platforms 9 and 10.
+41|From which London railway station does Harry Potter catch the Hogwarts Express?|King's Cross|Waterloo|Charing Cross|Paddington|King's Cross is associated with a fictional platform that the books place between platforms 9 and 10.
 41|Kabuki theatre originated in which country?|Japan|China|Korea|Thailand|Kabuki originated in Japan and is known for elaborate costumes, dramatic makeup, and stylised acting.
 41|Which author wrote 'Wuthering Heights'?|Emily Brontë|Oscar Wilde|H. Rider Haggard|Percy Bysshe Shelley|Emily Brontë first published the novel under the pen name Ellis Bell.
 41|Which author wrote 'The Princess and the Pea'?|Hans Christian Andersen|Beatrix Potter|Søren Kierkegaard|Oscar Wilde|Hans Christian Andersen's tale first appeared in 1835 in a collection of fairy tales for children.
@@ -1089,7 +1089,7 @@
 42|In which book does 'Alonso Quijano' appear?|Don Quixote|The Diary of a Chambermaid|The Neverending Story|Orlando Furioso|
 42|Who wrote 'White Teeth'?|Zadie Smith|Monica Ali|Bernardine Evaristo|Andrea Levy|She wrote much of it while she was still a student.
 42|Which of these is NOT a work by Shakespeare?|Edward II|Romeo and Juliet|Hamlet|A Midsummer Night's Dream|Edward II is a history play by Christopher Marlowe, depicting the troubled reign of the medieval English king.
-42|Which artist painted "Dogs Playing Poker"?|Cassius Marcellus Coolidge|James Abbott McNeill Whistler|Edvard Munch|René Magritte|Cassius Marcellus Coolidge painted a series of 16 dog-themed works for the advertising firm Brown & Bigelow.
+42|Which artist painted "Dogs Playing Poker"?|Cassius Marcellus Coolidge|James Abbott McNeill Whistler|Edvard Munch|René Magritte|Cassius Marcellus Coolidge painted a series of 16 dog-themed works for the advertising firm Brown and Bigelow.
 42|Which author wrote 'Endgame'?|Samuel Beckett|Oscar Wilde|Nikolai Gogol|Jonathan Swift|Samuel Beckett first wrote Endgame in French as Fin de partie, then translated it into English himself.
 42|The painting "Luncheon of the Boating Party" by Pierre-Auguste Renoir is a part of which art movement?|Impressionism|Neoclassicism|Modernism|Crystal Cubism|
 42|Who designed the album sleeve for The Rolling Stones LP "Sticky Fingers"?|Andy Warhol|Salvador Dalí|John Lennon|David Bowie|Andy Warhol's original sleeve included a working zipper that revealed an image of underwear beneath.
@@ -1131,7 +1131,7 @@
 50|What sort of cheese would you grate over spaghetti?|Parmesan|Wensleydale|Stilton|Gorgonzola|
 50|Which item is NOT used for rhythmic gymnastics?|Crowbar|Rope|Hoop|Ribbon|A crowbar is a sturdy metal lever used for prying, not a rhythmic gymnastics apparatus.
 50|Which of these dishes isn't Italian?|Sashimi|Risotto|Pizza|Lasagne|Sashimi is a Japanese preparation of thinly sliced raw fish; unlike sushi, it is not defined by vinegared rice.
-50|Fish & Chips is a dish that is most associated with which part of the world?|England|Mexico|Philippines|Spain|
+50|Fish and Chips is a dish that is most associated with which part of the world?|England|Mexico|Philippines|Spain|
 50|What name is given to an Indian deep fried triangular pastry?|Samosa|Pakora|Curry|Bhaji|Samosas can also be filled with meat or other ingredients, and are popular across South Asia.
 50|Which of these fruits is a stone fruit?|Peach|Pineapple|Kiwi|Banana|A peach is a drupe, a fruit whose fleshy outer layer surrounds a hard structure enclosing the seed.
 50|On a dinner table, what item might be served in a 'boat'?|Gravy|Salt|Bread|Cheese|
@@ -1208,7 +1208,7 @@
 50|Which of these fruits is not a tropical fruit?|Apple|Mango|Papaya|Pineapple|Apple trees thrive in temperate climates, while mangoes, papayas, and pineapples are tropical fruits.
 51|With which sport is Margaret Smith Court associated?|Tennis|Rugby union|Volleyball|Snooker|Margaret Court is an Australian tennis player who won a record 24 Grand Slam singles titles.
 51|With which sport is Michael Johnson associated?|Athletics|Hockey|Table tennis|Gymnastics|
-51|What sport do the following terms belong to - "Hotdog & Bottom Turn"?|Surfing|Skateboarding|Skiing|Boxing|
+51|What sport do the following terms belong to - "Hotdog and Bottom Turn"?|Surfing|Skateboarding|Skiing|Boxing|
 51|Which US state is most associated with Chilli Con Carne?|Texas|Florida|California|Georgia|Texas-style chilli is often made without beans, emphasising meat and chile peppers.
 51|What is the name of the starchy 'cooking bananas' that can be sautéed and served as a side dish?|Plantain|Cassava|Guava|Durian|
 51|In cooking, what does the French term 'en croûte' mean?|Wrapped in pastry|Stuffed with meat|Eaten raw|Served with melted cheese|Beef Wellington is a classic example, with beef baked inside puff pastry.
