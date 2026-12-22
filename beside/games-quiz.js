@@ -110,7 +110,7 @@
       const d = now(); if (!d) return; const rows = d.h.slice().reverse(), line = (r) => (r === me ? 'You' : nm()) + ' ' + d.c[r][0] + ' of ' + d.c[r][1] + ' right';
       L.open('all', 'The last questions', [h('h3', {}, 'The last questions'), d.h.length ? h('p', {}, line(me) + '. ' + line(them) + '.') : null, rows.length ? h('ul', { class: 'gq-past' }, rows.filter((q) => Q[q[1]]).map((q) => h('li', { class: (q[2] === 0 ? 'yes ' : '') + q[0] }, face(q[0]), h('span', {}, Q[q[1]].q, h('b', {}, Q[q[1]].a[0]), q[2] ? h('small', {}, (q[0] === me ? 'You' : nm()) + ' said ' + Q[q[1]].a[q[2]]) : null)))) : h('p', {}, 'Nothing asked yet.'), credit(), h('div', { class: 'gm-lay-acts' }, big('Close', () => L.shut(), 'ghost'), !d.w && d.n ? A.sure('Give up', 'Give up? Tap again', () => { L.shut(); const e = now(); if (e && !e.w) A.send('quiz', { k: 'quit', id: e.id }, 'Gave up. You won at Six windows'); }) : null)]);
     }
-    const credit = () => h('small', { class: 'gq-by' }, 'Questions from The Trivia API, the-trivia-api.com, under CC BY-NC 4.0. Some are shortened or reworded.');
+    const credit = () => h('small', { class: 'gq-by' }, 'Most questions are from The Trivia API, the-trivia-api.com, under CC BY-NC 4.0, some of them shortened or reworded. The rest are our own.');
 
     // ----- everything as it stands -----
     function render(d, moving) {
