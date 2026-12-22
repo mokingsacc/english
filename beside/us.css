@@ -384,7 +384,8 @@ img.noimg{visibility:hidden}
 .ush-chip{min-height:44px;padding:0 16px;border-radius:22px;background:var(--fill);font:600 15px/20px var(--font-ui);transition:background-color var(--press)}
 .ush-chip[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .ush-pick{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:48px;font:var(--callout);color:var(--ink-2)}
-.ush-pick > input[type=range]{max-width:260px}
+.ush-pick > input[type=range]{min-width:0;flex:1;max-width:260px}
+.ush-pick > span:has(+ input[type=range]){flex:none}
 .ush-pick input:not([type=range],[type=checkbox]){min-height:48px;border:0;border-radius:16px;padding:0 14px;background:var(--fill);color:var(--ink);font:var(--callout)}
 .ush-when{font:var(--callout);color:var(--ink)}
 .ush-list{display:flex;flex-direction:column;gap:12px}
