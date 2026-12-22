@@ -159,20 +159,21 @@ export function pathLabel(name, arc) {
   return `${name} ${r}${v}`;
 }
 
-/** The radius and speed labels of every movement: one per fitted arc, the same words at the same place written once,
+/** The radius and speed labels of every movement (or of those in `only`, [{ movement, arc }]): one per fitted arc, the same words at the same place written once,
  * and a label that would sit on another moved down a line until it is clear. [{ text, x, y, movement, arc }] */
-export function pathLabels(result) {
-  const out = [];
-  const step = LABEL_HEIGHT * 1.5;
+export function pathLabels(result, height = LABEL_HEIGHT, only = null) {
+  const out = [], wanted = only && new Set(only.map((l) => `${l.movement}|${l.arc}`));
+  const step = height * 1.5;
   for (const m of result.movements || []) {
     if (!m.ok || !m.arcs) continue;
     for (const name of Object.keys(m.arcs).sort()) {
       const a = m.arcs[name];
+      if (wanted && !wanted.has(`${m.id}|${name}`)) continue;
       if (!a || !a.mid || !Number.isFinite(a.mid.x) || !Number.isFinite(a.mid.y)) continue;
       const text = pathLabel(name, a);
       if (out.some((l) => l.text === text && Math.hypot(l.ax - a.mid.x, l.ay - a.mid.y) < step)) continue;
       let y = a.mid.y;
-      while (out.some((l) => Math.abs(l.x - a.mid.x) < text.length * LABEL_HEIGHT * 0.8 && Math.abs(l.y - y) < step * 0.9)) y -= step;
+      while (out.some((l) => Math.abs(l.x - a.mid.x) < text.length * height * 0.8 && Math.abs(l.y - y) < step * 0.9)) y -= step;
       out.push({ text, x: a.mid.x, y, ax: a.mid.x, ay: a.mid.y, movement: m.id, arc: name });
     }
   }
@@ -265,7 +266,7 @@ export function objectEntities(objects, notes = null) {
  * The entities of the truck turns on show: the tracks of the tires, the tractor and trailer where it is tightest and a
  * line of text on the truck layer, and the two edges of the ground its body sweeps on the other. names: leg id to name.
  */
-export function truckEntities(turns, names = new Map()) {
+export function truckEntities(turns, names = new Map(), height = LABEL_HEIGHT) {
   const ents = [];
   const open = (layer, pts, turn, part) => { if (pts.length > 1) ents.push({ kind: 'LWPOLYLINE', layer, closed: false, from: 'truck', turn, part, verts: pts.map((p) => ({ x: p.x, y: p.y, bulge: 0 })) }); };
   for (const t of turns || []) {
@@ -279,15 +280,19 @@ export function truckEntities(turns, names = new Map()) {
     const who = (leg) => (names.get(leg) || leg).replace(/ leg$/i, '');
     const way = t.object ? 'along its drawn path' : `${who(t.from)} to ${who(t.to)}`;
     const gap = t.gap === null || !t.curb ? '' : t.gap < 0 ? `, ${r1(-t.gap)} ft over ${t.curb.what}` : `, ${r1(t.gap)} ft from ${t.curb.what}`;
-    const [a, , c] = bodies[bodies.length - 1];
-    ents.push({ kind: 'TEXT', layer: LAYER.truck, x: (a.x + c.x) / 2, y: (a.y + c.y) / 2, height: LABEL_HEIGHT, text: `${t.vehicle} ${way}${gap}`, turn: id });
+    const [a, , c] = bodies[bodies.length - 1], x = (a.x + c.x) / 2;
+    // A line of text that would sit on another truck's goes below it.
+    let y = (a.y + c.y) / 2;
+    while (ents.some((e) => e.kind === 'TEXT' && Math.abs(e.x - x) < e.text.length * height * 0.8 && Math.abs(e.y - y) < height * 1.7)) y -= height * 1.8;
+    ents.push({ kind: 'TEXT', layer: LAYER.truck, x, y, height, text: `${t.vehicle} ${way}${gap}`, turn: id });
   }
   return ents;
 }
 
 /** Every entity of the drawing, in the order written: [{ kind: 'LINE'|'ARC'|'CIRCLE'|'LWPOLYLINE'|'TEXT'|'POINT'|
- * 'POLYLINE'|'3DFACE', layer, ... }]: the roundabout, then the objects (opts.objects), then the note. */
-export function dxfEntities(result, { name = 'First Pass project', epsg = 2226, option = null, date, units = 'survey', objects = [], notes = null, trucks = null } = {}) {
+ * 'POLYLINE'|'3DFACE', layer, ... }]: the roundabout, then the objects (opts.objects), then the note. The printed plan
+ * (export/svg.js) asks for them with labels of its own height and no note. */
+export function dxfEntities(result, { name = 'First Pass project', epsg = 2226, option = null, date, units = 'survey', objects = [], notes = null, trucks = null, labelHeight = LABEL_HEIGHT, labels = null, note = true } = {}) {
   if (!result || typeof result !== 'object') throw refuse('There is no worked-out roundabout to export.');
   if (!result.ok || !result.geometry) {
     const why = (result.problems && result.problems[0]) || 'the shape cannot be built';
@@ -323,12 +328,13 @@ export function dxfEntities(result, { name = 'First Pass project', epsg = 2226, 
     for (let k = 0; k < m.path.n; k++) verts.push({ x: m.path.x[k], y: m.path.y[k], bulge: 0 });
     ents.push({ kind: 'LWPOLYLINE', layer: LAYER.path, closed: false, from: 'path', verts, movement: m.id });
   }
-  for (const l of pathLabels(result)) ents.push({ kind: 'TEXT', layer: LAYER.pathText, x: l.x, y: l.y, height: LABEL_HEIGHT, text: l.text, movement: l.movement, arc: l.arc });
-  ents.push(...truckEntities(trucks, new Map((result.legs || []).map((L) => [L.id, L.name]))));
+  for (const l of pathLabels(result, labelHeight, labels)) ents.push({ kind: 'TEXT', layer: LAYER.pathText, x: l.x, y: l.y, height: labelHeight, text: l.text, movement: l.movement, arc: l.arc });
+  ents.push(...truckEntities(trucks, new Map((result.legs || []).map((L) => [L.id, L.name])), labelHeight));
   const said = [];
   const objEnts = objectEntities(objects, said);
   ents.push(...objEnts);
   if (Array.isArray(notes)) notes.push(...said);
+  if (!note) return ents;
 
   // The note, above the drawing's top left corner.
   const box = extentsOf(ents);

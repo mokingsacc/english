@@ -1,5 +1,5 @@
 // The title bar: the application button with our own FP mark (its menu: New, Open, Save, Export, Check myself, Report a
-// problem, Help), the quick access toolbar (the commands with a qat place: new, open, save, undo, redo, export), the
+// problem, Help), the quick access toolbar (the commands with a qat place: new, open, save, plot, undo, redo, export), the
 // title "First Pass - <project name>" in the middle, and Report a problem at the right. A new quick access button:
 // give its command a qat number.
 import { h, ico, setText } from './dom.js';
@@ -14,7 +14,7 @@ export function createTitlebar(app, root) {
   const qat = h('div', { class: 'qat' });
   for (const c of app.commands.filter((x) => x.qat).sort((a, b) => a.qat - b.qat)) {
     const label = { NEW: 'New', OPEN: 'Open', QSAVE: 'Save', U: 'Undo', REDO: 'Redo', EXPORT: 'Export DXF' }[c.name] || c.name;
-    const iconName = { NEW: 'new', OPEN: 'open', QSAVE: 'save', U: 'undo', REDO: 'redo', EXPORT: 'export' }[c.name] || 'help';
+    const iconName = { NEW: 'new', OPEN: 'open', QSAVE: 'save', PLOT: 'plot', U: 'undo', REDO: 'redo', EXPORT: 'export' }[c.name] || 'help';
     const b = h('button', { type: 'button', class: 'qat-btn', 'data-cmd': c.name, 'aria-label': label, ...tipFor(c, label) }, ico(iconName, 16));
     b.addEventListener('click', () => app.runCommand(c.name));
     qat.append(b);

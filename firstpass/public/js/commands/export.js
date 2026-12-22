@@ -118,7 +118,7 @@ export default {
     { tab: 'output', panel: 'Export', label: 'DXF', icon: 'export', size: 'large', args: ['DXF'] },
     { tab: 'output', panel: 'Export', label: 'LandXML', icon: 'export', size: 'large', args: ['XML'] },
   ],
-  qat: 6,
+  qat: 7,
   async run(ctx) {
     let format = EXPORTS[0];
     if (EXPORTS.length > 1) {

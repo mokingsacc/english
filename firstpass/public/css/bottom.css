@@ -1,4 +1,4 @@
-/* Under the drawing: the Panorama window (Checks, Truck Turns and Compare), the command line, the dynamic input box and the status bar. */
+/* Under the drawing: the Panorama window (Checks, Truck Turns, Impact and Compare), the command line, the dynamic input box and the status bar. */
 
 /* ---- Panorama */
 .panorama { position: relative; flex: none; display: flex; height: var(--pano-h, 170px); background: var(--c-palette); border-top: 1px solid #1a2027; }
@@ -75,6 +75,27 @@
 .tk-row.st-warn > span:nth-child(9), .tk-row.st-warn > span:nth-child(10) { color: #ffdc5c; }
 .tk-head { position: sticky; top: 0; z-index: 1; background: var(--c-cat); color: var(--c-ink-dim); font-weight: 600; border-bottom: 1px solid #262c35; }
 .tk-empty { padding: 10px 12px; color: var(--c-ink-dim); }
+
+/* ---- Impact */
+.im-base { max-width: 330px; height: 20px !important; }
+.im-count { color: var(--c-ink-dim); }
+.im-body { flex: 1; min-height: 0; display: flex; }
+.im-left { flex: 0 0 25%; min-width: 190px; max-width: 420px; overflow: auto; padding: 7px 10px; border-right: 1px solid #262c35; background: #323a46; user-select: text; }
+.im-said { margin: 0 0 7px; line-height: 1.4; }
+.im-h { color: var(--c-ink-dim); font-weight: 600; margin-bottom: 2px; }
+.im-inputs { margin: 0; padding: 0 0 0 15px; line-height: 1.45; }
+.im-table { flex: 1; min-width: 0; overflow: auto; }
+.im-table > * { min-width: 624px; }
+.im-row { display: grid; grid-template-columns: minmax(166px, 1.5fr) minmax(74px, 1fr) 82px 82px minmax(122px, 0.9fr) minmax(98px, 1fr); align-items: center; min-height: 21px; border-bottom: 1px solid #2d343e; background: var(--c-row); font-variant-numeric: tabular-nums; }
+.im-row > span { padding: 2px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.im-row > span:nth-child(3), .im-row > span:nth-child(4), .im-row > span:nth-child(5) { text-align: right; }
+.im-list .im-row:hover { background: #424b59; }
+.im-group { padding: 3px 8px; background: #2f3641; border-bottom: 1px solid #2d343e; color: var(--c-ink-dim); font-weight: 600; }
+.im-head { position: sticky; top: 0; z-index: 1; background: var(--c-cat); color: var(--c-ink-dim); font-weight: 600; border-bottom: 1px solid #262c35; }
+.im-check { display: flex; align-items: center; gap: 4px; }
+.im-row.v-better > span:nth-child(5) { color: #7ff0a4; }
+.im-row.v-worse > span:nth-child(5) { color: #ff9d92; }
+.im-row.v-same, .im-row.v-waiting { color: var(--c-ink-dim); }
 
 /* ---- Compare */
 .cmp-wrap { padding: 0; }

@@ -308,9 +308,9 @@ test('every ribbon button is on a tab that exists, with an icon that exists, and
   for (const id of ['home', 'roundabout', 'analyze', 'output', 'manage']) assert.ok(tabs.has(id));
 });
 
-test('the quick access toolbar has new, open, save, undo, redo and export in that order', () => {
+test('the quick access toolbar has new, open, save, plot, undo, redo and export in that order', () => {
   const qat = COMMANDS.filter((c) => c.qat).sort((a, b) => a.qat - b.qat).map((c) => c.name);
-  assert.deepEqual(qat, ['NEW', 'OPEN', 'QSAVE', 'U', 'REDO', 'EXPORT']);
+  assert.deepEqual(qat, ['NEW', 'OPEN', 'QSAVE', 'PLOT', 'U', 'REDO', 'EXPORT']);
 });
 
 test('right-click menu entries name a scope the menu knows (one entry, or a list with one for each scope)', () => {

@@ -1,6 +1,6 @@
 // The Panorama window docked under the drawing: its name down a strip at the left with close and collapse, its tabs
-// (Checks, Truck Turns, Compare) along its bottom edge as in the CAD original, and a grip on its top edge to resize it.
-// Height and state are remembered on this browser; CHECK, TRUCKTURNS, COMPARE and PANORAMA (and the ribbon) open it again.
+// (Checks, Truck Turns, Impact, Compare) along its bottom edge as in the CAD original, and a grip on its top edge to resize it.
+// Height and state are remembered on this browser; CHECK, TRUCKTURNS, IMPACT, COMPARE and PANORAMA (and the ribbon) open it again.
 // A new tab is one row in TABS: its name, and the view that fills it (createView(app, body) -> { update(st, option, result) }).
 import { h, ico, setClass } from './dom.js';
 import { prefs } from '../app/prefs.js';
@@ -8,10 +8,12 @@ import { CHECKS } from '../engine/index.js';
 import { createChecksView } from './checks-view.js';
 import { createTrucksView } from './trucks-view.js';
 import { createCompareView } from './compare-view.js';
+import { createImpactView } from './impact-view.js';
 
 export const PANO_TABS = [
   { id: 'checks', label: 'Checks', make: createChecksView },
   { id: 'trucks', label: 'Truck Turns', make: createTrucksView },
+  { id: 'impact', label: 'Impact', make: createImpactView },
   { id: 'compare', label: 'Compare', make: createCompareView },
 ];
 // Column heads (22 px), three rows (23 px each) and the tab strip (25 px).

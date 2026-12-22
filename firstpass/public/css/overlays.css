@@ -99,3 +99,55 @@ dialog.text textarea { display: block; width: 100%; margin: 0 0 8px; padding: 6p
 .ly-foot { flex: none; height: 22px; line-height: 22px; padding: 0 8px; border-top: 1px solid #262c35; color: var(--c-ink-dim); background: #2f3641; }
 .ly-swatch { flex: none; display: inline-block; width: 14px; height: 12px; border: 1px solid #1c2229; }
 .ly-swatch.big { width: 34px; height: 24px; }
+
+/* ---- Plot (ui/plot.js): the options on the left, the sheets as they will print on the right */
+dialog.plot { width: min(1180px, calc(100vw - 32px)); height: calc(100vh - 48px); }
+dialog.plot[open] { display: flex; flex-direction: column; }
+dialog.plot .dlg-body { flex: 1; min-height: 0; max-height: none; padding: 0; overflow: hidden; }
+.pl-window { display: flex; height: 100%; }
+.pl-options { flex: 0 0 312px; overflow: auto; padding: 12px 14px; border-right: 1px solid #262c35; }
+.pl-options .dlg-field { grid-template-columns: 96px minmax(0, 1fr); }
+.pl-options .dlg-row select { flex: 1; min-width: 0; }
+.pl-options .btn.small { height: 24px; padding: 0 8px; min-width: 0; }
+.pl-pane { flex: 1; min-width: 0; overflow: auto; padding: 13px; background: #5a636f; }
+.pl-hold { margin: 0 auto 13px; width: max-content; box-shadow: 0 2px 12px rgba(0, 0, 0, 0.45); }
+.pl-sheet { box-sizing: border-box; background: #fff; color: #000; font: 9.5pt/1.35 Arial, Helvetica, sans-serif; user-select: text; }
+.pl-frame { box-sizing: border-box; height: 100%; border: 1.6px solid #000; }
+.pl-draw { position: relative; overflow: hidden; }
+.pl-svg svg { display: block; }
+.pl-north { position: absolute; right: 0.14in; top: 0.12in; }
+.pl-block { box-sizing: border-box; display: grid; grid-template-columns: 1.5fr 1.5fr 1.35fr 1.2fr 1fr; height: calc(1.05in - 3px); border-top: 1.6px solid #000; }
+.pl-cell { display: flex; flex-direction: column; gap: 2px; padding: 5px 8px; border-left: 0.8px solid #000; overflow: hidden; }
+.pl-cell:first-child { border-left: 0; }
+.pl-cell small { font-size: 6.5pt; color: #444; text-transform: none; }
+.pl-cell b { font-size: 10.5pt; }
+.pl-cell span { font-size: 8pt; }
+.pl-text { padding: 0.5in; }
+.pl-head { display: flex; justify-content: space-between; padding-bottom: 5px; border-bottom: 1.6px solid #000; font-size: 10.5pt; }
+.pl-part h2 { margin: 15px 0 6px; font-size: 12pt; break-after: avoid; }
+.pl-part p { margin: 0 0 6px; }
+.pl-part ul { margin: 0 0 6px; padding-left: 18px; }
+.pl-table { width: 100%; margin: 0 0 9px; border-collapse: collapse; font-size: 8.2pt; }
+.pl-table th, .pl-table td { padding: 2.5px 6px; border: 0.6px solid #9a9a9a; text-align: left; vertical-align: top; font-weight: 400; }
+.pl-table thead th { background: #e9edf1; font-weight: 700; }
+.pl-table tr { break-inside: avoid; }
+.pl-table.nums td { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pl-table.nums.narrow { width: 60%; }
+.pl-table.impact td:nth-child(2), .pl-table.impact td:nth-child(6) { text-align: left; }
+.pl-table.checks th { font-weight: 700; white-space: nowrap; }
+.pl-table.checks td:nth-child(n + 2):nth-child(-n + 4) { white-space: nowrap; }
+.pl-table .s-fail td:nth-child(2), .pl-table .v-worse td:nth-child(5) { color: #b3261e; font-weight: 700; }
+.pl-table .s-warn td:nth-child(2) { color: #8a5a00; font-weight: 700; }
+.pl-table .s-pass td:nth-child(2), .pl-table .v-better td:nth-child(5) { color: #1c6b36; font-weight: 700; }
+.pl-table.sources td:nth-child(2) { white-space: nowrap; }
+.pl-print { display: none; }
+@media print {
+  body.plotting { overflow: visible; height: auto; background: #fff; }
+  body.plotting > :not(.pl-print) { display: none !important; }
+  html:has(body.plotting) { overflow: visible; height: auto; background: #fff; color-scheme: light; }
+  .pl-print { display: block; }
+  .pl-print .pl-sheet { zoom: 1 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .pl-print .pl-plan { break-after: page; overflow: hidden; }
+  .pl-print .pl-text { page: words; width: auto !important; min-height: 0 !important; padding: 0; }
+  .pl-print .pl-plan:last-child { break-after: auto; }
+}

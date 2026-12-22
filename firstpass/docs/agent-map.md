@@ -117,6 +117,7 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/app/grips/splitter-tip.js: Grip: the nose (tip) of a leg's splitter island as built, which can be further out than the asked length when the
 - public/js/app/main.js: The page's start: makes the store, the server link, the drawing and every panel, joins them in one `app` object that
 - public/js/app/model-index.js: What the drawing is made of, for picking and zooming: every primitive of an evaluate result with the object that owns
+- public/js/app/moments.js: The design at the moments a change is measured from (the Impact window, the printed sheet): as the drawing was opened,
 - public/js/app/newer.js: Notices a project that appeared since the page opened, such as one Claude just made with new_project, and offers it
 - public/js/app/object-drag.js: Dragging one point of an object by its grip, for every view: the plan view (ui/viewport.js) hands it plan points, the
 - public/js/app/object-ops.js: The changes to objects and layers (docs/design.md, Phase 2, Changes), shared by the page (app/ops.js) and the server
@@ -146,6 +147,7 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/commands/grips.js: What a click on an object's grip starts, as the CAD original's hot grips: STRETCH that grip, or, with Enter (or their
 - public/js/commands/help.js: HELP (F1): lists every command with its short names and what it does, in the command history.
 - public/js/commands/icd.js: ICD: sets the inscribed circle diameter of the roundabout on screen ("ICD 110" in one go).
+- public/js/commands/impact.js: IMPACT: opens the Impact tab of the Panorama window: what the last change did to every figure of the design, before and
 - public/js/commands/index.js: The commands registry. Each command is { name, aliases, description, ribbon, menu?, qat?, transparent?, noRepeat?,
 - public/js/commands/inquiry.js: The Inquiry commands, which change nothing, with the CAD original's answers:
 - public/js/commands/layer.js: The layer commands, as in the CAD original (engine/layers.js holds the layers, app/main.js which are off):
@@ -159,6 +161,7 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/commands/parser.js: The command line's words, in the manner of a CAD command line, as pure functions (tests/page/commands.test.mjs): finding a command
 - public/js/commands/pick-set.js: "Select objects:", the question every Modify command begins with, as the CAD original asks it: what was selected before
 - public/js/commands/plan.js: PLAN: the drawing from above again, north up, in place of the 3D view (the choice remembered on this browser). It can
+- public/js/commands/plot.js: PLOT (PRINT, Ctrl+P): the option on screen as printable sheets: the plan at a true scale with a title block, then what
 - public/js/commands/point-words.js: The transparent point words of the CAD original's civil toolbar, typed with an apostrophe while a command waits for a
 - public/js/commands/point.js: COGO points (docs/design.md, Phase 2):
 - public/js/commands/properties.js: PROPERTIES (PR): opens the Properties palette for the selection. Ctrl+1 does the same.
@@ -219,9 +222,11 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/engine/export/index.js: The exports registry (docs/design.md, Modular rule). Each export is one file in this folder that default-exports
 - public/js/engine/export/landxml.js: LandXML export: the project's surfaces as a LandXML 1.2 file, to bring them into her CAD program as TIN surfaces.
 - public/js/engine/export/mesh.js: What the DXF and LandXML writers share about a surface's triangles: the points to write (her own, as she stored them)
+- public/js/engine/export/svg.js: The plan as an SVG picture on white paper at a true scale, for the printed sheet (ui/plot.js). It is drawn from the same
 - public/js/engine/fillet.js: The rounding of corners: the geometry of FILLET, and of a circle that touches two things (CIRCLE Ttr). Pure, like
 - public/js/engine/format.js: Number formatting for the sentences the engine writes. Plain and the same everywhere (no locale).
 - public/js/engine/geom.js: Plane geometry on true line segments and circular arcs.
+- public/js/engine/impact.js: What a change does to a design: two designs side by side, what was changed to get from one to the other, and every
 - public/js/engine/index.js: The engine's public API. The page and the server import from here (and from the parameter, model and
 - public/js/engine/kinds/arc.js: The arc kind: a center, a radius and two directions from the center, in degrees counterclockwise from east, as the CAD
 - public/js/engine/kinds/circle.js: The circle kind: a center with an optional elevation, and a radius.
@@ -232,6 +237,7 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/engine/kinds/surface.js: The surface kind: ground made from 3 to 5,000 points, each with an elevation; the triangles (Delaunay, engine/tin.js) and the
 - public/js/engine/kinds/text.js: The text kind: words in the drawing, at a place, a height in feet and an angle, one or more lines.
 - public/js/engine/layers.js: The drawing's layers: the ones every drawing has (the roundabout's parts, and where each kind of object goes unless
+- public/js/engine/measures.js: Every figure of a design in one list: what a change moves (engine/impact.js), what her own limits hold
 - public/js/engine/objects.js: What every object shares, whatever its kind (docs/design.md, Phase 2: any object, and 3D): the kinds registry, an object
 - public/js/engine/qp.js: Box-constrained quadratic programme with a pentadiagonal symmetric positive definite matrix:
 - public/js/engine/roundabout/angles.js: The two angles an entry is judged by, worked out as the guides measure them on the drawing.
@@ -253,6 +259,7 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/engine/tin.js: The triangulated ground surface (TIN) maths (docs/design.md, Phase 2): a Delaunay triangulation of points in plan, the
 - public/js/engine/transform.js: Moving, turning, scaling and mirroring drawn objects: each maker gives a T that a kind's transform (kinds/<kind>.js)
 - public/js/engine/vehicles.js: The design vehicles whose turns First Pass can draw and check, with the sizes AASHTO gives them, and the way one
+- public/js/shared/copy-text.js: Copies text to the clipboard; the second way is for a browser that refuses the first. Answers whether it was copied.
 - public/js/shared/report-prompt.js: The line Report a problem's Copy for Claude puts on her clipboard (report-sheet.js), kept pure so it can be tested. It
 - public/js/shared/report-sheet.js: Report a problem: the sheet, loaded only when opened (ported from practice-hub). One text box, Add a screenshot, and
 - public/js/shared/report.js: Report a problem, loaded by the page (ported from practice-hub; report-sheet.js explains). Kept small: breadcrumbs, the
@@ -267,6 +274,7 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/ui/dom.js: Small DOM helpers the page's parts share: h() to make elements, setText()/setAttr() that write only when the value
 - public/js/ui/dyninput.js: Dynamic input: what is asked and its values beside the cursor, as in the CAD original (F12).
 - public/js/ui/findme.js: "Show the roundabout": a button over the top of the drawing that appears only when the roundabout is off the screen
+- public/js/ui/impact-view.js: The Impact tab of the Panorama window: what a change does. On the left what was changed and the outcome in a sentence;
 - public/js/ui/keys.js: The keyboard, as in the CAD original: typing anywhere outside a text field goes to the command line without a click
 - public/js/ui/layer-manager.js: The Layer Properties Manager (LAYER, LA): a floating palette with every layer of the drawing, laid out as the CAD
 - public/js/ui/menu.js: Shortcut menus (right click) and flyout lists: one floating menu at a time, closed by a click elsewhere, Esc or a
@@ -275,6 +283,7 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/ui/offer.js: The offer of a project that appeared while the page was open (app/newer.js), such as one Claude just made: a bar over
 - public/js/ui/palettes.js: Docked palettes (Toolspace on the left, Properties on the right): a title strip with the name written down its edge,
 - public/js/ui/panorama.js: The Panorama window docked under the drawing: its name down a strip at the left with close and collapse, its tabs
+- public/js/ui/plot.js: The Plot window (PLOT, Ctrl+P): the option on screen as printable sheets, laid out on white paper before she prints them
 - public/js/ui/properties.js: The Properties palette: a dropdown naming the selection ("Roundabout", "Leg (1)", "Line (3)", "All (5)" with each kind to
 - public/js/ui/prospector.js: Prospector, the Toolspace's tree: the project, its Options, each option with its Roundabout, Legs, Fastest paths and
 - public/js/ui/ribbon.js: The ribbon: tabs Home, Insert, Annotate, Modify, Analyze, View, Manage, Output and Roundabout, each with panels titled

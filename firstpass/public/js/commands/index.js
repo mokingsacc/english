@@ -28,6 +28,8 @@ import properties from './properties.js';
 import check from './check.js';
 import trucks from './trucks.js';
 import compare from './compare.js';
+import impact from './impact.js';
+import plot from './plot.js';
 import exportFile from './export.js';
 import regen from './regen.js';
 import help from './help.js';
@@ -48,7 +50,7 @@ import plan from './plan.js';
 /** In the order the ribbon's panels and the menus list them. */
 export const COMMANDS = [
   toolspace, properties, panorama, point, surface, leg, icd, option, site, drawLines, drawCurves, text, modify, editLines, layer,
-  clipboard, select, inquiry, zoom, pan, view3d, plan, regen, elevation, rename, deleteoption, check, trucks, compare, exportFile,
+  clipboard, select, inquiry, zoom, pan, view3d, plan, regen, elevation, rename, deleteoption, check, trucks, impact, compare, exportFile, plot,
   u, redo, newProject, open, qsave, settings, help, checkmyself, report,
 ].flat();
 

@@ -3,7 +3,7 @@ export default {
   name: 'U',
   aliases: ['UNDO'],
   description: 'Undoes the last command, yours or Claude\'s.',
-  qat: 4,
+  qat: 5,
   noRepeat: false,
   async run(ctx) {
     const r = await ctx.app.sync.undo();

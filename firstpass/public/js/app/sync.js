@@ -22,6 +22,7 @@ import { newChangeId, commandOf, stepOf, inGroup, NOT_FIRST_PASS } from './api.j
 import { sampleProject } from './sample.js';
 import { currentOption } from './store.js';
 import { keepSelection } from './selection.js';
+import { firstMoments, withStep } from './moments.js';
 
 export const POLL_MS = 1500, POLL_QUIET_MS = 5000, POLL_AWAY_MS = 15000;
 export const QUIET_AFTER_MS = 2 * 60 * 1000, AWAY_AFTER_MS = 10 * 60 * 1000;
@@ -59,12 +60,14 @@ export function createSync({ api, store, echo = () => {}, onProject = () => {}, 
   const savedText = () => 'All changes saved.';
   const pid = () => (confirmed ? confirmed.id : null);
 
-  function setProject(project, why) {
+  /** step: what the change was ({ words, who, group }), kept as a moment to measure from (moments.js). */
+  function setProject(project, why, step = null) {
     const st = store.get();
     const ids = new Set(project.options.map((o) => o.id));
     const optionId = ids.has(st.optionId) ? st.optionId : project.options[0].id;
     const selection = keepSelection(st.selection, project, optionId);
-    store.set({ project, optionId, selection }, why);
+    const moments = why === 'load' ? firstMoments(project) : step && st.project ? withStep(st.moments, st.project, project, step, clock.now()) : st.moments;
+    store.set({ project, optionId, selection, moments }, why);
     onProject(project, why);
   }
 
@@ -129,23 +132,23 @@ export function createSync({ api, store, echo = () => {}, onProject = () => {}, 
       throw e;
     }
     if (sameDrawing(before, after)) return { ok: true, nothing: true };
-    const words = summary || describe(before, ops), id = newChangeId(step);
+    const words = summary || describe(before, ops), id = newChangeId(step), made = { words, who: 'user', group: commandOf(id) };
     redos = [];
     if (mode === 'local') {
       localUndo.push({ id, before, after, words });
       if (localUndo.length > 500) localUndo.shift();
-      setProject(after, 'change');
+      setProject(after, 'change', made);
       return { ok: true, summary: words };
     }
     outbox.push({ id, ops, summary: summary || null, words });
     lastActive = clock.now();
-    setProject(after, 'change');
+    setProject(after, 'change', made);
     flush();
     return { ok: true, summary: words };
   }
 
   /** The page's copy: the server's, with the changes still waiting applied on top (a waiting change that no longer applies is dropped and said). */
-  function rebase() {
+  function rebase(step = null) {
     let doc = confirmed;
     for (let i = 0; i < outbox.length; i++) {
       if (outbox[i].takeBack) continue;
@@ -154,7 +157,7 @@ export function createSync({ api, store, echo = () => {}, onProject = () => {}, 
         outbox.splice(i--, 1);
       }
     }
-    setProject(doc, 'sync');
+    setProject(doc, 'sync', step);
   }
 
   function flush() {
@@ -259,8 +262,8 @@ export function createSync({ api, store, echo = () => {}, onProject = () => {}, 
       if (store.get().net.state === 'offline') net('saved', savedText());
       const fresh = projectOf(r);
       if (!fresh) { seen = d.seq; return; }
-      for (const c of Array.isArray(d.changes) ? d.changes : []) {
-        if (!c || mine.has(c.batch_id)) continue;
+      const news = (Array.isArray(d.changes) ? d.changes : []).filter((c) => c && !mine.has(c.batch_id));
+      for (const c of news) {
         const who = c.actor === 'claude' ? 'Claude' : 'Changed in another window';
         const opt = optionOf(c, fresh);
         echo(`${who}: ${c.summary}${opt ? `, on ${opt}` : ''}.`, c.actor === 'claude' ? 'claude' : 'note');
@@ -271,7 +274,7 @@ export function createSync({ api, store, echo = () => {}, onProject = () => {}, 
       if (outbox.length || flushing) return;
       if (!confirmed || fresh.seq >= confirmed.seq) {
         confirmed = fresh;
-        if (!sameDrawing(store.get().project, fresh) || store.get().project.seq !== fresh.seq) setProject(fresh, 'remote');
+        if (!sameDrawing(store.get().project, fresh) || store.get().project.seq !== fresh.seq) setProject(fresh, 'remote', stepOfAll(news));
       }
     } finally {
       polling = false;
@@ -300,8 +303,9 @@ export function createSync({ api, store, echo = () => {}, onProject = () => {}, 
       const gone = takeLast(localUndo, step);
       if (!gone.length) return { ok: false, error: NONE };
       redos.push({ changes: gone });
-      setProject(gone[0].before, 'undo');
-      return { ok: true, summary: undidWords('user', gone[gone.length - 1].words, gone.length) };
+      const words = undidWords('user', gone[gone.length - 1].words, gone.length);
+      setProject(gone[0].before, 'undo', { words });
+      return { ok: true, summary: words };
     }
     if (outbox.length && store.get().net.state === 'offline') {
       const gone = takeLast(outbox, step);
@@ -309,8 +313,9 @@ export function createSync({ api, store, echo = () => {}, onProject = () => {}, 
       redos.push({ changes: gone });
       // One that was sent with no answer may have arrived all the same: it is taken back there too, when the server answers.
       for (const e of gone) if (e.tried) outbox.push({ id: newChangeId(), words: `Undo: ${e.words}`, takeBack: e.id });
-      rebase();
-      return { ok: true, summary: `${undidWords('user', gone[gone.length - 1].words, gone.length)} (it had not been saved yet)` };
+      const words = undidWords('user', gone[gone.length - 1].words, gone.length);
+      rebase({ words });
+      return { ok: true, summary: `${words} (it had not been saved yet)` };
     }
     if (flushing) await flushing;
     const seqs = [];
@@ -335,10 +340,10 @@ export function createSync({ api, store, echo = () => {}, onProject = () => {}, 
     if (!back) return { ok: false, error: 'There is nothing to redo.' };
     if (back.changes) {
       const last = back.changes[back.changes.length - 1], words = `Redo: ${last.words}${alsoWords(back.changes.length)}`;
-      if (mode === 'local') { localUndo.push(...back.changes); setProject(last.after, 'redo'); return { ok: true, summary: words }; }
+      if (mode === 'local') { localUndo.push(...back.changes); setProject(last.after, 'redo', { words }); return { ok: true, summary: words }; }
       // New ids: the server may know the old ones as changes it has taken back.
       for (const e of back.changes) outbox.push({ id: newChangeId(stepOf(e.id)), ops: e.ops, summary: e.summary, words: e.words });
-      rebase();
+      rebase({ words });
       flush();
       return { ok: true, summary: words };
     }
@@ -380,7 +385,7 @@ export function createSync({ api, store, echo = () => {}, onProject = () => {}, 
     if (d.seq === seen + 1) seen = d.seq;
     confirmed = p;
     lastActive = clock.now();
-    setProject(confirmed, why);
+    setProject(confirmed, why, { words: d.change.summary, group: null });
     schedule(50);
     return { ok: true, seq: d.seq, summary: d.change.summary, actor: d.undone ? d.undone.actor : 'user' };
   }
@@ -428,6 +433,12 @@ export function createSync({ api, store, echo = () => {}, onProject = () => {}, 
     stop() { stopped = true; clock.clearTimeout(timer); timer = 0; },
     option: () => currentOption(store.get()),
   };
+}
+
+/** Changes made elsewhere, as one step to measure from: whose they were, and the newest one's words. */
+function stepOfAll(changes) {
+  const last = changes[changes.length - 1];
+  return last ? { words: `${last.summary}${alsoWords(changes.length)}`, who: changes.some((c) => c.actor === 'claude') ? 'claude' : 'user' } : null;
 }
 
 const alsoWords = (n) => (n > 1 ? `, and ${n - 1} more with it` : '');

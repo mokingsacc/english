@@ -3,7 +3,7 @@ export default {
   name: 'REDO',
   aliases: ['MREDO'],
   description: 'Puts back what the last undo took away.',
-  qat: 5,
+  qat: 6,
   async run(ctx) {
     const r = await ctx.app.sync.redo();
     ctx.echo(r.ok ? r.summary : r.error, r.ok ? 'done' : 'error');

@@ -11,6 +11,7 @@
 // The page keeps her key in localStorage 'fp.key' (from the link's #k=); it goes only in the X-Key header.
 import { crumbs } from './report.js';
 import { claudePrompt } from './report-prompt.js';
+import { copyText } from './copy-text.js';
 
 export { claudePrompt };
 
@@ -116,17 +117,6 @@ export async function flushQueue(f = fetch) {
 }
 addEventListener('online', () => { flushQueue(); });
 
-export async function copyText(text) {
-  try { await navigator.clipboard.writeText(text); return true; } catch (e) { /* the fallback below */ }
-  try {
-    const t = document.createElement('textarea');
-    t.value = text; t.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
-    document.body.appendChild(t); t.select();
-    const ok = document.execCommand && document.execCommand('copy');
-    t.remove();
-    return !!ok;
-  } catch (e) { return false; }
-}
 async function recentReports(f = fetch) {
   try { const r = await f('/api/bugs?state=open&limit=5', { headers: headers() }); return r.ok ? ((await r.json()).reports || []).slice(0, 5) : []; } catch (e) { return []; }
 }
