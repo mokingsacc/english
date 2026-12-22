@@ -97,6 +97,9 @@
     ? 'iPhone and iPad can watch and talk, but can’t share. Open this page in Chrome on your Mac to share.'
     : 'This browser can’t share its screen, only watch. Open this page in Chrome on a computer to share.';
 
+  // A try-out address (something.sitbeside.pages.dev): the next Beside before it goes live. It has never been home, so it
+  // asks for the link once, and it leaves the rings to the Beside in use, or every ring would come twice.
+  const TRIAL = /\.sitbeside\.pages\.dev$/.test(location.host);
   const store = {
     get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
     set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* private mode */ } },
@@ -344,7 +347,7 @@
     const L = LK.lock;
     if (!isGuest && L && !L.on && !asked('lock') && ['host', 'guest'].every((r) => L.devices.some((d) => d.role === r)))
       return { pic: 'lock', title: 'Make it yours alone', words: 'Only your own devices get in.', label: 'Lock', go: () => { setupSheet(true); const d = document.querySelector('#trustCard details'); if (d) d.open = true; lockToggle(); const c = $('trustConfirm'); if (c) c.scrollIntoView({ block: 'center' }); }, no: () => later('lock') };
-    if (!NATIVE() && !store.get(ringKey()) && !asked('ring'))
+    if (!NATIVE() && !TRIAL && !store.get(ringKey()) && !asked('ring'))
       return { pic: 'bell', title: 'Rings and messages', words: 'Off on this device', label: 'Turn on', go: () => ringMe().then(() => window.BesideTalk.cards()), no: () => later('ring') };
     return null;
   }
@@ -3201,6 +3204,7 @@
   }
   async function ringMe() {
     if (RG.busy) return;
+    if (TRIAL) { note('This is a try-out. Rings stay with the Beside you use now.', 'info'); return; }
     if (store.get(ringKey())) { // on: turn it off
       RG.busy = true;
       try {
@@ -3381,15 +3385,15 @@
   function ringLinkAsk() {
     const box = $('linkAsk');
     if (!box) return;
-    box.hidden = !(NATIVE() && !isGuest && !store.get('beside.room.linked'));
+    box.hidden = !((NATIVE() || TRIAL) && !isGuest && !store.get('beside.room.linked'));
   }
   function ringLinkGo() {
     const v = String(($('linkAskInput') || {}).value || '').trim();
     let u = null;
     try { u = new URL(v); } catch (e) {}
-    const ok = u && (u.host === location.host) && (/^#[a-z0-9]{8}/.test(u.hash) || /^[a-z0-9]{8}$/.test(u.searchParams.get('room') || ''));
+    const ok = u && (u.host === location.host || (TRIAL && u.host === location.host.replace(/^[^.]+\./, ''))) && (/^#[a-z0-9]{8}/.test(u.hash) || /^[a-z0-9]{8}$/.test(u.searchParams.get('room') || ''));
     if (!ok) { note('That isn’t a Beside link. It looks like ' + location.host + '/#abcd1234-Mo or ' + location.host + '/?room=abcd1234.', 'stay'); return; }
-    location.href = u.href;
+    location.href = location.origin + u.pathname + u.search + u.hash;
     if (u.pathname === location.pathname && u.search === location.search) location.reload(); // only the #part changed
   }
   function ringBoot() {
