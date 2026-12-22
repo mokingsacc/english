@@ -1394,6 +1394,7 @@ body[data-role=host] [data-role=guest],body[data-role=guest] [data-role=host]{di
 html.is-hidden *,html.is-hidden *::before,html.is-hidden *::after{animation-play-state:paused !important;transition:none !important}
 </style>
 <link rel="stylesheet" href="us.css?v=2">
+<link rel="stylesheet" href="games.css?v=1">
 </head>
 <body>
 <!-- paint:start (the house's weather and paper chain patterns) -->
@@ -1664,6 +1665,7 @@ html.is-hidden *,html.is-hidden *::before,html.is-hidden *::after{animation-play
         <button class="btn cb cam" id="gCamBtn" data-role="guest" aria-label="Turn my camera on" title="Camera" aria-pressed="false"><i data-icon="video" data-slash></i></button>
         <button class="btn cb share" id="screenBtn" data-role="host" aria-label="Share" title="Share a link, a photo, a video or a file" aria-pressed="false" aria-haspopup="dialog" hidden><i data-icon="share"></i><span class="label-t">Share</span></button>
         <button class="btn cb share" id="gScreenBtn" data-role="guest" aria-label="Share" title="Share a link, a photo, a video or a file" aria-pressed="false" aria-haspopup="dialog" hidden><i data-icon="share"></i><span class="label-t">Share</span></button>
+        <button class="btn cb" id="gamesBtn" aria-label="Games" title="Games" aria-pressed="false" hidden><svg class="i" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8 7.500h8a5.200 5.200 0 0 1 5.100 4.200l.6 3.300a2.500 2.500 0 0 1-4.400 2.100L15.600 15H8.400l-1.700 2.100A2.500 2.500 0 0 1 2.300 15l.6-3.300A5.200 5.200 0 0 1 8 7.500zM8.200 9.900v3M6.700 11.400h3"/><circle cx="15" cy="12.400" r=".6" fill="currentColor"/><circle cx="17.300" cy="10.500" r=".6" fill="currentColor"/></svg><span class="mdot" id="gamesDot" hidden></span></button>
         <button class="btn cb" id="moreBtn" aria-label="More" title="More" aria-expanded="false" aria-controls="tray"><i data-icon="more"></i><span class="mdot" id="moreDot" hidden></span></button>
         <button class="btn cb leave" id="stopBtn" data-role="host" aria-label="End the call" title="End the call"><i data-icon="end" data-size="28"></i><span class="label-t">Cancel</span></button>
         <button class="btn cb leave" id="leaveBtn" data-role="guest" aria-label="Leave the call" title="Leave the call"><i data-icon="end" data-size="28"></i></button>
@@ -1953,6 +1955,7 @@ html.is-hidden *,html.is-hidden *::before,html.is-hidden *::after{animation-play
 <script src="talk.js?v=2"></script>
 <script src="tunes.js?v=1"></script>
 <script src="home.js?v=2"></script>
+<script src="games.js?v=1"></script>
 <script src="voiceiso.js?v=2"></script>
 <script src="app.js?v=59"></script>
 </body>

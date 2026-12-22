@@ -179,7 +179,7 @@
     const n = [], nm = their(), q = answers(), p = U.get('plant'), d = U.things.draw;
     if (U.list('gift').some((x) => x.by === them)) n.push(['gift', 'A present for you', 1]);
     if (U.list('note').some((x) => x.by === them && x.at > seenAt('notes'))) n.push(['notes', 'A note for you', 1]);
-    const gm = window.BesideGames ? window.BesideGames.news().sort((a, b) => b.hot - a.hot) : []; if (gm.length) n.push(['four', gm.length > 1 && gm[1].hot ? gm.filter((x) => x.hot).length + ' games waiting' : gm[0].name + ': ' + gm[0].words.charAt(0).toLowerCase() + gm[0].words.slice(1), gm[0].hot]);
+    const gm = window.BesideGames ? window.BesideGames.news().sort((a, b) => b.hot - a.hot) : []; if (gm.length) n.push(['four', gm.length > 1 && gm[1].hot ? gm.filter((x) => x.hot).length + ' games waiting' : gm[0].line, gm[0].hot]);
     if (q.theirs && !q.mine) n.push(['ask', nm + ' answered', 1]); else if (!q.mine) n.push(['ask', 'Today’s question', 0]); else if (q.theirs && seenAt('ask') < q.at) n.push(['ask', 'Both answers are in', 1]);
     if (d && d.by === them && d.at > seenAt('draw') && d.d && d.d.s && d.d.s.length) n.push(['draw', nm + ' drew this', 1]);
     if ([1, 2, 3].some((i) => { const f = U.things['frame:' + i]; return f && f.d && f.by === them && f.at > seenAt('frames'); })) n.push(['frames', 'A new photo', 1]);
