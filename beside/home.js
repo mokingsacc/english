@@ -105,7 +105,9 @@
   }
   function walkHere(n) { setTimeout(() => { if (n !== going || !inn) return; D.lookAt(null); D.stand(); E.root.classList.add('here2'); tags(true); E.canvas.blur(); setTimeout(coach, 1200); }, 700); } // the simpler house: walk about in this one
   function leave(now) {
-    if (!inn) return; inn = false; going++; play(false); const held = document.activeElement; if (held && (held === E.canvas || held === E.out || held === E.front)) setTimeout(() => { if (!inn) E.step.focus({ preventScroll: true }); }, 0); // back where you stepped in from if (E.tip) { E.tip.remove(); E.tip = null; } E.root.classList.remove('real', 'here2', 'wait'); quietBubbles(); if (H) H.keys(null); if (D) D.keys(null); H = D; tags(true); statusUi(); useId = ''; E.use.hidden = true;
+    if (!inn) return; inn = false; going++; play(false); const held = document.activeElement;
+    if (held && (held === E.canvas || held === E.out || held === E.front)) setTimeout(() => { if (!inn) E.step.focus({ preventScroll: true }); }, 0); // back where you stepped in from
+    if (E.tip) { E.tip.remove(); E.tip = null; } E.root.classList.remove('real', 'here2', 'wait'); quietBubbles(); if (H) H.keys(null); if (D) D.keys(null); H = D; tags(true); statusUi(); useId = ''; E.use.hidden = true;
     if (D) { feed(D); D.put(whoOf(me), { a: 'sofa' }, true); theirs(U.pose[them], true); D.lookAt(null); U.stand(D.pose()); } if (!now) layout(false); else { document.body.classList.remove('hs-in'); E.root.classList.remove('in'); } if (D) D.front(true, inset, !now); runs(); music(); setTimeout(runs, 700); setTimeout(() => { size(); keepStill(); }, 4000);
     later();
   }
