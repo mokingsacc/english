@@ -5,6 +5,7 @@
 import { h, ico } from './dom.js';
 import { openPanel, closeMenu } from './menu.js';
 import { EXPORTS } from '../engine/export/index.js';
+import { sentence } from '../engine/format.js';
 
 const RECENT_MAX = 12, FOUND_MAX = 12;
 
@@ -19,7 +20,7 @@ const ENTRIES = [
   { label: 'Open', icon: 'open', cmd: 'OPEN' },
   { label: 'Save', icon: 'save', cmd: 'QSAVE' },
   { label: 'Import', icon: 'import', title: 'Bring data into the drawing', items: (commands) => commands.filter((c) => [c.ribbon].flat().some((r) => r && r.tab === 'insert' && r.panel === 'Import')).map(entryOf) },
-  { label: 'Export', icon: 'export', title: 'Save the design in a file for other software', items: () => EXPORTS.map((x) => ({ label: x.label, icon: 'export', cmd: 'EXPORT', args: [x.keyword || x.label], text: x.how })) },
+  { label: 'Export', icon: 'export', title: 'Save the design in a file for other software', items: () => EXPORTS.map((x) => ({ label: sentence(x.label), icon: 'export', cmd: 'EXPORT', args: [x.keyword || x.label], text: x.how })) },
   { label: 'Print', icon: 'plot', cmd: 'PLOT' },
   { label: 'Drawing Utilities', icon: 'settings', title: 'Look after the drawing', items: () => [
     { label: 'Check Myself', icon: 'selfcheck', cmd: 'CHECKMYSELF', text: 'Checks the server, the maths, the files and the 3D view, in plain words.' },

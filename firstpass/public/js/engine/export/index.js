@@ -11,8 +11,9 @@
 //     word works too): 'landXML' takes XML and LANDXML. Its ending in capitals when left out.
 import dxf from './dxf.js';
 import landxml from './landxml.js';
+import points from './points.js';
 
-export const EXPORTS = [dxf, landxml];
+export const EXPORTS = [dxf, landxml, points];
 
 export const exportById = (id) => EXPORTS.find((e) => e.id === id) || null;
 

@@ -7,7 +7,7 @@
 //   B.near(x, y, R) -> items for findSnap (app/snaps.js), their keys 'base:<id>:<path>'
 //   B.pick(x, y, R, first?) -> that key of the nearest line, or null; one on a layer for which first(name) is true goes before
 //     every other within R      B.at(key) -> { base, i, layer }      B.objects(key) -> it as the drawing's own objects, to light up or to copy
-//   B.extents() -> the box most of what shows lies in, or null
+//   B.extents() -> the box most of what shows lies in, or null     B.sheets() -> [{ sheet, index, shown }], what shows, to print
 //   B.face: { on, key, paint, late } for draw/layers.js
 import { createSheetIndex } from '../engine/import/sheet-index.js';
 import { pathObjects } from '../engine/import/as-objects.js';
@@ -59,6 +59,7 @@ export function createBases({ keep, request = () => {}, now = () => Date.now() }
     },
     at(key) { const m = /^base:(.*):(\d+)$/.exec(key || ''), b = m && get(m[1]); return b && Number(m[2]) < b.index.n ? { base: b, i: Number(m[2]), layer: b.sheet.layers[b.sheet.p[Number(m[2]) * 5 + 2]].name } : null; },
     objects(key) { const at = B.at(key); return at ? pathObjects(at.base.sheet, at.i).map((o, k) => ({ id: `n${k}`, name: '', ...o })) : []; },
+    sheets: () => list.filter((b) => b.on).map((b) => ({ sheet: b.sheet, index: b.index, shown: shown(b) })),
     extents() {
       const boxes = list.filter((b) => b.on && b.core).map((b) => b.core);
       return boxes.length ? { x0: Math.min(...boxes.map((b) => b.x0)), y0: Math.min(...boxes.map((b) => b.y0)), x1: Math.max(...boxes.map((b) => b.x1)), y1: Math.max(...boxes.map((b) => b.y1)) } : null;

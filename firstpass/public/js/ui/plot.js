@@ -28,7 +28,7 @@ export const PAPERS = {
 /** The engineering scales, feet to an inch. */
 export const SCALES = [10, 20, 30, 40, 50, 60, 80, 100, 150, 200, 300, 400, 500, 600, 800, 1000, 2000];
 const EDGE = 0.4, BLOCK = 1.05;      // inches: the border's margin, and the title block under the plan
-const FIRST = { paper: 'letter', upright: false, area: 'design', scale: 'fit', mono: false, impact: true, checks: true, figures: true, limits: true, note: '' };
+const FIRST = { paper: 'letter', upright: false, area: 'design', scale: 'fit', mono: false, under: true, impact: true, checks: true, figures: true, limits: true, note: '' };
 
 /** Inches of paper the plan has inside its border. */
 export const planSize = (o) => { const p = PAPERS[o.paper] || PAPERS.letter, w = o.upright ? p.h : p.w, hh = o.upright ? p.w : p.h; return { page: { w, h: hh }, w: w - 2 * EDGE, h: hh - 2 * EDGE - BLOCK }; };
@@ -71,13 +71,15 @@ function gather(app, o) {
       against = from.title;
     }
   }
-  return { st, project, option, result, trucks, objects, impact, against };
+  return { st, project, option, result, trucks, objects, impact, against, attached: o.under && app.bases ? app.bases.sheets() : [] };
 }
 
 function areaBox(app, o, d, picked) {
   if (o.area === 'window' && picked) return picked;
   if (o.area === 'display') { const c = app.viewCenter(), hh = app.viewHeight(), w = (hh * app.camera.w) / app.camera.h; return { x0: c.x - w / 2, x1: c.x + w / 2, y0: c.y - hh / 2, y1: c.y + hh / 2 }; }
-  return o.area === 'extents' ? planBox(d.result, d.objects, d.trucks) : indexOf(d.result).firstView;
+  if (o.area !== 'extents') return indexOf(d.result).firstView;
+  const all = planBox(d.result, d.objects, d.trucks), under = d.attached.length ? app.bases.extents() : null;
+  return under ? { x0: Math.min(all.x0, under.x0), y0: Math.min(all.y0, under.y0), x1: Math.max(all.x1, under.x1), y1: Math.max(all.y1, under.y1) } : all;
 }
 
 const cell = (label, ...kids) => h('div', { class: 'pl-cell' }, h('small', { text: label }), kids);
@@ -85,7 +87,7 @@ const cell = (label, ...kids) => h('div', { class: 'pl-cell' }, h('small', { tex
 function planSheet(app, o, d, picked) {
   const size = planSize(o), box = areaBox(app, o, d, picked), scale = scaleFor(box, size, o.scale);
   const labels = overviewArcs(d.result).map(({ name, a }) => ({ movement: (d.result.movements.find((m) => m.arcs && m.arcs[name] === a) || {}).id, arc: name }));
-  const svg = planSvg(d.result, { width: size.w, height: size.h, center: { x: (box.x0 + box.x1) / 2, y: (box.y0 + box.y1) / 2 }, scale, objects: d.objects, layers: d.project.layers, trucks: d.trucks, off: d.st.layersOff, mono: o.mono, labels, contours: d.st.display.contours !== false });
+  const svg = planSvg(d.result, { width: size.w, height: size.h, center: { x: (box.x0 + box.x1) / 2, y: (box.y0 + box.y1) / 2 }, scale, objects: d.objects, layers: d.project.layers, trucks: d.trucks, off: d.st.layersOff, mono: o.mono, labels, contours: d.st.display.contours !== false, attached: d.attached });
   const zone = zoneNumber(d.project.epsg);
   const block = h('div', { class: 'pl-block' },
     cell('Project', h('b', { text: d.project.name }), h('span', { text: d.option.name })),
@@ -171,6 +173,7 @@ export function openPlot(app, { picked = null } = {}) {
       field('What to plot', h('div', { class: 'dlg-row' }, choose('area', [['design', 'The roundabout'], ['extents', 'Extents'], ['display', 'Display'], ...(picked ? [['window', 'Window']] : [])]), pick)),
       field('Plot scale', scaleBox),
       field('Plot style', choose('mono', [['false', 'Color'], ['true', 'Monochrome']], (v) => v === 'true')),
+      app.bases && app.bases.sheets().length ? tick('under', 'Attached drawings, in gray') : null,
       field('Sheet note', note),
       h('fieldset', { class: 'dlg-group' }, h('legend', { text: 'Pages after the plan' }), tick('impact', 'What the change affects'), tick('checks', 'Checks'), tick('figures', 'Dimensions and results'), tick('limits', 'Limits and their sources')), why);
     w.body.append(h('div', { class: 'pl-window' }, options, pane));

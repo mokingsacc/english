@@ -80,8 +80,9 @@ export function withBreaklines(mesh, runs) {
     }
     if (h < 0) return false;
     const crossed = [];
-    for (;;) {
-      if (held.has(key(tris[h], tris[next(h)]))) return false;
+    // Never more than every edge there is, whatever the points.
+    for (let guard = tris.length; ; guard--) {
+      if (guard < 0 || held.has(key(tris[h], tris[next(h)]))) return false;
       crossed.push([tris[h], tris[next(h)]]);
       const k = twin[h];
       if (k < 0) return false;

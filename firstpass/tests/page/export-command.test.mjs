@@ -11,7 +11,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildExport, localDate, localTime, savedLine, formatPromptText, exportLinkAnswers, exportByWord, keywordOf } from '../../public/js/commands/export.js';
 import { matchKeyword } from '../../public/js/commands/parser.js';
-import exportCommand from '../../public/js/commands/export.js';
+import exportCommands from '../../public/js/commands/export.js';
 import { sampleProject } from '../../public/js/app/sample.js';
 import { evaluate } from '../../public/js/engine/evaluate.js';
 import { toDxf, checkDxf } from '../../public/js/engine/export/dxf.js';
@@ -79,7 +79,7 @@ test('buildExport refuses in plain words: nothing on screen, or a shape that can
  * size) and for the command line's keyword prompt, which as the runner does gives the default for Enter and the option
  * a typed word matches (the command line's own matchKeyword), else null (as if she pressed Esc after the refusal);
  * answer is what she types at the file type question. { asked, saved, echoes } */
-async function runExport(project, answer = '') {
+async function runExport(project, answer = '', command = 'EXPORT') {
   const echoes = [], saved = [], asked = [];
   const g = globalThis;
   const had = { document: g.document, URL: g.URL };
@@ -88,8 +88,8 @@ async function runExport(project, answer = '') {
   g.URL = Object.assign(function U(...a) { return new realURL(...a); }, { createObjectURL: () => 'blob:x', revokeObjectURL() {} });
   try {
     const app = fakeApp(project);
-    await exportCommand.run({
-      app, option: app.option, project: app.project, echo: (t, kind) => echoes.push([t, kind]),
+    await exportCommands.find((c) => c.name === command).run({
+      app, option: app.option, project: app.project, objects: () => app.project().objects || [], echo: (t, kind) => echoes.push([t, kind]),
       keyword: async (spec) => { asked.push(spec); return answer === '' ? spec.def : matchKeyword(spec.keywords, answer); },
     });
   } finally {
@@ -100,15 +100,28 @@ async function runExport(project, answer = '') {
 }
 
 test('EXPORT asks which file, Enter takes DXF, and echoes the file it saved with the option and the zone', async () => {
-  assert.deepEqual(EXPORTS.map((e) => e.ext), ['dxf', 'xml']);
+  assert.deepEqual(EXPORTS.map((e) => e.ext), ['dxf', 'xml', 'txt']);
   const { asked, saved, echoes } = await runExport(sampleProject());
   assert.equal(asked.length, 1);
-  assert.deepEqual(asked[0].keywords, ['DXF', 'landXML'], 'the capitals are what she types, the CAD way: XML, or the whole word');
+  assert.deepEqual(asked[0].keywords, ['DXF', 'landXML', 'Points'], 'the capitals are what she types, the CAD way: XML, or the whole word');
   assert.equal(asked[0].def, 'DXF');
-  assert.equal(asked[0].text, 'Enter a file type, DXF for the DXF drawing or XML for the LandXML file');
+  assert.equal(asked[0].text, 'Enter a file type, DXF for the DXF drawing, XML for the LandXML file or P for the point file');
   assert.equal(formatPromptText(), asked[0].text);
   assert.deepEqual(saved, ['Sample-roundabout-A.dxf']);
   assert.deepEqual(echoes, [WORKING, ['Saved Sample-roundabout-A.dxf in US survey feet, California zone 2 (EPSG 2226). Insert it at 0,0 with scale 1.', 'done']]);
+});
+
+test('EXPORTPOINTS asks which points and in what order, and saves them; with none of her own it asks only for the order', async () => {
+  const plain = await runExport(sampleProject(), '', 'EXPORTPOINTS');
+  assert.deepEqual(plain.asked.map((a) => [a.text, a.keywords, a.def]), [['Point file format', ['PNEZD', 'PENZD', 'NEZ', 'ENZ'], 'PNEZD']]);
+  assert.deepEqual(plain.saved, ['Sample-roundabout-A.txt']);
+  assert.deepEqual(plain.echoes.slice(1), [
+    ['Saved Sample-roundabout-A.txt in US survey feet, California zone 2 (EPSG 2226). Import it as points from a file, in the format PNEZD (comma delimited).', 'done'],
+    ['37 layout points of the roundabout are numbered 1001 to 1037. They have no elevation, because there is no ground under it.', 'note']]);
+  const { project } = sampleDrawing(), r = await runExport(project, '', 'EXPORTPOINTS');
+  assert.deepEqual(r.asked.map((a) => a.text), ['Points to export', 'Point file format']);
+  assert.deepEqual([r.asked[0].keywords, r.asked[0].def], [['All', 'Layout', 'Mine'], 'All']);
+  assert.deepEqual((await runExport(sampleProject(), 'P')).saved, ['Sample-roundabout-A.txt'], 'EXPORT saves the same file');
 });
 
 test('EXPORT, XML: the finished surface as LandXML, with one plain line when there is no ground to set it on', async () => {
@@ -166,8 +179,8 @@ test('a line with levels on only some points is saved flat on its own layer, and
 
 test('the file type: DXF, or XML and the whole word LANDXML (the ribbon button\'s name) in any case; anything else is refused', async () => {
   // The review of 2 Dec 2026: "EXPORT LANDXML" was refused though the button says LandXML.
-  assert.deepEqual(EXPORTS.map(keywordOf), ['DXF', 'landXML']);
-  for (const [w, id] of [['DXF', 'dxf'], ['dxf', 'dxf'], ['XML', 'landxml'], ['landXML', 'landxml'], ['LANDXML', 'landxml'], ['landxml', 'landxml'], ['xml', 'landxml']]) {
+  assert.deepEqual(EXPORTS.map(keywordOf), ['DXF', 'landXML', 'Points']);
+  for (const [w, id] of [['DXF', 'dxf'], ['dxf', 'dxf'], ['XML', 'landxml'], ['landXML', 'landxml'], ['LANDXML', 'landxml'], ['landxml', 'landxml'], ['xml', 'landxml'], ['points', 'points'], ['txt', 'points']]) {
     assert.equal((exportByWord(w) || {}).id, id, w);
   }
   for (const w of ['', 'PDF', 'dwg', 'x', null, undefined]) assert.equal(exportByWord(w), null, String(w));
@@ -201,6 +214,7 @@ test('a page link\'s do=export-<format> answers the file type, by the format\'s 
   assert.deepEqual(exportLinkAnswers('export-dxf'), ['DXF']);
   assert.deepEqual(exportLinkAnswers('export-landxml'), ['XML']);
   assert.deepEqual(exportLinkAnswers('export-xml'), ['XML']);
+  assert.deepEqual(exportLinkAnswers('export-points'), ['P']);
   assert.deepEqual(exportLinkAnswers('export-pdf'), [], 'a format there is not: she is asked');
   assert.equal(exportLinkAnswers(undefined), null);
   assert.equal(exportLinkAnswers('open'), null);

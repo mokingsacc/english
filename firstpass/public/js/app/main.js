@@ -126,7 +126,8 @@ export function boot() {
       pushView();
       const shown = app.frameInfo().shown;
       const ix = indexOf(shown);
-      fitBox(withObjects(ix ? ix.extents : roughExtents(app.round()), app.objects()), 28);
+      const all = withObjects(ix ? ix.extents : roughExtents(app.round()), app.objects()), under = app.bases.extents();
+      fitBox(under ? { x0: Math.min(all.x0, under.x0), y0: Math.min(all.y0, under.y0), x1: Math.max(all.x1, under.x1), y1: Math.max(all.y1, under.y1) } : all, 28);
     },
     /** The first view: framed on the roundabout itself (model-index.js firstView) and the project's objects. */
     zoomFirst() {

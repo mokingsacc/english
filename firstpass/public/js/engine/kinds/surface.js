@@ -55,10 +55,10 @@ const r4 = (v) => Math.round(v * 10000) / 10000;
 
 /** The interval the contours are drawn at: the one asked for, or a multiple of it so at most MAX_LEVELS are drawn. */
 export function contourStep(interval, lowest, highest) {
-  const relief = highest - lowest;
-  if (!(relief > 0) || relief / interval <= MAX_LEVELS) return interval;
+  const relief = highest - lowest, asked = interval > 0 ? interval : INTERVAL.default;
+  if (!(relief > 0) || !Number.isFinite(relief) || relief / asked <= MAX_LEVELS) return asked;
   for (let k = 1; ; k *= 10) {
-    for (const m of [2, 5, 10]) if (relief / (interval * m * k) <= MAX_LEVELS) return r3(interval * m * k);
+    for (const m of [2, 5, 10]) if (relief / (asked * m * k) <= MAX_LEVELS) return r3(asked * m * k);
   }
 }
 

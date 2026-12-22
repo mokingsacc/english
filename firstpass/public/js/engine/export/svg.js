@@ -2,13 +2,15 @@
 // entities as the DXF (dxf.js dxfEntities), so the sheet shows what the DXF holds: arcs are true arcs, each layer has its
 // color (darkened to read on paper, or all black) and its linetype, and a layer that is off is left out. A surface shows
 // its contours instead of its triangles. Pure: no DOM.
-//   planSvg(result, { width, height, center, scale, objects, layers, trucks, off, mono, labels, contours }) -> '<svg ...>'
+//   planSvg(result, { width, height, center, scale, objects, layers, trucks, off, mono, labels, contours, attached }) -> '<svg ...>'
 //     width, height: inches of paper     scale: feet to an inch     center: the world point in its middle
 //     labels: the path labels to print, [{ movement, arc }], or null for all of them
+//     attached: the drawings under the design, [{ sheet, index, shown }] (sheet-svg.js), printed in gray
 //   planBox(result, objects, trucks) -> { x0, y0, x1, y1 }     what a plot of the extents takes in
 import { dxfEntities, extentsOf, bulgeArc } from './dxf.js';
 import { layersOf, colorHex, LINETYPE_PATTERN, OBJECT_LAYERS, DESIGN_LAYERS, NO_LEVEL_LAYERS, START_OFF } from '../layers.js';
 import { shapeOf } from '../objects.js';
+import { sheetSvg } from './sheet-svg.js';
 
 const U = 100;                    // SVG units to an inch: line widths and dashes are given in hundredths of an inch
 const LABEL = 0.075;              // inches: the height of a label on paper
@@ -41,7 +43,7 @@ export function planBox(result, objects = [], trucks = null) {
   return { x0: e.x0, y0: e.y0, x1: e.x1, y1: e.y1 };
 }
 
-export function planSvg(result, { width, height, center, scale, objects = [], layers = [], trucks = null, off = START_OFF, mono = false, labels = null, contours = true } = {}) {
+export function planSvg(result, { width, height, center, scale, objects = [], layers = [], trucks = null, off = START_OFF, mono = false, labels = null, contours = true, attached = [] } = {}) {
   const k = U / scale, W = width * U, H = height * U;
   const X = (x) => (x - center.x) * k + W / 2, Y = (y) => H / 2 - (y - center.y) * k;
   const P = (p) => `${f2(X(p.x))} ${f2(Y(p.y))}`;
@@ -102,7 +104,10 @@ export function planSvg(result, { width, height, center, scale, objects = [], la
     word(c.x + ((L.nose.x - c.x) / d) * far, c.y + ((L.nose.y - c.y) / d) * far, (result.legs.find((q) => q.id === L.id) || {}).name || L.id, 0.1, '#000000', { anchor: 'middle', bold: true });
   }
   const layerGroups = [...groups].map(([layer, list]) => { const s = style(layer); return `<g data-layer="${esc(layer)}" stroke="${s.stroke}" stroke-width="${f2(s.width)}"${s.dash ? ` stroke-dasharray="${s.dash}"` : ''}>${list.join('')}</g>`; });
+  const box = { x0: center.x - W / 2 / k, x1: center.x + W / 2 / k, y0: center.y - H / 2 / k, y1: center.y + H / 2 / k };
+  const under = attached.map((a) => sheetSvg(a, { box, X, Y, k }).svg).join('');
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${f2(width)}in" height="${f2(height)}in" viewBox="0 0 ${f2(W)} ${f2(H)}" role="img" aria-label="Plan at 1 inch to ${scale} feet">`
+    + under
     + `<g fill="none" stroke-linejoin="round"><g stroke="${mono ? '#777777' : '#b58658'}">${ground.join('')}</g><g stroke="none">${tones.join('')}</g>${layerGroups.join('')}</g>`
     + `<g font-family="Arial, Helvetica, sans-serif" paint-order="stroke" stroke="#ffffff" stroke-width="3" stroke-linejoin="round">${texts.join('')}</g></svg>`;
 }

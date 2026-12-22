@@ -364,8 +364,8 @@ test('the well-formedness check finds a broken file', () => {
   assert.match(checkDxf('').problems.join(' '), /sections/);
 });
 
-test('the exports registry: DXF and LandXML, each with its check, its refusal and its file name', () => {
-  assert.deepEqual(EXPORTS.map((e) => e.id), ['dxf', 'landxml']);
+test('the exports registry: DXF, LandXML and points, each with its check, its refusal and its file name', () => {
+  assert.deepEqual(EXPORTS.map((e) => e.id), ['dxf', 'landxml', 'points']);
   for (const e of EXPORTS) {
     assert.equal(typeof e.build, 'function');
     assert.equal(typeof e.check, 'function', `${e.id} has a checker, so no file goes out unchecked`);

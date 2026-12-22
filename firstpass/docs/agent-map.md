@@ -250,6 +250,8 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/engine/export/landxml-check.js: Reads a LandXML file's text back and says what is wrong with it, for Check myself, the EXPORT command and the tests: the
 - public/js/engine/export/landxml.js: LandXML export: what the drawing holds in 3D as a LandXML 1.2 file, which her CAD program imports as its own objects:
 - public/js/engine/export/mesh.js: What the DXF and LandXML writers share about a surface's triangles: the points to write (her own, as she stored them)
+- public/js/engine/export/points.js: The points as a file a survey or the CAD original's point import reads, one a line: number, northing, easting, elevation,
+- public/js/engine/export/sheet-svg.js: An attached drawing (import/sheet.js) under the printed plan: existing work printed in gray, as plan sheets show it, so the design
 - public/js/engine/export/svg.js: The plan as an SVG picture on white paper at a true scale, for the printed sheet (ui/plot.js). It is drawn from the same
 - public/js/engine/fillet.js: The rounding of corners: the geometry of FILLET, and of a circle that touches two things (CIRCLE Ttr). Pure, like
 - public/js/engine/format.js: Number formatting for the sentences the engine writes. Plain and the same everywhere (no locale).

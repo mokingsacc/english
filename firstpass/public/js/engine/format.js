@@ -59,9 +59,9 @@ export function theLeg(name) {
 }
 
 /** Join phrases as "a", "a and b", or "a, b and c". */
-export function listing(parts) {
+export function listing(parts, word = 'and') {
   if (parts.length <= 1) return parts.join('');
-  return `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
+  return `${parts.slice(0, -1).join(', ')} ${word} ${parts[parts.length - 1]}`;
 }
 
 /** Capitalize the first letter of a sentence. */
