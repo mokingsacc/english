@@ -1,0 +1,5 @@
+# The flat's pictures and shapes never change under one address (flat3d.js adds ?v=), so a device keeps them.
+/flat/*
+  Cache-Control: public, max-age=31536000, immutable
+/vendor/three.*
+  Cache-Control: public, max-age=31536000, immutable

@@ -66,7 +66,7 @@
   // ---------- the thread ----------
   let O = null, R = null, re = null, editing = null, typingT = 0, typedAt = 0, theyType = '', theyT = 0, stuck = true, nodes = new Map(), shown = false, files = [];
   const mineRole = () => U.role, first = () => O.them();
-  const URLS = /\bhttps?:\/\/[^\s<>"']+[^\s<>"'.,;:!?)\]]/g;
+  const YT = /(?:youtube\.com\/(?:watch\?(?:[^#\s]*&)?v=|shorts\/|live\/)|youtu\.be\/)([\w-]{11})/, URLS = /\bhttps?:\/\/[^\s<>"']+[^\s<>"'.,;:!?)\]]/g;
   function wordsEl(x) { const out = []; let at = 0; for (const m of x.matchAll(URLS)) { out.push(x.slice(at, m.index), h('a', { href: m[0], target: '_blank', rel: 'noopener noreferrer' }, m[0].replace(/^https?:\/\/(www\.)?/, '').slice(0, 60))); at = m.index + m[0].length; } out.push(x.slice(at)); return out.filter((q) => q !== ''); }
   const onlyEmoji = (x) => { try { return x.length < 24 && /^(?:\p{Extended_Pictographic}(?:\uFE0F|\u200D|\p{Emoji_Modifier}|\p{Extended_Pictographic})*\s*){1,3}$/u.test(x); } catch (e) { return false; } };
   const gist = (r) => { const m = r && r.m; if (!m) return r && r.del ? 'Deleted' : 'A message'; return m.t === 't' ? m.x : m.t === 'p' ? m.x || (m.p && m.p.length > 1 ? m.p.length + ' photos' : 'Photo') : m.t === 'v' ? 'Voice note' : m.t === 'g' ? 'A present' : m.t === 'q' ? m.q : m.t === 'h' ? (m.k === 'kiss' ? 'Left a kiss' : 'Left a hug') : m.t === 'heart' ? m.x || 'A heart' : m.t === 'c' ? 'Call' : 'A message'; };
@@ -105,7 +105,7 @@
     const out = [];
     if (m.t === 'v') out.push(h('div', { class: 'tk-b' }, quote, voice(m)));
     if (m.t === 'p') { const ps = m.p || (r.files || []).map((f) => ({ src: (f.url = f.url || URL.createObjectURL(f)) })); out.push(h('div', { class: 'tk-ph n' + Math.min(4, ps.length) }, ps.map((p, i) => h('button', { type: 'button', class: 'tk-shot', 'aria-label': 'Open photo', onclick: () => viewer(ps, i), style: ps.length === 1 && p.w ? 'aspect-ratio:' + clampR(p.w / p.h) : '' }, p.src ? h('img', { src: p.src, alt: 'Photo' }) : photo(p))))); }
-    if (m.x && (m.t === 't' || m.t === 'p')) out.push(h('div', { class: 'tk-b' + (m.t === 't' && !quote && onlyEmoji(m.x) ? ' tk-big' : '') }, m.t === 't' && quote, h('span', { class: 'tk-x' }, wordsEl(m.x)), r.ed && h('small', { class: 'tk-ed' }, 'Edited')));
+    if (m.x && (m.t === 't' || m.t === 'p')) out.push(h('div', { class: 'tk-b' + (m.t === 't' && !quote && onlyEmoji(m.x) ? ' tk-big' : '') }, m.t === 't' && quote, h('span', { class: 'tk-x' }, wordsEl(m.x)), r.ed && h('small', { class: 'tk-ed' }, 'Edited'))); const yt = m.t === 't' && m.x && window.BesideTunes && YT.exec(m.x); if (yt) out.push(h('button', { type: 'button', class: 'tk-play', onclick: () => window.BesideTunes.look(yt[1]).then((s) => window.BesideTunes.put(s)).catch((e) => O.note(e.message)) }, ico('music', 18), 'Play it in both homes'));
     return out;
   }
   const clampR = (r) => Math.max(.62, Math.min(1.9, r)).toFixed(3);
@@ -196,18 +196,18 @@
 
   // ---------- voice notes ----------
   const canRecord = () => !!(window.MediaRecorder && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
-  let rec = null, recAsk = false;
+  let rec = null, recAsk = false; const hush = (v) => { if (window.BesideTunes) window.BesideTunes.hush(v); }; // a song from the record player stays out of a voice note
   async function record() {
     if (rec || recAsk) return; if (O.busy()) return O.note('End the call first, then record.');
     let s; recAsk = true; try { s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); } catch (e) { return O.note('Beside needs the microphone for voice notes. Allow it, then try again.'); } finally { recAsk = false; }
     if (!shown || O.busy()) return s.getTracks().forEach((t) => t.stop()); // a call began meanwhile
     const y = ['audio/mp4;codecs=mp4a.40.2', 'audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'].find((t) => MediaRecorder.isTypeSupported(t)) || '', parts = [], mr = new MediaRecorder(s, { ...(y ? { mimeType: y } : {}), audioBitsPerSecond: 48000 });
-    rec = { mr, s, at: Date.now(), parts, keep: false, stop: (k) => stop(k) }; const time = h('b', {}, '0:00'), bar = h('div', { class: 'tk-rec', role: 'status' }, btn('tk-x0', 'bin', 'Throw it away', () => stop(false)), h('i', { class: 'tk-dot', 'aria-hidden': 'true' }), time, h('span', {}, 'Recording'), h('button', { type: 'button', class: 'tk-send', 'aria-label': 'Send voice note', onclick: () => stop(true) }, ico('send', 20)));
+    rec = { mr, s, at: Date.now(), parts, keep: false, stop: (k) => stop(k) }; hush(true); const time = h('b', {}, '0:00'), bar = h('div', { class: 'tk-rec', role: 'status' }, btn('tk-x0', 'bin', 'Throw it away', () => stop(false)), h('i', { class: 'tk-dot', 'aria-hidden': 'true' }), time, h('span', {}, 'Recording'), h('button', { type: 'button', class: 'tk-send', 'aria-label': 'Send voice note', onclick: () => stop(true) }, ico('send', 20)));
     R.form.hidden = true; R.form.after(bar); U.typing(true, 'voice'); bar.lastChild.focus();
     const tm = setInterval(() => { const n = (Date.now() - rec.at) / 1000; time.textContent = secs(n); if (Math.round(n) % 4 === 0) U.typing(true, 'voice'); if (n > 240) stop(true); }, 500);
     mr.ondataavailable = (e) => { if (e.data && e.data.size) parts.push(e.data); };
     mr.onstop = async () => {
-      clearInterval(tm); s.getTracks().forEach((t) => t.stop()); bar.remove(); R.form.hidden = false; U.typing(false); const q = rec; rec = null; const len = Math.round((Date.now() - q.at) / 100) / 10; if (!q.keep || len < .6 || !parts.length) return;
+      clearInterval(tm); hush(false); s.getTracks().forEach((t) => t.stop()); bar.remove(); R.form.hidden = false; U.typing(false); const q = rec; rec = null; const len = Math.round((Date.now() - q.at) / 100) / 10; if (!q.keep || len < .6 || !parts.length) return;
       const type = (mr.mimeType || y || 'audio/mp4').split(';')[0], blob = new Blob(parts, { type }), buf = await blob.arrayBuffer(), w = await peaks(buf.slice(0)), m = { t: 'v', s: len, w, y: type }; stuck = true;
       U.send(m, { tell: 'Sent you a voice note', files: [1], keep: { k: 'v', x: buf }, prep: () => U.preps.v(m, buf) });
     };

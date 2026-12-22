@@ -30,6 +30,8 @@
     send: '<path d="M12 19V5.5M6.5 11 12 5.5l5.5 5.5"/>',
     pip: '<rect x="3.5" y="5" width="17" height="14" rx="3.5"/><rect x="12" y="11.5" width="6" height="5" rx="1.3" fill="currentColor" stroke="none"/>',
     split: '<rect x="3.5" y="5" width="7.5" height="14" rx="2.5"/><rect x="13" y="5" width="7.5" height="14" rx="2.5"/>',
+    search: '<circle cx="10.6" cy="10.6" r="5.9"/><path d="M15 15l4.6 4.6"/>',
+    skip: '<path fill="currentColor" stroke="none" d="M6 5.6v12.8a.7.7 0 0 0 1.08.6L16 13.2a.7.7 0 0 0 0-1.18L7.08 5a.7.7 0 0 0-1.08.6z"/><path d="M18.2 6v12"/>',
     play: '<path fill="currentColor" stroke="none" d="M8 5.3v13.4a.8.8 0 0 0 1.2.7l10.7-6.7a.8.8 0 0 0 0-1.4L9.2 4.6a.8.8 0 0 0-1.2.7z"/>',
     pause: '<rect x="6.5" y="5" width="4" height="14" rx="1.5" fill="currentColor" stroke="none"/><rect x="13.5" y="5" width="4" height="14" rx="1.5" fill="currentColor" stroke="none"/>',
     moon: '<path d="M19.6 14.3A7.9 7.9 0 0 1 9.7 4.4a7.9 7.9 0 1 0 9.9 9.9z"/>',
@@ -55,6 +57,9 @@
     upload: '<path d="M12 14.5V4M7.5 8.5 12 4l4.5 4.5M5 13.5v3.5A3 3 0 0 0 8 20h8a3 3 0 0 0 3-3v-3.5"/>',
     swap: '<path d="M4.5 8h13l-3.5-3.5M19.5 16h-13l3.5 3.5"/>',
     alert: '<path d="M12 7v6.5"/><circle cx="12" cy="17" r="1.1" fill="currentColor" stroke="none"/>',
+    eye: '<path d="M2.8 12S6.2 5.8 12 5.8 21.2 12 21.2 12 17.8 18.2 12 18.2 2.8 12 2.8 12z"/><circle cx="12" cy="12" r="2.9"/>',
+    fire: '<path d="M12 21a6.3 6.3 0 0 0 6.3-6.3c0-4.6-3.6-5.9-4.2-11.2-3 1.7-4.4 4.4-3.9 7.3-1.1-.4-1.8-1.3-2-2.6-1.6 1.7-2.5 3.9-2.5 6.5A6.3 6.3 0 0 0 12 21z"/>',
+    pad: '<path d="M8 7.5h8a5 5 0 0 1 5 4.6l.3 3.3a2.6 2.6 0 0 1-4.7 1.7L15.4 15H8.6l-1.2 2.1a2.6 2.6 0 0 1-4.7-1.7l.3-3.3a5 5 0 0 1 5-4.6zM8.3 10v3M6.8 11.5h3"/><circle cx="15.8" cy="11.5" r="1" fill="currentColor" stroke="none"/>',
     spin: '<path d="M12 3.8A8.2 8.2 0 1 0 20.2 12"/>',
     // the shared house and the messages
     wave: '<path d="M7.6 12.6V6.9a1.4 1.4 0 0 1 2.8 0v4.3m0-5.8a1.4 1.4 0 0 1 2.8 0v5.8m0-4.4a1.4 1.4 0 0 1 2.8 0v5.4m0-2.8a1.4 1.4 0 0 1 2.8 0v3.9a6 6 0 0 1-6 6h-.7a6 6 0 0 1-4.7-2.3l-2.8-3.6a1.45 1.45 0 0 1 2.2-1.9l.8.8"/>',
