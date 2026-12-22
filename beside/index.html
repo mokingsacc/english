@@ -286,6 +286,7 @@ input.sw:disabled{opacity:.45;cursor:default}
    stage (#watchRoot[data-view]). The call's sizes live here, so the pills, the dot and the bar always agree. */
 :root{
   --cg-t:calc(env(safe-area-inset-top,0px) + 8px);
+  --sh-t:max(16px,env(safe-area-inset-top));--sh-b:max(16px,env(safe-area-inset-bottom));
   --edge-r:max(8px,env(safe-area-inset-right));--cg-l:max(8px,env(safe-area-inset-left));--cg-r:var(--edge-r);
   --bar-b:max(16px,env(safe-area-inset-bottom));
   --cg-b:calc(var(--bar-b) + 84px);          /* the pane ends 28 px above the 56 px bar */
@@ -554,10 +555,11 @@ button.chip{cursor:pointer}
 /* sheets: from the bottom on phones, top corners 34; a card in the middle on wide screens. A sheet fades in where it
    stands (no slide or grow), so it never pokes past the screen or shrinks a tap target while it arrives. */
 .sheet{position:fixed;inset:0;z-index:50;display:flex;align-items:flex-end;justify-content:center;padding:max(16px,env(safe-area-inset-top)) 0 0;background:var(--scrim);animation:fade var(--move) var(--ease)}
-.sheet > .menu,.sheet > .check{width:100%;max-height:calc(100dvh - 32px);overflow:auto;overscroll-behavior:contain;border-radius:var(--r4) var(--r4) 0 0;padding-bottom:env(safe-area-inset-bottom);animation:up .34s var(--ease)}
+.sheet > .menu,.sheet > .check{width:100%;max-height:calc(100dvh - var(--sh-t) - 16px);overflow:auto;overscroll-behavior:contain;border-radius:var(--r4) var(--r4) 0 0;padding-bottom:env(safe-area-inset-bottom);animation:up .34s var(--ease)}
 .sheet > .check{max-width:560px}
 @media (max-width:599px){.sheet > .menu{max-width:none}}
-@media (min-width:600px){.sheet{align-items:center;padding:16px}.sheet > .menu,.sheet > .check{border-radius:28px;padding-bottom:0}}
+@media (min-width:600px){.sheet{align-items:center;padding:var(--sh-t) max(16px,env(safe-area-inset-right)) var(--sh-b) max(16px,env(safe-area-inset-left))}.sheet > .menu,.sheet > .check{max-height:calc(100dvh - var(--sh-t) - var(--sh-b));border-radius:28px;padding-bottom:0}}
+@media (max-height:520px){:root{--sh-t:10px;--sh-b:max(10px,env(safe-area-inset-bottom))}}
 @keyframes fade{from{opacity:0}}
 @keyframes up{from{transform:translateY(28px);opacity:0}}
 .checks li > div.rowline{width:100%;display:grid;grid-template-columns:28px 1fr auto;gap:12px;align-items:center;min-height:52px;padding:6px 12px;font:var(--body)}
