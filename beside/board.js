@@ -279,7 +279,7 @@
   const SECTIONS = [
     { id: 'countdown', title: 'Countdown', icon: I.clock },
     { id: 'think', title: 'Thinking of you', icon: I.spark },
-    { id: 'todo', title: 'To-do', icon: I.list },
+    { id: 'todo', title: 'To do', icon: I.list },
     { id: 'cal', title: 'Calendar', icon: I.cal },
   ];
   function section(s) {
@@ -543,7 +543,7 @@
         // tabs: a new plan is a sheet (the round add button, a tap on a free day, or "Add a plan" under the list)
         form.hidden = false;
         form.querySelector('[type=submit]').textContent = 'Add to plans';
-        form.querySelector('[type=submit]').className = 'bb-btn bb-ink bb-wide';
+        form.querySelector('[type=submit]').className = 'bb-btn bb-primary bb-wide';
         form.querySelector('.bb-btn.bb-quiet').remove();
         title.placeholder = 'What is the plan?';
         title.setAttribute('aria-label', 'Plan title');
@@ -652,27 +652,33 @@
   let SH = null;
   function sheetEl() {
     if (SH) return SH;
-    const title = h('h2', { id: 'bbSheetTitle', tabindex: '-1' });
+    const title = h('h2', { id: 'bbSheetTitle' });
+    const line = h('p');
+    const pic = h('img', { class: 'pic', width: 48, height: 48, alt: '' });
     const body = h('div', { class: 'body bboard bb-tabs bb-sheet-body' });
     const x = h('button', { type: 'button', class: 'close', 'aria-label': 'Close', html: svg('x'), onclick: () => sheetClose() });
     const el = h('div', { class: 'sheet bb-psheet', hidden: true, onclick: (e) => { if (e.target === el) sheetClose(); } },
-      h('div', { class: 'menu', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'bbSheetTitle', onkeydown: (e) => { if (e.key === 'Escape') { e.stopPropagation(); sheetClose(); } } },
-        h('header', {}, title, x), body));
+      h('div', { class: 'menu', role: 'dialog', tabindex: '-1', 'aria-modal': 'true', 'aria-labelledby': 'bbSheetTitle', onkeydown: (e) => { if (e.key === 'Escape') { e.stopPropagation(); sheetClose(); } } },
+        h('header', {}, pic, h('div', {}, title, line), x), body));
     document.body.append(el);
-    SH = { el, title, body, back: null, kind: '' };
+    SH = { el, title, line, pic, body, back: null, kind: '' };
     return SH;
   }
+  const LOOKS = { Countdown: ['chain', 'It hangs in the corner of the house.'], 'New plan': ['cal', 'It goes on both calendars.'], 'Notes and photos': ['heart', 'Every heart that came with words or a picture.'] };
   function sheetOpen(title, content, focus, kind) {
     const sh = sheetEl();
     const bs = document.getElementById('boardSheet');
     sh.el.classList.toggle('dark', !!bs && bs.classList.contains('dark')); // in a call, sheets are dark
     if (sh.el.hidden) sh.back = document.activeElement;
     sh.title.textContent = title;
+    const [pic, line] = LOOKS[title] || ['cal', ''];
+    sh.pic.src = 'things/' + pic + '.webp?v=1';
+    sh.line.textContent = line;
     sh.kind = kind || '';
     sh.body.replaceChildren(content);
     sh.el.hidden = false;
     const fine = !!(window.matchMedia && matchMedia('(pointer: fine)').matches);
-    try { (fine && focus ? focus : sh.title).focus({ preventScroll: true }); } catch (e) { /* nothing to focus */ }
+    try { (fine && focus ? focus : sh.el.firstElementChild).focus({ preventScroll: true }); } catch (e) { /* nothing to focus */ }
   }
   function sheetClose() {
     if (!SH || SH.el.hidden) return;
@@ -1046,7 +1052,7 @@
       const sec = ui.secs.todo;
       const open = b.todos.filter((t) => !t.done).reverse(); // newest first
       const done = b.todos.filter((t) => t.done).sort((x, y) => (y.doneAt || 0) - (x.doneAt || 0));
-      sec.sum.textContent = open.length ? open.length + ' to do' : done.length ? 'All done' : '';
+      sec.sum.textContent = open.length ? open.length + ' to go' : done.length ? 'All done' : '';
       if (S.split) todoSplit(open, done);
       else {
       const row = (t) => h('div', { class: 'bb-row bb-todo' + (t.done ? ' bb-done' : ''), 'data-id': t.id },
@@ -1124,14 +1130,14 @@
   }
 
   // ---------- tabs: Home's cards, the countdown's two figures, the week, both clocks on each plan ----------
-  // Two small heads with a dotted path between them: the path shortens as the day comes.
+  // Two heads with a dotted path between them: the path shortens as the day comes (two months away is the whole width).
   function meet(days) {
     const f = FIG();
     const here = days <= 0;
-    const gap = here ? 0 : Math.round(8 + Math.min(1, days / 60) * 56);
+    const far = Math.round(8 + Math.min(1, days / 60) * 92);
     return h('div', { class: 'bb-meet' + (here ? ' bb-meet-here' : ''), role: 'img', 'aria-label': here ? 'The two of you, together' : 'The two of you, a little closer each day' },
       h('span', { class: 'bb-meet-h bb-meet-mo', html: f ? f.figure('mo', { pose: 'head', label: '' }) : '' }),
-      here ? h('span', { class: 'bb-meet-heart', html: f ? f.softHeart() : '' }) : h('span', { class: 'bb-meet-path', style: 'width:' + gap + 'px' }),
+      here ? h('span', { class: 'bb-meet-heart', html: f ? f.softHeart() : '' }) : h('span', { class: 'bb-meet-path', style: 'width:' + far + '%' }),
       h('span', { class: 'bb-meet-h bb-meet-semal', html: f ? f.figure('semal', { pose: 'head', label: '' }) : '' }));
   }
   function cdSplit(c, now, sec) {
@@ -1144,12 +1150,13 @@
       if (d > 0) { num = String(d); unit = (d === 1 ? 'day' : 'days') + ' to go'; } else if (hr > 0) { num = String(hr); unit = (hr === 1 ? 'hour' : 'hours') + ' to go'; } else { num = String(mn); unit = (mn === 1 ? 'minute' : 'minutes') + ' to go'; }
       sec.sum.textContent = num + ' ' + unit;
     }
+    const mz = zoneOf(whoMe()), at = parts(c.at, mz);
     ui.cdShow.append(
+      left <= 0 ? h('div', { class: 'bb-here', text: 'It’s here' }) : h('div', { class: 'bb-cd-num' }, h('b', { text: num }), h('span', { text: unit.replace('to go', 'until') })),
       h('p', { class: 'bb-cd-title', text: c.title }),
-      left <= 0 ? h('div', { class: 'bb-here', text: 'It’s here' }) : h('div', { class: 'bb-cd-num' }, h('b', { text: num }), h('span', { text: unit })),
       meet(Math.ceil(left / DAY)),
-      h('p', { class: 'bb-cd-when', text: fmt(HERE, { weekday: 'short', day: 'numeric', month: 'short' }).format(c.at) }),
-      h('button', { type: 'button', class: 'bb-link bb-cd-change', onclick: ui.cdOpen, 'aria-label': 'Change the countdown' }, 'Change'));
+      h('p', { class: 'bb-cd-when', text: fmt(mz, { weekday: 'long', day: 'numeric', month: 'long' }).format(c.at) + (at.h || at.mi ? ', ' + hm(c.at, mz) : '') }),
+      h('button', { type: 'button', class: 'bb-btn bb-quiet bb-wide', onclick: ui.cdOpen, 'aria-label': 'Change the countdown' }, 'Change'));
   }
   // A full month, with the months before and after a tap away. A dot marks a day with plans. Tapping a day goes
   // to its plans in the list below, or starts a new plan on that day.
@@ -1407,8 +1414,10 @@
     ui.pTop.replaceChildren(h('button', { type: 'button', class: 'bb-hero', 'aria-label': words + '. Change the countdown', 'aria-haspopup': 'dialog', onclick: ui.cdSheet },
       left > 0 ? h('b', { class: 'bb-hero-n', text: num }) : h('span', { class: 'bb-hero-n bb-hero-heart', html: I.heart }),
       h('span', { class: 'bb-hero-w' },
-        h('span', { class: 'bb-hero-t' }, left > 0 ? unit + ' ' : 'It’s here: ', h('span', { class: 'bb-voice', text: c.title })),
-        h('span', { class: 'bb-hero-d', text: when }))));
+        h('span', { class: 'bb-hero-t', text: left > 0 ? unit : 'It’s here' }),
+        h('span', { class: 'bb-voice', text: c.title }),
+        h('span', { class: 'bb-hero-d', text: when })),
+      meet(Math.ceil(left / DAY))));
   }
   function homeSplit(b, now) {
     const ui = S.ui;
@@ -1598,7 +1607,7 @@
 .bboard .bb-note .bb-note-act{min-height:44px;padding:0 14px;border-radius:var(--round);font:var(--callout);font-weight:700;color:var(--bg);background:color-mix(in srgb,var(--bg) 16%,transparent)}
 .bboard .bb-note .bb-note-x{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;flex:none}
 .bboard .bb-note .bb-note-x svg{width:18px;height:18px}
-.bboard.dark .bb-note,.dark .bb-note{background:var(--glass);color:var(--on-glass);box-shadow:var(--glass-edge),var(--e2);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur)}
+.bboard.dark .bb-note,.sheet.dark .bb-note,#bNote.dark .bb-note{background:var(--glass);color:var(--on-glass);box-shadow:var(--glass-edge),var(--e2);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur)}
 @keyframes bb-fade{from{opacity:0}}
 .bboard .bb-status{min-height:1.4em;margin-top:10px;text-align:center;font:var(--caption);color:var(--ink-3)}
 .bboard .bb-status.bb-off{color:var(--end)}
@@ -1669,24 +1678,27 @@
 .bb-tabs .bb-heart-btn svg{width:22px;height:22px}
 .bb-tabs .bb-hthink-open:focus-visible,.bb-tabs .bb-hnext:focus-visible,.bb-tabs .bb-heart-btn:focus-visible,.bb-tabs .bb-cal-day:focus-visible,.bb-tabs .bb-cal-go:focus-visible,.bb-tabs .bb-cal-today:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 .bb-tabs[id=bHomeCount] .bb-sec{height:100%}
+.bb-tabs .bb-sec.bb-card[data-sec=countdown]{background:none;box-shadow:none;border-radius:0;overflow:visible}
 .bb-tabs [data-sec=countdown] .bb-head{display:none}
-.bb-tabs [data-sec=countdown] .bb-body{padding:16px;height:100%}
-.bb-tabs .bb-cd{text-align:left;gap:4px;padding:0;align-content:space-between;height:100%}
-.bb-tabs .bb-cd-title{font:var(--caption);font-family:var(--font-voice);color:var(--ink-2);text-wrap:pretty;overflow-wrap:anywhere}
-.bb-tabs .bb-cd-num{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
-.bb-tabs .bb-cd-num b{font:var(--display);font-variant-numeric:lining-nums}
-.bb-tabs .bb-cd-num span{font:var(--callout)}
-.bb-tabs .bb-here{font:var(--title)}
-.bb-tabs .bb-cd-when{font:var(--caption);color:var(--ink-2)}
-.bb-tabs .bb-cd-change{justify-self:start;min-height:44px;padding:0;margin:-8px 0 -12px;font:var(--callout)}
-.bb-tabs .bb-cd .bb-empty{text-align:left;padding:0;font:var(--callout)}
-.bb-meet{display:flex;align-items:center;gap:6px;min-height:28px}
-.bb-meet-h{width:26px;height:26px;border-radius:50%;overflow:hidden;flex:none}
+.bb-tabs [data-sec=countdown] .bb-body{padding:0}
+/* the countdown, opened: the number, the words, and the two of them a little closer each day */
+.bb-tabs .bb-cd{display:flex;flex-direction:column;align-items:center;gap:0;padding:0;text-align:center}
+.bb-tabs .bb-cd-num{display:flex;flex-direction:column;align-items:center}
+.bb-tabs .bb-cd-num b{font:700 92px/88px var(--font-ui);letter-spacing:-.055em;margin-left:-.04em;font-variant-numeric:lining-nums tabular-nums}
+.bb-tabs .bb-cd-num span{font:var(--headline);color:var(--ink-2);margin-top:4px}
+.bb-tabs .bb-cd-title{font:italic 400 25px/32px var(--font-voice);color:var(--ink);text-wrap:balance;overflow-wrap:anywhere}
+.bb-tabs .bb-here{font:700 40px/48px var(--font-ui);letter-spacing:-.03em}
+.bb-tabs .bb-cd .bb-meet{margin:20px 0 14px;--hd:44px}
+.bb-tabs .bb-cd-when{font:var(--callout);color:var(--ink-2)}
+.bb-tabs .bb-cd > .bb-btn{margin-top:18px}
+.bb-tabs .bb-cd .bb-empty{padding:0;font:var(--callout)}
+.bb-meet{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;--hd:30px}
+.bb-meet-h{width:var(--hd);height:var(--hd);border-radius:50%;overflow:hidden;flex:none}
 .bb-meet-h svg{width:100%;height:100%}
-.bb-meet-path{height:0;border-top:2px dotted var(--ink-3);transition:width var(--arrive) var(--ease)}
-.bb-meet-here{gap:0;position:relative}
-.bb-meet-here .bb-meet-mo{margin-right:-5px}
-.bb-meet-heart{position:absolute;left:19px;top:-12px;width:14px;height:14px}
+.bb-meet-path{flex:0 1 auto;height:4px;min-width:12px;background:radial-gradient(circle closest-side,currentColor 92%,transparent) 0 50%/11px 4px round;opacity:.32;transition:width var(--arrive) var(--ease)}
+.bb-meet-here{gap:0;position:relative;padding-top:12px}
+.bb-meet-here .bb-meet-mo{margin-right:-6px}
+.bb-meet-heart{position:absolute;left:50%;top:-4px;width:18px;height:18px;margin-left:-9px}
 .bb-meet-heart svg{width:100%;height:100%}
 .bb-tabs .bb-hnext{display:flex;flex-direction:column;justify-content:space-between;gap:8px;padding:16px;min-height:126px}
 .bb-tabs .bb-hnext-top{display:flex;align-items:center;justify-content:space-between;width:100%}
@@ -1740,14 +1752,15 @@
 .bb-tabs .bb-ptop{margin:0 0 14px}
 .bb-tabs .bb-ptop:empty{display:none}
 .bb-tabs.bb-plans-empty .bb-grid{display:none}
-.bboard.bb-tabs .bb-hero{width:100%;display:flex;align-items:center;gap:16px;min-height:96px;padding:18px;border-radius:var(--r3);text-align:left;color:var(--on-mo);background:linear-gradient(120deg,var(--mo),color-mix(in srgb,var(--mo) 72%,var(--semal)));box-shadow:var(--e1);transition:transform var(--press) var(--ease)}
-.bboard.bb-tabs .bb-hero:active{transform:scale(.98)}
-.bb-tabs .bb-hero-n{font:var(--display);font-variant-numeric:lining-nums tabular-nums;flex:none}
-.bboard.bb-tabs .bb-hero-heart svg{width:34px;height:34px}
-.bb-tabs .bb-hero-w{display:flex;flex-direction:column;gap:2px;min-width:0}
-.bb-tabs .bb-hero-t{font:var(--headline);overflow-wrap:anywhere}
-.bb-tabs .bb-voice{font-family:var(--font-voice);font-style:italic;font-weight:500}
-.bb-tabs .bb-hero-d{font:var(--callout);opacity:.86}
+.bboard.bb-tabs .bb-hero{width:100%;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:14px 16px;padding:16px 20px 18px;border-radius:var(--r3);text-align:left;color:var(--ink);background:var(--skyglow),var(--sky);box-shadow:var(--e1);transition:transform var(--press) var(--ease)}
+.bboard.bb-tabs .bb-hero:active{transform:scale(.985)}
+.bb-tabs .bb-hero-n{font:700 68px/64px var(--font-ui);letter-spacing:-.05em;font-variant-numeric:lining-nums tabular-nums}
+.bboard.bb-tabs .bb-hero-heart svg{width:44px;height:44px}
+.bb-tabs .bb-hero-w{display:flex;flex-direction:column;min-width:0}
+.bb-tabs .bb-hero-t{font:var(--headline)}
+.bb-tabs .bb-voice{font:italic 400 21px/27px var(--font-voice);overflow-wrap:anywhere}
+.bb-tabs .bb-hero-d{font:var(--callout);opacity:.8}
+.bb-tabs .bb-hero .bb-meet{grid-column:1 / -1}
 .bboard.bb-tabs .bb-rowbtn{width:100%;display:flex;align-items:center;gap:13px;min-height:56px;padding:8px 16px;text-align:left;font:var(--body);font-weight:500;color:var(--ink)}
 .bb-tabs .bb-ri{flex:none;color:var(--ink-2);display:grid;place-items:center}
 .bboard.bb-tabs .bb-ri svg{width:22px;height:22px}
@@ -1758,7 +1771,8 @@
 .bb-tabs .bb-hero:focus-visible,.bb-tabs .bb-rowbtn:focus-visible,.bb-tabs .bb-wday:focus-visible,.bb-tabs .bb-month-go:focus-visible,.bb-tabs .bb-send:focus-visible,.bb-tabs .bb-del:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 /* the calendar and the to-dos lose their card heads here: the page (or the sheet) names them */
 .bb-tabs .bb-sec[data-sec=cal],.bb-tabs .bb-sec[data-sec=think]{background:none;box-shadow:none;border-radius:0;overflow:visible}
-.bb-tabs [data-sec=cal] > .bb-head,.bb-tabs [data-sec=todo] > .bb-head,.bb-tabs [data-sec=think] > .bb-head{display:none}
+.bb-tabs [data-sec=cal] > .bb-head,.bb-tabs [data-sec=think] > .bb-head{display:none}
+.bb-tabs [data-sec=todo] > .bb-head{justify-content:space-between;padding:14px 18px 6px}
 .bb-tabs [data-sec=cal] > .bb-body,.bb-tabs [data-sec=think] > .bb-body{padding:0;gap:14px}
 .bb-tabs [data-sec=todo] > .bb-body{padding:0;gap:0}
 /* one week, and the month a tap away */
@@ -1812,7 +1826,8 @@
 .bboard.bb-tabs .bb-add-row .bb-in{flex:1;background:transparent;padding:0;min-height:44px;border-radius:0}
 .bboard.bb-tabs .bb-add-row .bb-in:focus{outline:none}
 .bboard.bb-tabs .bb-add-row:focus-within{box-shadow:inset 0 0 0 2px var(--ink);border-radius:var(--r2)}
-.bboard.bb-tabs .bb-add-row .bb-add-btn{min-height:44px;height:44px;padding:0 16px}
+.bboard.bb-tabs .bb-add-row .bb-add-btn{min-height:44px;height:44px;padding:0 18px}
+.bboard.bb-tabs .bb-add-row .bb-add-btn > :first-child,.bboard.bb-tabs .bb-add-row:has(.bb-in:placeholder-shown) .bb-add-btn{display:none}
 .bb-tabs .bb-add-row .bb-ri{color:var(--ink-3)}
 /* Say it: one line that stays above the tab bar */
 .bboard.bb-tabs .bb-talk{position:sticky;bottom:8px;z-index:4;display:flex;align-items:center;gap:8px;min-height:52px;padding:4px 4px 4px 16px;margin:14px 0 0;border-radius:var(--round);background:var(--surface);box-shadow:var(--e2)}
@@ -1896,7 +1911,6 @@
   #bHearts [data-sec=think] > .bb-body > .bb-empty-pat{grid-column:1 / -1}
   #bHearts [data-sec=think] > .bb-body:has(.bb-hweek[hidden]){grid-template-columns:minmax(0,1fr)}
 }
-.bb-psheet .menu{max-width:560px}
 .bb-psheet .bb-both{text-align:center}
 /* notes sit above the tab bar */
 .bboard.bb-notewrap,.bb-notewrap{container-type:normal}

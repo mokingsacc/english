@@ -73,6 +73,7 @@ window.BesideLook = (() => {
   --knob:#FFFFFF;                   /* switch and slider thumbs */
   --warn:color-mix(in srgb,var(--semal) 62%,var(--end));
   --scrim:rgba(18,24,44,.38);
+  --sky:linear-gradient(#90C0F0,#C3DDF5 56%,#EBF3FA);--skyglow:none;   /* the front page's sky, so a card can have a piece of it */
   --glass:rgba(20,22,30,.55);--on-glass:#FFFFFF;--glass-edge:inset 0 0 0 1px rgba(255,255,255,.12);--glass-blur:blur(24px) saturate(1.4);
   --e1:0 1px 2px rgba(24,34,64,.05),0 8px 24px -14px rgba(24,34,64,.18);
   --e2:0 2px 6px rgba(24,34,64,.06),0 30px 70px -20px rgba(24,34,64,.38);
@@ -95,7 +96,7 @@ window.BesideLook = (() => {
   --mo:#9AA5FF;--on-mo:#0C0D12;--semal:#FFB940;--on-semal:#231600;
   --go:#4CC985;--on-go:#0C0D12;--end:#FF6B6B;--on-end:#FFFFFF;
   --raised:rgba(255,255,255,.16);--warn:color-mix(in srgb,var(--semal) 62%,var(--end));
-  --scrim:rgba(4,6,14,.58);
+  --scrim:rgba(4,6,14,.58);--sky:linear-gradient(#0C1230,#20265A 56%,#4A4078);
   --e1:inset 0 0 0 1px rgba(255,255,255,.055);--e2:0 0 0 1px rgba(255,255,255,.07),0 30px 70px -20px rgba(0,0,0,.85);
   color:var(--ink);color-scheme:dark;
 }
@@ -534,9 +535,12 @@ button.chip{cursor:pointer}
 /* sheets: from the bottom on phones, top corners 34; a card in the middle on wide screens. A sheet fades in where it
    stands (no slide or grow), so it never pokes past the screen or shrinks a tap target while it arrives. */
 .sheet{position:fixed;inset:0;z-index:50;display:flex;align-items:flex-end;justify-content:center;padding:max(16px,env(safe-area-inset-top)) 0 0;background:var(--scrim);animation:fade var(--move) var(--ease)}
-.sheet > .menu,.sheet > .check{width:100%;max-width:560px;max-height:calc(100dvh - 32px);overflow:auto;border-radius:var(--r4) var(--r4) 0 0;padding-bottom:env(safe-area-inset-bottom);animation:fade var(--move) var(--ease)}
-@media (min-width:700px){.sheet{align-items:center;padding:16px}.sheet > .menu,.sheet > .check{border-radius:var(--r4);padding-bottom:0}}
+.sheet > .menu,.sheet > .check{width:100%;max-height:calc(100dvh - 32px);overflow:auto;overscroll-behavior:contain;border-radius:var(--r4) var(--r4) 0 0;padding-bottom:env(safe-area-inset-bottom);animation:up .34s var(--ease)}
+.sheet > .check{max-width:560px}
+@media (max-width:599px){.sheet > .menu{max-width:none}}
+@media (min-width:600px){.sheet{align-items:center;padding:16px}.sheet > .menu,.sheet > .check{border-radius:28px;padding-bottom:0}}
 @keyframes fade{from{opacity:0}}
+@keyframes up{from{transform:translateY(28px);opacity:0}}
 .checks li > div.rowline{width:100%;display:grid;grid-template-columns:28px 1fr auto;gap:12px;align-items:center;min-height:52px;padding:6px 12px;font:var(--body)}
 .checks li[data-st="skip"] .st{box-shadow:inset 0 0 0 2px var(--line)}
 .checks li[data-st="ok"] .why:not(:empty){display:block;padding-top:0}
@@ -589,10 +593,25 @@ button.stbtn:hover:not(:disabled){background:var(--fill)}
 .linkbanner .words small{display:block;font:var(--caption);color:color-mix(in srgb,var(--on-glass) 70%,transparent);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .linkbanner .btn{flex:none}
 .linkbanner .close{background:color-mix(in srgb,var(--on-glass) 14%,transparent);color:var(--on-glass)}
-/* More and the other sheets: a Title heading and the close button */
-.menu{width:100%;max-width:440px;max-height:calc(100dvh - 32px);overflow:auto;border-radius:var(--r4);background:var(--surface);box-shadow:var(--e2)}
-.menu header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 16px 8px 20px}
-.menu .body{display:flex;flex-direction:column;gap:14px;padding:6px 20px 20px}
+/* Every window is this one shape, in three sizes: a picture of the thing, its name, a line about it, and the close
+   button, which stay put while the rest scrolls under them. On a phone it comes up from the bottom, and a pull on its
+   top puts it away (talk.js). */
+.menu{width:100%;max-width:440px;max-height:calc(100dvh - 32px);overflow:auto;border-radius:var(--r4);background:var(--surface);box-shadow:var(--e2);outline:none}
+.menu.sz-m{max-width:580px}
+.menu.sz-l{max-width:760px}
+.menu > header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:12px;padding:18px 14px 8px 20px;background:linear-gradient(var(--surface) calc(100% - 10px),transparent)}
+.menu > header:has(> .pic){padding-left:16px}
+.menu > header > .pic{width:48px;height:48px;flex:none}
+.menu > header > div{flex:1;min-width:0}
+.menu > header h2{font:700 22px/27px var(--font-ui);letter-spacing:-.018em;overflow-wrap:anywhere}
+.menu > header p{font:500 14px/19px var(--font-ui);color:var(--ink-2);margin-top:1px}
+.menu > .body{display:flex;flex-direction:column;gap:16px;padding:10px 20px 22px}
+@media (max-width:599px){
+  .menu > header{padding-top:24px;touch-action:none}
+  .menu > header::before{content:"";position:absolute;left:50%;top:9px;width:38px;height:5px;margin-left:-19px;border-radius:var(--round);background:var(--ink-3);opacity:.42}
+}
+/* rows inside a window sit on the soft fill, never white on white */
+.menu .rows{border-radius:20px;background:var(--fill);box-shadow:none}
 .menu .label{font:var(--caption);color:var(--ink-2)}
 .menu .link{margin-top:4px}
 .menu .row .btn{flex:1}
@@ -604,11 +623,10 @@ button.stbtn:hover:not(:disabled){background:var(--fill)}
 .sheet.dark{color:var(--ink)}
 /* Share and Setup over a call float over a face: glass, with the grab bar on a phone */
 #shareSheet.dark > .menu,#moreSheet.dark > .menu{background:color-mix(in srgb,var(--surface) 88%,transparent);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);box-shadow:var(--glass-edge),var(--e2)}
-@media (max-width:699px){#shareSheet > .menu::before,#moreSheet > .menu::before{content:"";display:block;width:38px;height:5px;margin:8px auto 0;border-radius:var(--round);background:var(--ink-3);opacity:.5}}
+#shareSheet.dark > .menu > header,#moreSheet.dark > .menu > header{position:relative;background:none}
 /* Setup: grouped rows (an icon, the words, the value, a chevron); Screen sharing and Your name open in place.
    Each row draws its line on its own top edge, pulled up 1 px, so the first row shown never has one, whichever
    rows a guest or a host doesn't get. */
-#moreSheet .rows{background:var(--fill);box-shadow:none}
 .setrows > *{position:relative;margin-top:-1px}
 .setrows > *::before{content:"";position:absolute;left:51px;right:0;top:0;height:1px;background:var(--line)}
 .setrows .v{flex:none;margin-left:auto;font:var(--callout);font-style:normal;color:var(--ink-2);white-space:nowrap}
@@ -892,6 +910,7 @@ input[type=range]:disabled{cursor:default}
 }
 .msg .ytgo{display:flex;margin-top:8px;min-height:44px;padding:0 16px;font:var(--callout);font-weight:600}
 .menu.boardsheet{max-width:1100px}
+.menu.boardsheet[data-part=count]{max-width:440px}
 /* ───────────────────────── TABS: Home, Plans, Hearts (not in a call) ───────────────────────── */
 /* the page scrolls behind the floating bar, so it ends well above it */
 .shell{min-height:100dvh;padding:calc(max(12px,env(safe-area-inset-top)) + 6px) max(16px,env(safe-area-inset-right)) calc(112px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
@@ -1070,13 +1089,22 @@ button:disabled{opacity:.55;cursor:default}
 }
 /* Calls and setup: grouped rows that each show their state */
 .setupsheet .body{gap:12px}
+/* the look of the app: like the light outside, or held to one of the two; each is a little sky */
+.looks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:6px;border-radius:20px;background:var(--fill)}
+.looks button{display:flex;flex-direction:column;align-items:center;gap:7px;min-width:0;padding:6px 6px 9px;border-radius:15px;font:600 14px/18px var(--font-ui);color:var(--ink-2);transition:background-color var(--press) var(--ease),color var(--press) var(--ease)}
+.looks button[aria-checked=true]{background:var(--raised);color:var(--ink);box-shadow:var(--e1)}
+.looks i{position:relative;width:100%;height:44px;border-radius:10px;overflow:hidden;background:linear-gradient(#90C0F0,#C3DDF5 60%,#EBF3FA)}
+.looks i::after{content:"";position:absolute;left:50%;top:13px;width:18px;height:18px;margin-left:-9px;border-radius:50%;background:#FFF6DC;box-shadow:0 0 0 5px rgba(255,246,220,.3)}
+.looks [data-look=dark] i{background:linear-gradient(#0C1230,#20265A 60%,#4A4078)}
+.looks [data-look=dark] i::after{background:none;box-shadow:inset -5px -2px 0 0 #F4EFDD}
+.looks [data-look=sky] i{background:linear-gradient(100deg,#9AC4EE 48%,#141C46 52%)}
+.looks [data-look=sky] i::after{background:linear-gradient(100deg,#FFF6DC 50%,#F4EFDD 50%);box-shadow:none}
 .rowbtn .rv{flex:none;max-width:45%;font:var(--callout);color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rowbtn .rv[data-ok]{color:var(--go)}
 .rowbtn .rv[data-bad]{color:var(--end)}
 .rowbtn .rv:empty{display:none}
 .rowbtn .rv + svg{margin-left:-6px}
 /* the calendar sheet: the month with full-size days, a dot in each person's colour for their plans */
-.hsheet .body{gap:12px}
 .hcal-names,.hcal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
 .hcal-names span{display:grid;place-items:center;height:24px;font:var(--caption);color:var(--ink-3)}
 .hcal-day{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:48px;border-radius:var(--r2);color:var(--ink);transition:background-color var(--press) var(--ease)}
@@ -1094,7 +1122,7 @@ button:disabled{opacity:.55;cursor:default}
 .hnext small{display:block;font:var(--caption);color:var(--ink-2);margin-top:2px}
 .hnext span{min-width:0;flex:1}
 .hnext svg{width:18px;height:18px;align-self:center;color:var(--ink-3);flex:none}
-.hwide{max-width:none}
+.menu .btn.big{max-width:none}
 /* the to-do sheet: each row one full-size tap to tick it; swipe a row left to delete it */
 .hlist{background:var(--surface-2);box-shadow:none}
 .hlist:empty{display:none}
@@ -1744,7 +1772,7 @@ html.is-hidden *,html.is-hidden *::before,html.is-hidden *::after{animation-play
 <!-- CALLS AND SETUP: what the Calls tab was, one sheet from the small button on Home. Each row shows its state. -->
 <div class="sheet" id="setupSheet" hidden>
   <div class="menu setupsheet" role="dialog" aria-modal="true" aria-labelledby="setupTitle">
-    <header><h2 class="display" id="setupTitle">Calls and setup</h2><button class="close" id="setupClose" aria-label="Close"><i data-icon="x"></i></button></header>
+    <header><div><h2 id="setupTitle">Calls and setup</h2></div><button class="close" id="setupClose" aria-label="Close"><i data-icon="x"></i></button></header>
     <div class="body">
       <div class="card rows">
         <button class="rowbtn" data-check-open><i data-icon="check"></i><span>Check my setup</span><span class="rv" id="setupCheckVal"></span><i data-icon="chev"></i></button>
@@ -1757,6 +1785,12 @@ html.is-hidden *,html.is-hidden *::before,html.is-hidden *::after{animation-play
       <!-- the quiet way in: open the room without ringing anyone (your camera starts off) -->
       <div class="card rows" data-role="host"><button class="rowbtn" id="startBtn"><i data-icon="phone"></i><span>Start a call without ringing</span><i data-icon="chev"></i></button></div>
       <div class="card rows" data-role="guest"><button class="rowbtn" id="joinBtn"><i data-icon="phone"></i><span>Start a call without ringing</span><i data-icon="chev"></i></button></div>
+      <!-- the look: light and dark like the sky outside, or held to one -->
+      <div class="looks" id="lookRow" role="radiogroup" aria-label="How Beside looks">
+        <button type="button" role="radio" data-look="sky"><i aria-hidden="true"></i><span>Like outside</span></button>
+        <button type="button" role="radio" data-look="light"><i aria-hidden="true"></i><span>Light</span></button>
+        <button type="button" role="radio" data-look="dark"><i aria-hidden="true"></i><span>Dark</span></button>
+      </div>
       <!-- Trusted devices: folded, as the list is long -->
       <div class="card rows setrows" id="trustCard" hidden>
         <details class="setmore">
@@ -1783,7 +1817,7 @@ html.is-hidden *,html.is-hidden *::before,html.is-hidden *::after{animation-play
 <!-- THE RECOVERY CODE (trusted devices): shown once, when Beside is locked -->
 <div class="sheet" id="recSheet" hidden>
   <div class="menu invitesheet" role="dialog" aria-modal="true" aria-labelledby="recTitle">
-    <header><h2 class="display" id="recTitle">Recovery code</h2></header>
+    <header><img class="pic" src="things/lock.webp?v=1" width="48" height="48" alt="" loading="lazy" decoding="async"><div><h2 id="recTitle">Recovery code</h2><p>Keep it somewhere safe.</p></div></header>
     <div class="body">
       <p>Save this recovery code. It lets one of your devices back in if you both get locked out.</p>
       <div class="link rec-code" id="recCode"></div>
@@ -1797,7 +1831,7 @@ html.is-hidden *,html.is-hidden *::before,html.is-hidden *::after{animation-play
 <!-- THE CALENDAR ON THE WALL, opened: the month with full-size days, the next plan, Add a plan. One more tap goes to Plans. -->
 <div class="sheet" id="calSheet" hidden>
   <div class="menu hsheet" role="dialog" aria-modal="true" aria-labelledby="calTitle">
-    <header><h2 class="display" id="calTitle">Calendar</h2><button class="close" id="calClose" aria-label="Close"><i data-icon="x"></i></button></header>
+    <header><img class="pic" src="things/cal.webp?v=1" width="48" height="48" alt="" loading="lazy" decoding="async"><div><h2 id="calTitle">Calendar</h2><p>Tap a day to open it.</p></div><button class="close" id="calClose" aria-label="Close"><i data-icon="x"></i></button></header>
     <div class="body">
       <div class="hcal-names" aria-hidden="true" id="calNames"></div>
       <div class="hcal-grid" id="calGrid" role="group" aria-label="This month"></div>
@@ -1809,7 +1843,7 @@ html.is-hidden *,html.is-hidden *::before,html.is-hidden *::after{animation-play
 <!-- THE NOTE ON THE FRIDGE, opened: the list, each row one tap to tick it, and a field to add one -->
 <div class="sheet" id="todoSheet" hidden>
   <div class="menu hsheet" role="dialog" aria-modal="true" aria-labelledby="todoTitle">
-    <header><h2 class="display" id="todoTitle">To do</h2><button class="close" id="todoClose" aria-label="Close"><i data-icon="x"></i></button></header>
+    <header><img class="pic" src="things/todo.webp?v=1" width="48" height="48" alt="" loading="lazy" decoding="async"><div><h2 id="todoTitle">To do</h2><p id="todoSub">One list for both of you.</p></div><button class="close" id="todoClose" aria-label="Close"><i data-icon="x"></i></button></header>
     <div class="body">
       <div class="card rows hlist" id="todoList"></div>
       <form class="hadd" id="todoForm" autocomplete="off">
@@ -1824,9 +1858,8 @@ html.is-hidden *,html.is-hidden *::before,html.is-hidden *::after{animation-play
 <!-- INVITE: the link for someone else, from Calls and setup -->
 <div class="sheet" id="inviteSheet" hidden>
   <div class="menu invitesheet" role="dialog" aria-modal="true" aria-labelledby="inviteTitle">
-    <header><h2 class="display" id="inviteTitle">Invite someone else</h2><button class="close" id="inviteClose" aria-label="Close"><i data-icon="x"></i></button></header>
+    <header><img class="pic" src="things/door.webp?v=1" width="48" height="48" alt="" loading="lazy" decoding="async"><div><h2 id="inviteTitle">Invite someone else</h2><p>Your link, the same every time.</p></div><button class="close" id="inviteClose" aria-label="Close"><i data-icon="x"></i></button></header>
     <div class="body">
-      <p class="label">Your link, the same every time</p>
       <div class="link" id="idleLinkText"></div>
       <div class="row linkcard-acts">
         <button class="btn quiet" id="idleCopyBtn"><i data-icon="copy"></i><span class="label-t">Copy</span></button>
@@ -1838,13 +1871,13 @@ html.is-hidden *,html.is-hidden *::before,html.is-hidden *::after{animation-play
 <!-- SOUND AND MIC outside a call: the same panel as in a call -->
 <div class="sheet" id="soundSheet" hidden>
   <div class="menu soundsheet" role="dialog" aria-modal="true" aria-labelledby="soundTitle">
-    <header><h2 class="display" id="soundTitle">Sound</h2><button class="close" id="soundClose" aria-label="Close"><i data-icon="x"></i></button></header>
+    <header><div><h2 id="soundTitle">Sound</h2></div><button class="close" id="soundClose" aria-label="Close"><i data-icon="x"></i></button></header>
     <div class="body" id="soundSheetBody"></div>
   </div>
 </div>
 <div class="sheet" id="boardSheet" hidden>
   <div class="menu boardsheet" role="dialog" aria-modal="true" aria-labelledby="boardTitle">
-    <header><h2 class="display" id="boardTitle">Together</h2><button class="close" id="boardClose" aria-label="Close"><i data-icon="x"></i></button></header>
+    <header><img class="pic" src="things/chain.webp?v=1" width="48" height="48" alt="" loading="lazy" decoding="async" id="boardPic" hidden><div><h2 id="boardTitle">Together</h2><p id="boardSub" hidden>The paper chain in the corner.</p></div><button class="close" id="boardClose" aria-label="Close"><i data-icon="x"></i></button></header>
     <div class="body" id="boardSheetBody"></div>
   </div>
 </div>
@@ -1885,7 +1918,7 @@ html.is-hidden *,html.is-hidden *::before,html.is-hidden *::after{animation-play
 <!-- SHARE (sheet over the call): only the choices that work on this device; the others say why -->
 <div class="sheet" id="shareSheet" hidden>
   <div class="menu" role="dialog" aria-modal="true" aria-labelledby="shareTitle">
-    <header><h2 class="display" id="shareTitle">Share</h2><button class="close" id="shareClose" aria-label="Close"><i data-icon="x"></i></button></header>
+    <header><div><h2 id="shareTitle">Share</h2></div><button class="close" id="shareClose" aria-label="Close"><i data-icon="x"></i></button></header>
     <div class="body">
       <div class="now" id="shareNow" hidden>
         <span id="shareNowText">You’re sharing.</span>
@@ -1935,7 +1968,7 @@ html.is-hidden *,html.is-hidden *::before,html.is-hidden *::after{animation-play
 <!-- MORE (sheet over the call) -->
 <div class="sheet" id="moreSheet" hidden>
   <div class="menu" role="dialog" aria-modal="true" aria-labelledby="moreTitle">
-    <header><h2 class="display" id="moreTitle">Setup</h2><button class="close" id="moreClose" aria-label="Close"><i data-icon="x"></i></button></header>
+    <header><div><h2 id="moreTitle">Setup</h2></div><button class="close" id="moreClose" aria-label="Close"><i data-icon="x"></i></button></header>
     <!-- grouped rows: an icon, the words, the current value and a chevron. Screen sharing and Your name open in
          place. Make a new link, the one risky action, stands apart. -->
     <div class="body">

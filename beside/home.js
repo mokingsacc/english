@@ -223,7 +223,7 @@
   // One calm sky: the one outside this window, with the other city's daylight low on its own side of the house.
   function skyUi() {
     if (!E.skyA || !L) return; const mine = hs && hs.rooms.find((r) => r.mine), far = me === 'host' ? 'America/Los_Angeles' : 'Europe/London', k = L.sky(mine && mine.kind, L.sun(L.PLACE[far], Date.now()), me === 'host' ? 'right' : 'left');
-    E.skyA.style.background = k.base; E.skyB.style.background = k.glow; E.stars.style.opacity = k.stars; if (D && D.ground) D.ground(k.tone); L.bar(on && !flat && !inn ? k.top : null);
+    E.skyA.style.background = k.base; E.skyB.style.background = k.glow; const rs = document.documentElement.style; rs.setProperty('--sky', k.base); rs.setProperty('--skyglow', k.glow); E.stars.style.opacity = k.stars; if (D && D.ground) D.ground(k.tone); L.bar(on && !flat && !inn ? k.top : null);
   }
   if (L) L.on(() => { if (O && !flat) skyUi(); });
 

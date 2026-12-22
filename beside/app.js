@@ -207,7 +207,7 @@
   // In a call, More opens the countdown, to-dos and calendar: those parts move into the sheet, then back. On Home,
   // the house's calendar, fridge and paper chain each open just their part the same way.
   const SHEET_PARTS = { all: ['bHomeCount', 'boardMount'], count: ['bHomeCount'], cal: ['[data-sec=cal]'], todo: ['[data-sec=todo]'] };
-  const SHEET_TITLE = { all: 'Together', count: 'Countdown', cal: 'Calendar', todo: 'To-do' };
+  const SHEET_TITLE = { all: 'Together', count: 'Countdown', cal: 'Calendar', todo: 'To do' };
   const partEl = (k) => (k.charAt(0) === '[' ? document.querySelector('#boardMount ' + k + ', #boardSheetBody ' + k) : $(k));
   const sheetMarks = new Map();
   function boardSheetBack() {
@@ -221,6 +221,8 @@
       boardSheetBack();
       const which = SHEET_PARTS[part] ? part : 'all';
       text('boardTitle', SHEET_TITLE[which]);
+      sh.firstElementChild.dataset.part = which;
+      $('boardPic').hidden = $('boardSub').hidden = which !== 'count';
       body.classList.toggle('bboard', which !== 'all'); // one part alone keeps the board's own look
       body.classList.toggle('bb-tabs', which !== 'all');
       SHEET_PARTS[which].forEach((k) => {
@@ -529,9 +531,9 @@
     const later = (k) => { store.set('beside.card.' + k, String(Date.now())); }, asked = (k) => Date.now() - (Number(store.get('beside.card.' + k)) || 0) < 7 * 864e5;
     const L = LK.lock;
     if (!isGuest && L && !L.on && !asked('lock') && ['host', 'guest'].every((r) => L.devices.some((d) => d.role === r)))
-      return { icon: 'lock', title: 'Make it yours alone', words: 'Lock Beside, so only your devices get in.', label: 'Lock', go: () => { setupSheet(true); const d = document.querySelector('#trustCard details'); if (d) d.open = true; lockToggle(); const c = $('trustConfirm'); if (c) c.scrollIntoView({ block: 'center' }); }, no: () => later('lock') };
+      return { pic: 'lock', title: 'Make it yours alone', words: 'Only your own devices get in.', label: 'Lock', go: () => { setupSheet(true); const d = document.querySelector('#trustCard details'); if (d) d.open = true; lockToggle(); const c = $('trustConfirm'); if (c) c.scrollIntoView({ block: 'center' }); }, no: () => later('lock') };
     if (!NATIVE() && !store.get(ringKey()) && !asked('ring'))
-      return { icon: 'bell', title: 'Know when they write or ring', words: 'Get notifications on this device.', label: 'Turn on', go: () => ringMe().then(() => window.BesideTalk.cards()), no: () => later('ring') };
+      return { pic: 'bell', title: 'Rings and messages', words: 'Off on this device', label: 'Turn on', go: () => ringMe().then(() => window.BesideTalk.cards()), no: () => later('ring') };
     return null;
   }
   // Each call leaves one line in Messages: how long you were together (the host writes it), or that a ring went unanswered.
@@ -579,7 +581,7 @@
   // that functionality").
   const HS = { setup: false, cal: false, todo: false, back: {}, todoKey: '', calKey: '' };
   const HOME_SHEETS = { setup: 'setupSheet', cal: 'calSheet', todo: 'todoSheet' };
-  // A sheet from Home fades in with its close button focused; closing it gives focus back to what opened it.
+  // A sheet from Home takes the focus; closing it gives focus back to what opened it.
   function homeSheet(k, open, back) {
     const sh = $(HOME_SHEETS[k]);
     if (!sh || HS[k] === !!open) return;
@@ -587,8 +589,8 @@
     sh.hidden = !open;
     if (open) {
       HS.back[k] = back || document.activeElement;
-      const x = sh.querySelector('.close');
-      if (x) x.focus({ preventScroll: true });
+      const w = sh.querySelector('.menu'); // the window itself, so no button starts with a ring round it
+      if (w) { w.tabIndex = -1; w.focus({ preventScroll: true }); w.scrollTop = 0; }
     } else {
       let b = HS.back[k];
       HS.back[k] = null;
@@ -599,7 +601,15 @@
   function homeSheetsClose() { Object.keys(HOME_SHEETS).forEach((k) => homeSheet(k, false)); }
   // whichever button opens Calls and setup on this screen size (Home's round one, or the sidebar's)
   const setupBtn = () => [...document.querySelectorAll('[data-setup-open]')].find((b) => b.getClientRects().length) || $('homeSetupBtn');
-  function setupSheet(open) { if (open) homeSetupVals(); homeSheet('setup', open, $('homeSetupBtn')); }
+  function setupSheet(open) { if (open) { homeSetupVals(); lookUi(); } homeSheet('setup', open, $('homeSetupBtn')); }
+  // The look: like the light outside, or held to light or dark. In the iPhone app the clock and the battery are drawn in
+  // the phone's own black or white, so there Beside goes with the phone and there is nothing to choose.
+  function lookUi() {
+    const row = $('lookRow'), L = window.BesideLook;
+    if (!row || !L) return;
+    row.hidden = !!window.BesideNative && window.BesideNative.app === 'ios';
+    row.querySelectorAll('[data-look]').forEach((b) => { const yes = b.dataset.look === L.get(); b.setAttribute('aria-checked', String(yes)); b.tabIndex = yes ? 0 : -1; });
+  }
   function calSheet(open) { homeSheet('cal', open, $('ndCal')); if (open) calDraw(); }
   function todoSheet(open) { homeSheet('todo', open, $('ndFridge')); if (open) todoDraw(true); }
   // Each row says how things are: the last check, the mic's way, rings on or off, the guest's name.
@@ -786,6 +796,7 @@
     const open = t.items.filter((x) => !x.done).length;
     empty.textContent = !t.loaded ? 'Opening the list…' : !t.items.length ? 'Nothing on the list yet.' : !open ? 'All done.' : '';
     empty.hidden = !empty.textContent;
+    text('todoSub', open ? open + ' to go' : 'One list for both of you.');
     if (hadId && hadId.id) {
       const r = list.querySelector('.hrow[data-id="' + CSS.escape(hadId.id) + '"]');
       const f = r && r.querySelector('.hrow-go');
@@ -836,6 +847,14 @@
     on('homeRingBtn', 'click', homeRing);
     on('homeHeartBtn', 'click', homeHeart);
     on('setupClose', 'click', () => setupSheet(false));
+    on('lookRow', 'click', (e) => { const b = e.target.closest('[data-look]'); if (b) { window.BesideLook.set(b.dataset.look); lookUi(); } });
+    on('lookRow', 'keydown', (e) => {
+      const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key], bs = [...$('lookRow').children], i = bs.indexOf(document.activeElement);
+      if (!d || i < 0) return;
+      e.preventDefault();
+      const b = bs[(i + d + bs.length) % bs.length];
+      b.click(); b.focus();
+    });
     on('calClose', 'click', () => calSheet(false));
     on('todoClose', 'click', () => todoSheet(false));
     on('calAdd', 'click', () => { calSheet(false); if (window.BesideBoard && window.BesideBoard.planDay) window.BesideBoard.planDay(''); });
