@@ -140,6 +140,8 @@ body.hs-playing .typing .hs-keys{opacity:0}
 @keyframes ping{from{opacity:.9;transform:scale(.3)}to{opacity:0;transform:scale(1.3)}}
 @keyframes pop{from{opacity:0;transform:scale(.86) translateY(8px)}to{opacity:1;transform:none}}
 .hs-side{display:none}
+@media (max-width:699px){.hs-acts [data-act=around]{order:-1}}
+body:has(> .us-sheet) .us-toast{display:none}
 @media (min-width:700px){.hs-dock{bottom:22px;align-items:center}.hs-acts{max-width:100%;padding:0 18px;gap:8px}.hs-say{width:min(520px,calc(100% - 40px));margin:0}.hs-top{padding:26px 24px 40px 30px}.hs-top h1{font-size:30px;line-height:36px}.hs-top p{font-size:16px;line-height:22px}.hs-top .set{display:none}.hs-ring.btn{min-height:50px;padding:0 24px 0 18px}.hs-tools{top:92px;bottom:auto;right:24px;flex-direction:row;align-items:center}.hs-pad{width:100%;min-height:50px;grid-template-columns:112px 1fr 112px;padding:0 30px}}
 /* a wide screen: the house and the messages, side by side */
 @media (min-width:1080px){.hs-side{display:flex;flex:none;width:clamp(350px,29vw,430px);margin:14px 14px 14px 0;border-radius:28px;overflow:hidden;box-shadow:0 30px 70px -24px rgba(4,6,24,.75);position:relative}.hs-side > .talk{flex:1}.hs-say{display:none}}
@@ -403,11 +405,12 @@ body[data-tab=home]:not(.flat-home) .cardstack .namefield{background:var(--surfa
 .kb-up .hs-top{top:var(--vt,0px)}
 
 /* ───────── the record player: a song from YouTube, its picture in a corner while it plays ───────── */
-.tn{--x:12px;--t:calc(max(12px,env(safe-area-inset-top)) + 92px);--b:calc(max(12px,env(safe-area-inset-bottom)) + 214px);position:fixed;z-index:30;width:216px;padding:8px 8px 6px;border-radius:26px;background:var(--g2);color:#fff;box-shadow:var(--g-line),0 22px 50px -18px rgba(0,0,0,.75);-webkit-backdrop-filter:var(--g-blur);backdrop-filter:var(--g-blur);animation:tn-in .4s var(--ease)}
+.tn{--x:12px;--t:calc(max(12px,env(safe-area-inset-top)) + 78px);--b:calc(max(12px,env(safe-area-inset-bottom)) + 214px);position:fixed;z-index:30;width:216px;padding:8px 8px 9px;border-radius:26px;background:var(--g2);color:#fff;box-shadow:var(--g-line),0 22px 50px -18px rgba(0,0,0,.75);-webkit-backdrop-filter:var(--g-blur);backdrop-filter:var(--g-blur);animation:tn-in .4s var(--ease)}
 @keyframes tn-in{from{opacity:0;transform:translateY(14px) scale(.96)}}
 .tn[data-at^=t]{top:var(--t)}.tn[data-at^=b]{bottom:var(--b)}.tn[data-at$=l]{left:calc(max(var(--x),env(safe-area-inset-left)) + var(--ll,0px))}.tn[data-at$=r]{right:calc(max(var(--x),env(safe-area-inset-right)) + var(--rr,0px))}
 
 .tn.held{transition:none;cursor:grabbing;box-shadow:var(--g-line),0 34px 70px -18px rgba(0,0,0,.85)}
+.tn::after{content:"";position:absolute;left:50%;bottom:5px;width:34px;height:4px;margin-left:-17px;border-radius:2px;background:rgba(255,255,255,.38);pointer-events:none} /* it can be taken by this and put in another corner */
 .tn-pic{width:200px;height:200px;border-radius:19px;overflow:hidden;background:#0B0C10}
 .tn-pic > *{display:block;width:200px;height:200px;border:0}
 .tn.held .tn-pic{pointer-events:none}
@@ -427,6 +430,10 @@ body[data-tab=home]:not(.flat-home) .cardstack .namefield{background:var(--surfa
 @media (min-width:1080px){body[data-tab=home]:not(.flat-home) .tn{--rr:calc(clamp(350px,29vw,430px) + 14px)}}
 body.hs-playing .tn{--rr:0px!important;--ll:0px;--b:24px}
 @media (max-height:520px){.tn{--t:max(10px,env(safe-area-inset-top));--b:max(10px,env(safe-area-inset-bottom))}}
+/* a phone on its side: everything makes room beside it */
+@media (min-width:600px) and (max-height:520px){body[data-tab=home]:has(> .tn[data-at$=r]) :is(.hs-top,.hs-dock){right:228px}body[data-tab=home]:has(> .tn[data-at$=r]) .hs-tools{right:244px}body[data-tab=home]:has(> .tn[data-at$=l]) :is(.hs-top,.hs-dock){left:228px}}
+/* while typing on a phone it slides up out of the way, its strip still there */
+@media (max-width:699px){.kb-up body .tn{top:calc(var(--vt,0px) + max(8px,env(safe-area-inset-top)) - 150px);bottom:auto}}
 
 .tn-sheet{display:flex;flex-direction:column;gap:14px}.tn-sheet > :is(div,details):empty{display:none}
 .tn-find{display:flex;align-items:center;gap:4px;padding:4px 4px 4px 18px;border-radius:26px;background:var(--fill)}

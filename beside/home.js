@@ -11,7 +11,7 @@
   const get = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* private mode */ } };
   const other = (r) => (r === 'host' ? 'guest' : 'host'), whoOf = (r) => (r === 'host' ? 'mo' : 'semal');
   let O = null, H = null, E = {}, hs = null, on = false, flat = false, ready = false, me = 'host', them = 'guest';
-  const their = () => O.them(), fail = (e) => O.note((e && e.message) || 'That didn’t work. Try again.');
+  const their = () => O.them(), fail = (e) => O.note(e && e.name === 'TypeError' && /fetch|load|network/i.test(e.message) ? 'No connection. Try again in a moment.' : (e && e.message) || 'That didn’t work. Try again.');
   // One day for both of them, wherever they are: it turns at 4 in the morning in London, 8 in the evening in Los Angeles.
   const today = () => new Date(U.now() - 4 * 36e5).toISOString().slice(0, 10), dayNo = () => Math.floor((U.now() - 4 * 36e5) / 864e5);
 
@@ -27,7 +27,7 @@
   const MODE = 'beside.flat.mode', TRY = 'beside.flat.try'; let lost = 0, okT = 0, away = false;
   const fullOk = () => { if (get(MODE) === 'lite' || +(get(TRY) || 0) > 1 || lost > 1 || !window.DecompressionStream) return false; try { const g = document.createElement('canvas').getContext('webgl2'); if (!g) return false; const y = !!(g.getExtension('EXT_color_buffer_float') || g.getExtension('EXT_color_buffer_half_float')) && g.getParameter(g.MAX_TEXTURE_SIZE) >= 4096, x = g.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); return y; } catch (e) { return false; } };
   const fonts = () => (document.fonts && document.fonts.load ? Promise.race([Promise.all(['700 40px Figtree', '500 30px Fraunces'].map((f) => document.fonts.load(f))), new Promise((r) => setTimeout(r, 1500))]).catch(() => {}) : 0);
-  const eyes = (o) => ({ me: whoOf(me), onPose: posed, onFrame: frame, onDraw: labels, ...o });
+  const eyes = (o) => ({ me: whoOf(me), onPose: posed, onFrame: frame, onDraw: labels, slow: () => (window.BesideGames && window.BesideGames.isOpen() ? 500 : T.ui.sheetOpen() || O.sheetOpen() ? 100 : 0), ...o });
   async function full3d() {
     const n = +(get(TRY) || 0), settled = () => { clearTimeout(okT); set(TRY, '0'); }; set(TRY, String(n + 1)); addEventListener('pagehide', settled, { once: true });
     await Promise.all([script('vendor/three.r180.min.js'), fonts()]); await script('flat3d.js?v=1'); await script('flat-folk.js?v=1'); await script('flat-life.js?v=1');
@@ -202,6 +202,7 @@
     else if (id === 'fire') { if (H) H.act(whoOf(me), 'reach', 900); U.thing('light:fire', { on: !lit('fire') }).catch(fail); }
     else if (id === 'ldn' || id === 'la') { const r = hs && hs.rooms.find((x) => x.who === (id === 'ldn' ? 'mo' : 'semal')); if (r) O.note(r.place + ', ' + r.clock + (r.wx ? ', ' + r.wx : '')); }
   }
+  const simple = () => (H ? !H.flat : get(MODE) === 'lite'); // while the door is still opening, what was asked for
   let sheetFor = null; const put2 = (t, b, o, live) => { const s = sheet(t, b, { ...(o || {}), end: () => { sheetFor = null; if (o && o.end) o.end(); } }); sheetFor = live || null; return s; };
 
   function around() {
@@ -209,7 +210,7 @@
     const tile = (id, sub) => h('button', { type: 'button', class: 'ush-tile' + (w[id] && id !== 'music' ? ' hot' : ''), onclick: () => { closeSheet(); visit(id); } }, ico(ICON[id], 26), h('b', {}, NAME[id]), h('small', {}, id === 'ask' && w.ask === 'Today’s question' ? 'Answer it' : w[id] || sub || ''));
     const row = (icon, a, b, fn) => h('button', { type: 'button', class: 'rowbtn', onclick: () => { closeSheet(); fn(); } }, ico(icon, 22), h('span', {}, a), b && h('span', { class: 'rv' }, b), ico('chev', 18));
     put2('Around the house', [h('div', { class: 'ush-tiles' }, tile('ask', w.ask === 'Today’s question' ? '' : 'Answered'), tile('notes', U.list('note').length + ' on the board'), tile('four', 'Play'), tile('music', 'Put a record on'), tile('gift', 'Wrap one'), tile('draw', 'Draw together'), tile('plant', 'Water it'), tile('frames', 'Hang one'), tile('cal', hs && hs.next ? hs.next.title : 'Plans'), tile('todo', hs && hs.todos.length ? hs.todos.length + ' to do' : 'Nothing yet'), tile('chain', c ? (c.today ? 'Today' : c.days + (c.days === 1 ? ' day' : ' days')) : 'Set one'), tile('lamp', 'On or off')),
-      h('div', { class: 'card rows' }, row('smile', 'What are you up to?', (U.get('status:' + me) || {}).x || '', status), row('bell', 'Ask ' + their() + ' to come in', '', nudge), row('spark', 'Fairy lights', (f ? f.on : true) ? 'On' : 'Off', () => open('fairy')), H && H.flat ? row('fire', 'The fire', lit('fire') ? 'Lit' : 'Out', () => open('fire')) : null, O.ios ? null : row('speaker', 'Sounds of the house', get('beside.air') === '0' ? 'Off' : 'On', () => { set('beside.air', get('beside.air') === '0' ? '1' : '0'); air(); }), !window.WebGL2RenderingContext ? null : row('house', 'Simpler house', H && H.flat ? 'Off' : 'On', () => { set(MODE, H && H.flat ? 'lite' : ''); set(TRY, '0'); location.reload(); }))], { wide: true });
+      h('div', { class: 'card rows' }, row('smile', 'What are you up to?', (U.get('status:' + me) || {}).x || '', status), row('bell', 'Ask ' + their() + ' to come in', '', nudge), row('spark', 'Fairy lights', (f ? f.on : true) ? 'On' : 'Off', () => open('fairy')), H && H.flat ? row('fire', 'The fire', lit('fire') ? 'Lit' : 'Out', () => open('fire')) : null, O.ios ? null : row('speaker', 'Sounds of the house', get('beside.air') === '0' ? 'Off' : 'On', () => { set('beside.air', get('beside.air') === '0' ? '1' : '0'); air(); }), !window.WebGL2RenderingContext ? null : row('house', 'Simpler house', simple() ? 'On' : 'Off', () => { set(MODE, simple() ? '' : 'lite'); set(TRY, '0'); location.reload(); }))], { wide: true });
   }
   async function nudge() { if (U.here[them]) return O.note(their() + ' is already here.'); try { const j = await U.nudge(); O.note(j.again ? 'You just asked. Give them a minute.' : 'Asked. ' + their() + ' will see it on their phone.'); } catch (e) { fail(e); } }
 

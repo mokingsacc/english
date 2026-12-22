@@ -10,7 +10,7 @@
   const U = window.BesideUs, T = window.BesideTalk, { h, ico, btn } = T.ui;
   const get = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* private mode */ } };
   const ID = /^[\w-]{11}$/, LINK = /(?:youtube\.com\/(?:watch\?(?:[^#\s]*&)?v=|shorts\/|live\/|embed\/)|youtu\.be\/)([\w-]{11})/, LIST = /youtube\.com\/[^\s]*[?&]list=([\w-]{12,60})/;
-  let O = null, P = null, shut = '', live = null, waitT = 0;
+  let O = null, P = null, shut = '', off = false, hushed = false, live = null, waitT = 0; // shut: the song that won't play on this device. off: no music here until it is asked for, or the music ends
   const key = (m) => (m ? m.y + m.at : '');
 
   // ---------- what is on ----------
@@ -25,13 +25,13 @@
 
   const tellT = () => { const n = +(get('beside.put') || 0); set('beside.put', String(U.now())); return U.now() - n < 36e5 ? '' : 'Put a song on at home'; };
   async function put(s, q) {
-    const m = now(); shut = ''; const d = { on: true, ...song(s), at: Math.round(U.now() + 700), by: O.role, q: q || (m && m.q) || [], ...(m && m.r ? { r: 1 } : {}) };
+    const m = now(); shut = ''; off = false; const d = { on: true, ...song(s), at: Math.round(U.now() + 700), by: O.role, q: q || (m && m.q) || [], ...(m && m.r ? { r: 1 } : {}) };
     await U.thing('music', d, { tell: tellT() }); keep(s, true);
   }
   // Change what is on only if nobody else has since: both devices reach the end of a song at the same time.
   async function change(f) { for (let i = 0; i < 4; i++) { const m = now(), d = f(m); if (!d) return false; if (await U.thing('music', d, { was: ver() })) return true; await new Promise((r) => setTimeout(r, 80 + Math.random() * 200)); } return false; }
   const pause = () => change((m) => m && m.on && { ...m, on: false, s: Math.round(at(m) * 10) / 10 });
-  const play = () => { shut = ''; return change((m) => m && !m.on && { ...m, on: true, at: Math.round(U.now() - (m.s || 0) * 1000 + 300) }); };
+  const play = () => { shut = ''; off = false; return change((m) => m && !m.on && { ...m, on: true, at: Math.round(U.now() - (m.s || 0) * 1000 + 300) }); };
   const line = (s) => change((m) => (m ? { ...m, q: [...(m.q || []), ...(Array.isArray(s) ? s : [s]).map(song)].slice(0, 60) } : null));
   let going = '';
   async function next(y) { // after the song y: the next in line, or one of their records, or silence
@@ -56,7 +56,7 @@
   }));
   function card() {
     const pic = h('div', { class: 'tn-pic' }, h('div', {})), t = h('b', {}), s = h('small', {}), bar = h('i', {}), pp = btn('tn-b', 'pause', 'Pause in both homes', () => { const m = now(); if (P && P.held) return held(false); (m && m.on ? pause() : play()).catch(O.fail); });
-    const name = h('button', { type: 'button', class: 'tn-n', 'aria-label': 'Records', onclick: () => { if (!P.dragged) O.sheet(); } }, t, s), el = h('section', { class: 'tn', 'aria-label': 'Playing in both homes', 'data-at': get('beside.tune.at') || (innerWidth < 700 ? 'tl' : 'br') }, pic, h('div', { class: 'tn-line', 'aria-hidden': 'true' }, bar), h('div', { class: 'tn-bar' }, pp, name, btn('tn-b', 'x', 'Not on this device', () => { const m = now(); shut = key(m); drop(); if (O.changed) O.changed(); })));
+    const name = h('button', { type: 'button', class: 'tn-n', 'aria-label': 'Records', onclick: () => { if (!P.dragged) O.sheet(); } }, t, s), el = h('section', { class: 'tn', 'aria-label': 'Playing in both homes', 'data-at': get('beside.tune.at') || (innerWidth < 700 || innerHeight < 520 ? 'tr' : 'br') }, pic, h('div', { class: 'tn-line', 'aria-hidden': 'true' }, bar), h('div', { class: 'tn-bar' }, pp, name, btn('tn-b', 'x', 'Not on this device', () => { off = true; drop(); if (O.changed) O.changed(); })));
     document.body.append(el); drag(el); return { el, pic, t, s, bar, pp };
   }
   function drag(el) { // take it by the strip under the picture; it goes to the nearest corner
@@ -72,11 +72,11 @@
     ready().then(() => {
       if (P !== p) return; const n = now(); if (!n) return drop(); p.y = n.y;
       p.p = new window.YT.Player(p.pic.firstChild, { videoId: n.y, width: 200, height: 200, playerVars: { playsinline: 1, rel: 0, controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3, autoplay: n.on ? 1 : 0, start: Math.floor(at(n)) }, events: { onReady: () => { if (P !== p) return; p.ok = true; p.quiet = 0; vol(); tick(); }, onStateChange: (e) => state(p, e.data), onError: (e) => wrong(p, e.data), onAutoplayBlocked: () => { if (P === p) { p.need = true; draw(); } } } });
-    }).catch((e) => { if (P === p) { drop(); O.fail(e); shut = key(now()); } });
+    }).catch((e) => { if (P === p) { drop(); O.fail(e); shut = p.y; } });
   }
   // It won't play here. The song only ends when it plays for neither of them.
   function wrong(p, c) {
-    const m = now(); if (P !== p || !m || m.y !== p.y) return; shut = key(m); drop(); O.note(c === 101 || c === 150 ? 'YouTube won’t let that one play here.' : 'YouTube couldn’t play that one here.');
+    const m = now(); if (P !== p || !m || m.y !== p.y) return; shut = m.y; drop(); O.note(c === 101 || c === 150 ? 'YouTube won’t let that one play here.' : 'YouTube couldn’t play that one here.');
     change((n) => { if (!n || n.y !== m.y || n.at !== m.at) return null; const x = { ...(n.x || {}), [O.role]: 1 }; return { ...n, x }; }).then(() => { const n = now(); if (n && n.y === m.y && n.x && (n.x[O.them2] || !U.here[O.them2])) { U.thing('rec:' + n.y, null).catch(() => {}); next(n.y); } }).catch(() => {});
   }
   function state(p, st) {
@@ -105,7 +105,7 @@
   }
   // Called whenever something changed: the song, a call, this device.
   function sync() {
-    if (!O) return; const m = now(), a = on(), busy = O.busy(); if (busy || !m || shut === key(m) || (!a && (!P || m.over || !m.s))) return drop();
+    if (!O) return; const m = now(), a = on(), busy = O.busy(); if (!a && (!m || m.over)) off = false; if (m && shut !== m.y) shut = ''; if (busy || !m || off || shut || (!a && (!P || m.over || !m.s))) return drop();
     if (!P) return a ? open(m) : undefined;
     if (P.y !== m.y) { P.y = m.y; P.held = false; P.tries = 0; P.quiet = performance.now() + 4000; if (P.ok) try { P.p.loadVideoById({ videoId: m.y, startSeconds: at(m) }); } catch (e) { drop(); return open(m); } }
     else if (P.ok) { P.quiet = 0; if (!m.on) try { P.quiet = performance.now() + 1200; P.p.pauseVideo(); } catch (e) { /* gone */ } }
@@ -148,7 +148,7 @@
     async function paste() { let v = ''; try { v = await navigator.clipboard.readText(); } catch (e) { /* not allowed */ } if (LINK.test(v) || LIST.test(v)) { inp.value = v; ask(v); } else { inp.focus(); O.note('Copy the song’s link on YouTube first, then paste it here.'); } }
     function paint() {
       const m = now(), a = on(), rs = records();
-      const q = m && m.q && m.q.length ? m.q : null; top.replaceChildren(...(!inCall && m && !m.over && (a || m.s) ? [h('div', { class: 'tn-row big' }, h('div', { class: 'tn-song' }, pic(m.y), h('span', {}, h('b', {}, m.t || 'A song'), h('small', {}, (a ? 'Playing in both homes' : 'Paused') + (m.c ? ', ' + m.c : '')))), btn('tn-add', a ? 'pause' : 'play', a ? 'Pause in both homes' : 'Play in both homes', () => { (a ? pause() : play()).then(paint).catch(O.fail); }), q || m.r ? btn('tn-add', 'skip', 'Next song', () => { going = ''; next(m.y).then(paint); }) : null, btn('tn-add' + (((U.get('rec:' + m.y) || {}).v || {})[O.role] ? ' lv' : ''), 'heart', 'Love this one', () => { love(m.y); paint(); })), shut === key(m) ? h('button', { type: 'button', class: 'btn sm', onclick: () => { shut = ''; O.music(); paint(); } }, 'Hear it on this device too') : null, q ? h('p', { class: 'hint' }, 'After this: ' + (q[0].t || 'the next song on the list') + (q.length > 1 ? ', and ' + (q.length - 1) + ' more' : '')) : null] : []).filter(Boolean));
+      const q = m && m.q && m.q.length ? m.q : null; top.replaceChildren(...(!inCall && m && !m.over && (a || m.s) ? [h('div', { class: 'tn-row big' }, h('div', { class: 'tn-song' }, pic(m.y), h('span', {}, h('b', {}, m.t || 'A song'), h('small', {}, (a ? 'Playing in both homes' : 'Paused') + (m.c ? ', ' + m.c : '')))), btn('tn-add', a ? 'pause' : 'play', a ? 'Pause in both homes' : 'Play in both homes', () => { (a ? pause() : play()).then(paint).catch(O.fail); }), q || m.r ? btn('tn-add', 'skip', 'Next song', () => { going = ''; next(m.y).then(paint); }) : null, btn('tn-add' + (((U.get('rec:' + m.y) || {}).v || {})[O.role] ? ' lv' : ''), 'heart', 'Love this one', () => { love(m.y); paint(); })), off || shut === m.y ? h('button', { type: 'button', class: 'btn sm', onclick: () => { shut = ''; off = false; O.music(); paint(); } }, 'Hear it on this device too') : null, q ? h('p', { class: 'hint' }, 'After this: ' + (q[0].t || 'the next song on the list') + (q.length > 1 ? ', and ' + (q.length - 1) + ' more' : '')) : null] : []).filter(Boolean));
       const yt = () => { sent = true; window.open('https://www.youtube.com/results?search_query=' + encodeURIComponent(words), '_blank', 'noopener'); paint(); };
       out.replaceChildren(...(busy === 'find' ? [h('p', { class: 'hint' }, 'Looking for it')] : res ? [...res.map((s) => row(s)), res.length ? null : h('p', { class: 'hint' }, miss ? 'That couldn’t be looked up just now.' : 'Nothing by that name here yet.'), LINK.test(words) ? null : sent ? h('div', { class: 'tn-yt' }, h('p', { class: 'hint' }, 'On YouTube, press Share on the song and copy its link. Then come back.'), h('button', { type: 'button', class: 'btn primary sm', onclick: paste }, 'Paste the link')) : h('button', { type: 'button', class: 'btn sm', onclick: yt }, res.length ? 'Not the right one? Look on YouTube' : 'Look on YouTube')].filter(Boolean) : []));
       const list = rs.length ? [...rs.filter((r) => r.v && (r.v.host || r.v.guest)), ...rs.filter((r) => !(r.v && (r.v.host || r.v.guest)))] : [], more = [...list, ...START.filter((s) => !list.some((r) => r.y === s.y))], few = all ? more : more.slice(0, 6);
@@ -157,6 +157,10 @@
     box.append(top, form, out, mine, ...(own ? [own] : [])); paint(); box.paint = paint; return box;
   }
 
+  // Quiet while a voice note is recorded, and only back on what this stopped: a song somebody paused stays paused.
+  function hush(v) {
+    if (v) { if (P && !P.held && on()) { P.held = hushed = true; try { P.p.pauseVideo(); } catch (e) { /* gone */ } draw(); } } else if (hushed) { hushed = false; if (on()) held(false); else if (P) { P.held = false; draw(); } }
+  }
   function boot(o) { O = o; O.them2 = O.role === 'host' ? 'guest' : 'host'; addEventListener('online', () => sync()); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { if (P) { P.quiet = 0; P.tries = 0; } sync(); } }); setInterval(() => { if (!P && O) sync(); }, 15000); }
-  window.BesideTunes = { boot, sync, on, now, at: () => { const m = on(); return m ? at(m) : 0; }, quiet: drop, sheet, put, next, pause, play, line, keep, love, records, find, look, hush: (v) => { if (P && !!P.held !== v) { if (v) { P.held = true; try { P.p.pauseVideo(); } catch (e) { /* gone */ } draw(); } else held(false); } }, _: () => P };
+  window.BesideTunes = { boot, sync, on, now, at: () => { const m = on(); return m ? at(m) : 0; }, quiet: drop, sheet, put, next, pause, play, line, keep, love, records, find, look, hush, _: () => P };
 })();

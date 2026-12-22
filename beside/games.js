@@ -408,7 +408,7 @@ Making up after a row|A joke|A long talk|Tea
 Feeling shy|Hide it|Say so
 Holding hands|Fingers crossed over|Palm in palm
 Hugs|Long and quiet|Quick and often
-Best place for a kiss|Forehead|Cheek|Hand
+The best seat on the sofa|The corner|The middle|Any, if you are in it
 The airport hello|Run|Walk slowly and smile
 First thing to do when we meet|Eat|Sleep|Just sit together
 A day together|Out all day|In all day
@@ -552,7 +552,7 @@ Growing old|By the sea|Near our families|Somewhere with good bread`.split('\n').
   function ask(id) {
     if (document.visibilityState !== 'visible' || (V && V.id === id) || U.now() - (asked[id] || 0) < 20000) return; asked[id] = U.now(); unask(); const call = O.inCall();
     const el = h('div', { class: 'gm-ask' + (call ? ' dark' : ''), role: 'alert' }, h('span', { class: 'gm-ask-art', html: art(id) }), h('p', {}, h('b', {}, O.them()), ' wants to play ', h('b', {}, G[id].name)), h('button', { type: 'button', class: 'btn sm primary', onclick: () => { unask(); open(id); } }, 'Join'), h('button', { type: 'button', class: 'gm-x', 'aria-label': 'Not now', onclick: unask }, ic('x', 18)));
-    (call && O.stage() ? O.stage() : document.body).append(el); askEl = { el, id }; buzz(20); askT = setTimeout(unask, call ? 30000 : 14000);
+    if (document.pointerLockElement) document.exitPointerLock(); (call && O.stage() ? O.stage() : document.body).append(el); askEl = { el, id }; buzz(20); askT = setTimeout(unask, call ? 30000 : 14000);
   }
 
   // ---------- small pieces the boards share ----------

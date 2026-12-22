@@ -148,6 +148,7 @@
     const back = !!prev && !SHELL.includes(prev) && SHELL.includes(state);
     const snap = into ? tvSnap() : null; // before the tabs go
     if (back) callLog(); // while how long you were together is still known
+    if (into && window.BesideGames && /^(?!all|log).+/.test(window.BesideGames.isOpen())) app.play = { id: window.BesideGames.isOpen(), at: Date.now() }; // the board they were at comes along into the call
     if (into && window.BesideTalk) { window.BesideTalk.ui.closeSheet(); document.querySelectorAll('.tk-full').forEach((el) => el.querySelector('.x').click()); } // nothing from the house covers Leave
     playHold(prev, state);
     if (into) { ['inviteSheet', 'soundSheet'].forEach((id) => { const sh = $(id); if (sh) sh.hidden = true; }); boardSheet(false); homeSheetsClose(); }
@@ -3475,6 +3476,7 @@
     const nm = isGuest ? theirName : ((theirRoom() || {}).name || '');
     text('ringBannerText', nm ? nm + ' is ringing' : 'They are ringing');
     if (b.hidden) ringSound(true);
+    if (document.pointerLockElement) document.exitPointerLock(); // the flat has the mouse in Play: Answer needs it
     b.hidden = false;
     RG.bannerT = setTimeout(() => { b.hidden = true; ringSound(false); }, 45000);
   }
@@ -6734,7 +6736,7 @@
     if (!isGuest && !watchers().length) return false;
     const ck = document.querySelector('[data-state="check"]');
     const sp = $('soundPop');
-    if (moreOpen() || shareIsOpen() || (sp && !sp.hidden) || (ck && !ck.hidden) || document.body.classList.contains('chat-open') || document.body.classList.contains('play-open')) return false;
+    if ((window.BesideTalk && window.BesideTalk.ui.sheetOpen()) || moreOpen() || shareIsOpen() || (sp && !sp.hidden) || (ck && !ck.hidden) || document.body.classList.contains('chat-open') || document.body.classList.contains('play-open')) return false;
     return true;
   }
 
@@ -7230,7 +7232,7 @@
     ['pointermove', 'pointerdown', 'keydown'].forEach((ev) => document.addEventListener(ev, (e) => { if (inCall()) wakeControls(e); }, { passive: true, capture: true }));
     // A tap on hidden bars only brings them back (bubbles and games never hide, so a tap on one always counts).
     document.addEventListener('click', (e) => {
-      const onBubble = e.target && e.target.closest && e.target.closest('#bubbles, #dotSlot, .gm-panel, .gm-ask');
+      const onBubble = e.target && e.target.closest && e.target.closest('#bubbles, #dotSlot, .gm-panel, .gm-ask, .us-sheet, #songBanner');
       // Every click in that 700 ms is swallowed, so the second tap of a double tap never presses a bar button.
       if (wokeAt && Date.now() - wokeAt < 700 && inCall() && !onBubble) { e.stopPropagation(); e.preventDefault(); return; }
       wokeAt = 0;

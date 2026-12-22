@@ -63,6 +63,7 @@ body.play-open .stage.watch::before{content:"";position:fixed;inset:0;background
 /* six buttons in the bar: a little smaller on a narrow phone, so all of them stay in reach */
 .dock:has(#gamesBtn:not([hidden])){max-width:440px;gap:6px}
 @media (max-width:429px){.dock:has(#gamesBtn:not([hidden])) .cb{width:clamp(46px,13.2vw,52px);height:clamp(46px,13.2vw,52px);min-width:46px;min-height:46px}.dock:has(#gamesBtn:not([hidden])) .cb.leave{width:clamp(56px,17vw,70px)}}
+@media (max-width:359px){.dock:has(#gamesBtn:not([hidden])){gap:4px}.dock:has(#gamesBtn:not([hidden])) .cb{width:42px;height:44px;min-width:42px;min-height:44px}.dock:has(#gamesBtn:not([hidden])) .cb.leave{width:54px;min-width:54px}}
 #gamesBtn[aria-pressed=true]{background:var(--on-glass)!important;color:var(--bg)!important}
 
 /* "wants to play": one tap to join */
@@ -258,18 +259,18 @@ body.play-open .stage.watch::before{content:"";position:fixed;inset:0;background
 [data-lay=h] .gm-cue{left:auto;right:14px;top:50%;width:62%;height:10px;margin:-5px 0 0;transform:translateX(calc(var(--p) * -60%));background:linear-gradient(270deg,#5E8FB5 0 3%,#F7F2E6 3% 9%,transparent 9%),linear-gradient(270deg,transparent 58%,#E9D9B8 58% 60%,#2A1B18 60%),linear-gradient(#F1CD95,#C98F4C 50%,#7E4F22);clip-path:polygon(100% 27%,100% 73%,0 100%,0 0)}
 .gm-balls{display:flex;gap:2px;padding-top:1px}
 .gm-balls svg{width:13px;height:13px;flex:none}
-/* little height: the two of them stand beside the table, so the table can use all of it */
+/* little height: the two of them stand beside the table, so the table can use all of it (not when it lies down) */
 @container gm (max-height:640px) and (max-aspect-ratio:11/10){
-  [data-game=pool]{display:grid;grid-template-columns:minmax(0,1fr) 62px;grid-template-rows:minmax(0,1fr) auto;gap:6px 8px}
-  [data-game=pool] .gm-board{grid-column:1/-1;grid-row:1}
-  [data-game=pool] .gm-foot{grid-column:1/-1;grid-row:2;margin:0}
-  [data-game=pool] .gm-who{position:absolute;z-index:3;right:12px;top:0;width:62px;display:flex;flex-direction:column;gap:8px;margin:0;pointer-events:none}
-  [data-game=pool] .gm-p{flex-direction:column;gap:3px;padding:5px 2px 6px;border-radius:24px;min-height:0;text-align:center}
-  [data-game=pool] .gm-p .gm-n{align-items:center;flex:none;max-width:100%}
-  [data-game=pool] .gm-p .gm-n b,[data-game=pool] .gm-p strong{display:none}
-  [data-game=pool] .gm-balls{flex-wrap:wrap;justify-content:center;gap:2px;max-width:48px}
-  [data-game=pool] .gm-pool[data-lay=v]{align-items:flex-end}
-  [data-game=pool] .gm-pool[data-lay=v] .gm-pull{height:calc(var(--th) - 186px);width:54px;margin-left:4px}
+  [data-game=pool]:not(:has(.gm-pool[data-lay=h])){display:grid;grid-template-columns:minmax(0,1fr) 62px;grid-template-rows:minmax(0,1fr) auto;gap:6px 8px}
+  [data-game=pool]:not(:has(.gm-pool[data-lay=h])) .gm-board{grid-column:1/-1;grid-row:1}
+  [data-game=pool]:not(:has(.gm-pool[data-lay=h])) .gm-foot{grid-column:1/-1;grid-row:2;margin:0}
+  [data-game=pool]:not(:has(.gm-pool[data-lay=h])) .gm-who{position:absolute;z-index:3;right:12px;top:0;width:62px;display:flex;flex-direction:column;gap:8px;margin:0;pointer-events:none}
+  [data-game=pool]:not(:has(.gm-pool[data-lay=h])) .gm-p{flex-direction:column;gap:3px;padding:5px 2px 6px;border-radius:24px;min-height:0;text-align:center}
+  [data-game=pool]:not(:has(.gm-pool[data-lay=h])) .gm-p .gm-n{align-items:center;flex:none;max-width:100%}
+  [data-game=pool]:not(:has(.gm-pool[data-lay=h])) .gm-p .gm-n b,[data-game=pool]:not(:has(.gm-pool[data-lay=h])) .gm-p strong{display:none}
+  [data-game=pool]:not(:has(.gm-pool[data-lay=h])) .gm-balls{flex-wrap:wrap;justify-content:center;gap:2px;max-width:48px}
+  [data-game=pool]:not(:has(.gm-pool[data-lay=h])) .gm-pool[data-lay=v]{align-items:flex-end}
+  [data-game=pool]:not(:has(.gm-pool[data-lay=h])) .gm-pool[data-lay=v] .gm-pull{height:calc(var(--th) - 186px);width:54px;margin-left:4px}
 }
 
 /* ───────── letters ───────── */
@@ -286,6 +287,9 @@ body.play-open .stage.watch::before{content:"";position:fixed;inset:0;background
 /* a phone on its side: the keys take the whole width, low and wide */
 @container gm (min-aspect-ratio:11/10) and (max-height:480px){.gm-tray{grid-column:1/-1}.gm-keys{gap:4px}.gm-keys button{height:38px;max-width:none}.gm-keys .wide{max-width:none}.gm-tray + .gm-foot{padding-bottom:0}}
 @container gm (max-height:560px) and (max-aspect-ratio:11/10){.gm-keys{gap:5px}.gm-keys button{height:42px}}
+
+/* very low: only the two faces, side by side, so nothing lands on the keys or the colours */
+@container gm (min-aspect-ratio:11/10) and (max-height:350px){:is([data-game=word],[data-game=draw]) .gm-who{grid-template-columns:1fr 1fr}:is([data-game=word],[data-game=draw]) .gm-n{display:none}:is([data-game=word],[data-game=draw]) .gm-p{justify-content:space-between}:is([data-game=word],[data-game=draw]) .gm-foot{gap:2px}}
 
 /* ───────── secret word ───────── */
 .gm-word{--t:min(calc((100cqh - 25px) / 6),calc((100cqw - 20px) / 7.900),64px);display:flex;align-items:flex-start;justify-content:center;gap:calc(var(--t) * .42)}
@@ -389,6 +393,9 @@ body.play-open .stage.watch::before{content:"";position:fixed;inset:0;background
 .gm-d-all figcaption{padding:8px 4px 0}
 .gm-d-all b{display:block;font:var(--headline);font-size:16px}.gm-d-all small{display:block;font:var(--caption);color:var(--ink-2)}
 @container gm (min-aspect-ratio:11/10) and (max-height:480px){.gm-d-pick{gap:6px}.gm-d-pick button:not(.btn){min-height:46px}.gm-inks{gap:2px 4px;max-width:none}.gm-inks button{height:44px}.gm-d-pick .gm-note-art,.gm-d-last:has(+ .gm-d-pick){display:none}[data-game=draw] .gm-tray{gap:6px}.gm-d-tiles i{height:28px;font-size:16px;border-radius:8px}}
+
+/* little room, as in a call on a phone: the picture first, and a small clock */
+@container gm (max-height:470px) and (max-aspect-ratio:11/10){[data-game=draw]:has(.gm-tray:not(:empty,[hidden])) .gm-who{display:none}[data-game=draw] .gm-clock{transform:scale(.62);transform-origin:100% 0}}
 
 /* ───────── table tennis ───────── */
 .gm-tennis{position:relative;width:min(100cqw,calc(100cqh * 1.500));height:min(100cqh,calc(100cqw * 1.500));border-radius:clamp(18px,4cqw,28px);overflow:hidden;background:#24384F;box-shadow:0 16px 40px -22px rgba(8,16,30,.8)}

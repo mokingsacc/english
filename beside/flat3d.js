@@ -319,7 +319,9 @@ void main(){ vec3 c = texture(t, u).rgb, q = (texture(t, u + vec2(px.x, 0.)).rgb
       for (let i = chain.length - 1; i > 0; i--) { up.uniforms.t.value = chain[i].texture; up.uniforms.p.value.set(1 / chain[i].width, 1 / chain[i].height); up.uniforms.k.value = .85; quad(up, chain[i - 1]); }
       film.uniforms.t.value = hdr.texture; film.uniforms.b.value = chain[0].texture; film.uniforms.e.value = eyes[eye].texture; quad(film, null);
     };
-    st.blink = true; st.top = top; st.groups = GROUPS; st.dispose = () => { R.dispose(); [hdr, mir, shadow, env, ...chain, ...eyes].forEach((x) => x && x.dispose()); S.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); try { R.forceContextLoss(); } catch (e) { /* already gone */ } };
+    st.blink = true; st.top = top; st.groups = GROUPS; st.dispose = () => { // the renderer last, and the chip's memory handed back whatever happens before it
+      const bin = (f) => { try { f(); } catch (e) { /* already gone */ } }; [hdr, mir, shadow, env, ...chain, ...eyes].forEach((x) => x && bin(() => x.dispose())); S.traverse((o) => { if (o.geometry) bin(() => o.geometry.dispose()); }); bin(() => R.dispose()); bin(() => R.forceContextLoss());
+    };
     return st;
   };
 })();

@@ -205,8 +205,15 @@ void main(){ vec2 p = vec2(q.x * 2. - 1., q.y); float t = uTime * 1.25, w = (fbm
     const LEVELS = phone ? [[1.6, 1, 4], [1.35, 1, 4], [1.15, 1, 2], [1, 0, 2], [.8, 0, 0], [.65, 0, 0]] : [[2, 1, 4], [1.5, 1, 4], [1.25, 1, 4], [1, 1, 4], [1, 0, 2], [.8, 0, 0], [.62, 0, 0]];
     function grade(n, keep) { level = clamp(n, 0, LEVELS.length - 1); const [r, m, s] = LEVELS[level]; Object.assign(st.quality, { ratio: r, mirror: !!m, samples: s }); if (st.W) st.size(st.W, st.H); count = sum = 0; if (keep) try { localStorage.setItem('beside.flat.level', String(level)); } catch (e) { /* private */ } }
     { let k = phone ? 1 : 2; try { const s = localStorage.getItem('beside.flat.level'); if (s != null) k = +s; } catch (e) { /* private */ } if (!o.ratio) grade(k); best = level; }
-    function measure(ms) { // drops a step when frames come slowly, and tries one better when they never do
-      if (o.ratio || ms > 250 || last.t < 1) return; sum += ms; if (++count < 45) return; const a = sum / count; count = sum = 0; if (a > 25 && level < LEVELS.length - 1) { best = Math.max(best, level + 1); grade(level + 1, true); tryT = clock; } else if (a < 17.6 && level > best && clock - tryT > 20) { tryT = clock; grade(level - 1, true); } else if (a < 17.2 && level > 0 && level === best && clock - tryT > 45 && !api.tried) { api.tried = true; best = level - 1; tryT = clock; grade(level - 1, true); }
+    // Drops a step when frames come slowly, and tries one better when they never do. Two steps down that change nothing
+    // mean the frames are slow for another reason (a phone saving its battery draws 30 a second whatever is in them):
+    // back to where it was, and it stays there.
+    let was0 = null, held = false;
+    function measure(ms) {
+      if (o.ratio || ms > 250 || last.t < 1) return; sum += ms; if (++count < 45) return; const a = sum / count; count = sum = 0;
+      if (a <= 25) was0 = null; else if (was0 && level - was0.level >= 2) { const b = was0; was0 = null; if (a > b.a * .92) { held = true; best = b.level; tryT = clock; return grade(b.level, true); } }
+      if (a > (held ? 42 : 25) && level < LEVELS.length - 1) { if (!was0) was0 = { level, a }; best = Math.max(best, level + 1); grade(level + 1, true); tryT = clock; }
+      else if (a < 17.6 && level > best && clock - tryT > 20) { tryT = clock; grade(level - 1, true); } else if (a < 17.2 && level > 0 && level === best && clock - tryT > 45 && !api.tried) { api.tried = true; best = level - 1; tryT = clock; grade(level - 1, true); }
     }
     const D3 = V(0, 1, 0), ballA = st.U.uBall.value;
     function move(dt) {
@@ -217,7 +224,7 @@ void main(){ vec2 p = vec2(q.x * 2. - 1., q.y); float t = uTime * 1.25, w = (fbm
       let i = 0; for (const Q of [who.mo, who.semal]) { ballA[i++].set(Q.chestAt.x, Q.chestAt.y - .26, Q.chestAt.z, Q.gone ? .001 : .24); ballA[i++].set(Q.footL.x, Q.footL.y - .02, Q.footL.z, .10); ballA[i++].set(Q.footR.x, Q.footR.y - .02, Q.footR.z, .10); } st.U.uFigures.value = 1;
       if (who.mo.lie > .02 || who.semal.lie > .02) { if (drapeT-- <= 0 || (who.mo.lie > 0 && who.mo.lie < 1) || (who.semal.lie > 0 && who.semal.lie < 1)) { drapeT = 5; drape(); } } else if (cover.visible) cover.visible = false;
       for (const h of air) { if (h.t >= h.life) { if (h.m.visible) h.m.visible = false; continue; } h.t += dt; m = true; if (h.t < 0) continue; const k = clamp(h.t / h.life, 0, 1), s = h.s * Math.min(1, h.t * 6) * (h.b ? 1 : Math.min(1, (1 - k) * 2.5)); h.m.visible = true; if (h.b) h.m.position.set(mix(h.a[0], h.b[0], k), mix(h.a[1], h.b[1], k) + sin(k * PI) * .45, mix(h.a[2], h.b[2], k)); else h.m.position.set(h.a[0] + sin(h.w + h.t * 2) * .09, h.a[1] + h.t * .42, h.a[2] + cos(h.w + h.t * 2) * .09); h.m.rotation.y = Math.atan2(cam.position.x - h.m.position.x, cam.position.z - h.m.position.z) + sin(h.t * 3 + h.w) * .5; h.m.scale.setScalar(Math.max(.001, s)); }
-      const play = api.playing; if (play) { lp.rotation.y -= dt * 3.49; m = true; } lp.visible = play || api.record != null; armP.rotation.y = mix(armP.rotation.y, play ? -.52 : .12, 1 - Math.exp(-dt * 3)); const lift = api.asking ? .5 + .5 * sin(clock * 2.1) : 0; card.position.y = .418 + lift * .008; card.rotation.y = api.asking ? sin(clock * .9) * .10 : 0; giftM.forEach((g, n) => { if (!g.userData.mine) { const q = (clock + n * .7) % 5; g.rotation.z = q < .6 ? sin(q * 32) * .035 * (1 - q / .6) : 0; } }); for (const d of discs) if (d.visible && d.position.y > d.userData.y) { d.userData.v = (d.userData.v || 0) + dt * 2.6; d.position.y = Math.max(d.userData.y, d.position.y - d.userData.v * dt); m = true; }
+      const play = api.playing; if (play) lp.rotation.y -= dt * 3.49; lp.visible = play || api.record != null; armP.rotation.y = mix(armP.rotation.y, play ? -.52 : .12, 1 - Math.exp(-dt * 3)); const lift = api.asking ? .5 + .5 * sin(clock * 2.1) : 0; card.position.y = .418 + lift * .008; card.rotation.y = api.asking ? sin(clock * .9) * .10 : 0; giftM.forEach((g, n) => { if (!g.userData.mine) { const q = (clock + n * .7) % 5; g.rotation.z = q < .6 ? sin(q * 32) * .035 * (1 - q / .6) : 0; } }); for (const d of discs) if (d.visible && d.position.y > d.userData.y) { d.userData.v = (d.userData.v || 0) + dt * 2.6; d.position.y = Math.max(d.userData.y, d.position.y - d.userData.v * dt); m = true; }
       if (carry.visible) { const f = carry.userData.f; carry.matrix.multiplyMatrices(f.at.haR, carry.userData.m); if (!f.act || f.act.k !== carry.userData.k) carry.visible = false; } else for (const f of [who.mo, who.semal]) if (f.act && tools[f.act.k]) { carry.userData = { f, k: f.act.k, m: tools[f.act.k].m(f) }; for (const c of carry.children) c.visible = c === tools[f.act.k].o; carry.visible = true; carry.matrix.multiplyMatrices(f.at.haR, carry.userData.m); st.wear(carry, f.light); }
       watch(dt); if (last.t < 1 || G.steer || shot) m = true; fire.rotation.y = clamp(Math.atan2(cam.position.x - 4.5, cam.position.z - .24), -.9, .9); shine(dt); return m;
     }
@@ -228,7 +235,9 @@ void main(){ vec2 p = vec2(q.x * 2. - 1., q.y); float t = uTime * 1.25, w = (fbm
     const shAt = V(4.5, .9, 3), shD = V(0, 1, 0); let shN = 0;
     function paint2(dt) { const P = me(), O = them(), dx = O.x - P.x, dz = O.z - P.z, d = Math.hypot(dx, dz), k = d < 5 ? .5 : 0; A3.set(P.x + dx * k, .85, P.z + dz * k); if (P.gone && !k) A3.set(O.x, .85, O.z); const D = P.light.dir; B3.set(D.x, D.y, D.z); shAt.lerp(A3, shN ? .25 : 1); shD.lerp(B3, shN ? .12 : 1); if (shN++ % (phone ? 2 : 1) === 0) st.shadow(shAt, shD); st.draw(dt); if (o.onDraw) o.onDraw(); }
     function tick(ms) {
-      raf = requestAnimationFrame(tick); if (!on || !st.W) return; const gap = ms - lastMs, idle = clock > busyT; if (idle && gap < (phone ? 48 : 30)) return; const dt = clamp(gap / 1000, .001, .05); lastMs = ms; if (move(dt)) wake(); if (!idle) measure(gap); if (o.onFrame) o.onFrame(clock); paint2(dt);
+      raf = requestAnimationFrame(tick); if (!on || !st.W) return; const gap = ms - lastMs, idle = clock > busyT; if (idle && gap < (phone ? 48 : 30)) return; const slow = o.slow ? o.slow() : 0; if (gap < slow) return; lastMs = ms;
+      let left = clamp(gap / 1000, .001, slow ? .6 : .05), dt = 0; do { dt = Math.min(.05, left); left -= dt; if (move(dt)) wake(); } while (left > .001); // behind a sheet it moves on just the same, in fewer pictures
+      if (!idle && !slow) measure(gap); else count = sum = 0; if (o.onFrame) o.onFrame(clock); paint2(slow ? Math.min(.6, gap / 1000) : dt);
     }
 
     // ---------- what is tapped ----------
