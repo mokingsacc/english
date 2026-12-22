@@ -22,6 +22,7 @@ import { createDrive } from './drive.js';
 import { boxWithObjects } from './object-scene.js';
 import { objIdOf, objKey } from './selection.js';
 import { createNewerWatch } from './newer.js';
+import { createAsks } from './asks.js';
 import { createOffer } from '../ui/offer.js';
 import { createCamera, boxOf } from '../draw/camera.js';
 import { createLayers } from '../draw/layers.js';
@@ -424,6 +425,8 @@ export function boot() {
     profile: () => ui.panorama.view('profile').facts(),
   };
 
+  // What the chat has worked out on this computer (app/asks.js).
+  app.asks = createAsks({ api, echo: app.echo });
   // A project that appears while the page is open, such as one Claude made with new_project: offered once (app/newer.js).
   const offer = ui.offer = createOffer(app, $('viewport'));
   const newer = createNewerWatch({ api, current: () => (store.get().project || {}).id || null, onNew: (p) => offer.show(p) });
@@ -442,7 +445,7 @@ export function boot() {
     app.echo(`${sync.mode() === 'server' ? 'Opened' : 'Showing'} "${st.project.name}". ${st.net.text}`, 'note');
     if (app.view() === '3d' && app.view3.note()) app.echo(app.view3.note(), 'note');
     app.request('load');
-    if (sync.mode() === 'server') newer.start();
+    if (sync.mode() === 'server') { newer.start(); app.asks.start(); }
     // do=export-<format>, such as export-dxf or export-landxml: EXPORT with the file type answered, so it saves at once.
     const exportAnswers = exportLinkAnswers(link.do);
     if (exportAnswers) {

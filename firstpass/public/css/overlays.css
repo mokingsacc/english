@@ -62,6 +62,13 @@ dialog.dlg::backdrop { background: rgba(10, 14, 18, 0.45); }
 .proj-list { display: flex; flex-direction: column; gap: 4px; }
 .proj { display: flex; align-items: center; gap: 10px; padding: 8px; border: 1px solid transparent; border-radius: 2px; background: var(--c-row); text-align: left; }
 .proj:hover { background: var(--c-select); border-color: #3f6fa5; }
+.proj-row { display: flex; align-items: center; gap: 6px; min-height: 50px; }
+.proj-row .proj { flex: 1; min-width: 0; }
+.proj.gone { cursor: default; }
+.proj.gone:hover { background: var(--c-row); border-color: transparent; }
+.proj-row > input, .proj-ask { flex: 1; min-width: 0; }
+.proj-row > .ico { margin-left: 9px; }
+.proj-find { margin-bottom: 8px; }
 .proj b { display: block; }
 .proj small { color: var(--c-ink-dim); }
 

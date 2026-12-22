@@ -8,7 +8,7 @@
 //                                              come from the ground back to it (params.js auto)
 //   add_option    {from?, id?, name?, index?} or {option: {id, name, round}, index?}
 //   remove_option {option}
-//   rename_option {option, name}
+//   rename_option {option, name}               rename_project {name}
 //   add_leg       {option, bearing?, id?, name?, leg?: {fields}, index?}
 //   remove_leg    {option, leg}                 leg id or index
 //   set_rule      {rule, value}                 value null puts the standard value back
@@ -31,7 +31,7 @@ import {
   OBJECT_OPS, copyDrawing, resolveObjectOp, applyObjectOp, invertObjectOp, objectTouchKeys, objectOpWords, objectSummary, shiftObjects,
 } from '../../../public/js/app/object-ops.js';
 
-export const OPS = ['set', 'add_option', 'remove_option', 'rename_option', 'add_leg', 'remove_leg', 'set_rule', 'set_site', ...OBJECT_OPS];
+export const OPS = ['set', 'add_option', 'remove_option', 'rename_option', 'rename_project', 'add_leg', 'remove_leg', 'set_rule', 'set_site', ...OBJECT_OPS];
 export const LIMITS = { options: 12, opsPerChange: 400, nameMax: 60, legNameMax: 40 };
 export const CHANGED_AGAIN = 'That was changed again since; undo the later change first.';
 
@@ -235,6 +235,11 @@ function resolveRenameOption(doc, raw) {
   return name === opt.name ? [] : [{ op: 'rename_option', option: opt.id, name, was: opt.name }];
 }
 
+function resolveRenameProject(doc, raw) {
+  const name = cleanText(raw.name, 'A project name', LIMITS.nameMax);
+  return name === doc.name ? [] : [{ op: 'rename_project', name, was: doc.name }];
+}
+
 /** The middle of the widest gap between the legs, to the nearest half degree. */
 export function freeBearing(legs) {
   if (!legs.length) return 0;
@@ -315,7 +320,7 @@ function resolveObject(doc, raw, state) {
   return r.ops;
 }
 
-const RESOLVE = { set: resolveSet, add_option: resolveAddOption, remove_option: resolveRemoveOption, rename_option: resolveRenameOption,
+const RESOLVE = { set: resolveSet, add_option: resolveAddOption, remove_option: resolveRemoveOption, rename_option: resolveRenameOption, rename_project: resolveRenameProject,
   add_leg: resolveAddLeg, remove_leg: resolveRemoveLeg, set_rule: resolveSetRule, set_site: resolveSetSite };
 for (const name of OBJECT_OPS) RESOLVE[name] = resolveObject;   // every object and layer op is the shared code's
 
@@ -353,6 +358,10 @@ const APPLY = {
     const i = optionIndex(doc, op.option);
     if (i < 0 || doc.options[i].name !== op.was) throw conflict();
     doc.options[i].name = op.name;
+  },
+  rename_project(doc, op) {
+    if (doc.name !== op.was) throw conflict();
+    doc.name = op.name;
   },
   add_leg(doc, op) {
     const i = optionIndex(doc, op.option);
@@ -400,6 +409,7 @@ export function invertOp(op) {
     case 'add_option': return { op: 'remove_option', option: op.option.id, index: op.index, was: op.option };
     case 'remove_option': return { op: 'add_option', option: op.was, index: op.index };
     case 'rename_option': return { op: 'rename_option', option: op.option, name: op.was, was: op.name };
+    case 'rename_project': return { op: 'rename_project', name: op.was, was: op.name };
     case 'add_leg': return { op: 'remove_leg', option: op.option, leg: op.leg.id, index: op.index, was: op.leg };
     case 'remove_leg': return { op: 'add_leg', option: op.option, leg: op.was, index: op.index };
     case 'set_rule': return { op: 'set_rule', rule: op.rule, value: op.was, was: op.value };
@@ -446,6 +456,7 @@ export function touchKeys(op) {
     case 'add_option': return [op.option.id];
     case 'remove_option': return [op.option];
     case 'rename_option': return [`${op.option}/name`];
+    case 'rename_project': return ['name'];
     case 'add_leg': return [`${op.option}/legs.${op.leg.id}`];
     case 'remove_leg': return [`${op.option}/legs.${op.leg}`];
     case 'set_rule': return [`rules/${op.rule}`];
@@ -480,6 +491,7 @@ function opWords(doc, op) {
     case 'add_option': return `Added ${optWords(op.option)}${op.from ? ` as a copy of ${optName(op.from)}` : ''}`;
     case 'remove_option': return `Removed ${optWords(op.was)}`;
     case 'rename_option': return `Renamed ${op.was} to "${op.name}"`;
+    case 'rename_project': return `Renamed the project to "${op.name}"`;
     case 'add_leg': return `Added ${legWords(op.leg.name)} to ${optName(op.option)}`;
     case 'remove_leg': return `Removed ${legWords(op.was.name)} from ${optName(op.option)}`;
     case 'set_site': return op.site ? siteWords(op, op.was && op.was.epsg) : 'Took the drawing off its site';

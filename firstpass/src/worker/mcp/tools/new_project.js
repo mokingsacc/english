@@ -1,9 +1,9 @@
 // Connector tool new_project: a new project from a sentence ("a new design for Elm and 5th"), with its roundabout as
 // Option A at a site in California. A new project has no history, so it is made directly (store/projects.js
 // createProject, as POST /api/projects does) and is not a step that undo takes back. Her page shows the project named in
-// its address; the answer gives the link that opens this one there. Since it cannot be undone and projects cannot be
-// deleted yet, the same name again within ten minutes (a retry after a timeout, say) gives back the project already made.
-import { refuse, parseDoc } from '../common.js';
+// its address; the answer gives the link that opens this one there. Since undo does not take it back, the same name again
+// within ten minutes (a retry after a timeout, say) gives back the project already made.
+import { PLACE_ARG, onePlace, projectLink, refuse, parseDoc } from '../common.js';
 import { ADDING_WRITE } from '../annotations.js';
 import { createProject, latestRow, SAMPLE } from '../../store/projects.js';
 import { zoneWords } from '../../../../public/js/app/ops.js';
@@ -11,15 +11,12 @@ import { LIMITS } from '../../store/ops.js';
 
 export const AGAIN_MS = 10 * 60 * 1000;   // the same name within this long gives back the project already made
 
-/** The page link that opens a project (CONTRACT.md, "Keys, users and links"). */
-export const projectLink = (origin, projectId, optionId = 'A') => `${origin}/#p=${encodeURIComponent(projectId)}&o=${encodeURIComponent(optionId)}`;
-
 const sameName = s => String(s).trim().replace(/\s+/g, ' ').toLowerCase();
 const r6 = v => Math.round(v * 1e6) / 1e6;
 
 /** Her project of this name made in the last ten minutes (at this site, when one is given): {row, doc}, or null. */
 async function madeJustNow(db, userId, name, site, now = Date.now()) {
-  const rows = (await db.prepare('SELECT id, user_id, doc, seq, created_at, updated_at FROM projects WHERE user_id = ?1 AND created_at >= ?2 ORDER BY created_at DESC LIMIT 50')
+  const rows = (await db.prepare('SELECT id, user_id, doc, seq, created_at, updated_at FROM projects WHERE user_id = ?1 AND created_at >= ?2 AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 50')
     .bind(userId, now - AGAIN_MS).all()).results || [];
   for (const row of rows) {
     let doc;
@@ -37,11 +34,12 @@ const agoWords = ms => (ms < 60_000 ? 'less than a minute' : `${Math.floor(ms / 
 export default {
   name: 'new_project',
   title: 'Start a new project',
-  description: 'Start a new project with the standard four-leg roundabout as Option A, at a place in California by latitude and longitude (left out: her latest project\'s site). Answers with its id and the link that opens it on her page: give her the link, and name the project in later calls. It cannot be undone or deleted yet: the same name again within 10 minutes gives back that project.',
+  description: 'Start a new project with the standard four-leg roundabout as Option A, at a place in California: place, or lat and lon (left out: her latest project\'s site). Answers with its id and the link that opens it on her page: give her the link, and name the project in later calls. She can delete it on her page (OPEN): the same name again within 10 minutes gives back that project.',
   inputSchema: {
     type: 'object',
     properties: {
       name: { type: 'string', minLength: 1, maxLength: LIMITS.nameMax },
+      place: PLACE_ARG,
       lat: { type: 'number', minimum: -90, maximum: 90 },
       lon: { type: 'number', minimum: -180, maximum: 180 },
       roundabout: { type: 'boolean', description: 'false when she wants no roundabout. Every project keeps one for now, so the answer says so.' },
@@ -50,7 +48,8 @@ export default {
     additionalProperties: false,
   },
   annotations: ADDING_WRITE,
-  async run(ctx, args) {
+  async run(ctx, given) {
+    const args = given.place != null ? { ...given, ...(await onePlace(ctx, given.place)) } : given;
     if ((args.lat == null) !== (args.lon == null)) refuse('Give both the latitude and the longitude of the site, or neither.');
     const again = await madeJustNow(ctx.db, ctx.user.id, args.name, args.lat != null ? { lat: args.lat, lon: args.lon } : null);
     if (again) {

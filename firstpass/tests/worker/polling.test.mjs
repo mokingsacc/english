@@ -143,7 +143,7 @@ test('projects: create (sample, given round, refused round), list, read', async 
   const one = await t.call('GET', `/api/projects/${sample.id}`);
   assert.equal(one.json.project.id, sample.id);
   assert.deepEqual(one.json.history, []);
-  assert.equal((await t.call('DELETE', `/api/projects/${sample.id}`)).status, 405);
+  assert.equal((await t.call('PUT', `/api/projects/${sample.id}`)).status, 405);
   assert.equal((await t.call('GET', '/api/nothing')).status, 404);
 });
 
@@ -153,4 +153,36 @@ test('settings: debug_capture only, true or false', async () => {
   assert.equal((await t.call('PUT', '/api/settings', { body: { color: 'red' } })).status, 400);
   assert.equal((await t.call('PUT', '/api/settings', { body: { debug_capture: 'no' } })).status, 400);
   assert.deepEqual((await t.call('PUT', '/api/settings', { body: { debug_capture: false } })).json, { settings: { debug_capture: false } });
+});
+
+test('projects: renamed as a change, copied, deleted and put back; a deleted one is nowhere until then', async () => {
+  const t = await setup(), a = await t.newProject(), id = a.id;
+  await t.call('POST', `/api/projects/${id}/changes`, { body: { ops: [{ op: 'add_object', object: { kind: 'point', at: { x: 1, y: 2 } } }, { op: 'rename_project', name: 'Elm  and 5th' }] } });
+  assert.equal((await t.call('GET', `/api/projects/${id}`)).json.project.name, 'Elm and 5th');
+  assert.equal((await t.call('POST', `/api/projects/${id}/changes`, { body: { ops: [{ op: 'rename_project', name: ' ' }] } })).status, 400);
+  const c = await t.call('POST', '/api/projects', { body: { copy: id, name: 'Elm, wider' } });
+  assert.equal(c.status, 201, c.text);
+  assert.equal(c.json.project.seq, 0);
+  assert.deepEqual([c.json.project.name, c.json.project.objects.length], ['Elm, wider', 1]);
+  assert.equal((await t.call('POST', '/api/projects', { body: { copy: id } })).json.project.name, 'Elm and 5th copy');
+  assert.equal((await t.call('POST', '/api/projects', { body: { copy: id }, key: t.bob.key })).status, 404);
+
+  assert.equal((await t.call('DELETE', `/api/projects/${id}`, { key: t.bob.key })).status, 404);
+  assert.equal((await t.call('DELETE', `/api/projects/${id}`)).status, 200);
+  assert.equal((await t.call('DELETE', `/api/projects/${id}`)).status, 404);
+  for (const [m, p, body] of [['GET', ''], ['GET', '/changes?since=0'], ['POST', '/changes', { ops: [{ op: 'rename_project', name: 'x' }] }], ['POST', '/undo', {}]]) assert.equal((await t.call(m, `/api/projects/${id}${p}`, { body })).status, 404, `${m} ${p}`);
+  assert.ok(!(await t.call('GET', '/api/projects')).json.projects.some((x) => x.id === id));
+  assert.match((await t.tool('get_project', { project: id })).summary, /no project with that id/);
+  assert.deepEqual((await t.call('GET', '/api/projects?deleted=1')).json.projects.map((x) => [x.id, x.name]), [[id, 'Elm and 5th']]);
+  assert.equal((await t.call('POST', `/api/projects/${id}/restore`, { body: {}, key: t.bob.key })).status, 404);
+  assert.equal((await t.call('POST', `/api/projects/${id}/restore`, { body: {} })).status, 200);
+  const back = await t.call('GET', `/api/projects/${id}`);
+  assert.deepEqual([back.json.project.name, back.json.project.objects.length, back.json.history.length], ['Elm and 5th', 1, 1]);
+
+  // Thirty days after it was deleted it goes for good, with its changes.
+  await t.call('DELETE', `/api/projects/${id}`);
+  t.run('UPDATE projects SET deleted_at = deleted_at - 31 * 86400000 WHERE id = ?', id);
+  assert.deepEqual((await t.call('GET', '/api/projects?deleted=1')).json.projects, []);
+  assert.equal(t.row('SELECT count(*) AS n FROM changes WHERE project_id = ?', id).n, 0);
+  assert.equal(t.row('SELECT count(*) AS n FROM projects').n, 2);
 });

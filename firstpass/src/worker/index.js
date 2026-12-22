@@ -19,7 +19,7 @@ async function serve(request, env, ctx, url) {
     if (WORKER_PREFIXES.some(x => p.startsWith(x))) return errorResponse(404, 'There is nothing at that address.');
     return staticFile(request, env);
   }
-  noteTrace(t => { t.route = `${route.method} ${route.pattern}`; });
+  noteTrace(t => { t.route = `${route.method} ${route.pattern}`; t.patient = !!route.slow; });
   let user = null;
   if (route.auth === 'key') {
     user = await userByKey(env.DB, request.headers.get(KEY_HEADER));

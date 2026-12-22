@@ -6,6 +6,7 @@ import { READ_ONLY } from '../annotations.js';
 import { listProjects } from '../../store/projects.js';
 import { history } from '../../store/change.js';
 import { ruleById, objectsOf, measuresOf } from '../../engine.js';
+import { RULES } from '../../../../public/js/engine/rules.js';
 import { measuresKey } from '../objects.js';
 
 export const OBJECTS_SHOWN = 50;   // objects listed here; get_objects shows the others by id
@@ -13,8 +14,8 @@ export const OBJECTS_SHOWN = 50;   // objects listed here; get_objects shows the
 export default {
   name: 'get_project',
   title: 'Project at a glance',
-  description: 'Call first. The project: each option with its center (state plane ft) and headline numbers, the objects with their measures, project settings that differ from the standard, the last changes (seq, who, what) and her other projects.',
-  inputSchema: { type: 'object', properties: { project: PROJECT_ARG }, additionalProperties: false },
+  description: 'Call first. The project: each option with its center (state plane ft) and headline numbers, the objects with their measures, project settings that differ from the standard, the last changes (seq, who, what) and her other projects. settings: every design number the checks use, with its id for change_settings.',
+  inputSchema: { type: 'object', properties: { project: PROJECT_ARG, settings: { type: 'boolean' } }, additionalProperties: false },
   annotations: READ_ONLY,
   async run(ctx, args) {
     const row = await projectFor(ctx, args);
@@ -45,7 +46,8 @@ export default {
       text: lines.join('\n'),
       data: { project: { id: row.id, name: doc.name, seq: row.seq, epsg: doc.epsg, site: doc.site }, options,
         objects, ...(all.length > OBJECTS_SHOWN ? { objects_total: all.length } : {}), ...(objects.length ? { measures_key: measuresKey(measured) } : {}),
-        settings, changes, other_projects: others },
+        settings, changes, other_projects: others,
+        ...(args.settings ? { all_settings: RULES.map(r => ({ rule: r.id, label: r.label, unit: r.unit, value: (doc.rules || {})[r.id] ?? r.value, standard: r.value, min: r.min, max: r.max, source: r.source })) } : {}) },
     };
   },
 };

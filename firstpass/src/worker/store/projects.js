@@ -1,5 +1,6 @@
-// Projects in D1, always scoped to their owner: create (the only write outside the change log, since a new project has
-// no history), load, list, and the sample project on a real California site.
+// Projects in D1, always scoped to their owner: create, delete and put back (the only writes outside the change log), load,
+// list, and the sample project on a real California site. A deleted project is left out everywhere for 30 days, in which it
+// can be put back; it is then removed for good, with its changes, when its owner next deletes one or lists the deleted ones.
 import { HttpError, newId, isObj } from '../http.js';
 import { defaultRoundabout } from '../engine.js';
 import { canonicalDoc, canonicalRound, cleanRound, OpError, LIMITS } from './ops.js';
@@ -37,7 +38,7 @@ export function parseDoc(row) {
 /** One project row of this user's, or null. */
 export async function loadRow(db, userId, projectId) {
   if (typeof projectId !== 'string' || !projectId || projectId.length > 64) return null;
-  return db.prepare('SELECT id, user_id, doc, seq, created_at, updated_at FROM projects WHERE id = ?1 AND user_id = ?2').bind(projectId, userId).first();
+  return db.prepare('SELECT id, user_id, doc, seq, created_at, updated_at FROM projects WHERE id = ?1 AND user_id = ?2 AND deleted_at IS NULL').bind(projectId, userId).first();
 }
 
 /** The row, or 404 in plain words (another user's project is "not there" too, never "not yours"). */
@@ -49,7 +50,7 @@ export async function needRow(db, userId, projectId) {
 
 /** This user's projects, newest change first: [{id, name, seq, updated_at, options: [{id, name}]}]. */
 export async function listProjects(db, userId) {
-  const rows = (await db.prepare('SELECT id, doc, seq, updated_at FROM projects WHERE user_id = ?1 ORDER BY updated_at DESC LIMIT ?2').bind(userId, PROJECTS_MAX).all()).results || [];
+  const rows = (await db.prepare('SELECT id, doc, seq, updated_at FROM projects WHERE user_id = ?1 AND deleted_at IS NULL ORDER BY updated_at DESC LIMIT ?2').bind(userId, PROJECTS_MAX).all()).results || [];
   return rows.map(r => {
     let doc = { name: '(unreadable)', options: [] };
     try { doc = JSON.parse(r.doc); } catch { /* listed by name only */ }
@@ -59,8 +60,34 @@ export async function listProjects(db, userId) {
 
 /** The newest-changed project of this user's, or null (the connector's default when no project is named). */
 export async function latestRow(db, userId) {
-  return db.prepare('SELECT id, user_id, doc, seq, created_at, updated_at FROM projects WHERE user_id = ?1 ORDER BY updated_at DESC LIMIT 1').bind(userId).first();
+  return db.prepare('SELECT id, user_id, doc, seq, created_at, updated_at FROM projects WHERE user_id = ?1 AND deleted_at IS NULL ORDER BY updated_at DESC LIMIT 1').bind(userId).first();
 }
+
+export const DELETED_KEPT_MS = 30 * 86_400_000;
+
+/** Deletes a project: it can be put back for 30 days. Answers false when it is not this user's, or is deleted already. */
+export async function deleteProject(db, userId, projectId, now = Date.now()) {
+  await dropOldDeleted(db, userId, now);
+  const r = await db.prepare('UPDATE projects SET deleted_at = ?3 WHERE id = ?1 AND user_id = ?2 AND deleted_at IS NULL').bind(projectId, userId, now).run();
+  return r.meta.changes > 0;
+}
+
+export async function restoreProject(db, userId, projectId) {
+  const r = await db.prepare('UPDATE projects SET deleted_at = NULL WHERE id = ?1 AND user_id = ?2 AND deleted_at IS NOT NULL').bind(projectId, userId).run();
+  return r.meta.changes > 0;
+}
+
+/** The projects this user can still put back, the newest deleted first: [{id, name, deleted_at}]. */
+export async function deletedProjects(db, userId, now = Date.now()) {
+  await dropOldDeleted(db, userId, now);
+  const rows = (await db.prepare("SELECT id, json_extract(doc, '$.name') AS name, deleted_at FROM projects WHERE user_id = ?1 AND deleted_at IS NOT NULL ORDER BY deleted_at DESC LIMIT ?2").bind(userId, PROJECTS_MAX).all()).results || [];
+  return rows.map(r => ({ id: r.id, name: r.name || '(unnamed)', deleted_at: new Date(r.deleted_at).toISOString() }));
+}
+
+const dropOldDeleted = (db, userId, now) => db.batch([
+  db.prepare('DELETE FROM changes WHERE project_id IN (SELECT id FROM projects WHERE user_id = ?1 AND deleted_at < ?2)').bind(userId, now - DELETED_KEPT_MS),
+  db.prepare('DELETE FROM projects WHERE user_id = ?1 AND deleted_at < ?2').bind(userId, now - DELETED_KEPT_MS),
+]);
 
 /**
  * The document of a new project from a request body {name?, epsg?, site?, round?, sample?}. Throws OpError.
@@ -103,11 +130,17 @@ function placed0(place, epsg) {
   }
 }
 
-/** Creates a project for this user. Returns its row. */
+/** The document of a project that starts as a copy of another of this user's (body.copy), under a name of its own. */
+async function copyOf(db, userId, body) {
+  const doc = parseDoc(await needRow(db, userId, body.copy));
+  return { ...doc, name: newDoc({ name: body.name ?? `${doc.name.slice(0, LIMITS.nameMax - 5)} copy` }).name };
+}
+
+/** Creates a project for this user (body: newDoc's, or {copy: a project's id, name?}). Returns its row. */
 export async function createProject(db, userId, body = {}, now = Date.now()) {
   let doc;
-  try { doc = newDoc(body); } catch (e) { if (e instanceof OpError) throw new HttpError(400, e.message); throw e; }
-  const n = await db.prepare('SELECT count(*) AS n FROM projects WHERE user_id = ?1').bind(userId).first('n');
+  try { doc = body.copy != null ? await copyOf(db, userId, body) : newDoc(body); } catch (e) { if (e instanceof OpError) throw new HttpError(400, e.message); throw e; }
+  const n = await db.prepare('SELECT count(*) AS n FROM projects WHERE user_id = ?1 AND deleted_at IS NULL').bind(userId).first('n');
   if (Number(n) >= PROJECTS_MAX) throw new HttpError(400, `You have ${PROJECTS_MAX} projects, the most one person can keep.`);
   const id = newId('p_');
   const text = JSON.stringify(doc);

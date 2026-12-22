@@ -303,7 +303,7 @@ test('an object added or moved far from every option\'s center is named in the a
   assert.equal(again.data.far, undefined);
 });
 
-test('new_project made again with the same name within ten minutes gives back the same project, and says it cannot be undone', async () => {
+test('new_project made again with the same name within ten minutes gives back the same project, and its hints say it can be repeated', async () => {
   const { t } = await fresh();
   const one = await t.tool('new_project', { name: 'Elm and 5th' });
   assert.equal(one.isError, false, one.summary);
@@ -323,9 +323,8 @@ test('new_project made again with the same name within ten minutes gives back th
   t.run('UPDATE projects SET created_at = created_at - 11 * 60 * 1000');
   const later = await t.tool('new_project', { name: 'Elm and 5th' });
   assert.notEqual(later.data.project.id, id);
-  // The description says it cannot be undone, and its hints say it is a write that does not destroy and can be repeated.
+  // Its hints say it is a write that does not destroy and can be repeated.
   const tool = await listed(t, 'new_project');
-  assert.match(tool.description, /cannot be undone/);
   assert.deepEqual(tool.annotations, { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false });
   assert.notDeepEqual(tool.annotations, UNDOABLE_WRITE);
   assert.notDeepEqual(tool.annotations, READ_ONLY);

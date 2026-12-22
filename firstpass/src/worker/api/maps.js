@@ -162,7 +162,7 @@ const passOn = (who, make, ms, grid) => async (request, env, ctx, params, url) =
 };
 
 export const routes = [
-  { method: 'GET', pattern: '/api/maps/place', handler: place },
-  { method: 'GET', pattern: '/api/maps/roads', handler: passOn('census', roadsUrl, MAPS.roadsMs, false) },
-  { method: 'GET', pattern: '/api/maps/ground', handler: passOn('ground', groundUrl, MAPS.groundMs, true) },
+  { method: 'GET', pattern: '/api/maps/place', handler: place, slow: true },
+  { method: 'GET', pattern: '/api/maps/roads', handler: passOn('census', roadsUrl, MAPS.roadsMs, false), slow: true },
+  { method: 'GET', pattern: '/api/maps/ground', handler: passOn('ground', groundUrl, MAPS.groundMs, true), slow: true },
 ];

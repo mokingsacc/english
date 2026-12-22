@@ -5,29 +5,16 @@
 import { h, setText, setClass, keyed } from './dom.js';
 import { prefs } from '../app/prefs.js';
 import { linesOf } from '../app/evaluator.js';
-import { nextOptionId } from '../app/ops.js';
+import { nextOptionId, opsBetween } from '../app/ops.js';
 import { parseNumber } from '../commands/parser.js';
 import { VARY, GOALS, varyLabel } from '../engine/search.js';
 import { limitsOf, limitWords } from '../engine/limits.js';
 import { designMeasures, measureText } from '../engine/measures.js';
 import { inputsChanged } from '../engine/impact.js';
-import { PARAMS, paramFor, legField } from '../engine/index.js';
+import { paramFor } from '../engine/index.js';
 
 const SECONDS = 20;
 const HEADS = [['Fastest entry', 'speed.entry', Math.max], ['Entry angle', 'angle.entry', Math.min], ['Closest tire', 'truck.gap', Math.min], ['Room to right of way', 'row.gap', Math.min], ['Land take', 'size.land', Math.max]];
-
-/** The changes that make one roundabout into another, for one step. */
-export function opsBetween(op, optionId, from, to) {
-  const out = [];
-  for (const p of PARAMS) {
-    if (p.path.startsWith('center.')) { const k = p.path.slice(7); if (from.center[k] !== to.center[k]) out.push(op.set(optionId, p.path, to.center[k])); continue; }
-    if (!p.path.startsWith('legs.*.')) { if ((from[p.path] ?? null) !== (to[p.path] ?? null)) out.push(op.set(optionId, p.path, to[p.path])); continue; }
-    const f = legField(p), legs = to.legs.filter((L, i) => (from.legs[i][f] ?? null) !== (L[f] ?? null));
-    if (legs.length === to.legs.length && legs.every((L) => L[f] === legs[0][f])) out.push(op.set(optionId, p.path, legs[0][f]));
-    else for (const L of legs) out.push(op.set(optionId, `legs.${L.id}.${f}`, L[f]));
-  }
-  return out;
-}
 
 export function createSearchView(app, body) {
   const saved = prefs.get('search', {});
@@ -85,7 +72,7 @@ export function createSearchView(app, body) {
   function show(i) { chosen = i; app.setPreview(i < 0 ? null : answers[i].round, `Showing design ${i + 1} from Find a Design`); app.request('panels'); }
   back.addEventListener('click', () => show(-1));
   use.addEventListener('click', () => {
-    const o = app.option(), ops = answers[chosen] ? opsBetween(app.op, o.id, o.round, answers[chosen].round) : [];
+    const o = app.option(), ops = answers[chosen] ? opsBetween(o.id, o.round, answers[chosen].round) : [];
     app.setPreview(null);
     if (!ops.length) return;
     const r = app.change(ops, 'Took the design Find a Design found');
@@ -120,7 +107,7 @@ export function createSearchView(app, body) {
       } else if (m.type === 'error') stop(m.error);
       else {
         answers = m.answers;
-        const good = answers.filter((a) => a.ok).length, same = answers.length && answers[0].ok && !opsBetween(app.op, o.id, o.round, answers[0].round).length;
+        const good = answers.filter((a) => a.ok).length, same = answers.length && answers[0].ok && !opsBetween(o.id, o.round, answers[0].round).length;
         if (same && S.goal === 'closest') { answers = []; stop('Your design already keeps every limit, so nothing has to change. Choose something to make best, and Find looks for a better one.'); app.setPreview(null); app.echo(note, 'done'); return; }
         note = !answers.length ? 'No shape inside these ranges can be built. Widen what may change.'
           : good ? `${m.tried} shapes tried. ${good === 1 ? 'This one keeps' : `These ${good} keep`} every limit. Click one to see it.`

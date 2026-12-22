@@ -1,8 +1,8 @@
-// The page's small windows (ui/modal.js): Check myself (one green or red line each, with what to do), Open (her projects
-// to pick from), Drafting Settings (snap spacing, polar angle, the ten object snaps, dynamic input), Quick Select and the
+// The page's small windows (ui/modal.js): Check myself (one green or red line each, with what to do), Drafting Settings (snap spacing, polar angle, the ten object snaps, dynamic input), Quick Select and the
 // text editor of MTEXT and TEXTEDIT. A new window: one function here, called by its command. The Layer Properties Manager is ui/layer-manager.js.
 import { h, ico } from './dom.js';
 import { modal, field } from './modal.js';
+import { openProjects } from './open-view.js';
 import { runSelfCheck } from '../app/selfcheck.js';
 import { SNAP_MODES } from '../app/snaps.js';
 import { prefs } from '../app/prefs.js';
@@ -30,20 +30,6 @@ export function createDialogs(app) {
     w.button('Run again', run);
     w.button('Close', undefined, { go: true });
     await run();
-  }
-
-  function openProjects(projects) {
-    const w = modal('Open', 'open');
-    w.button('Cancel');
-    if (!projects.length) w.body.append(h('p', { text: 'You have no projects yet. NEW makes one.' }));
-    const list = h('div', { class: 'proj-list' });
-    for (const p of projects) {
-      const b = h('button', { type: 'button', class: 'proj' }, ico('project', 32), h('span', {}, h('b', { text: p.name }),
-        h('small', { text: `${p.options.map((o) => o.name).join(', ')}. Changed ${new Date(p.updated_at).toLocaleString()}.` })));
-      b.addEventListener('click', async () => { w.close(); const r = await app.openProject(p.id); if (!r.ok) app.echo(r.error, 'error'); else app.echo(`Opened "${p.name}".`, 'done'); });
-      list.append(b);
-    }
-    w.body.append(list);
   }
 
   /** Drafting Settings (DSETTINGS, OSNAP): what holds the cursor when a point is picked. */
@@ -128,5 +114,5 @@ export function createDialogs(app) {
   /** The Import window (ui/import-view.js), fetched when it is first asked for: a file of hers and what of it to take. */
   const importFile = async (ask) => (await import('./import-view.js')).importDialog(app, ask);
 
-  return { checkMyself, openProjects, draftingSettings, quickSelect, textEditor, importFile };
+  return { checkMyself, openProjects: (projects) => openProjects(app, projects), draftingSettings, quickSelect, textEditor, importFile };
 }

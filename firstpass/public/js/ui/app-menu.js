@@ -19,6 +19,7 @@ const ENTRIES = [
   { label: 'New', icon: 'new', cmd: 'NEW' },
   { label: 'Open', icon: 'open', cmd: 'OPEN' },
   { label: 'Save', icon: 'save', cmd: 'QSAVE' },
+  { label: 'Save As', icon: 'saveas', cmd: 'SAVEAS' },
   { label: 'Import', icon: 'import', title: 'Bring data into the drawing', items: (commands) => commands.filter((c) => [c.ribbon].flat().some((r) => r && r.tab === 'insert' && r.panel === 'Import')).map(entryOf) },
   { label: 'Export', icon: 'export', title: 'Save the design in a file for other software', items: () => EXPORTS.map((x) => ({ label: sentence(x.label), icon: 'export', cmd: 'EXPORT', args: [x.keyword || x.label], text: x.how })) },
   { label: 'Print', icon: 'plot', cmd: 'PLOT' },

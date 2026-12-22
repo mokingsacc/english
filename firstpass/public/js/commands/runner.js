@@ -45,6 +45,7 @@ export const SET_WORDS = ['Window', 'Crossing', 'Last', 'Previous', 'ALL', 'Remo
 /** The questions a command can ask. */
 const ASKS = ['number', 'point', 'text', 'keyword', 'leg', 'object', 'askSet', 'entity', 'angle', 'distance'];
 const NAMED = { object: 'findObject', leg: 'findLeg', set: 'find', entity: 'find' };
+const PLACED = /^(.+)@(-?\d*\.?\d+),(-?\d*\.?\d+)$/;
 
 export function createRunner({ commands, io, context = (c) => c }) {
   let running = null;      // { cmd, promise }
@@ -67,7 +68,12 @@ export function createRunner({ commands, io, context = (c) => c }) {
   const asking = () => (inside || running).cmd.name;
 
   /** The finder of a prompt that takes a name (an object, a leg, a set of them), else null. */
-  const finderOf = (spec) => (NAMED[spec.type] ? spec[NAMED[spec.type]] || null : null);
+  const finderOf = (spec) => (NAMED[spec.type] && spec[NAMED[spec.type]] ? (s) => picked(spec, s) : null);
+  /** What a name names at such a prompt, or null. Where a pick needs its place too, the place can follow the name: L1@100,200. */
+  function picked(spec, s) {
+    const find = spec[NAMED[spec.type]], m = spec.type === 'entity' ? PLACED.exec(s) : null, key = find(m ? m[1] : s);
+    return !key ? null : spec.type === 'entity' ? { key, at: m ? { x: Number(m[2]), y: Number(m[3]) } : null } : key;
+  }
   /** The option she means: one the prompt shows, or one of the words it takes without showing. */
   const optionOf = (spec, s) => matchKeyword(spec.keywords || [], s) || matchKeyword(spec.hidden || [], s);
 
@@ -177,8 +183,8 @@ export function createRunner({ commands, io, context = (c) => c }) {
       return { ok: false, error: `There is no object called "${s}". Click an object, or type its id or name.` };
     }
     if (spec.type === 'set' || spec.type === 'entity') {
-      const key = spec.find ? spec.find(s) : null;
-      if (key) return { ok: true, value: spec.type === 'set' ? { add: [key] } : { key, at: null } };
+      const got = spec.find ? picked(spec, s) : null;
+      if (got) return { ok: true, value: spec.type === 'set' ? { add: [got] } : got };
       return { ok: false, error: `*Invalid selection* There is no object called "${s}". Click an object, or type its name${spec.type === 'set' ? `, or ${SET_WORDS.join(', ')}` : ''}.` };
     }
     if (spec.type === 'keyword') return { ok: false, error: 'Choose one of the options in square brackets.' };

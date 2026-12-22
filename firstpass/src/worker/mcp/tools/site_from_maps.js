@@ -2,10 +2,10 @@
 // (public/js/app/from-maps.js): finds the place, brings in the ground and the roads there, puts the option's roundabout where
 // the roads cross and points its legs along them, all as one change she can undo. The maps are asked by src/worker/api/maps.js.
 // The ground is a grid of GRID points a side, as it comes: thinning a finer one takes the page's own computer (SITEDATA).
-import { PROJECT_ARG, OPTION_ARG, REASON_ARG, UNDO_SAY, projectFor, parseDoc, optionOf, storeRefusal, refuse } from '../common.js';
+import { PROJECT_ARG, OPTION_ARG, PLACE_ARG, REASON_ARG, UNDO_SAY, onePlace, projectFor, parseDoc, optionOf, storeRefusal, refuse } from '../common.js';
 import { UNDOABLE_WRITE } from '../annotations.js';
 import { applyChange } from '../../store/change.js';
-import { findPlace, groundAt, roadsAt } from '../../api/maps.js';
+import { groundAt, roadsAt } from '../../api/maps.js';
 import { objectsOf } from '../../engine.js';
 import { GROUND } from '../../../../public/js/engine/public-maps.js';
 import { fromLatLon, zoneFor } from '../../../../public/js/engine/crs.js';
@@ -26,24 +26,20 @@ async function placeOf(ctx, doc, opt, words) {
     if (!zonesAt(c).some(z => z.epsg === doc.epsg)) refuse('This drawing is not at a place in California, so the maps cannot be matched to it. Give a place.');
     return { epsg: doc.epsg, x: r2(c.x), y: r2(c.y), words: opt.name, typed: false };
   }
-  const r = await findPlace(ctx.env, words);
-  if (r.error) refuse(r.error);
-  const say = p => [p.name || `${p.lat}, ${p.lon}`, p.city].filter(Boolean).join(', ');
-  if (r.places.length > 1) refuse(`There are ${r.places.length} places like that: ${r.places.map(p => `${say(p)} (${p.lat}, ${p.lon})`).join('; ')}. Ask her which one, then give its latitude and longitude as the place.`);
-  const [p] = r.places, epsg = zoneFor(p.lat, p.lon), at = fromLatLon(epsg, p.lat, p.lon);
-  return { epsg, x: r2(at.x), y: r2(at.y), lat: p.lat, lon: p.lon, words: say(p), typed: true };
+  const p = await onePlace(ctx, words), epsg = zoneFor(p.lat, p.lon), at = fromLatLon(epsg, p.lat, p.lon);
+  return { epsg, x: r2(at.x), y: r2(at.y), ...p, typed: true };
 }
 
 export default {
   name: 'site_from_maps',
   title: 'Start from the public maps',
-  description: 'Start from a real place: brings in the ground (USGS lidar) as a surface and the roads (Census) as alignments and lines, puts the option\'s roundabout where the roads cross and points its legs along them, as one step she can undo. place: an address, two roads that cross ("E Valley Pkwy & N Ash St, Escondido") or "latitude, longitude", in California; left out: where the roundabout is. For a first look only, not a survey: pass that on.',
+  description: 'Start from a real place: brings in the ground (USGS lidar) as a surface and the roads (Census) as alignments and lines, puts the option\'s roundabout where the roads cross and points its legs along them, as one step she can undo. place left out: where the roundabout is. For a first look only, not a survey: pass that on.',
   inputSchema: {
     type: 'object',
     properties: {
       project: PROJECT_ARG,
       option: OPTION_ARG,
-      place: { type: 'string', minLength: 1, maxLength: 200 },
+      place: PLACE_ARG,
       ground: { type: 'boolean', description: 'false to leave the ground out.' },
       roads: { type: 'boolean', description: 'false to leave the roads out.' },
       legs: { type: 'boolean', description: 'false to leave the roundabout\'s place and legs alone.' },

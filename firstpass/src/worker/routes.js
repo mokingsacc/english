@@ -7,6 +7,7 @@ import * as changes from './api/changes.js';
 import * as selfcheck from './api/selfcheck.js';
 import * as tiles from './api/tiles.js';
 import * as maps from './api/maps.js';
+import * as asks from './api/asks.js';
 import * as bugs from './debug/bugs.js';
 import { handleMcp } from './mcp/server.js';
 
@@ -14,8 +15,9 @@ export const KEY_HEADER = 'X-Key';
 /** The address prefixes the Worker answers; public/_routes.json includes exactly these (a test holds them in step). */
 export const WORKER_PREFIXES = ['/api/', '/mcp/', '/tiles/'];
 
-// Every route module exports routes: [{method, pattern, handler, auth?}]; auth is 'key' (the default) or 'none'.
-const MODULES = [account, projects, changes, selfcheck, bugs, tiles, maps];
+// Every route module exports routes: [{method, pattern, handler, auth?, slow?}]; auth is 'key' (the default) or 'none'. slow: true
+// where a long answer is no fault (it waits for a job, or for a public map service), so its trace is not kept for being slow.
+const MODULES = [account, projects, changes, selfcheck, bugs, tiles, maps, asks];
 
 function compile(r) {
   const keys = [];

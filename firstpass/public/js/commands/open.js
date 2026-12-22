@@ -2,7 +2,7 @@
 export default {
   name: 'OPEN',
   aliases: [],
-  description: 'Opens another of your projects.',
+  description: 'Opens another of your projects, or renames or deletes one.',
   ribbon: [{ tab: 'manage', panel: 'Project', label: 'Open', icon: 'open' }],
   qat: 2,
   async run(ctx) {

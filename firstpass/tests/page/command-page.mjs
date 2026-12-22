@@ -1,18 +1,11 @@
-// A page for the tests of the commands: the page's own drawing (app/core.js), store, changes and undo (app/sync.js with
-// no server), runner and command context, with nothing drawn. What a command echoes and asks is kept, and the tests
-// answer by typing, or by picking places and objects as the viewport hands them over.
+// A page for the tests of the commands: the page with nothing shown (app/unseen.js), whose drawing, changes, undo, runner
+// and command context are the page's own. What a command echoes and asks is kept, and the tests answer by typing, or by
+// picking places and objects as the viewport hands them over.
 //   const p = await commandPage({ objects: [...] });  await p.type('LINE 0,0 10,0');  await p.at(10, 5);  p.objects()
-import { createStore, initialState } from '../../public/js/app/store.js';
-import { createCore } from '../../public/js/app/core.js';
-import { createSync } from '../../public/js/app/sync.js';
 import { createEvaluator } from '../../public/js/app/evaluator.js';
-import { commandContext } from '../../public/js/app/context.js';
+import { createUnseen } from '../../public/js/app/unseen.js';
 import { evaluate } from '../../public/js/engine/index.js';
-import { createObjectDrag } from '../../public/js/app/object-drag.js';
 import { prefs } from '../../public/js/app/prefs.js';
-import { COMMANDS } from '../../public/js/commands/index.js';
-import { createRunner } from '../../public/js/commands/runner.js';
-import { createBases } from '../../public/js/app/bases.js';
 
 /** Lets a command go on after an answer: every promise it was waiting for settles. */
 export const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -34,35 +27,20 @@ export function memoryKeep({ works = true } = {}) {
 export async function commandPage({ objects = [], layers = null, selection = [], toggles = {}, dialogs = {}, api = { hasKey: () => false }, project = null, keep = memoryKeep() } = {}) {
   for (const k of ['osnap.modes', 'pickadd', 'toggles', 'layer.now.sample', 'layers.off.sample']) prefs.set(k, undefined);
   const lines = [], prompts = [], calls = [];
-  const store = createStore(initialState());
   let cursor = null;
   const record = (name) => (...args) => { calls.push([name, ...args]); };
-  const view = Object.fromEntries(['zoomExtents', 'zoomFirst', 'zoomToKeys', 'zoomBox', 'zoomBy', 'zoomCenter', 'zoomToWhere', 'panMode', 'setView', 'regen', 'focusCheck', 'focusDrawing', 'saveView'].map((n) => [n, record(n)]));
-  const app = Object.assign(createCore({ store, sync: () => app.sync, shown: () => { const r = evaluator.run(app.round(), app.project().rules); return r.ok ? r : null; } }), view, {
-    commands: COMMANDS, evaluator,
+  const seen = Object.fromEntries(['zoomExtents', 'zoomFirst', 'zoomToKeys', 'zoomBox', 'zoomBy', 'zoomCenter', 'zoomToWhere', 'panMode', 'setView', 'regen', 'focusCheck', 'focusDrawing', 'saveView'].map((n) => [n, record(n)]));
+  const P = createUnseen({
+    api, keep, evaluator,
     ui: { dialogs: { textEditor: async () => null, ...dialogs }, properties: { open: record('properties') }, layers: { open: record('layers'), toggle: record('layers') }, xrefs: { toggle: record('xrefs') } },
-    bases: createBases({ keep }), pickReach: () => 4,
-    echo: (text, kind = 'note') => lines.push([kind, text]),
-    request: () => {},
-    cancelDrag: () => false,
-    viewCenter: () => ({ x: app.round().center.x + 500, y: app.round().center.y + 500 }),
-    viewHeight: () => 200,
-    zoomPrevious: () => { calls.push(['zoomPrevious']); return true; },
-    evaluateOption: (o) => evaluator.run(o.round, app.project().rules),
-    view: () => 'plan',
+    view: { ...seen, viewCenter: () => ({ x: P.app.round().center.x + 500, y: P.app.round().center.y + 500 }), zoomPrevious: () => { calls.push(['zoomPrevious']); return true; } },
+    echo: (text, kind = 'note') => lines.push([kind, text]), prompt: (s) => { if (s) prompts.push(s); },
+    cursor: () => cursor, relative: (app) => app.store.get().toggles.dyn, snapOnce: (m) => calls.push(['snapOnce', m]),
   });
-  app.sync = createSync({ api, store, echo: app.echo, doc: null });
-  await app.sync.start({ projectId: project });
-  await app.bases.open(app.project().id || 'sample');
+  const { app, store, runner } = P;
+  await P.start(project);
   if (objects.length || layers) store.set({ project: { ...store.get().project, ...(objects.length ? { objects } : {}), ...(layers ? { layers } : {}) } }, 'load');
   store.set({ toggles: { ...store.get().toggles, ...toggles }, selection }, 'load');
-  app.objectDrag = createObjectDrag(app);
-  const runner = app.runner = createRunner({
-    commands: COMMANDS,
-    io: { echo: app.echo, prompt: (s) => { if (s) prompts.push(s); }, cursor: () => cursor, relative: () => store.get().toggles.dyn, snapOnce: (m) => calls.push(['snapOnce', m]) },
-    context: (base) => commandContext(app, base),
-  });
-  app.runCommand = (name, args, data) => runner.run(name, args, data);
 
   const page = {
     app, store, runner, lines, prompts, calls,

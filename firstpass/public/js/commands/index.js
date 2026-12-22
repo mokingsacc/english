@@ -42,6 +42,7 @@ import help from './help.js';
 import newProject from './new.js';
 import open from './open.js';
 import qsave from './qsave.js';
+import saveas from './saveas.js';
 import checkmyself from './checkmyself.js';
 import report from './report.js';
 import toolspace from './toolspace.js';
@@ -58,7 +59,7 @@ import plan from './plan.js';
 export const COMMANDS = [
   toolspace, properties, panorama, point, surface, alignment, profile, leg, fitLegs, icd, grading, option, site, siteData, drawLines, drawCurves, text, modify, editLines, layer,
   clipboard, importFile, select, inquiry, zoom, pan, view3d, plan, regen, elevation, rename, deleteoption, check, trucks, impact, limits, compare, exportFile, plot,
-  u, redo, newProject, open, qsave, settings, help, checkmyself, report,
+  u, redo, newProject, open, qsave, saveas, settings, help, checkmyself, report,
 ].flat();
 
 /** Every ribbon entry of every command, as a flat list: [{ command, tab, panel, label, icon, size, args, flyout }]. */

@@ -200,7 +200,7 @@ export function keepReason(t) {
   if (!t) return null;
   if (t.keep) return t.keep;
   if (t.error || (t.status != null && t.status >= 500)) return 'error';
-  if (t.ms != null && t.ms > TRACE.slowMs) return 'slow';
+  if (!t.patient && t.ms != null && t.ms > TRACE.slowMs) return 'slow';
   return null;
 }
 

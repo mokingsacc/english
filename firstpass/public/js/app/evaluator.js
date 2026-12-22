@@ -30,7 +30,7 @@ const NONE = [];
 const isGround = (o) => o.kind === 'surface';
 const quickly = new WeakMap();
 /** The list without the ground, which the quick answers do not need. */
-function withoutGround(lines) {
+export function withoutGround(lines) {
   if (!lines || !lines.some(isGround)) return lines || NONE;
   let q = quickly.get(lines);
   if (!q) { q = lines.filter((o) => !isGround(o)); quickly.set(lines, q); }

@@ -8,6 +8,7 @@
 //     -> {ok: true, seq, change, doc} | {ok: true, nothing: true, seq, summary, doc} | {ok: false, status, error, conflict?, seq?}
 //        undoChange's answer also names the change it undid: undone: {seq, actor, summary, count?, more?}
 //   changesSince(db, userId, projectId, since)   the poll: one indexed read; an empty list when nothing is new
+//   docAt(db, row, seq)                          the project as it was after change seq, worked back from what it is now
 //
 // One command on the page can make several changes (TRIM makes one at each click). Their ids say which command and which
 // step of it they came from, g_<command>-<step>-<part>, and undo takes the whole command back as one change.
@@ -16,7 +17,7 @@
 // (project, seq) is taken first in the batch, so the slower one fails, rolls back, re-reads and tries again.
 import { OpError, CHANGED_AGAIN, resolveAndApply, applyResolved, overlaps, summarize } from './ops.js';
 import { loadRow, parseDoc, DOC_MAX } from './projects.js';
-import { newId, isObj } from '../http.js';
+import { HttpError, newId, isObj } from '../http.js';
 import { TOO_LARGE } from '../../../public/js/app/object-ops.js';
 import { stepWords } from '../../../public/js/app/ops.js';
 
@@ -236,7 +237,7 @@ export async function changesSince(db, userId, projectId, since) {
   const rows = (await db.prepare(`SELECT p.seq AS head, CASE WHEN c.seq = p.seq THEN p.doc END AS doc,
       c.seq, c.batch_id, c.at, c.actor, c.summary, c.ops, c.undone, c.undo_of
     FROM projects p LEFT JOIN changes c ON c.project_id = p.id AND c.seq > ?2
-    WHERE p.id = ?1 AND p.user_id = ?3 ORDER BY c.seq LIMIT ?4`).bind(projectId, since, userId, POLL_MAX + 1).all()).results || [];
+    WHERE p.id = ?1 AND p.user_id = ?3 AND p.deleted_at IS NULL ORDER BY c.seq LIMIT ?4`).bind(projectId, since, userId, POLL_MAX + 1).all()).results || [];
   if (!rows.length) return null;
   const head = rows[0].head;
   if (since === head) return { seq: head, changes: [] };
@@ -247,6 +248,35 @@ export async function changesSince(db, userId, projectId, since) {
     return { seq: head, reset: true, changes: [], project_doc: doc };
   }
   return { seq: head, changes: changes.map(r => changeOut(r)), project_doc: last.doc };
+}
+
+export const BACK_MAX = 300, BACK_BYTES = 4_000_000;   // how far docAt goes back: changes, and characters of their inverses
+
+/** The project's document as it stood after change seq (0: as it was made), each later change taken back. Throws HttpError in plain words. */
+export async function docAt(db, row, seq) {
+  const doc = parseDoc(row);
+  if (seq >= row.seq) return doc;
+  const far = 'That change is too far back to work the drawing out from. Pick a later one.';
+  if (row.seq - seq > BACK_MAX) throw new HttpError(400, far);
+  const size = await db.prepare('SELECT sum(length(inverse)) AS n FROM changes WHERE project_id = ?1 AND seq > ?2').bind(row.id, seq).first('n');
+  if (Number(size) > BACK_BYTES) throw new HttpError(400, far);
+  const rows = (await db.prepare('SELECT seq, inverse FROM changes WHERE project_id = ?1 AND seq > ?2 ORDER BY seq DESC').bind(row.id, seq).all()).results || [];
+  try { return applyResolved(doc, rows.flatMap(r => parse(r.inverse, []))); } catch (e) {
+    if (e instanceof OpError) throw new HttpError(409, 'The drawing as it was at that change cannot be worked out any more. Pick a later one.');
+    throw e;
+  }
+}
+
+/**
+ * What to work back to for how things were before a change (the newest live one when seq is null), with the rest of its
+ * command: {since: the seq before it, seq, summary}, or null when there is no such change.
+ */
+export async function beforeChange(db, projectId, seq = null) {
+  const c = seq == null ? await db.prepare(`SELECT seq, batch_id, summary FROM changes WHERE project_id = ?1 AND ${LIVE} ORDER BY seq DESC LIMIT 1`).bind(projectId).first()
+    : await db.prepare('SELECT seq, batch_id, summary FROM changes WHERE project_id = ?1 AND seq = ?2').bind(projectId, seq).first();
+  if (!c) return null;
+  const group = commandOf(c.batch_id), first = group ? await db.prepare(`SELECT min(seq) AS n FROM changes WHERE project_id = ?1 AND ${IN_GROUP}`).bind(projectId, group).first('n') : c.seq;
+  return { since: first - 1, seq: c.seq, summary: c.summary };
 }
 
 /** The newest changes, newest first, without their ops (the history list). */

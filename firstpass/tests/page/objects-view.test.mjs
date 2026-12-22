@@ -508,7 +508,7 @@ test('Properties rows: General, then the sheet of the object: a COGO point, a po
   // A road's design speed: None for an existing one, and None (or nothing) typed takes it away.
   const road = (speed) => ({ id: 'AL1', kind: 'alignment', name: 'Elm Ave', points: [{ x: 0, y: 0, z: null }, { x: 900, y: 0, z: null }], start: 0, speed, labels: 6, profile: [] });
   spec = objectRows([road(0)], { op, change, shapeOf });
-  const speed = () => spec.rows.find((r) => r.label === 'Design speed');
+  const speed = () => spec.rows.find((r) => /design speed/i.test(r.label));
   assert.equal(speed().get(), 'None');
   assert.deepEqual(speed().parse('none'), { ok: true, value: 0 });
   assert.deepEqual(speed().parse('35'), { ok: true, value: 35 });

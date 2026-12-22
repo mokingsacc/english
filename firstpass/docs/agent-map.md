@@ -9,6 +9,9 @@ stale, so run it after adding a file, a route or a tool). CLAUDE.md has the hand
 
 A problem report's trace names its route (`route` in the bugs tool's get); find it here. key: needs X-Key; none: open; token: the connector's address.
 
+- `GET /api/asks` src/worker/api/asks.js (next) [key]
+- `POST /api/asks/:id/answer` src/worker/api/asks.js (answer) [key]
+- `POST /api/asks/:id/take` src/worker/api/asks.js (take) [key]
 - `GET /api/bugs` src/worker/debug/bugs.js (listRoute) [key]
 - `POST /api/bugs` src/worker/debug/bugs.js (report) [key]
 - `GET /api/bugs/:id` src/worker/debug/bugs.js (getRoute) [key]
@@ -21,9 +24,11 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - `GET /api/me` src/worker/api/account.js (me) [key]
 - `GET /api/projects` src/worker/api/projects.js (list) [key]
 - `POST /api/projects` src/worker/api/projects.js (create) [key]
+- `DELETE /api/projects/:id` src/worker/api/projects.js (remove) [key]
 - `GET /api/projects/:id` src/worker/api/projects.js (get) [key]
 - `GET /api/projects/:id/changes` src/worker/api/changes.js (poll) [key]
 - `POST /api/projects/:id/changes` src/worker/api/changes.js (post) [key]
+- `POST /api/projects/:id/restore` src/worker/api/projects.js (restore) [key]
 - `POST /api/projects/:id/undo` src/worker/api/changes.js (undo) [key]
 - `GET /api/selfcheck` src/worker/api/selfcheck.js (selfcheck) [key]
 - `GET /api/settings` src/worker/api/account.js (getSettings) [key]
@@ -43,8 +48,14 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - `change_objects` src/worker/mcp/tools/change_objects.js
 - `move_objects` src/worker/mcp/tools/move_objects.js
 - `remove_objects` src/worker/mcp/tools/remove_objects.js
+- `run_commands` src/worker/mcp/tools/run_commands.js
 - `compare_options` src/worker/mcp/tools/compare_options.js
 - `sweep` src/worker/mcp/tools/sweep.js
+- `find_design` src/worker/mcp/tools/find_design.js
+- `impact` src/worker/mcp/tools/impact.js
+- `see_drawing` src/worker/mcp/tools/see_drawing.js
+- `change_settings` src/worker/mcp/tools/change_settings.js
+- `edit_project` src/worker/mcp/tools/edit_project.js
 - `undo` src/worker/mcp/tools/undo.js
 - `set_site` src/worker/mcp/tools/set_site.js
 - `site_from_maps` src/worker/mcp/tools/site_from_maps.js
@@ -55,9 +66,10 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 ## Worker files (src/worker)
 
 - src/worker/api/account.js: Small routes about the server and the person using it: health (no key), who am I, and the server settings (only
+- src/worker/api/asks.js: The routes an open First Pass page takes the chat's jobs by (store/asks.js; the page's side is public/js/app/asks.js).
 - src/worker/api/changes.js: Change routes: the page's changes, the 1.5 s poll, and undo. Every write goes through store/change.js.
 - src/worker/api/maps.js: Public maps for a site, asked here so the page talks to First Pass alone and nothing but the place leaves it. What is asked
-- src/worker/api/projects.js: Project routes: list and create her projects, and read one with its recent history (the export is api/export.js).
+- src/worker/api/projects.js: Project routes: list, create, delete and put back her projects, and read one with its recent history. A project's name is
 - src/worker/api/selfcheck.js: GET /api/selfcheck: the server checks itself and answers in her words, one line each: the database answers, people
 - src/worker/api/tiles.js: Aerial photo tiles: standard XYZ tiles at /tiles/naip/:z/:x/:y, kept in the Cache API for 30 days, zoom 10 to 20
 - src/worker/debug/bugs.js: Problem reports (ported from practice-hub's debug/bugs.js). The page's Report a problem sheet (public/js/shared/
@@ -70,7 +82,9 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - src/worker/mcp/common.js: What the connector's tools share: the project a call is about, the engine's results in compact form (numbers to one
 - src/worker/mcp/instructions.js: The connector's instructions, sent at initialize: under 2,000 characters, because some Claude clients cut them at
 - src/worker/mcp/kinds.js: The connector's description of the kinds of object, built from the kinds registry (public/js/engine/kinds/) every time
+- src/worker/mcp/limits.js: The limits a chat gives as the tools take them ("the fastest entry of the North leg at most 22 mph"), and as the project's
 - src/worker/mcp/objects.js: The connector's view of a project's objects (docs/design.md, Phase 2, Claude's tools): each object with its fields, its
+- src/worker/mcp/page.js: What takes more computing than one call to the server has is worked out by her own open First Pass page (docs/design.md, "Her
 - src/worker/mcp/registry.js: The connector's tool registry: every tool is one file in mcp/tools/ that default-exports {name, title, description,
 - src/worker/mcp/schema.js: The connector's description of a parameter path, built from the engine's parameters table, so a new parameter there
 - src/worker/mcp/server.js: The connector for Claude (MCP over Streamable HTTP, tools only, stateless: each request is one JSON-RPC POST answered
@@ -80,28 +94,43 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - src/worker/mcp/tools/change_legs.js: Connector tool change_legs: adds legs to an option's roundabout (each by its bearing, with the standard leg's other
 - src/worker/mcp/tools/change_objects.js: Connector tool change_objects: changes to objects as one change she can undo, with Claude's reason as its step name.
 - src/worker/mcp/tools/change_option.js: Connector tool change_option: sets one or more parameters of an option as one change (one step in her history, with
+- src/worker/mcp/tools/change_settings.js: Connector tool change_settings: the project's settings (the design numbers the checks use, public/js/engine/rules.js) and her
 - src/worker/mcp/tools/compare_options.js: Connector tool compare_options: the options side by side, headline numbers and each check's status, in a table.
+- src/worker/mcp/tools/edit_project.js: Connector tool edit_project: the names of the project and its options, options taken away, and its layers, as one change she
 - src/worker/mcp/tools/export_link.js: Connector tool export_link: links that open First Pass on one option and save a file in her browser, one for every
+- src/worker/mcp/tools/find_design.js: Connector tool find_design: a search for the shape that keeps every check and limit and is best at one thing, as Find a
 - src/worker/mcp/tools/get_objects.js: Connector tool get_objects: the drawing's objects (all, or those named), each with its fields, its box and its measures
 - src/worker/mcp/tools/get_option.js: Connector tool get_option: one option in full: its parameters, the headline, every check with its words, and each
 - src/worker/mcp/tools/get_project.js: Connector tool get_project: the project at a glance (options with their center and headline numbers, the objects with
+- src/worker/mcp/tools/impact.js: Connector tool impact: the report of what a change does to every figure and check of an option (public/js/engine/impact.js),
 - src/worker/mcp/tools/move_objects.js: Connector tool move_objects: moves whole objects by one shift east, north and up, as one change she can undo, with
 - src/worker/mcp/tools/new_project.js: Connector tool new_project: a new project from a sentence ("a new design for Elm and 5th"), with its roundabout as
 - src/worker/mcp/tools/remove_objects.js: Connector tool remove_objects: takes objects out of the drawing as one change she can undo (undo puts each back with
+- src/worker/mcp/tools/run_commands.js: Connector tool run_commands: the page's own drawing and editing commands, typed as she would type them, for all that has no
+- src/worker/mcp/tools/see_drawing.js: Connector tool see_drawing: a picture of the plan, drawn by her open page as it prints (public/js/app/asks/picture.js), so the
 - src/worker/mcp/tools/set_site.js: Connector tool set_site: places the drawing at a place in California, as one change she can undo (the set_site op,
 - src/worker/mcp/tools/site_from_maps.js: Connector tool site_from_maps: starts a site from the public maps, as SITEDATA does on her page and with the same code
 - src/worker/mcp/tools/sweep.js: Connector tool sweep: one parameter of an option stepped over a range on a copy, with the headline numbers at each
 - src/worker/mcp/tools/undo.js: Connector tool undo: undoes Claude's own newest change (or the change with the seq given, hers too), as a new change,
 - src/worker/routes.js: The Worker's route table: every route module's routes, compiled once, plus the names the router and the tests share
+- src/worker/store/asks.js: The jobs the chat asks of her open First Pass page (migrations/0003_asks.sql; the page's side is public/js/app/asks.js,
 - src/worker/store/change.js: applyChange: the one gate for every change to a project, from the page or from Claude (ported in pattern from
 - src/worker/store/ops.js: The change ops (docs/design.md, Server): each op is resolved against the project, applied, and inverted. Pure, no
-- src/worker/store/projects.js: Projects in D1, always scoped to their owner: create (the only write outside the change log, since a new project has
+- src/worker/store/projects.js: Projects in D1, always scoped to their owner: create, delete and put back (the only writes outside the change log), load,
 - src/worker/store/users.js: Users and their two secrets: the page key (X-Key header, from the link's #k=<key>) and the connector token (the
 - src/worker/version.js: The build's id ({commit, at}), set by scripts/build.mjs through esbuild's define; null on Node (tests, dev server).
 
 ## Page files (public/js; the engine is public/js/engine)
 
 - public/js/app/api.js: The only place the page talks to the server (CONTRACT.md has every route). The key comes from the link (#k=<key>),
+- public/js/app/ask-worker.js: The worker that does the jobs of app/asks/, so her page stays quick while the chat has something worked out.
+- public/js/app/asks/checks.js: Every check of one or more options, worked out whole: the truck turns and the finished surface with its earthwork too.
+- public/js/app/asks/commands.js: Commands typed from the chat, run as she would type them on a copy of the drawing with nothing shown (app/unseen.js). Her
+- public/js/app/asks/design.js: A search for a design from the chat, as Find a Design makes it (engine/search.js): shapes that keep every check and every limit,
+- public/js/app/asks/impact.js: What a change does to an option (engine/impact.js), with its truck turns and earthwork: the option as it stands against
+- public/js/app/asks/index.js: The jobs her page does for the chat (docs/design.md, "Her page works for the chat"): what takes more computing than the server
+- public/js/app/asks/picture.js: A picture of the plan for the chat to look at: the drawing as it prints (engine/export/svg.js), north up, at a true scale, with
+- public/js/app/asks.js: Does the chat's jobs while First Pass is open (docs/design.md, "Her page works for the chat"). It waits at the server for one (a
 - public/js/app/bases.js: The drawings attached under the design (XATTACH): a DXF of hers shown faded beneath it, snapped to and copied from, but no
 - public/js/app/context.js: What a command is handed (ctx): the runner's questions (commands/runner.js) with the page's own helpers added: the
 - public/js/app/core.js: The drawing as the commands and the panels see it: what is on screen and selected, the layers, what a window picks, the
@@ -142,14 +171,17 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/app/road-legs.js: The changes that point a roundabout's legs along roads (engine/roundabout/from-roads.js works them out), and the roads
 - public/js/app/round-drag.js: Dragging one of the roundabout's own grips (app/grips/): the hand's place becomes one or two parameters, the draft of
 - public/js/app/round3.js: The roundabout as a solid thing in the 3D view: its finished surface (result.grading, engine/roundabout/graded.js) in
+- public/js/app/run-search.js: Runs one search for a design (engine/search.js) from its start to its answers, letting the worker it runs in breathe between
 - public/js/app/sample.js: The first-run sample project, used when the page has no key or no server: the server's own sample (a rural four-way
-- public/js/app/search-worker.js: The worker behind Find a Design (engine/search.js): it is started for one search and answers as it goes.
+- public/js/app/search-worker.js: The worker behind Find a Design (app/run-search.js): it is started for one search and answers as it goes.
 - public/js/app/selection.js: What she has selected, as keys every view shares: 'round' (the roundabout on screen), 'leg:<id>' (one of its legs) and
 - public/js/app/selfcheck.js: Check myself: one plain line each, green or red with what to do when red, for the data service, the Claude connector,
 - public/js/app/shapes.js: The per object shape cache, shared by the plan view and the 3D view: each object's kind shape (engine/objects.js
 - public/js/app/snaps.js: Where a pick in the drawing lands, as in the CAD original: object snap first (an end, a middle, a center, a crossing),
 - public/js/app/store.js: The page's one store: the project, the current option, the selection, the draft roundabout while a grip is dragged,
 - public/js/app/sync.js: Changes, undo and the poll. change(ops) applies the ops on the page at once (app/ops.js) and sends them to
+- public/js/app/tell.js: A design worked out, in the compact form the connector's tools hand on: numbers to one place, no drawing geometry. The
+- public/js/app/unseen.js: A page with nothing shown: the drawing (app/core.js), its changes and undo (app/sync.js), the command runner and what each
 - public/js/app/view3-scene.js: The 3D view's scene for the page (docs/design.md Phase 2, "5. Page, 3D view"): what the drawing holds, handed to
 - public/js/commands/alignment.js: The road center line commands, with the CAD original's names:
 - public/js/commands/check.js: CHECK: opens the Checks tab of the Panorama window: every check, its value and limit, and what to do.
@@ -195,6 +227,7 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/commands/rename.js: RENAME: renames the option on screen, the selected leg, or the selected object.
 - public/js/commands/report.js: REPORT: opens Report a problem (public/js/shared/report.js): her words, a screenshot, and Copy for Claude.
 - public/js/commands/runner.js: Runs commands the way a CAD command line does. A line she enters is split into words (a space ends a word as Enter does): the first
+- public/js/commands/saveas.js: SAVEAS: a copy of this project under another name, which opens: everything drawn after it goes in the copy, and the project
 - public/js/commands/select.js: Commands that choose what the next ones work on, and what holds the cursor when a point is picked:
 - public/js/commands/settings.js: SETTINGS: opens the Settings tab of the Toolspace, the design criteria: every limit, where it comes from, editable for this
 - public/js/commands/site-data.js: SITEDATA (PUBLICDATA): starts a site from the public maps. For a place she types (an address, two roads that cross, or a
@@ -334,7 +367,7 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/ui/compare-view.js: The Compare tab of the Panorama window: the options as columns, one row per headline value and per check, the best
 - public/js/ui/compass.js: The compass at the top right of the drawing, and the navigation bar under it. The compass is our own: a ring with the
 - public/js/ui/context-menu.js: The drawing's shortcut menu (right click), for the plan and the 3D view. While a command asks: Enter, Cancel, its
-- public/js/ui/dialogs.js: The page's small windows (ui/modal.js): Check myself (one green or red line each, with what to do), Open (her projects
+- public/js/ui/dialogs.js: The page's small windows (ui/modal.js): Check myself (one green or red line each, with what to do), Drafting Settings (snap spacing, polar angle, the ten objec…
 - public/js/ui/doctabs.js: The file tabs above the drawing: one tab per option (Option A, Option B, ...) as drawing tabs, the one on screen
 - public/js/ui/dom.js: Small DOM helpers the page's parts share: h() to make elements, setText()/setAttr() that write only when the value
 - public/js/ui/dyninput.js: Dynamic input: what is asked and its values beside the cursor, as in the CAD original (F12).
@@ -353,6 +386,7 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/ui/modal.js: A small window over the page: a title bar with a close button, a body and a foot for its buttons. Enter in a field and
 - public/js/ui/object-rows.js: The Properties palette's rows for selected objects, laid out as the CAD original lays them out. General comes first
 - public/js/ui/offer.js: The offer of a project that appeared while the page was open (app/newer.js), such as one Claude just made: a bar over
+- public/js/ui/open-view.js: The Open window (OPEN): her projects, the one changed last first. A click opens one; the buttons at the end of its row
 - public/js/ui/palettes.js: Docked palettes (Toolspace on the left, Properties on the right): a title strip with the name written down its edge,
 - public/js/ui/panorama.js: The Panorama window docked under the drawing: its name down a strip at the left with close and collapse, its tabs
 - public/js/ui/plot.js: The Plot window (PLOT, Ctrl+P): the option on screen as printable sheets, laid out on white paper before she prints them
@@ -386,5 +420,6 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 
 - migrations/0001_init.sql: 0001_init.sql: First Pass's tables (docs/design.md, Server). Applied with `wrangler d1 migrations apply` at deploy
 - migrations/0002_admin.sql: 0002_admin.sql: the owner flag. admin = 1 marks the person who runs First Pass: they see every user's problem reports
+- migrations/0003_asks.sql: 0003_asks.sql: the jobs the chat asks of her open First Pass page (src/worker/store/asks.js), for what takes more
 
 <!-- agent-map:end -->

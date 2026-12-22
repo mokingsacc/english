@@ -2,7 +2,7 @@
 // (or into the box by the cursor while a grip is dragged); Esc cancels the running command and clears the selection;
 // Enter or Space repeats the last command; Delete erases what is selected. F1 help, F2 the larger history, F3 object
 // snap, F7 grid, F8 ortho, F9 snap, F10 polar tracking, F12 dynamic input. Ctrl with Z undo, Y redo, A everything,
-// S save, O open, P plot, 1 Properties, 0 the full drawing area; with C, X and V copy, cut and paste (ui/clipboard.js), and with
+// S save (Shift+S under another name), O open, P plot, 1 Properties, 0 the full drawing area; with C, X and V copy, cut and paste (ui/clipboard.js), and with
 // Shift+C a copy by a base point. Tab during a grip drag moves to the box's next field.
 // Space held down with a left drag pans the drawing; a Space let go without a drag does what Space always did.
 // A button pressed with the mouse never takes the keyboard from the command line; one reached with Tab works with Enter
@@ -13,7 +13,7 @@ const FKEYS = {
 };
 const CTRL = {
   z: (a) => a.runCommand('U'), y: (a) => a.runCommand('REDO'), a: (a) => a.selectAll(), s: (a) => a.runCommand('QSAVE'), o: (a) => a.runCommand('OPEN'),
-  p: (a) => a.runCommand('PLOT'), 1: (a) => a.ui.properties.toggle(), 0: (a) => a.look.clean(), 'shift+c': (a) => a.runCommand('COPYBASE'), 'shift+v': (a) => a.runCommand('PASTECLIP'),
+  p: (a) => a.runCommand('PLOT'), 1: (a) => a.ui.properties.toggle(), 0: (a) => a.look.clean(), 'shift+s': (a) => a.runCommand('SAVEAS'), 'shift+c': (a) => a.runCommand('COPYBASE'), 'shift+v': (a) => a.runCommand('PASTECLIP'),
 };
 // The keys a text field keeps for itself (its own undo, select all, copy and paste).
 const FIELD_KEEPS = new Set(['z', 'y', 'a', 'shift+c', 'shift+v']);
@@ -57,7 +57,7 @@ export function installKeys(app) {
   document.addEventListener('keydown', (e) => {
     const ctrl = (e.ctrlKey || e.metaKey) && !e.altKey ? `${e.shiftKey ? 'shift+' : ''}${e.key.toLowerCase()}` : null;
     // The browser's own Save and Print never open over the drawing, even while a window of the page is open.
-    if (windowOpen()) { if (ctrl === 's' || ctrl === 'p' || ctrl === 'o') e.preventDefault(); return; }
+    if (windowOpen()) { if (ctrl === 's' || ctrl === 'shift+s' || ctrl === 'p' || ctrl === 'o') e.preventDefault(); return; }
     if (e.defaultPrevented) return;
     const t = e.target;
     const inCmd = t === app.cmdline.input;

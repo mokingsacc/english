@@ -3,7 +3,7 @@
 // plain words. The page applies a change at once with applyOps and sends the same ops to the server, which answers with
 // the project as it now stands. With no server, applyOps is the whole story (undo is then held on the page).
 //
-//   op.set(option, path, value)  op.addOption(from?)  op.removeOption(option)  op.renameOption(option, name)
+//   op.set(option, path, value)  op.addOption(from?)  op.removeOption(option)  op.renameOption(option, name)  op.renameProject(name)
 //   op.addLeg(option, bearing?, {name?, ...its values}?)  op.removeLeg(option, leg)  op.setRule(rule, value | null)
 //   op.setSite(lat, lon, epsg?, option?, { stay? })  places the drawing at a place in California (see placeSite); stay: what is
 //                                  drawn stays where it is and only the options move
@@ -12,13 +12,14 @@
 //   op.removeLayer(name)  op.renameLayer(name, new name)  the objects and layers (docs/design.md, Phase 2): resolved and
 //                                  applied by object-ops.js, the very code the server runs
 //   applyOps(project, ops) -> new project (the input is not changed), throws OpRefused with a sentence she reads
+//   opsBetween(optionId, from, to)   the set ops that make one roundabout into another
 //   partWords(words, i, n), stepWords(words, n)   what one of a change's parts is called, and what a step of n changes is
 //   changeParts(project, items) -> [[op, ...], ...] many ops cut into changes the server takes (at most 400 ops each,
 //                                  and small enough for one stored row); an item that is a list of ops stays in one change
 // A new op: a builder here, a case in APPLY, and the same op on the server (store/ops.js). placeSite, inCalifornia and
 // siteWords are shared with the server, which imports them from here, so both place a site to the same hundredth of a foot.
 
-import { paramFor, paramText, legField, LEG_PARAMS, LEG_COUNT, defaultLeg, defaultRoundabout } from '../engine/index.js';
+import { PARAMS, paramFor, paramText, legField, LEG_PARAMS, LEG_COUNT, defaultLeg, defaultRoundabout } from '../engine/index.js';
 import { ruleById, ruleWords } from '../engine/rules.js';
 import { fromLatLon, zoneFor } from '../engine/crs.js';
 import { r3 } from '../engine/kinds/fields.js';
@@ -39,6 +40,7 @@ export const op = {
   putOption: (option) => ({ op: 'add_option', option }),
   removeOption: (option) => ({ op: 'remove_option', option }),
   renameOption: (option, name) => ({ op: 'rename_option', option, name }),
+  renameProject: (name) => ({ op: 'rename_project', name }),
   addLeg: (option, bearing, leg = null) => ({ op: 'add_leg', option, ...(bearing == null ? {} : { bearing }), ...(leg ? { leg } : {}) }),
   removeLeg: (option, leg) => ({ op: 'remove_leg', option, leg }),
   setRule: (rule, value) => ({ op: 'set_rule', rule, value }),
@@ -126,6 +128,19 @@ export function nextOptionId(project) {
   for (let n = 1; ; n++) {
     for (const c of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') { const id = n === 1 ? c : `${c}${n}`; if (!taken.has(id)) return id; }
   }
+}
+
+/** The changes that make one roundabout into another with the same legs, for one step. */
+export function opsBetween(optionId, from, to) {
+  const out = [], differ = (a, b) => (a ?? null) !== (b ?? null);
+  for (const p of PARAMS) {
+    if (p.path.startsWith('center.')) { const k = p.path.slice(7); if (from.center[k] !== to.center[k]) out.push(op.set(optionId, p.path, to.center[k])); continue; }
+    if (!p.path.startsWith('legs.*.')) { if (differ(from[p.path], to[p.path])) out.push(op.set(optionId, p.path, to[p.path])); continue; }
+    const f = legField(p), legs = to.legs.filter((L, i) => differ(from.legs[i][f], L[f]));
+    if (legs.length === to.legs.length && legs.every((L) => L[f] === legs[0][f])) out.push(op.set(optionId, p.path, legs[0][f]));
+    else for (const L of legs) out.push(op.set(optionId, `legs.${L.id}.${f}`, L[f]));
+  }
+  return out;
 }
 
 /** The middle of the widest gap between the legs, to the nearest half degree (where LEG puts a new leg). */
@@ -218,6 +233,12 @@ const APPLY = {
     if (!name) throw new OpRefused('An option name cannot be empty.');
     if (name.length > 60) throw new OpRefused('An option name can be at most 60 characters.');
     opt.name = name;
+  },
+  rename_project(doc, o) {
+    const name = String(o.name ?? '').replace(/\s+/g, ' ').trim();
+    if (!name) throw new OpRefused('A project name cannot be empty.');
+    if (name.length > 60) throw new OpRefused('A project name can be at most 60 characters.');
+    doc.name = name;
   },
   add_leg(doc, o) {
     const opt = needOption(doc, o.option);
@@ -363,6 +384,7 @@ export function describe(project, ops) {
   } else if (o.op === 'add_option') text = `Added a new option${o.from ? ` as a copy of ${optName(o.from)}` : ''}`;
   else if (o.op === 'remove_option') text = `Removed ${optName(o.option)}`;
   else if (o.op === 'rename_option') text = `Renamed ${optName(o.option)} to "${o.name}"`;
+  else if (o.op === 'rename_project') text = `Renamed the project to "${o.name}"`;
   else if (o.op === 'add_leg') text = `Added a leg to ${optName(o.option)}`;
   else if (o.op === 'remove_leg') {
     const leg = opt(o.option) && opt(o.option).round.legs.find((l) => l.id === o.leg);

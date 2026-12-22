@@ -75,9 +75,17 @@ export function createApi({ base = '', timeoutMs = 10000 } = {}) {
     listProjects: () => call('GET', '/api/projects'),
     createProject: (body) => call('POST', '/api/projects', body),
     getProject: (id) => call('GET', `/api/projects/${encodeURIComponent(id)}`),
+    projectAt: (id, seq) => call('GET', `/api/projects/${encodeURIComponent(id)}?at=${seq}`),
+    deleteProject: (id) => call('DELETE', `/api/projects/${encodeURIComponent(id)}`),
+    restoreProject: (id) => call('POST', `/api/projects/${encodeURIComponent(id)}/restore`, {}),
+    deletedProjects: () => call('GET', '/api/projects?deleted=1'),
     postChange: (id, body) => call('POST', `/api/projects/${encodeURIComponent(id)}/changes`, body),
     poll: (id, since) => call('GET', `/api/projects/${encodeURIComponent(id)}/changes?since=${since}`, undefined, { timeout: 8000 }),
     undo: (id, body) => call('POST', `/api/projects/${encodeURIComponent(id)}/undo`, body),
+    // The jobs the chat asks of an open page (src/worker/api/asks.js, app/asks.js). The first waits for one, up to `wait` seconds.
+    nextAsk: (wait) => call('GET', `/api/asks?wait=${wait}`, undefined, { timeout: (wait + 15) * 1000 }),
+    takeAsk: (id) => call('POST', `/api/asks/${encodeURIComponent(id)}/take`, {}),
+    answerAsk: (id, body) => call('POST', `/api/asks/${encodeURIComponent(id)}/answer`, body, { timeout: 30000 }),
     selfcheck: () => call('GET', '/api/selfcheck', undefined, { timeout: 15000 }),
     tileUrl: (z, x, y) => `${base}/tiles/naip/${z}/${x}/${y}`,
     // The public maps (src/worker/api/maps.js). q: { epsg, x, y, side } in feet, and n points a side for the ground, whose

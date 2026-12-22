@@ -32,6 +32,7 @@ const NONE = 'There is nothing to undo.';
 const UNREACHED = 'Undo needs the server, and it cannot be reached just now.';
 // An answer that came from something else on the network (api.js NOT_FIRST_PASS): her status bar says what it may be.
 const SIGN_IN = 'A sign-in page on this network may be in the way.';
+const GONE = 'This project was deleted in another window, so changes to it are not saved. OPEN opens another, or puts it back from Deleted Projects.';
 const notOurs = (r) => !!r && r.error === NOT_FIRST_PASS;
 
 /** How long the poll waits when her last input or the last change was `quietMs` ago. */
@@ -47,10 +48,11 @@ export function createSync({ api, store, echo = () => {}, onProject = () => {}, 
   let seen = 0;                    // the newest change seq the history has shown
   const outbox = [];               // [{ id, ops, summary, words }] not yet answered; { id, words, takeBack } see undo()
   const mine = new Set();          // change ids sent from this page
-  let localUndo = [];              // with no server: [{ id, before, after, words }]
+  let localUndo = [];              // with no server: [{ id, before, after, words, ops }]
   let redos = [];                  // what REDO puts back, the newest last: { changes: [...] } never saved, or { seqs: [...] } the server's undos
   let flushing = null, timer = 0, dueAt = 0, stopped = false, polling = false;
   let undoing = 0;                 // undos and redos waiting for their answer
+  let gone = false;                // the project was deleted elsewhere while it is open here
   let lastActive = clock.now();    // her last input, or the last change made by anyone
 
   const net = (state, text) => {
@@ -58,6 +60,7 @@ export function createSync({ api, store, echo = () => {}, onProject = () => {}, 
     if (cur.state !== state || cur.text !== text) store.set({ net: { state, text } }, 'net');
   };
   const savedText = () => 'All changes saved.';
+  function deleted() { if (!gone) { gone = true; echo(GONE, 'error'); } net('local', GONE); }
   const pid = () => (confirmed ? confirmed.id : null);
 
   /** step: what the change was ({ words, who, group }), kept as a moment to measure from (moments.js). */
@@ -138,7 +141,7 @@ export function createSync({ api, store, echo = () => {}, onProject = () => {}, 
     const words = summary || describe(before, ops), id = newChangeId(step), made = { words, who: 'user', group: commandOf(id) };
     redos = [];
     if (mode === 'local') {
-      localUndo.push({ id, before, after, words });
+      localUndo.push({ id, before, after, words, ops });
       if (localUndo.length > 500) localUndo.shift();
       setProject(after, 'change', made);
       return { ok: true, summary: words };
@@ -187,7 +190,8 @@ export function createSync({ api, store, echo = () => {}, onProject = () => {}, 
               confirmed = p;
             }
           } else if (!e.takeBack) {
-            echo(`Not saved: ${r.error}`, 'error');
+            if (r.status === 404) deleted();
+            else echo(`Not saved: ${r.error}`, 'error');
             if (r.status === 409) await refetch();
           }
           rebase();
@@ -197,7 +201,7 @@ export function createSync({ api, store, echo = () => {}, onProject = () => {}, 
         echo(`Saving stopped for a moment (${(e && e.message) || e}). It tries again by itself.`, 'error');
       } finally {
         flushing = null;
-        if (!outbox.length) net('saved', savedText());
+        if (!outbox.length && !gone) net('saved', savedText());
         schedule(outbox.length ? POLL_MS * 2 : 50);
       }
     })();
@@ -216,7 +220,7 @@ export function createSync({ api, store, echo = () => {}, onProject = () => {}, 
   function schedule(ms) {
     clock.clearTimeout(timer);
     timer = 0;
-    if (stopped || mode !== 'server') return;
+    if (stopped || mode !== 'server' || (gone && !outbox.length)) return;
     if (hidden() && !outbox.length) return;
     const wait = ms === undefined ? pollDelay(clock.now() - lastActive) : ms;
     dueAt = clock.now() + wait;
@@ -259,7 +263,8 @@ export function createSync({ api, store, echo = () => {}, onProject = () => {}, 
     try {
       const r = await api.poll(pid(), seen);
       if (r.offline) { net('offline', notOurs(r) ? `Offline: ${SIGN_IN} Changes are not saved until the server answers.` : 'Offline: the server cannot be reached. Changes are not being saved until it answers.'); return; }
-      if (!r.ok) { if (r.status === 400 || r.status === 404) echo(r.error, 'error'); return; }
+      if (r.status === 404) { deleted(); return; }
+      if (!r.ok) { if (r.status === 400) echo(r.error, 'error'); return; }
       const d = r.data;
       if (!d || typeof d !== 'object' || !Number.isFinite(d.seq)) return;
       if (store.get().net.state === 'offline') net('saved', savedText());
@@ -408,6 +413,7 @@ export function createSync({ api, store, echo = () => {}, onProject = () => {}, 
     const got = await api.getProject(id);
     if (!got.ok || !projectOf(got)) return { ok: false, error: got.error || BROKEN };
     if (holds()) return { ok: false, error: holds() };   // made while the other project was on its way
+    gone = false;
     confirmed = got.data.project;
     seen = confirmed.seq;
     redos = [];
@@ -431,6 +437,10 @@ export function createSync({ api, store, echo = () => {}, onProject = () => {}, 
     mode: () => mode,
     waiting: () => outbox.length,
     projectId: pid,
+    /** Shows a project that is not kept anywhere: its changes stay on this page (app/unseen.js). */
+    show(project) { localUndo = []; redos = []; goLocal(project, ''); },
+    /** What was changed on this page alone and not taken back, in order: [{ ops, words }]. */
+    made: () => localUndo.map(({ ops, words }) => ({ ops, words })),
     /** When the next tick is due, in ms from now (null when none is waiting). */
     nextIn: () => (timer ? dueAt - clock.now() : null),
     stop() { stopped = true; clock.clearTimeout(timer); timer = 0; },

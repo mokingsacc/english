@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { commandPage } from './command-page.mjs';
-import { opsBetween } from '../../public/js/ui/search-view.js';
+import { opsBetween } from '../../public/js/app/ops.js';
 import { shownRound } from '../../public/js/app/store.js';
 import { nextOptionId } from '../../public/js/app/ops.js';
 
@@ -18,11 +18,11 @@ function other(round) {
 }
 
 test('the ops between two shapes make the one into the other, with one op where every leg takes the same value', async () => {
-  const p = await commandPage(), o = p.app.option(), to = other(o.round), ops = opsBetween(p.app.op, o.id, o.round, to);
+  const p = await commandPage(), o = p.app.option(), to = other(o.round), ops = opsBetween(o.id, o.round, to);
   assert.deepEqual(ops.map((x) => x.path).sort(), ['apronWidth', 'center.x', 'icd', 'legs.*.entryRadius', `legs.${to.legs[1].id}.exitRadius`].sort());
   assert.ok(p.app.change(ops, 'Took it').ok);
   assert.deepEqual(p.app.round(), to);
-  assert.deepEqual(opsBetween(p.app.op, o.id, p.app.round(), to), []);
+  assert.deepEqual(opsBetween(o.id, p.app.round(), to), []);
   await p.undo();
   assert.deepEqual(p.app.round(), o.round);
 });

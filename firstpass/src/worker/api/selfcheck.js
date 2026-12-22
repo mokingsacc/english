@@ -16,7 +16,7 @@ const failed = (e, where) => noteTrace(t => t.fail(Object.assign(new Error(`${wh
 
 async function database(env, user) {
   try {
-    const n = await env.DB.prepare('SELECT count(*) AS n FROM projects WHERE user_id = ?1').bind(user.id).first('n');
+    const n = await env.DB.prepare('SELECT count(*) AS n FROM projects WHERE user_id = ?1 AND deleted_at IS NULL').bind(user.id).first('n');
     return { id: 'database', ok: true, text: `The database answers. You have ${n} project${Number(n) === 1 ? '' : 's'}.` };
   } catch (e) {
     failed(e, 'selfcheck database');
