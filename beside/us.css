@@ -169,7 +169,7 @@ body.hs-back .hs-stage{overflow:visible}
 .hs-tip b{font:700 18px/23px var(--font-ui);letter-spacing:-.015em}
 .hs-tip.gone{opacity:0}
 @media (hover:hover) and (pointer:fine){.hs-stick{visibility:hidden}.real .hs-free{display:block}.hs-use:hover{background:#fff}}
-@media (hover:none){.hs-use kbd{display:none}}
+@media (hover:none){.hs-use kbd{display:none}.hs-use{grid-column:2/4;white-space:nowrap}}
 body.hs-playing :is(.hs-acts,.hs-tools){display:none}
 body.hs-playing .hs-canvas{cursor:none}
 body.hs-playing .hs-dot{opacity:.75}

@@ -93,14 +93,16 @@
   let going = 0, dropT = 0, freed = 0, wanted = false;
   const want = (v) => { wanted = v; const s = E.home.querySelector('.hs-step span'); if (s) s.textContent = v ? 'Opening' : 'Step inside'; }; // Step inside, pressed before the house is there: it opens as soon as it is
   const later = () => { if (!F || F.tier !== 's') return; clearTimeout(dropT); dropT = setTimeout(() => { if (!inn) drop(); }, 60000); };
-  const START = { a: 'stand', v: 2, x: 6.6, z: 5.0, r: -2.45 };
+  // Where I stand when I come in: my own place, so that two who come in at once are not in the same one, or the next if somebody is in it.
+  const DOORS = [[6.6, 5.0, -2.45], [5.95, 5.02, -2.6], [6.62, 4.42, -2.45], [5.3, 5.0, -2.75]];
+  function door(h1) { const o = h1.who[whoOf(them)], L = me === 'host' ? DOORS : [DOORS[1], DOORS[0], DOORS[3], DOORS[2]], [x, z, r] = (/^(sofa|bed)$/.test(o.a) ? null : L.find((p) => Math.hypot(p[0] - o.x, p[1] - o.z) > .6)) || L[0]; return { a: 'stand', v: 2, x, z, r }; }
   const layout = (v) => { const a = E.stage.getBoundingClientRect(); document.body.classList.toggle('hs-in', v); E.root.classList.toggle('in', v); stay = true; O.place(); const b = E.stage.getBoundingClientRect(); size(true); stay = false; if (D) D.shift(b.left + b.width / 2 - a.left - a.width / 2, b.top + b.height / 2 - a.top - a.height / 2); };
   // The way in is one move of the camera: the page lets go of the house, the little one of you gets up and goes to the end
   // of the sofa, and the camera comes down behind them. There the flat takes over with the same figure at the same size,
   // and goes on into their eyes. The way out is the same move backwards, and then you see yourself go back to the sofa.
   const calm = !!window.matchMedia && matchMedia('(prefers-reduced-motion:reduce)').matches, body = document.body.classList, FLY = 900, OUT = 500;
   let ending = null; // what is still to do on the way out
-  const inside = (h1) => { h1.size(innerWidth, innerHeight); feed(h1); h1.put(whoOf(me), START, true); theirs(U.pose[them], true, h1); if (h1.mode() !== 'eyes') h1.view('eyes'); }; // the flat made ready for the moment it is seen
+  const inside = (h1) => { h1.size(innerWidth, innerHeight); feed(h1); theirs(U.pose[them], true, h1); h1.put(whoOf(me), door(h1), true); if (h1.mode() !== 'eyes') h1.view('eyes'); }; // the flat made ready for the moment it is seen
   async function enter() {
     if (inn || flat) return; if (!D) return want(true); if (ending) ending(true); inn = true; const n = ++going, full = fullOk(), quick1 = full && !!F; clearTimeout(dropT); quietBubbles(); closeSheet(); E.hover.hidden = true; E.root.classList.remove('real'); E.box.classList.remove('back');
     if (quick1) inside(F); D.front(false); if (full) { D.door(); D.close(quick1 ? .55 : 1.35, quick1 ? FLY : 1200, quick1 ? 'in' : 'both'); } else D.lookAt({ x: 6.4, y: 1.7, z: 6.4, d: 15 });
@@ -184,7 +186,7 @@
     if (k === 'sofa' || k === 'bed') { if (H.who[w].a === k) H.stand(); else H.visit(k); return; }
     if (k === 'dance') { const s = H.who[w].a === 'dance' ? 'stand' : 'dance'; if (/^(sofa|bed)$/.test(H.who[w].a)) H.stand(); H.state(w, s); if (s === 'dance') { U.do('dance'); if (!nowPlaying() && !here) O.note('Put a record on too. It plays for both of you.'); } return; }
     if (k === 'wave') { if (H) H.act(w, 'wave', 2300); U.do('wave'); return; }
-    if (H) H.together(w, k); buzz(); if (here) { U.do(k); if (!H) O.note('Sent to ' + their() + '.'); return; }
+    if (H && H.together(w, k) === false) return; buzz(); if (here) { U.do(k); if (!H) O.note('Sent to ' + their() + '.'); return; }
     if (k === 'five') return; // Not here: it is left for them, and plays when they come in.
     const L = U.get('left:' + them); if ((L && L.k === k) || Date.now() - leftAt < 4000) { O.note('Your ' + k + ' is waiting for ' + their() + '.'); return; }
     leftAt = Date.now(); U.send({ t: 'h', k }, { tell: 'Left you a ' + k }); U.thing('left:' + them, { k, at: U.now() }).catch(() => {}); O.note('Left for ' + their() + '. It plays when they come in.');
