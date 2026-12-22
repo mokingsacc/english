@@ -2,7 +2,8 @@
 //   POINT (PO, CREATEPOINTS)   places points one after another, each with a description and an elevation, with Civil 3D's
 //                              prompts; a snap to something that has an elevation offers that elevation
 //   DIVIDE (DIV)               points that share a line, an arc or a circle into equal parts
-//   MEASURE (ME)               points every so many feet along one, from the end nearest the pick
+//   MEASURE (ME)               points every so many feet along one, from the end nearest the pick; both take the
+//                              roundabout's own curbs and circles too
 // Each point placed is its own change, so U takes back the last one; DIVIDE and MEASURE are one change.
 import { LEVEL } from '../engine/kinds/fields.js';
 import { segmentsOf } from '../engine/objects.js';
@@ -59,8 +60,8 @@ async function pickOne(ctx, verb) {
   for (;;) {
     const v = await ctx.entity({ text: `Select object to ${verb}` });
     if (v === null) return null;
-    const o = ctx.objectAt(v);
-    if (o && alongAny(o)) return { o, at: v.at };
+    const o = ctx.objectAt(v) || ctx.tracePick(v);
+    if (o && alongAny(o)) return { o: { name: "the roundabout's line", ...o }, at: v.at };
     ctx.echo(`Cannot ${verb} that object. Pick a line, a polyline, an arc or a circle.`, 'error');
   }
 }
@@ -77,9 +78,8 @@ const divide = {
   async run(ctx) {
     const got = await pickOne(ctx, 'divide');
     if (!got) return;
-    const n = await ctx.number({ text: 'Enter the number of segments', min: 2, max: 32767 });
+    const n = await ctx.number({ text: 'Enter the number of segments', min: 2, max: 32767, whole: true });
     if (n === null) return;
-    if (!Number.isInteger(n)) { ctx.echo('Requires an integer between 2 and 32767.', 'error'); return; }
     const L = lengthOf(got.o), closed = got.o.kind === 'circle' || got.o.closed;
     placePoints(ctx, placesAlong(got.o, Array.from({ length: closed ? n : n - 1 }, (_, i) => (L * (closed ? i : i + 1)) / n)), `Divided ${got.o.name} into ${n}`);
   },
@@ -106,7 +106,7 @@ const measure = {
       back = along > L / 2;
     }
     const n = Math.floor(L / d + 1e-9), list = Array.from({ length: n }, (_, i) => (i + 1) * d).filter((x) => x < L - 1e-6);
-    placePoints(ctx, placesAlong(got.o, back ? list.map((x) => L - x).reverse() : list), `Measured ${got.o.name} every ${d.toFixed(2)} ft`);
+    placePoints(ctx, placesAlong(got.o, back ? list.map((x) => L - x) : list), `Measured ${got.o.name} every ${d.toFixed(2)} ft`);
   },
 };
 

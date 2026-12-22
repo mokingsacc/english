@@ -1,403 +1,327 @@
-// The Draw panel's commands and the Modify commands on objects, on a page stand-in (the runner, the ops applied as the
-// page applies them, the selection): POINT, LINE (Close, Undo, Enter), SURFACE (Selection and Grid), LEVEL (one point,
-// every point, one point of many, Raise), ERASE, MOVE and RENAME on objects; each prompt's words and the ops it sends.
+// The Draw commands on the page's own drawing (tests/page/command-page.mjs): each prompt's words, as the CAD original
+// asks them, what is drawn, what Esc keeps, and one U for the whole command. LINE, PLINE, 3DPOLY, FEATURELINE, RECTANG,
+// POLYGON, ARC, CIRCLE, TEXT, MTEXT, POINT, DIVIDE, MEASURE, CREATESURFACE, EDITELEVATIONS and RAISELOWERFEATURES.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRunner } from '../../public/js/commands/runner.js';
-import { COMMANDS, ribbonEntries } from '../../public/js/commands/index.js';
-import { findCommand, nameMatch } from '../../public/js/commands/parser.js';
-import { op, applyOps, changeParts, opBytes, CHANGE_BYTES } from '../../public/js/app/ops.js';
-import { resolveObjectOp, applyObjectOp, invertObjectOp } from '../../public/js/app/object-ops.js';
-import { sampleProject } from '../../public/js/app/sample.js';
-import { objectsOf } from '../../public/js/engine/objects.js';
+import { commandPage, make, near } from './command-page.mjs';
 import { levelPoints, gridPoints, gridCount } from '../../public/js/commands/surface.js';
-import { pointPaths, everyPointOps } from '../../public/js/commands/level.js';
-import { TABS } from '../../public/js/ui/ribbon.js';
+import { pointPaths, everyPointOps } from '../../public/js/commands/elevation.js';
+import { op } from '../../public/js/app/ops.js';
+import { segmentsOf, measuresOf } from '../../public/js/engine/objects.js';
 
-const X0 = 6638000, Y0 = 1987000;
-const OPS_PER_CHANGE = 60;
+const xy = (o) => o.points.map((p) => [p.x, p.y]);
+const zs = (o) => o.points.map((p) => p.z);
+const measure = (o, id) => measuresOf(o).find((m) => m.id === id).value;
+const last = (p) => p.objects()[p.objects().length - 1];
 
-/** A page stand-in: the project, the selection, every change sent (its ops), every line and prompt. */
-function page(objects = [], selection = []) {
-  const lines = [], prompts = [], sent = [];
-  let project = { ...sampleProject(), id: null, seq: 0, ...(objects.length ? { objects } : {}) };
-  let sel = selection.slice();
-  const context = (base) => {
-    const ctx = {
-      ...base, op,
-      project: () => project,
-      option: () => project.options[0],
-      round: () => project.options[0].round,
-      selection: () => sel,
-      select: (keys) => { sel = keys.slice(); },
-      selectedLegs: () => sel.filter((k) => k.startsWith('leg:')).map((k) => project.options[0].round.legs.find((l) => l.id === k.slice(4))).filter(Boolean),
-      objects: () => objectsOf(project),
-      selectedObjects: () => sel.filter((k) => k.startsWith('obj:')).map((k) => objectsOf(project).find((o) => o.id === k.slice(4))).filter(Boolean),
-      findObject: (t) => nameMatch(objectsOf(project), t),   // as the page finds them (app/main.js findObject)
-      findLeg: (t) => { const l = project.options[0].round.legs.find((x) => x.id.toLowerCase() === String(t).toLowerCase()); return l ? l.id : null; },
-      object: (spec) => base.object({ findObject: ctx.findObject, ...spec }),
-      viewCentre: () => ({ x: X0 + 500, y: Y0 + 500 }),
-      legWords: (l) => `the ${l.name} leg`,
-      change(ops, summary) {
-        try { project = applyOps(project, ops); } catch (e) { base.echo(e.message, 'error'); return { ok: false, error: e.message }; }
-        sent.push(ops);
-        base.echo(summary || 'changed', 'done');
-        return { ok: true, summary };
-      },
-      // As the page cuts them (app/main.js changeAll): app/ops.js changeParts, at most 60 ops and one row's size each.
-      changeAll(items, summary) {
-        const parts = changeParts(project, items);
-        let r = { ok: true, nothing: true };
-        for (const ops of parts) { r = ctx.change(ops, parts.length === 1 ? summary : undefined); if (!r.ok) return r; }
-        return r;
-      },
-    };
-    return ctx;
-  };
-  const runner = createRunner({ commands: COMMANDS, io: { echo: (t, kind) => lines.push([kind, t]), prompt: (s) => { if (s) prompts.push(s); } }, context });
-  return { runner, lines, prompts, sent, project: () => project, selection: () => sel };
-}
-/** The prompts asked, as the history shows them (a typed-ahead answer follows each). */
-const asked = (h) => h.lines.filter(([k]) => k === 'prompt').map(([, t]) => t);
-const wasAsked = (h, line) => asked(h).some((t) => t === line || t.startsWith(`${line} `));
-const pt = (id, x, y, z = null, name) => ({ id, kind: 'point', name: name || `Point ${id.slice(1)}`, at: { x, y, z } });
-const tick = () => new Promise((r) => setTimeout(r, 0));
-
-test('the Draw panel on the Home tab has Point, Line, Surface, Level, 3D and Plan, and each command has its short name', () => {
-  const draw = ribbonEntries().filter((e) => e.tab === 'home' && e.panel === 'Draw').map((e) => e.command);
-  assert.deepEqual(draw, ['POINT', 'LINE', 'SURFACE', 'LEVEL', '3D', 'PLAN']);
-  assert.ok(TABS.find((t) => t.id === 'home').panels.includes('Draw'));
-  for (const [w, name] of [['PO', 'POINT'], ['L', 'LINE'], ['SURF', 'SURFACE'], ['LEV', 'LEVEL'], ['ELEV', 'LEVEL']]) assert.equal(findCommand(COMMANDS, w).name, name);
-  // The object's contextual tab has Move, Erase, Level, Rename and Zoom to.
-  const ctx = ribbonEntries().filter((e) => e.tab === 'ctx-obj').map((e) => e.command).sort();
-  assert.deepEqual(ctx, ['ERASE', 'LEVEL', 'MOVE', 'RENAME', 'ZOOM']);
+test('LINE: each piece is its own line, C closes, U takes a point back, and one U takes back the command', async () => {
+  const p = await commandPage();
+  await p.type('L');
+  assert.equal(p.asks(), 'Specify first point:');
+  await p.type('0,0');
+  assert.equal(p.asks(), 'Specify next point or [Undo]:');
+  await p.type('100,0');
+  assert.equal(p.asks(), 'Specify next point or [eXit/Undo]:');
+  await p.type('@0,50');
+  assert.equal(p.asks(), 'Specify next point or [Close/eXit/Undo]:');
+  await p.type('@999,999', 'U');
+  assert.equal(p.objects().length, 0, 'nothing is made until the command ends');
+  await p.type('C');
+  assert.deepEqual(p.objects().map((o) => [o.kind, xy(o), o.closed]), [['line', [[0, 0], [100, 0]], false], ['line', [[100, 0], [100, 50]], false], ['line', [[100, 50], [0, 0]], false]]);
+  await p.undo();
+  assert.equal(p.objects().length, 0, 'one U takes back every line of the command');
+  await p.redo();
+  assert.equal(p.objects().length, 3);
 });
 
-test('POINT: each point is one change; the level prompt offers the last level; "x,y,z" skips it; Enter ends', async () => {
-  const h = page();
-  await h.runner.run('POINT', [`${X0},${Y0}`, '104.5', `${X0 + 10},${Y0}`, '', `${X0 + 20},${Y0},99.25`, '']);
-  assert.equal(h.sent.length, 3);
-  assert.deepEqual(h.sent[0], [op.addObject({ kind: 'point', at: { x: X0, y: Y0, z: 104.5 } })]);
-  assert.deepEqual(objectsOf(h.project()).map((o) => [o.id, o.name, o.at.z]), [['P1', 'Point 1', 104.5], ['P2', 'Point 2', 104.5], ['P3', 'Point 3', 99.25]]);
-  assert.ok(wasAsked(h, 'Specify its level (ft) or [None] <104.50>:'));
-  assert.ok(asked(h)[0].startsWith('Specify a point: '));
-  const n = page();
-  await n.runner.run('POINT', [`${X0},${Y0}`, 'N', '']);
-  assert.equal(objectsOf(n.project())[0].at.z, null, 'None gives a point with no level');
-  assert.ok(wasAsked(n, 'Specify its level (ft) or [None] <None>:'));
-  // A level out of range is said, and the same prompt waits for another answer.
-  const bad = page();
-  const ran = bad.runner.run('POINT', [`${X0},${Y0}`, '25000']);
-  await new Promise((r) => setImmediate(r));
-  assert.ok(bad.lines.some(([k, t]) => k === 'error' && t === 'Enter a number from -1000 to 20000 ft.'));
-  assert.equal(bad.runner.waiting().text, 'Specify its level (ft)');
-  bad.runner.answer('103');
-  await new Promise((r) => setImmediate(r));
-  bad.runner.answer('');
-  await ran;
-  assert.equal(objectsOf(bad.project())[0].at.z, 103);
+test('LINE: Esc keeps what was drawn; Enter at the first prompt goes on from the last end; after an arc it asks only the length', async () => {
+  const p = await commandPage();
+  await p.type('L 0,0 10,0');
+  await p.esc();
+  assert.equal(p.objects().length, 1);
+  await p.type('L', '');
+  assert.equal(p.asks(), 'Specify next point or [Undo]:');
+  await p.type('@0,5', '');
+  assert.deepEqual(xy(last(p)), [[10, 0], [10, 5]]);
+  await p.type('A 0,0 E 10,0 A 180');
+  assert.equal(last(p).kind, 'arc');
+  await p.type('L', '');
+  assert.equal(p.asks(), 'Length of line:');
+  await p.type('7', '');
+  // A half circle from 0,0 to 10,0 counterclockwise dips under the line and comes up at 10,0: the line goes straight up.
+  assert.deepEqual(xy(last(p)), [[10, 0], [10, 7]]);
 });
 
-test('LINE: points in order, U takes back the last, C closes it; one change for the whole line', async () => {
-  const h = page();
-  await h.runner.run('LINE', [`${X0},${Y0}`, `${X0 + 100},${Y0}`, `${X0 + 999},${Y0 + 999}`, 'U', `${X0 + 100},${Y0 + 50}`, `@-100,0`, 'C']);
-  assert.equal(h.sent.length, 1);
-  const L = objectsOf(h.project())[0];
-  assert.equal(L.kind, 'line');
-  assert.equal(L.closed, true);
-  assert.deepEqual(L.points.map((p) => [p.x - X0, p.y - Y0]), [[0, 0], [100, 0], [100, 50], [0, 50]]);
-  assert.ok(h.lines.some(([, t]) => t === 'Took back point 3.'));
-  assert.ok(wasAsked(h, 'Specify first point:'));
-  assert.ok(wasAsked(h, 'Specify next point or [Undo]:'));
-  assert.ok(wasAsked(h, 'Specify next point or [Close/Undo]:'));
-  // Asked one point at a time (clicks): the line so far rides on the prompt, drawn while it asks.
-  const live = page();
-  const done = live.runner.run('LINE', []);
-  for (const a of [`${X0},${Y0}`, `${X0 + 10},${Y0}`, `${X0 + 10},${Y0 + 10}`]) { await Promise.resolve(); live.runner.answer(a); await new Promise((r) => setImmediate(r)); }
-  const w = live.runner.waiting();
-  assert.equal(w.sketch.pts.length, 3);
-  assert.equal(w.band, 'line');
-  assert.deepEqual(w.base, { x: X0 + 10, y: Y0 + 10, z: null });
-  live.runner.answer('');
-  await done;
-  assert.equal(objectsOf(live.project())[0].points.length, 3);
-  const open = page();
-  await open.runner.run('LINE', [`${X0},${Y0},100`, `${X0 + 50},${Y0},101`, '']);
-  assert.deepEqual(objectsOf(open.project())[0].points, [{ x: X0, y: Y0, z: 100 }, { x: X0 + 50, y: Y0, z: 101 }]);
-  assert.equal(objectsOf(open.project())[0].closed, false);
-  const one = page();
-  await one.runner.run('LINE', [`${X0},${Y0}`, '']);
-  assert.equal(one.sent.length, 0);
-  assert.ok(one.lines.some(([, t]) => t === 'A line needs at least 2 points, so none was drawn.'));
+test('a distance alone goes the way the cursor shows; with dynamic input on, x,y is a step from the last point; # is absolute', async () => {
+  const p = await commandPage();
+  await p.type('L 10,10');
+  p.point(10, 60);
+  await p.type('25');
+  await p.type('5,0');
+  await p.type('#0,0', '');
+  assert.deepEqual(p.objects().map(xy), [[[10, 10], [10, 35]], [[10, 35], [15, 35]], [[15, 35], [0, 0]]]);
+  p.app.toggle('dyn');
+  await p.type('L 10,10 5,0', '');
+  assert.deepEqual(xy(last(p)), [[10, 10], [5, 0]], 'with dynamic input off x,y is a place');
 });
 
-test('LINE: Esc keeps the points she clicked, as the CAD original keeps the segments; so does starting another command', async () => {
-  // The skeptic's case (2 Dec 2026): four clicks, then Esc, threw all of them away.
-  const clicks = [`${X0},${Y0}`, `${X0 + 10},${Y0}`, `${X0 + 10},${Y0 + 10}`, `${X0 + 20},${Y0 + 15}`];
-  const clickAll = async (h, pts) => {
-    for (const a of pts) { await Promise.resolve(); h.runner.answer(a); await tick(); }
-  };
-  const h = page();
-  const done = h.runner.run('LINE', []);
-  await clickAll(h, clicks);
-  assert.equal(h.runner.waiting().type, 'point');
-  assert.ok(h.runner.cancel(), 'Esc');
-  await done;
-  assert.equal(h.sent.length, 1, 'one change for the line');
-  const L = objectsOf(h.project())[0];
-  assert.deepEqual(L.points.map((p) => [p.x - X0, p.y - Y0]), [[0, 0], [10, 0], [10, 10], [20, 15]]);
-  assert.equal(L.closed, false);
-  assert.deepEqual(h.lines.slice(-3), [['cancel', '*Cancel*'], ['done', 'changed'], ['note', 'Esc kept the line through the 4 points you clicked. U takes it back.']]);
-  assert.equal(h.runner.running(), null);
-
-  // One point is not a line: Esc keeps nothing and says *Cancel* once.
-  const one = page();
-  const d1 = one.runner.run('LINE', []);
-  await clickAll(one, clicks.slice(0, 1));
-  one.runner.cancel();
-  await d1;
-  assert.equal(one.sent.length, 0);
-  assert.deepEqual(one.lines.filter(([k]) => k === 'cancel'), [['cancel', '*Cancel*']]);
-
-  // Another command started mid line (from the ribbon): the line is kept first, then the command runs.
-  const next = page();
-  const d2 = next.runner.run('LINE', []);
-  await clickAll(next, clicks.slice(0, 3));
-  await next.runner.run('POINT', [`${X0 + 50},${Y0}`, '100', '']);
-  await d2;
-  assert.deepEqual(objectsOf(next.project()).map((o) => o.kind), ['line', 'point']);
-  assert.equal(objectsOf(next.project())[0].points.length, 3);
+test('PLINE: one flat polyline of lines and arcs that leave along the way it runs; Close; Length; Undo', async () => {
+  const p = await commandPage();
+  await p.type('PL');
+  assert.equal(p.asks(), 'Specify start point:');
+  await p.type('0,0');
+  assert.equal(p.asks(), 'Specify next point or [Arc/Length/Undo]:');
+  await p.type('100,0');
+  assert.equal(p.asks(), 'Specify next point or [Arc/Close/Length/Undo]:');
+  await p.type('A');
+  assert.equal(p.asks(), 'Specify endpoint of arc or [Angle/CEnter/CLose/Direction/Line/Radius/Second pt/Undo]:');
+  await p.type('@0,40', 'L', 'L 100', '');
+  const o = last(p);
+  assert.equal(p.objects().length, 1);
+  assert.deepEqual(xy(o), [[0, 0], [100, 0], [100, 40], [0, 40]]);
+  assert.ok(near(o.points[1].bulge, 1), 'a half circle, tangent to the line before it');
+  assert.ok(near(measure(o, 'length'), 200 + Math.PI * 20, 1e-2));
+  await p.undo();
+  await p.type('PL 0,0 100,0 100,100 C');
+  assert.equal(last(p).closed, true);
+  await p.type('PL 0,0 C', '');
+  assert.equal(p.objects().length, 1, 'a start point alone makes nothing');
 });
 
-test('SURFACE Grid: centre, size, spacing and level make a square of points; too many points is said and asked again', async () => {
-  const h = page();
-  await h.runner.run('SURFACE', ['G', '', '100', '1', '10', '50', '0.5']);
-  assert.ok(h.lines.some(([k, t]) => k === 'error' && t === 'That makes 10,201 points; a surface takes at most 5,000. Make the spacing at least 1.45 ft.'));
-  assert.equal(h.sent.length, 1);
-  const S = objectsOf(h.project())[0];
-  assert.equal(S.kind, 'surface');
-  assert.equal(S.points.length, 121);
-  assert.equal(S.interval, 0.5);
-  assert.deepEqual(S.points[0], { x: X0 + 450, y: Y0 + 450, z: 50 }, 'centred on the middle of the view');
-  assert.deepEqual(S.points[120], { x: X0 + 550, y: Y0 + 550, z: 50 });
-  assert.ok(wasAsked(h, 'Make the surface from [Selection/Grid] <Grid>:'));
-  assert.equal(gridCount(100, 10), 121);
-  assert.equal(gridPoints({ x: 0, y: 0 }, 10, 5, 1).length, 9);
+test('PLINE arcs: by angle, by center and angle, by radius, by three points', async () => {
+  const p = await commandPage();
+  const arcs = async (words) => { await p.type(`PL 0,0 A ${words}`, ''); const s = segmentsOf(last(p))[0]; return { r: s.r, sweep: (s.sweep * 180) / Math.PI, end: xy(last(p))[1] }; };
+  let a = await arcs('A 90 10,10');
+  assert.ok(near(a.r, 10) && near(a.sweep, 90, 1e-2), JSON.stringify(a));
+  a = await arcs('CE 0,10 A 90');
+  assert.ok(near(a.r, 10) && near(a.end[0], 10) && near(a.end[1], 10), JSON.stringify(a));
+  a = await arcs('R 25 30,0');
+  assert.ok(near(a.r, 25, 1e-2), JSON.stringify(a));
+  a = await arcs('S 5,5 @5,-5');
+  assert.ok(near(a.r, 5, 1e-2) && near(a.end[0], 10), JSON.stringify(a));
 });
 
-test('SURFACE Selection: every point with a level of the selected objects; points with no level are left out and said', async () => {
-  const objs = [pt('P1', X0, Y0, 100), pt('P2', X0 + 50, Y0, 101), pt('P3', X0, Y0 + 50, null),
-    { id: 'L1', kind: 'line', name: 'Line 1', points: [{ x: X0 + 50, y: Y0 + 50, z: 103 }, { x: X0, y: Y0, z: 100 }, { x: X0 + 25, y: Y0 + 70, z: null }], closed: false }];
-  const h = page(objs, ['obj:P1', 'obj:P2', 'obj:P3', 'obj:L1']);
-  await h.runner.run('SURFACE', ['', '']);
-  assert.ok(wasAsked(h, 'Make the surface from [Selection/Grid] <Selection>:'));
-  assert.ok(h.lines.some(([, t]) => t === '2 points have no level, so they were left out.'));
-  const S = objectsOf(h.project()).find((o) => o.kind === 'surface');
-  assert.deepEqual(S.points, [{ x: X0, y: Y0, z: 100 }, { x: X0 + 50, y: Y0, z: 101 }, { x: X0 + 50, y: Y0 + 50, z: 103 }], 'each place once');
-  assert.equal(objectsOf(h.project()).length, 5, 'the objects she picked stay');
-  const few = page([pt('P1', X0, Y0, 100)], ['obj:P1']);
-  await few.runner.run('SURFACE', ['S']);
-  assert.ok(few.lines.some(([k, t]) => k === 'error' && t === 'A surface needs at least 3 points with a level; the selection has 1.'));
-  assert.equal(few.sent.length, 0);
-  assert.equal(levelPoints([pt('P9', 1, 2, 3)]).points.length, 1);
+test('3DPOLY keeps each elevation; without them it says so; FEATURELINE asks by grade, slope, elevation or difference', async () => {
+  const p = await commandPage();
+  await p.type('3P');
+  assert.equal(p.asks(), 'Specify start point of polyline:');
+  await p.type('0,0,100');
+  assert.equal(p.asks(), 'Specify endpoint of line or [Undo]:');
+  await p.type('#50,0,101', '#50,50,99');
+  assert.equal(p.asks(), 'Specify endpoint of line or [Close/Undo]:');
+  await p.type('C');
+  assert.deepEqual([zs(last(p)), last(p).closed], [[100, 101, 99], true]);
+  await p.type('3P 0,0 #10,0', '');
+  assert.match(p.said(), /^Its vertices have no elevation yet/);
+
+  await p.type('FEATURELINE 0,0');
+  assert.equal(p.asks(), 'Specify elevation <0.00>:');
+  await p.type('100', '#100,0');
+  assert.equal(p.asks(), 'Specify grade or [SLope/Elevation/Difference] <0.00>:');
+  await p.type('2', '#200,0', 'SL', '4', '#200,50', 'E 90', '#200,60', 'D -1.5', '');
+  assert.deepEqual(zs(last(p)), [100, 102, 127, 90, 88.5]);
 });
 
-test('LEVEL on one point: a level, None, or Raise; each one change', async () => {
-  const h = page([pt('P1', X0, Y0, 100, 'Spot')], ['obj:P1']);
-  await h.runner.run('LEVEL', ['104.5']);
-  assert.deepEqual(h.sent[0], [op.setObject('P1', 'at.z', 104.5)]);
-  assert.ok(wasAsked(h, 'Specify the level of Spot (ft) or [None/Raise] <100.00>:'));
-  await h.runner.run('LEVEL', ['R', '-2.25']);
-  assert.deepEqual(h.sent[1], [{ op: 'move_object', object: 'P1', dx: 0, dy: 0, dz: -2.25 }]);
-  assert.equal(objectsOf(h.project())[0].at.z, 102.25);
-  await h.runner.run('LEVEL', ['N']);
-  assert.deepEqual(h.sent[2], [op.setObject('P1', 'at.z', null)]);
-  // Nothing selected: she picks (or names) the object.
-  const p = page([pt('P1', X0, Y0, 100, 'Spot')]);
-  await p.runner.run('LEVEL', ['Spot', '99']);
-  assert.ok(wasAsked(p, 'Select a point, line or surface:'));
-  assert.equal(objectsOf(p.project())[0].at.z, 99);
+test('RECTANG: two corners, by dimensions, by area, turned; POLYGON: inscribed, circumscribed, by an edge', async () => {
+  const p = await commandPage();
+  await p.type('REC');
+  assert.equal(p.asks(), 'Specify first corner point or [Elevation]:');
+  await p.type('10,10');
+  assert.equal(p.asks(), 'Specify other corner point or [Area/Dimensions/Rotation]:');
+  await p.type('@40,-20');
+  assert.deepEqual([xy(last(p)), last(p).closed], [[[10, 10], [50, 10], [50, -10], [10, -10]], true]);
+  await p.type('REC 0,0 D 30 20');
+  await p.at(-5, 5);
+  assert.deepEqual(xy(last(p)), [[0, 0], [-30, 0], [-30, 20], [0, 20]], 'the last click only says which way');
+  await p.type('REC 0,0 A 200 L 10');
+  await p.at(1, 1);
+  assert.ok(near(measure(last(p), 'area'), 200));
+  await p.type('REC E 105 0,0 @10,10');
+  assert.deepEqual(zs(last(p)), [105, 105, 105, 105]);
+
+  await p.type('POL');
+  assert.equal(p.asks(), 'Enter number of sides <4>:');
+  await p.type('6 0,0');
+  assert.equal(p.asks(), 'Enter an option [Inscribed in circle/Circumscribed about circle] <I>:');
+  await p.type('', '10');
+  assert.equal(last(p).points.length, 6);
+  assert.ok(last(p).points.every((q) => near(Math.hypot(q.x, q.y), 10)));
+  await p.type('POL 4 0,0 C 10');
+  assert.ok(last(p).points.every((q) => near(Math.hypot(q.x, q.y), 10 * Math.SQRT2)), 'its sides touch the circle');
+  await p.type('POL 3 E 0,0 #10,0');
+  assert.deepEqual(xy(last(p)).slice(0, 2), [[0, 0], [10, 0]]);
+  assert.ok(near(last(p).points[2].y, 10 * Math.sin(Math.PI / 3)));
+  await p.type('POL 2');
+  assert.match(p.said('error'), /Requires an integer between 3 and 1024/);
+  await p.esc();
 });
 
-test('LEVEL on a surface or several objects: Every point, one Point by its number, or Raise', async () => {
-  const S = { id: 'S1', kind: 'surface', name: 'Ground', points: [{ x: X0, y: Y0, z: 100 }, { x: X0 + 50, y: Y0, z: 101 }, { x: X0, y: Y0 + 50, z: 102 }], interval: 1 };
-  const L = { id: 'L1', kind: 'line', name: 'Kerb', points: [{ x: X0, y: Y0, z: null }, { x: X0 + 9, y: Y0, z: null }], closed: false };
-  const h = page([S, L], ['obj:S1']);
-  await h.runner.run('LEVEL', ['P', '2', '105']);
-  assert.ok(wasAsked(h, 'Set the level of Ground: every point, one point, or raise them [Every/Point/Raise] <Raise>:'));
-  assert.deepEqual(h.sent[0], [op.setObject('S1', 'points.1.z', 105)]);
-  await h.runner.run('LEVEL', ['E', '98']);
-  assert.deepEqual(objectsOf(h.project())[0].points.map((p) => p.z), [98, 98, 98]);
-  const both = page([S, L], ['obj:S1', 'obj:L1']);
-  await both.runner.run('LEVEL', ['', '1.5']);
-  assert.deepEqual(both.sent[0], [{ op: 'move_object', object: 'S1', dx: 0, dy: 0, dz: 1.5 }], 'the line has no levels, so only the surface moves');
-  assert.ok(both.lines.some(([, t]) => t === 'Kerb has no levels, so it was left as it is.'));
-  assert.deepEqual(pointPaths(S), ['points.0', 'points.1', 'points.2']);
-  assert.deepEqual(pointPaths(pt('P1', 0, 0)), ['at']);
-  assert.deepEqual(everyPointOps(op, pt('P1', 0, 0), 5), [op.setObject('P1', 'at.z', 5)]);
+test('ARC: every way of drawing one gives the arc it says', async () => {
+  const p = await commandPage();
+  const arc = async (line, data) => { if (data) { await p.app.runCommand('ARC', line.split(' '), data); } else await p.type(line); const o = last(p); assert.equal(o.kind, 'arc', `${line}: ${p.said()}`); return o; };
+  let a = await arc('A 10,0 #0,10 #-10,0');
+  assert.deepEqual([a.center.x, a.center.y, a.radius, a.start, a.end], [0, 0, 10, 0, 180]);
+  a = await arc('A 10,0 C #0,0 #0,10');
+  assert.deepEqual([a.radius, a.start, a.end], [10, 0, 90]);
+  a = await arc('A 10,0 C #0,0 A 45');
+  assert.deepEqual([a.start, a.end], [0, 45]);
+  a = await arc('A 10,0 C #0,0 L 10');
+  assert.deepEqual([a.start, near(a.end, 60)], [0, true]);
+  a = await arc('A 0,0 E #10,0 A 180');
+  assert.deepEqual([a.center.x, a.center.y, a.radius], [5, 0, 5]);
+  a = await arc('A 0,0 E #10,0 R 5');
+  assert.ok(near(a.radius, 5));
+  a = await arc('A 0,0 E #10,0 R -10');
+  assert.ok(near(a.radius, 10) && ((a.end - a.start + 360) % 360) > 180, 'a radius under 0 goes the long way round');
+  a = await arc('A 0,0 E #10,0 D 90');
+  assert.ok(near(a.radius, 5) && a.center.y === 0, 'it leaves straight up');
+  a = await arc('A C 0,0 #10,0 #0,10');
+  assert.deepEqual([a.start, a.end], [0, 90]);
+  p.point(20, 0);
+  a = await arc('0,0 #10,0 90', { how: 'SCA' });
+  assert.deepEqual([a.center.x, a.radius, near(((a.end - a.start) + 360) % 360, 90)], [10, 10, true]);
+  await p.type('A 0,0 E #10,0 R 2');
+  assert.match(p.said(), /Invalid radius/);
+  await p.type('A 0,0 #5,0 #10,0');
+  assert.equal(p.said(), 'Invalid arc.');
 });
 
-test('ERASE removes the selected objects (several changes past 60); MOVE moves them; RENAME names one', async () => {
-  const many = Array.from({ length: 70 }, (_, i) => pt(`P${i + 1}`, X0 + i, Y0, 100));
-  const h = page(many, many.map((o) => `obj:${o.id}`));
-  await h.runner.run('ERASE', []);
-  assert.equal(h.sent.length, 2, '70 removals go as 60 and 10');
-  assert.deepEqual(h.sent[0][0], op.removeObject('P1'));
-  assert.equal(objectsOf(h.project()).length, 0);
-  assert.deepEqual(h.selection(), []);
-
-  const m = page([pt('P1', X0, Y0, 100), pt('P2', X0 + 5, Y0, null)], ['obj:P1', 'obj:P2']);
-  const c0 = m.project().options[0].round.center;
-  await m.runner.run('MOVE', ['D', '10,-5']);
-  assert.deepEqual(m.sent[0], [{ op: 'move_object', object: 'P1', dx: 10, dy: -5, dz: 0 }, { op: 'move_object', object: 'P2', dx: 10, dy: -5, dz: 0 }]);
-  assert.deepEqual(objectsOf(m.project()).map((o) => [o.at.x - X0, o.at.y - Y0]), [[10, -5], [15, -5]]);
-  assert.deepEqual(m.project().options[0].round.center, c0, 'the roundabout stays unless it is selected too');
-  const r = page([pt('P1', X0, Y0, 100)], ['obj:P1', 'round']);
-  const c1 = r.project().options[0].round.center;
-  await r.runner.run('MOVE', ['D', '10,0']);
-  assert.equal(r.project().options[0].round.center.x, c1.x + 10);
-  assert.equal(objectsOf(r.project())[0].at.x, X0 + 10);
-
-  const n = page([pt('P1', X0, Y0, 100, 'Spot')], ['obj:P1']);
-  await n.runner.run('RENAME', ['Benchmark']);
-  assert.ok(wasAsked(n, 'Enter new name for Spot <Spot>:'));
-  assert.equal(objectsOf(n.project())[0].name, 'Benchmark');
-
-  // Nothing selected: ERASE asks for an object or a leg, by name too.
-  const e = page([pt('P1', X0, Y0, 100, 'Spot')]);
-  await e.runner.run('ERASE', ['Spot']);
-  assert.ok(wasAsked(e, 'Select an object or a leg to erase:'));
-  assert.equal(objectsOf(e.project()).length, 0);
+test('CIRCLE: center and radius or diameter, 2P, 3P, and Ttr touching two things; the last radius is offered', async () => {
+  const p = await commandPage({ objects: [make.line('L1', [[0, 0], [100, 0]]), make.line('L2', [[0, 0], [0, 100]])] });
+  await p.type('C');
+  assert.equal(p.asks(), 'Specify center point for circle or [3P/2P/Ttr (tan tan radius)]:');
+  await p.type('5,5');
+  assert.equal(p.asks(), 'Specify radius of circle or [Diameter]:');
+  await p.type('12');
+  assert.deepEqual([last(p).center.x, last(p).center.y, last(p).radius], [5, 5, 12]);
+  await p.type('C 0,0');
+  assert.equal(p.asks(), 'Specify radius of circle or [Diameter] <12.0000>:');
+  await p.type('D 30');
+  assert.equal(last(p).radius, 15);
+  await p.type('C 2P 0,0 #10,0');
+  assert.deepEqual([last(p).center.x, last(p).radius], [5, 5]);
+  await p.type('C 3P 10,0 #0,10 #-10,0');
+  assert.deepEqual([last(p).center.x, last(p).center.y, last(p).radius], [0, 0, 10]);
+  await p.type('C T');
+  assert.equal(p.asks(), 'Specify point on object for first tangent of circle:');
+  await p.on('obj:L1', 30, 0);
+  await p.on('obj:L2', 0, 30);
+  assert.equal(p.asks(), "Specify radius of circle <10.0000>:");
+  await p.type('20');
+  assert.deepEqual([last(p).center.x, last(p).center.y, last(p).radius], [20, 20, 20]);
+  await p.type('C 0,0 -5');
+  assert.equal(p.said('error'), 'Value must be positive and nonzero.');
 });
 
-test('an object\'s name with a space is one answer: "Point 1" at LEVEL\'s prompt never sets a level of 1', async () => {
-  // The skeptic's case (2 Dec 2026): a point with its default name "Point 1" at 104.25, nothing selected, LEVEL, "Point 1".
-  const objs = () => [pt('P1', X0, Y0, 104.25), pt('P10', X0 + 50, Y0, 99), { id: 'S1', kind: 'surface', name: 'Surface 1', points: [{ x: X0, y: Y0 + 10, z: 100 }, { x: X0 + 30, y: Y0 + 10, z: 101 }, { x: X0 + 15, y: Y0 + 40, z: 102 }] }];
-  let h = page(objs());
-  const done = h.runner.run('LEVEL');
-  await tick();
-  h.runner.submit('Point 1');
-  await tick();
-  assert.equal(h.runner.waiting().type, 'number', 'the level of Point 1 is asked');
-  assert.equal(h.prompts.at(-1).line, 'Specify the level of Point 1 (ft) or [None/Raise] <104.25>:');
-  assert.equal(h.sent.length, 0, 'nothing was set to 1');
-  h.runner.submit('120');
-  await done;
-  assert.deepEqual(h.sent, [[op.setObject('P1', 'at.z', 120)]]);
-
-  // Typed ahead in one line, the name's two words are one answer and 120 the next.
-  h = page(objs());
-  await h.runner.run('LEVEL', ['Point', '1', '120']);
-  assert.deepEqual(h.sent, [[op.setObject('P1', 'at.z', 120)]]);
-  // "Point 1" is never Point 10, and the one point whose name starts so is found by its start.
-  h = page(objs());
-  await h.runner.run('LEVEL', ['point', '10', '98']);
-  assert.deepEqual(h.sent, [[op.setObject('P10', 'at.z', 98)]]);
-
-  // A name that is not there is quoted whole, and none of its words answers the next prompt.
-  h = page(objs());
-  const again = h.runner.run('LEVEL');
-  await tick();
-  h.runner.submit('Point 3');
-  await tick();
-  assert.deepEqual(h.lines.at(-1), ['error', 'There is no object called "Point 3". Click an object, or type its id or name.']);
-  assert.equal(h.runner.waiting().type, 'object', 'asked again');
-  h.runner.submit('Point 2 5');
-  await tick();
-  assert.deepEqual(h.lines.at(-1), ['error', 'There is no object called "Point 2 5". Click an object, or type its id or name.']);
-  h.runner.submit('s1');
-  await tick();
-  assert.equal(h.runner.waiting().type, 'keyword', 'Surface 1 by its id: Every, Point or Raise');
-  h.runner.cancel();
-  await again;
-  assert.equal(h.sent.length, 0);
-
-  // ERASE takes the whole name too: Point 1 goes, Point 10 stays.
-  h = page(objs());
-  await h.runner.run('ERASE', ['Point', '1']);
-  assert.deepEqual(h.sent, [[op.removeObject('P1')]]);
-  assert.deepEqual(objectsOf(h.project()).map((o) => o.id), ['P10', 'S1']);
+test('what is drawn goes on the current layer; points and surfaces keep their own', async () => {
+  const p = await commandPage({ layers: [{ name: 'C-ROAD', color: 1, linetype: 'Continuous' }] });
+  await p.type('CLAYER C-ROAD', 'L 0,0 #10,0', '', 'C 0,0 5', 'PO 5,5', '', '');
+  await p.esc();
+  assert.deepEqual(p.objects().map((o) => [o.kind, o.layer || null]), [['line', 'C-ROAD'], ['circle', 'C-ROAD'], ['point', null]]);
 });
 
-/** The bytes the server keeps for a change of object ops: each op resolved (with what it replaces) and its exact inverse. */
-function storedBytes(project, ops) {
-  const doc = JSON.parse(JSON.stringify(project));
-  const state = { ids: new Set() };
-  const resolved = [];
-  for (const o of ops) {
-    const r = resolveObjectOp(doc, o, state);
-    assert.ok(r.ok, r.error);
-    for (const x of r.ops) { assert.equal(applyObjectOp(doc, x), null); resolved.push(x); }
-  }
-  const inverse = resolved.map(invertObjectOp).reverse();
-  const enc = new TextEncoder();
-  return enc.encode(JSON.stringify(resolved)).length + enc.encode(JSON.stringify(inverse)).length;
-}
-const ROW_MAX = 1_800_000;   // src/worker/store/change.js CHANGE_MAX: one change's ops and undo data
-
-test('MOVE with the roundabout and many objects: the centre\'s easting and northing are never in different changes', async () => {
-  // The skeptic's case (2 Dec 2026): 59 objects and the roundabout selected (Ctrl+A), MOVE D 10,20, then one U.
-  for (const n of [58, 59, 60, 119, 130]) {
-    const many = Array.from({ length: n }, (_, i) => pt(`P${i + 1}`, X0 + i, Y0, 100));
-    const h = page(many, ['round', ...many.map((o) => `obj:${o.id}`)]);
-    const c0 = h.project().options[0].round.center;
-    await h.runner.run('MOVE', ['D', '10,20']);
-    assert.ok(h.sent.every((ops) => ops.length <= OPS_PER_CHANGE), `${n}: at most 60 parts in a change`);
-    const withCentre = h.sent.filter((ops) => ops.some((o) => o.op === 'set'));
-    assert.equal(withCentre.length, 1, `${n}: the centre moves in one change`);
-    assert.deepEqual(withCentre[0].filter((o) => o.op === 'set').map((o) => o.path), ['center.x', 'center.y']);
-    assert.equal(withCentre[0], h.sent.at(-1), `${n}: the roundabout moves in the last change`);
-    assert.deepEqual(h.project().options[0].round.center, { x: c0.x + 10, y: c0.y + 20 });
-    assert.ok(objectsOf(h.project()).every((o, i) => o.at.x === X0 + i + 10 && o.at.y === Y0 + 20), `${n}: every object moved`);
-    assert.equal(h.sent.length, { 58: 1, 59: 2, 60: 2, 119: 3, 130: 3 }[n], `${n}: as few changes as the limits allow`);
-  }
-  // One step back (U takes the last change) leaves a whole roundabout: the centre back by 10 and 20 together, never half.
-  const many = Array.from({ length: 59 }, (_, i) => pt(`P${i + 1}`, X0 + i, Y0, 100));
-  const h = page(many, ['round', ...many.map((o) => `obj:${o.id}`)]);
-  const before = h.project();
-  await h.runner.run('MOVE', ['D', '10,20']);
-  assert.deepEqual(h.sent.map((ops) => ops.length), [59, 2]);
-  const afterOneUndo = applyOps(before, h.sent[0]);
-  assert.deepEqual(afterOneUndo.options[0].round.center, before.options[0].round.center);
+test('TEXT asks height, rotation and its lines; MTEXT and TEXTEDIT use the small window', async () => {
+  const answers = [{ text: 'R = 120 ft\nsecond line', height: 6 }, { text: 'R = 130 ft', height: 6 }, { text: '', height: 6 }];
+  const seen = [];
+  const p = await commandPage({ dialogs: { textEditor: async (q) => { seen.push(q); return answers.shift(); } } });
+  await p.type('DT');
+  assert.equal(p.asks(), 'Specify start point of text:');
+  await p.type('10,10');
+  assert.equal(p.asks(), 'Specify height <4.0000>:');
+  await p.type('5');
+  assert.equal(p.asks(), 'Specify rotation angle of text <0>:');
+  await p.type('30', 'Right of way', 'second', '');
+  assert.deepEqual([last(p).text, last(p).height, last(p).rotation, last(p).at.x], ['Right of way\nsecond', 5, 30, 10]);
+  await p.type('MT 0,100 #50,50');
+  assert.deepEqual([last(p).text, last(p).height, last(p).at.y], ['R = 120 ft\nsecond line', 6, 94], 'its top left corner is the window\'s');
+  const id = last(p).id;
+  await p.type('ED');
+  await p.on(`obj:${id}`, 1, 95);
+  assert.equal(p.object(id).text, 'R = 130 ft');
+  assert.equal(seen[1].text, 'R = 120 ft\nsecond line');
+  p.app.select([`obj:${id}`]);
+  await p.type('ED');
+  assert.match(p.said('error'), /cannot be empty/);
+  assert.equal(p.object(id).text, 'R = 130 ft');
 });
 
-test('LEVEL Every and ERASE on four 5,000 point surfaces: each change fits the one row the server keeps it in', async () => {
-  // The skeptic's case (2 Dec 2026): four full surfaces selected, LEVEL E 100; all four in one change are about 3.6 MB.
-  const surf = (k) => {
-    const points = [];
-    for (let j = 0; j < 70; j++) for (let i = 0; i < 71 && points.length < 5000; i++) points.push({ x: X0 + 400 + k * 800 + i * 10, y: Y0 + j * 10, z: Math.round((100 + (i % 7) * 0.37 + j * 0.013) * 1000) / 1000 });
-    return { id: `S${k + 1}`, kind: 'surface', name: `G${k}`, points, interval: 1 };
-  };
-  const four = [0, 1, 2, 3].map(surf);
-  const all = four.flatMap((s) => everyPointOps(op, s, 100));
-  const whole = { ...sampleProject(), objects: four };
-  assert.ok(storedBytes(whole, all) > ROW_MAX, 'as one change it is too large to keep');
+test('POINT: description, then elevation, one after another; each is one step for U', async () => {
+  const p = await commandPage();
+  await p.type('PO');
+  assert.equal(p.asks(), 'Please specify a location for the new point:');
+  await p.type('0,0');
+  assert.equal(p.asks(), 'Enter a point description <.>:');
+  await p.type('EP');
+  assert.equal(p.asks(), 'Specify a point elevation <.>:');
+  await p.type('101.25');
+  await p.type('10,0');
+  assert.equal(p.asks(), 'Enter a point description <EP>:');
+  await p.type('');
+  assert.equal(p.asks(), 'Specify a point elevation <101.25>:');
+  await p.type('.');
+  await p.at(20, 0, 99.5);
+  await p.type('BC EP');
+  assert.equal(p.asks(), 'Specify a point elevation <99.50>:', 'a snapped elevation is offered');
+  await p.type('');
+  await p.esc();
+  assert.deepEqual(p.objects().map((o) => [o.at.x, o.at.z, o.description || '']), [[0, 101.25, 'EP'], [10, null, 'EP'], [20, 99.5, 'BC EP']]);
+});
 
-  const h = page(four, four.map((s) => `obj:${s.id}`));
-  const start = h.project();
-  await h.runner.run('LEVEL', ['E', '100']);
-  assert.equal(h.sent.length, 4, 'one change per surface');
-  let at = start;
-  for (const ops of h.sent) {
-    const exact = storedBytes(at, ops);
-    assert.ok(exact <= ROW_MAX, `${exact} bytes fit one row`);
-    assert.ok(ops.reduce((t, o) => t + opBytes(at, o), 0) >= exact, 'the page\'s estimate is never below the bytes kept');
-    at = applyOps(at, ops);
-  }
-  assert.ok(objectsOf(h.project()).every((s) => s.points.every((p) => p.z === 100)));
+test('DIVIDE and MEASURE put points along a line, an arc or a curb', async () => {
+  const p = await commandPage({ objects: [make.line('L1', [[0, 0, 100], [100, 0, 110]]), make.circle('C1', 0, 200, 10)] });
+  await p.type('DIV');
+  assert.equal(p.asks(), 'Select object to divide:');
+  await p.on('obj:L1', 10, 0);
+  assert.equal(p.asks(), 'Enter the number of segments:');
+  await p.type('4');
+  assert.deepEqual(p.objects().filter((o) => o.kind === 'point').map((o) => [o.at.x, o.at.z]), [[25, 102.5], [50, 105], [75, 107.5]]);
+  await p.undo();
+  await p.type('DIV C1 4');
+  assert.equal(p.objects().filter((o) => o.kind === 'point').length, 4, 'a circle has one at each division');
+  await p.undo();
+  await p.type('ME');
+  await p.on('obj:L1', 90, 0);
+  assert.equal(p.asks(), 'Specify length of segment:');
+  await p.type('30');
+  assert.deepEqual(p.objects().filter((o) => o.kind === 'point').map((o) => o.at.x), [70, 40, 10], 'from the end nearest the pick');
+});
 
-  // ERASE of the four: what a removal keeps (the whole surface, to undo it) is counted too.
-  const e = page(four, four.map((s) => `obj:${s.id}`));
-  await e.runner.run('ERASE', []);
-  assert.ok(e.sent.length >= 2, `${e.sent.length} changes`);
-  at = { ...sampleProject(), objects: four };
-  for (const ops of e.sent) { assert.ok(storedBytes(at, ops) <= ROW_MAX); at = applyOps(at, ops); }
-  assert.equal(objectsOf(e.project()).length, 0);
+test('CREATESURFACE: from the points and lines picked, each place once; from a grid; a point with no elevation is left out', async () => {
+  const pts = [make.point('P1', 0, 0, 10), make.point('P2', 100, 0, 12), make.point('P3', 0, 100, 14), make.point('P4', 50, 50), make.line('L1', [[0, 0, 10], [100, 100, 16]])];
+  assert.deepEqual(levelPoints(pts), { points: [{ x: 0, y: 0, z: 10 }, { x: 100, y: 0, z: 12 }, { x: 0, y: 100, z: 14 }, { x: 100, y: 100, z: 16 }], noLevel: 1 });
+  const p = await commandPage({ objects: pts });
+  await p.type('SURF O');
+  assert.equal(p.asks(), 'Select objects:');
+  await p.type('ALL', '');
+  assert.equal(p.said('note'), '1 point has no elevation, so it was left out.');
+  assert.match(p.asks(), /^Specify contour interval </);
+  await p.type('2');
+  assert.deepEqual([last(p).kind, last(p).points.length, last(p).interval], ['surface', 4, 2]);
+  assert.equal(gridCount(200, 50), 25);
+  assert.equal(gridPoints({ x: 0, y: 0 }, 20, 10, 5).length, 9);
+  await p.type('SURF G 0,0 200 50 101.5 1');
+  assert.deepEqual([last(p).points.length, last(p).points[0].x, last(p).points[0].z], [25, -100, 101.5]);
+});
 
-  // Small ops still go 60 to a change, and a list of ops (a group) is never split.
-  const small = Array.from({ length: 130 }, (_, i) => ({ op: 'move_object', object: `P${i}`, dx: 1, dy: 0, dz: 0 }));
-  assert.deepEqual(changeParts(null, small).map((p) => p.length), [60, 60, 10]);
-  assert.deepEqual(changeParts(null, [...small.slice(0, 59), [small[59], small[60]], small[61]]).map((p) => p.length), [59, 3]);
-  assert.deepEqual(changeParts(null, []), []);
-  assert.ok(CHANGE_BYTES < ROW_MAX);
+test('EDITELEVATIONS and RAISELOWERFEATURES: one point, every point, one of many, up or down; arcs in a line stay arcs', async () => {
+  const p = await commandPage({ objects: [make.point('P1', 0, 0, 10), make.line('L1', [[0, 0, 1, 0.5], [10, 0, 2], [20, 0]])] });
+  assert.deepEqual(pointPaths(p.object('L1')), ['points.0', 'points.1', 'points.2']);
+  assert.deepEqual(everyPointOps(op, p.object('L1'), 7)[0].value[0], { x: 0, y: 0, z: 7, bulge: 0.5 });
+  await p.type('LEVEL P1', '');
+  assert.equal(p.asks(), 'Specify elevation of Point 1 or [None/Raise] <10.00>:');
+  await p.type('12.5');
+  assert.equal(p.object('P1').at.z, 12.5);
+  await p.type('EDITELEVATIONS P1', '', 'N');
+  assert.equal(p.object('P1').at.z, null);
+  await p.type('EDITELEVATIONS L1', '');
+  assert.equal(p.asks(), 'Edit elevations of Line 1 [Every point/one Point/Raise or lower] <Raise or lower>:');
+  await p.type('P 3 9');
+  assert.deepEqual(zs(p.object('L1')), [1, 2, 9]);
+  await p.type('RAISELOWERFEATURES L1', '');
+  assert.equal(p.asks(), 'Specify elevation difference <1.00>:');
+  await p.type('-0.5');
+  assert.deepEqual([zs(p.object('L1')), p.object('L1').points[0].bulge], [[0.5, 1.5, 8.5], 0.5]);
+  assert.equal(p.said('done'), 'Lowered Line 1 by 0.5 ft');
+  await p.type('EDITELEVATIONS L1', '', 'E 4');
+  assert.deepEqual([zs(p.object('L1')), p.object('L1').points[0].bulge], [[4, 4, 4], 0.5]);
 });

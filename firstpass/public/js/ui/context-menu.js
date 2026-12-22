@@ -12,8 +12,16 @@ export function tidy(items) {
   return items.filter((it, i) => !it.sep || (i > 0 && !items[i - 1].sep && items.slice(i + 1).some((x) => !x.sep)));
 }
 
+/** What a right click offers while PAN or ZOOM moves the view by hand. */
+const viewItems = (app) => [
+  { label: 'Exit', run: () => app.escape() }, { sep: true },
+  { label: 'Pan', run: () => app.runCommand('PAN') }, { label: 'Zoom', run: () => app.runCommand('ZOOM', ['']) }, { sep: true },
+  { label: 'Zoom Window', run: () => app.runCommand('ZOOM', ['W']) }, { label: 'Zoom Extents', run: () => app.runCommand('ZOOM', ['E']) }, { label: 'Zoom Previous', run: () => app.runCommand('ZOOM', ['P']) },
+];
+
 /** What a right click offers while a prompt waits. */
 function askingItems(app, spec) {
+  if (spec.view) return viewItems(app);
   const items = [{ label: 'Enter', run: () => app.runner.answer('') }, { label: 'Cancel', run: () => app.escape() }];
   const recent = app.runner.recent();
   if (recent.length) items.push({ label: 'Recent Input', sub: recent.map((r) => ({ label: r, run: () => app.runner.submit(r) })) });

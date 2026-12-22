@@ -92,6 +92,11 @@ export function wheelFactor(deltaY, deltaMode = 0) {
   return Math.exp(-clamp(px, -600, 600) * 0.00223);
 }
 
+/** The zoom factor of a drag up (or down) by dy px while ZOOM runs in real time: half the height of the view doubles it. */
+export function dragZoom(dy, height) {
+  return 2 ** (dy / Math.max(1, height / 2));
+}
+
 /** A trackpad pinch's zoom factor for one event (the wheel with Ctrl, in small pixel steps): the browser gives
  * deltaY as 100 times the log of the pinch's scale, so this follows the fingers. */
 export function pinchFactor(deltaY) {

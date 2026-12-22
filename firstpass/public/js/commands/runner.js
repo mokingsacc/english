@@ -14,6 +14,7 @@
 // A point prompt takes a click, a typed point (parser.js parsePoint), a distance alone (that far from the base point
 // towards the cursor), an object snap for the next pick (END, MID, CEN ...) and a transparent point word ('BD, a bearing
 // and a distance; point-words.js), which asks its own questions and hands its point to the prompt that waits.
+// A number prompt with whole: true takes a count (min to max); decimals says how its default is shown.
 // "Select objects:" (ctx.pickSet, pick-set.js) is a prompt of type 'set': clicks, windows and words add to the set or
 // take away from it until Enter. A single pick that needs its place (TRIM, FILLET) is ctx.entity; with fence: true a line
 // drawn across several objects answers it too. A point prompt with vector: true asks how far (a displacement): what she
@@ -49,7 +50,9 @@ export function createRunner({ commands, io, context = (c) => c }) {
   const recent = [];       // recent answers she typed, for the right-click menu
 
   function lineOf(spec) {
-    return formatPrompt({ text: spec.text, keywords: spec.keywords || [], def: spec.def ?? null, join: spec.join });
+    // As the CAD original shows a default: a length to four decimals, an angle as short as it is, a count whole.
+    const decimals = spec.decimals ?? (spec.angle ? 'trim' : spec.whole ? 0 : spec.type === 'point' ? 4 : 2);
+    return formatPrompt({ text: spec.text, keywords: spec.keywords || [], def: spec.def ?? null, join: spec.join, decimals });
   }
 
   /** The finder of a prompt that takes a name (an object, a leg, a set of them), else null. */
@@ -105,6 +108,7 @@ export function createRunner({ commands, io, context = (c) => c }) {
     if (spec.type === 'number') {
       const v = parseNumber(s);
       if (v === null) return { ok: false, error: spec.keywords && spec.keywords.length ? `Enter a number or one of the options in square brackets.` : 'Enter a number.' };
+      if (spec.whole && (!Number.isInteger(v) || v < spec.min || v > spec.max)) return { ok: false, error: `Requires an integer between ${spec.min} and ${spec.max}.` };
       if (spec.min !== undefined && (v < spec.min || v > spec.max)) return { ok: false, error: `Enter a number from ${spec.min} to ${spec.max}${spec.unit ? ` ${spec.unit}` : ''}.` };
       return { ok: true, value: v };
     }
@@ -241,7 +245,8 @@ export function createRunner({ commands, io, context = (c) => c }) {
       keyword: (spec) => ask({ ...spec, type: 'keyword' }),
       leg: (spec) => ask({ ...spec, type: 'leg' }),
       object: (spec) => ask({ ...spec, type: 'object' }),
-      set: (spec) => ask({ ...spec, type: 'set', hidden: SET_WORDS }),
+      /** "Select objects:", one answer at a time; commands ask through ctx.pickSet. */
+      askSet: (spec) => ask({ ...spec, type: 'set', hidden: SET_WORDS }),
       /** One object and where it was picked: { key, at: { x, y } | null, shift }, an option, or null for Enter. */
       entity: (spec) => ask({ ...spec, type: 'entity' }),
       /** An angle in degrees counterclockwise from east: typed, or the way from base to a point. An option or null as asked. */
@@ -289,7 +294,7 @@ export function createRunner({ commands, io, context = (c) => c }) {
     const host = running;
     io.echo(`${cmd.name}, while ${host.cmd.name} waits`, 'command');
     const refuse = () => Promise.reject(new Error(`${cmd.name} cannot ask a question while ${host.cmd.name} waits.`));
-    const ctx = context({ name: cmd.name, args: args.slice(), transparent: true, echo: (t, kind) => io.echo(t, kind), number: refuse, point: refuse, text: refuse, keyword: refuse, leg: refuse, object: refuse, set: refuse, entity: refuse, angle: refuse, distance: refuse, moreTyped: () => false, onEnd: (fn) => fn() });
+    const ctx = context({ name: cmd.name, args: args.slice(), transparent: true, echo: (t, kind) => io.echo(t, kind), number: refuse, point: refuse, text: refuse, keyword: refuse, leg: refuse, object: refuse, askSet: refuse, entity: refuse, angle: refuse, distance: refuse, moreTyped: () => false, onEnd: (fn) => fn() });
     try { await cmd.run(ctx); } catch (e) { io.echo(e && e.message ? e.message : String(e), 'error'); }
     if (running === host && waiting) {
       io.echo(`Resuming ${host.cmd.name} command.`, 'note');

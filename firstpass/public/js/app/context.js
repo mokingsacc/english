@@ -143,7 +143,7 @@ export function commandContext(app, base) {
       return op.addObject({ kind, ...(l ? { layer: l } : {}), ...fields });
     },
     /** The op that adds a copy of an object with other fields, on its layer; what it is used as goes with it. */
-    copies: (obj, fields = {}) => { const { id, name, ...rest } = obj; void id; void name; return op.addObject({ ...rest, ...fields }); },
+    copies: (obj, fields = {}) => { const { id, name, ...rest } = { ...obj, ...fields }; void id; void name; return op.addObject(rest); },
     /** The op that gives an object other fields. */
     puts: (obj, fields) => op.putObject(obj.id, { ...obj, ...fields }),
     /** Objects moved, turned, scaled or mirrored by a transform (engine/transform.js); copy: new ones, the old stay. */
@@ -177,7 +177,10 @@ export function commandContext(app, base) {
       scale: (f) => app.zoomBy(f),
       center: (p, height) => app.zoomCenter(p, height),
       previous: () => app.zoomPrevious(),
-      panMode: (on) => app.panMode(on),
+      /** Feet from the top of the view to its foot. */
+      height: () => app.viewHeight(),
+      panMode: (on) => app.panMode(on ? 'pan' : null),
+      zoomMode: (on) => app.panMode(on ? 'zoom' : null),
     },
   };
   return ctx;

@@ -13,7 +13,7 @@ export default {
   menu: { when: 'any', label: 'Add leg' },
   async run(ctx) {
     const round = ctx.round();
-    const v = await ctx.point({ text: 'Specify bearing of the new leg or pick a point', def: freeBearing(round.legs), allowNumber: true, base: round.center, band: 'bearing' });
+    const v = await ctx.point({ text: 'Specify bearing of the new leg or pick a point', def: freeBearing(round.legs), decimals: 'trim', allowNumber: true, base: round.center, band: 'bearing' });
     if (v === null) return;
     let b = typeof v === 'number' ? v : ctx.bearingTo(v);
     b = Math.round((((b % 360) + 360) % 360) * 2) / 2;

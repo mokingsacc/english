@@ -160,9 +160,8 @@ const copy = {
       if (to === 'Undo') { await ctx.undoLast(); made--; continue; }
       let steps;
       if (to === 'Array') {
-        const n = await ctx.number({ text: 'Enter number of items to array', min: 2, max: 2000 });
+        const n = await ctx.number({ text: 'Enter number of items to array', min: 2, max: 2000, whole: true });
         if (n === null) continue;
-        if (!Number.isInteger(n)) { ctx.echo('Requires an integer between 2 and 2000.', 'error'); continue; }
         let fit = false, second;
         const each = (p) => Array.from({ length: n - 1 }, (_, i) => (i + 1) / (fit ? n - 1 : 1)).map((k) => ({ dx: (p.x - base.x) * k, dy: (p.y - base.y) * k, dz: 0 }));
         const show = (p) => each(p).slice(0, 50).flatMap((s) => ctx.ghosts(list, () => moveBy(s.dx, s.dy))(p));
@@ -248,10 +247,10 @@ async function angleOf(ctx, text) {
 async function turnLegs(ctx, legs) {
   const id = ctx.option().id, one = legs.length === 1 ? legs[0] : null;
   const turned = (l, b) => ctx.op.set(id, `legs.${l.id}.bearing`, Math.round(((b % 360) + 360) % 360 * 100) / 100 % 360);
-  const v = one ? await ctx.point({ text: `Specify bearing of ${ctx.legWords(one)}`, keywords: ['Angle'], def: one.bearing, allowNumber: true, base: ctx.round().center, band: 'bearing' }) : 'Angle';
+  const v = one ? await ctx.point({ text: `Specify bearing of ${ctx.legWords(one)}`, keywords: ['Angle'], def: one.bearing, decimals: 'trim', allowNumber: true, base: ctx.round().center, band: 'bearing' }) : 'Angle';
   if (v === null) return;
   if (v !== 'Angle') { ctx.change([turned(one, typeof v === 'number' ? v : ctx.bearingTo(v))]); return; }
-  const a = await ctx.number({ text: 'Specify rotation angle, clockwise in degrees', def: 0 });
+  const a = await ctx.number({ text: 'Specify rotation angle, clockwise in degrees', def: 0, decimals: 'trim' });
   if (a) ctx.change(legs.map((l) => turned(l, l.bearing + a)));
 }
 

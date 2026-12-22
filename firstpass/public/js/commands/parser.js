@@ -88,17 +88,17 @@ export function parsePoint(input, base = null, { relative = false } = {}) {
   return out;
 }
 
-/** A default value as the prompt shows it: two decimals for numbers. */
-export function showDefault(v) {
+/** A default value as the prompt shows it: a number with so many decimals, or 'trim' for only the ones it has (four at most). */
+export function showDefault(v, decimals = 2) {
   if (v === null || v === undefined) return null;
-  if (typeof v === 'number') return v.toFixed(2);
+  if (typeof v === 'number') return decimals === 'trim' ? String(Math.round(v * 1e4) / 1e4) : v.toFixed(decimals);
   return String(v);
 }
 
 /** The prompt line: "Specify inscribed circle diameter <130.00>:" or "Enter an option [Extents/Window] <Extents>:". */
-export function formatPrompt({ text, keywords = [], def = null, join = ' or ' } = {}) {
+export function formatPrompt({ text, keywords = [], def = null, join = ' or ', decimals = 2 } = {}) {
   const opts = keywords.length ? `${join}[${keywords.join('/')}]` : '';
-  const d = showDefault(def);
+  const d = showDefault(def, decimals);
   return `${text}${opts}${d !== null ? ` <${d}>` : ''}:`;
 }
 

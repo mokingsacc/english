@@ -99,6 +99,7 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 
 - public/js/app/api.js: The only place the page talks to the server (CONTRACT.md has every route). The key comes from the link (#k=<key>),
 - public/js/app/context.js: What a command is handed (ctx): the runner's questions (commands/runner.js) with the page's own helpers added: the
+- public/js/app/core.js: The drawing as the commands and the panels see it: what is on screen and selected, the layers, what a window picks, the
 - public/js/app/eval-worker.js: The worker that runs evaluate off the page's main thread while a grip is dragged, so the drawing keeps up with the
 - public/js/app/evaluator.js: evaluate() with a small cache and a stopwatch: the same roundabout and rules give the same answer without working it
 - public/js/app/frame-meter.js: The frame meter (the idea of practice-hub's public/js/map/frame-meter.js): while she moves the drawing (a press, a
@@ -174,7 +175,7 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/commands/toolspace.js: TOOLSPACE (TS): shows or hides the Toolspace palette (Prospector and Settings) on the left.
 - public/js/commands/u.js: U: undoes the newest change (hers or Claude's), as one step. Ctrl+Z does the same.
 - public/js/commands/view3d.js: 3D (3DO, 3DORBIT): shows the drawing in three dimensions in the drawing area (ui/view3.js), the choice remembered on
-- public/js/commands/zoom.js: ZOOM (Z): a window picked in the drawing, a scale factor ("2x"), or the options Extents, Window, Object and Previous.
+- public/js/commands/zoom.js: ZOOM (Z): real time (the cursor becomes a glass, and dragging it up or down zooms), a window picked in the drawing, a
 - public/js/draw/camera.js: The drawing's camera: world (state plane feet, y north) to screen (CSS px, y down) and back, zoom about a point, pan,
 - public/js/draw/colors.js: The drawing's colors in one table, after the CAD color index habit on a dark model space: white curbs, gray edge
 - public/js/draw/hit.js: Hit testing against the true lines and arcs of the drawing (never against pixels): the distance from a point to a

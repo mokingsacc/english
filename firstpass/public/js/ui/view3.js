@@ -23,7 +23,7 @@
 //   const v3 = createView3Panel(app, viewportEl);  v3.show()  v3.hide()  v3.frame(F, { sketch, ghost })  v3.active()
 import { createView3, createCamera3, pick3, pointUnder, levelPoint, levelChange, gripSetsShown, promptPoint, levelsIn, VIEWS, VSCALES, NOTES } from '../draw3d/index.js';
 import { createScene3Feeder } from '../app/view3-scene.js';
-import { wheelFactor, pinchFactor } from '../draw/camera.js';
+import { wheelFactor, pinchFactor, dragZoom } from '../draw/camera.js';
 import { prefs } from '../app/prefs.js';
 import { percentiles } from '../app/evaluator.js';
 import { objKey, objIdOf } from '../app/selection.js';
@@ -151,8 +151,9 @@ export function createView3Panel(app, host) {
     if (scaleSel.value !== String(camera.vscale)) scaleSel.value = String(camera.vscale);
     if (homeOf !== scene && !gripOf()) homeFrom(scene);   // the drawing grew or shrank: the camera stays
     if (wanted) { const w = wanted; wanted = null; if (w === 'fit') camera.fit(scene.bounds); else camera.view(w, scene.bounds); saveSoon(); }
-    const hand = app.viewport.spaceHeld() || app.viewport.state().panMode;
-    if (canvas.classList.contains('hand') !== hand) canvas.classList.toggle('hand', hand);
+    const mode = app.viewport.spaceHeld() ? 'pan' : app.viewport.state().panMode;
+    canvas.classList.toggle('hand', mode === 'pan');
+    canvas.classList.toggle('glass', mode === 'zoom');
     if (gripOf()) scene.marks.hover = -1;
     view.draw(scene, camera);
     stats.frames++;
@@ -339,7 +340,7 @@ export function createView3Panel(app, host) {
     if (drag && drag.mode === 'grip' && !drag.held) { commitGrip(); return; }
     if (app.viewport.spaceHeld() || app.viewport.state().panMode) {
       if (app.viewport.spaceHeld()) app.viewport.spaceUsed();
-      drag = { mode: 'pan', last: p };
+      drag = { mode: !app.viewport.spaceHeld() && app.viewport.state().panMode === 'zoom' ? 'zoom' : 'pan', last: p };
       try { canvas.setPointerCapture(e.pointerId); } catch { /* up */ }
       return;
     }
@@ -358,6 +359,7 @@ export function createView3Panel(app, host) {
     if (drag.mode === 'left' && Math.hypot(p.x - drag.start.x, p.y - drag.start.y) > MOVE_PX) drag.mode = 'orbit';
     if (drag.mode === 'orbit') { camera.orbit(p.x - drag.last.x, p.y - drag.last.y); saveSoon(); }
     else if (drag.mode === 'pan') { camera.pan(p.x - drag.last.x, p.y - drag.last.y); saveSoon(); }
+    else if (drag.mode === 'zoom') { camera.zoomAt(camera.w / 2, camera.h / 2, dragZoom(drag.last.y - p.y, camera.h)); saveSoon(); }
     else if (drag.mode === 'grip') moveGrip(p, e.altKey);
     if (drag) drag.last = p;
     app.request('view');

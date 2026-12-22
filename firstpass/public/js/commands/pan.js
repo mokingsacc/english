@@ -8,7 +8,7 @@ export default {
   async run(ctx) {
     ctx.view.panMode(true);
     try {
-      await ctx.text({ text: 'Press Esc or Enter to exit, or right-click to display shortcut menu' });
+      await ctx.text({ text: 'Press ESC or ENTER to exit, or right-click to display shortcut menu', view: true });
     } finally {
       ctx.view.panMode(false);
     }

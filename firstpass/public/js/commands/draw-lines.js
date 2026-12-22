@@ -301,7 +301,7 @@ const rectang = {
     for (;;) {
       a = await ctx.point({ text: 'Specify first corner point', keywords: ['Elevation'] });
       if (a !== 'Elevation') break;
-      const v = await ctx.number({ text: 'Specify the elevation for rectangles', def: z ?? 0, ...FT });
+      const v = await ctx.number({ text: 'Specify the elevation for rectangles', def: z ?? 0, decimals: 4, ...FT });
       if (v !== null) z = r3(v);
     }
     if (!isPt(a)) return;
@@ -322,7 +322,7 @@ const rectang = {
         continue;
       }
       if (v === 'Area') {
-        const area = await ctx.number({ text: 'Enter area of rectangle in square feet', def: 100, min: 0.01, max: 1e10 });
+        const area = await ctx.number({ text: 'Enter area of rectangle in square feet', def: 100, decimals: 4, min: 0.01, max: 1e10 });
         if (area === null) continue;
         const by = await ctx.keyword({ text: 'Calculate rectangle dimensions based on', join: ' ', keywords: ['Length', 'Width'], def: 'Length' });
         if (by === null) continue;
@@ -345,9 +345,8 @@ const polygon = {
   description: 'Draws a closed shape of equal sides about a center, or from one of its edges.',
   ribbon: [{ tab: 'home', panel: 'Draw', label: 'Polygon', icon: 'polygon' }],
   async run(ctx) {
-    const n = await ctx.number({ text: 'Enter number of sides', def: sides, min: 3, max: 1024 });
+    const n = await ctx.number({ text: 'Enter number of sides', def: sides, min: 3, max: 1024, whole: true });
     if (n === null) return;
-    if (!Number.isInteger(n)) { ctx.echo('Requires an integer between 3 and 1024.', 'error'); return; }
     sides = n;
     const turn = (2 * Math.PI) / n;
     const c = await ctx.point({ text: 'Specify center of polygon', keywords: ['Edge'] });

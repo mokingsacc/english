@@ -56,7 +56,7 @@ export async function pickSet(ctx, { text = 'Select objects', legs = null, allow
   const steps = [];
   ctx.onEnd(() => ctx.clearPicked());
   for (;;) {
-    const v = await ctx.set({ text: removing ? 'Remove objects' : text, find: ctx.findPick, window });
+    const v = await ctx.askSet({ text: removing ? 'Remove objects' : text, find: ctx.findPick, window });
     if (v === null) break;
     let add = null, take = false, region = null;
     if (v === 'Undo') {

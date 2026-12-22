@@ -20,7 +20,7 @@
 // never select; hit boxes are larger for a finger; a cancelled touch puts a grip back.
 import { nearest } from '../draw/hit.js';
 import { boxRegion, lassoRegion } from '../draw/region.js';
-import { wheelFactor, pinchFactor } from '../draw/camera.js';
+import { wheelFactor, pinchFactor, dragZoom } from '../draw/camera.js';
 import { GRIP } from '../draw/colors.js';
 import { indexOf, legIdOf, pickable, segmentsIn } from '../app/model-index.js';
 import { prefs } from '../app/prefs.js';
@@ -67,7 +67,7 @@ export const polarStep = () => { const s = prefs.get('polar.step', 90); return P
 export function createViewport(app, canvas) {
   const cam = app.camera;
   const roundDrag = createRoundDrag(app);
-  const st = { cursor: null, hover: null, hoverGrip: null, hotGrip: null, band: null, panMode: false };
+  const st = { cursor: null, hover: null, hoverGrip: null, hotGrip: null, band: null, panMode: null };
   let drag = null;        // { kind: 'pan' | 'window' | 'lasso' | 'fence' | 'grip' | 'objgrip', ... }
   let once = null;        // an object snap typed for the next pick only (END, MID, NON ...)
   let lastMiddle = 0;
@@ -120,9 +120,10 @@ export function createViewport(app, canvas) {
     if (!asks && !moving) return { p: w, snap: null, track: null, exact: false };
     const t = app.store.get().toggles;
     const base = asks ? spec.base || null : drag.g0;
+    const free = asks && (spec.free || spec.band === 'window' || spec.band === 'crossing');   // a window's far corner is held to no line
     const modes = once ? (once === 'none' ? [] : [once]) : t.osnap ? app.snapModes() : [];
     const snap = modes.length ? findSnap({ x: w.x, y: w.y, R: SNAP_PX / cam.k, modes, base, items: snapItems(drag && drag.kind === 'objgrip' ? drag.obj : null) }) : null;
-    const got = aim({ w, k: cam.k, base: asks && spec.free ? null : base, toggles: t, polarStep: polarStep(), spacing: snapSpacing(), snap });
+    const got = aim({ w, k: cam.k, base: free ? null : base, toggles: t, polarStep: polarStep(), spacing: snapSpacing(), snap });
     return { p: got.p, snap, track: got.track, exact: !!snap || !!got.track || t.snap };
   }
 
@@ -162,7 +163,13 @@ export function createViewport(app, canvas) {
 
   function move(e) {
     const { sx, sy } = local(e);
-    if (drag && drag.kind === 'pan') { point(sx, sy); cam.panBy(sx - drag.sx, sy - drag.sy); drag.sx = sx; drag.sy = sy; app.request('view'); return; }
+    if (drag && drag.kind === 'pan') {
+      point(sx, sy);
+      if (drag.zoom) cam.zoomAt(cam.w / 2, cam.h / 2, dragZoom(drag.sy - sy, cam.h)); else cam.panBy(sx - drag.sx, sy - drag.sy);
+      drag.sx = sx; drag.sy = sy;
+      app.request('view');
+      return;
+    }
     const w = cam.toWorld(sx, sy);
     const { p, snap, track, exact } = held(sx, sy);
     st.cursor = { sx, sy, x: p.x, y: p.y, visible: true, snap, track, name: snap ? snapLabel(snap.kind) : '' };
@@ -201,6 +208,12 @@ export function createViewport(app, canvas) {
 
   const lassoWords = () => app.cmdPrompt(`${drag.crossing ? 'Crossing' : 'Window'} Lasso  Press Spacebar to cycle options`);
 
+  /** The hand of a pan, or the glass of a real-time zoom, over the drawing. */
+  function hands() {
+    canvas.classList.toggle('hand', st.panMode === 'pan' || space.held);
+    canvas.classList.toggle('glass', st.panMode === 'zoom' && !space.held);
+  }
+
   /** The cursor put where it is on screen, holding to nothing. */
   function point(sx, sy) { st.cursor = { ...cam.toWorld(sx, sy), sx, sy, visible: true, snap: null, track: null, name: '' }; }
 
@@ -232,7 +245,7 @@ export function createViewport(app, canvas) {
     }
     if (e.button !== 0) return;
     if (space.held && !windowing()) { space.used = true; drag = { kind: 'pan', sx, sy, resume: drag }; capture(e.pointerId); return; }
-    if (st.panMode) { drag = { kind: 'pan', sx, sy, resume: drag }; capture(e.pointerId); return; }
+    if (st.panMode) { drag = { kind: 'pan', zoom: st.panMode === 'zoom', sx, sy, resume: drag }; capture(e.pointerId); return; }
     if (gripDrag() && !drag.held) { commitDrag(); return; }
     if (drag && drag.kind === 'window') { finish(boxOf(drag.w0, w), sx < cam.sx(drag.w0.x), e.shiftKey); return; }
     if (drag && drag.kind === 'fence') { fenced([drag.w0, w], drag.shift || e.shiftKey); return; }
@@ -547,7 +560,8 @@ export function createViewport(app, canvas) {
       if (windowing() && !(spec && (drag.kind === 'fence' ? spec.fence : spec.type === 'set')) && (spec || drag.kind === 'fence')) { drag = null; st.band = null; }
       if (!drag) refresh();
     },
-    panMode(on) { st.panMode = on; canvas.classList.toggle('hand', on || space.held); app.request('cursor'); },
+    /** A left drag pans ('pan', PAN) or zooms ('zoom', ZOOM's real time) until it is called with null. */
+    panMode(mode) { st.panMode = mode; hands(); app.request('cursor'); },
     /** How the cursor is drawn: a hand, the crosshair alone (a point is asked for), the pick box alone, or both. */
     cursorMode() {
       const spec = waiting();
@@ -559,13 +573,13 @@ export function createViewport(app, canvas) {
     spaceDown() {
       space.held = true;
       space.used = false;
-      if (drag && drag.kind === 'lasso') { drag.crossing = !drag.crossing; space.used = true; lassoWords(); if (st.band) st.band = { ...st.band, crossing: drag.crossing }; } else canvas.classList.add('hand');
+      if (drag && drag.kind === 'lasso') { drag.crossing = !drag.crossing; space.used = true; lassoWords(); if (st.band) st.band = { ...st.band, crossing: drag.crossing }; } else hands();
       app.request('cursor');
     },
     spaceUp() {
       const used = space.used;
       space.held = false; space.used = false;
-      canvas.classList.toggle('hand', st.panMode);
+      hands();
       app.request('cursor');
       return used;
     },

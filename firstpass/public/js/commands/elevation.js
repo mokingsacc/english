@@ -72,9 +72,8 @@ const edit = {
       return;
     }
     // One point of the one object, by its number as Properties shows it.
-    const n = await ctx.number({ text: `Enter point number (1 to ${paths.length})`, def: 1, min: 1, max: paths.length });
+    const n = await ctx.number({ text: `Enter point number (1 to ${paths.length})`, def: 1, min: 1, max: paths.length, whole: true });
     if (n === null) return;
-    if (!Number.isInteger(n)) { ctx.echo('Enter a whole number.', 'error'); return; }
     const p = getPath(single, paths[n - 1]), now = p && fin(p.z) ? p.z : null;
     const needs = kindOf(single).kind === 'surface';
     const v = await ctx.number({ text: `Specify elevation of point ${n}`, keywords: needs ? [] : ['None'], def: now === null ? (needs ? 0 : 'None') : now, ...SPEC });
