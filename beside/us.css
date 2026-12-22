@@ -58,6 +58,7 @@ body[data-tab=home] .shell .tabpill{background:var(--g);box-shadow:var(--g-line)
 .hs-wall svg{color:var(--heart)}
 .hs-wall b{font-weight:700;font-variant-numeric:tabular-nums}
 :is(.ready,.plain):not(.in) .hs-wall{opacity:1}
+:not(.ready):not(.in) > .hs .hs-over{visibility:hidden}
 .in .hs-wall{visibility:hidden}
 .hs-wall.bump svg{animation:beat .6s var(--ease)}
 .hs-wall.bump b{animation:beat .6s .06s var(--ease)}

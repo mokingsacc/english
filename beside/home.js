@@ -43,12 +43,17 @@
   // The front page's house: small, so it is there almost at once; until then, the picture of it from last time.
   async function front() {
     still(); top();
-    try { await Promise.all([js('vendor/three.r128.min.js'), js('house3d.js?v=3')]); D = window.BesideHouse.make(E.front, eyes(() => D, { onHeart: landed })); } catch (e) { console.warn('Beside: the house stays flat.', e); return picture(); }
+    try { await Promise.all([js('vendor/three.r128.min.js'), js('house3d.js?v=3')]); D = window.BesideHouse.make(E.front, eyes(() => D, { onHeart: landed })); } catch (e) { if (navigator.onLine === false || /\.js\b/.test(String(e && e.message))) return againSoon(); console.warn('Beside: the house stays flat.', e); return picture(); }
+    clearTimeout(soonT); soonT = soon = 0; E.root.classList.remove('plain');
     E.front.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (!D) return; if (inn && (H === D || lostD > 1)) { leave(true); O.place(); } try { D.stop(); } catch (q) { /* gone */ } if (H === D) H = null; D = null; if (++lostD > 2) return picture(); E.root.classList.remove('ready'); E.front = fresh(E.front); setTimeout(back, 900); });
     const d = D, back = () => (document.visibilityState === 'visible' ? front() : document.addEventListener('visibilitychange', back, { once: true })); setTimeout(() => { if (D === d) lostD = 0; }, 60000);
     H = H || D; size(true); D.front(!inn, inset); feed(D); if (H === D) { stand(); H.settle(); } runs(); requestAnimationFrame(() => requestAnimationFrame(() => E.root.classList.add('ready'))); if (wanted) { want(false); enter(); }
     fonts().then(() => { if (D) { D.redo(); setTimeout(keepStill, 2500); } }); setTimeout(welcome, 1300); setTimeout(ahead, 1800); pics();
   }
+  // Its code didn't arrive: the picture of it stands in, with the counts over the walls, and it is asked for again.
+  let soon = 0, soonT = 0;
+  function againSoon() { E.root.classList.add('plain'); size(true); walls(); clearTimeout(soonT); soonT = setTimeout(front, Math.min(60000, 5000 * 2 ** soon++)); if (wanted) { want(false); O.note('The house is still on its way. Try again in a moment.'); } }
+  addEventListener('online', () => { if (soonT && !D && !flat) { soon = 0; clearTimeout(soonT); front(); } });
   const fresh = (old) => { const c = old.cloneNode(false); old.replaceWith(c); pointer(c); return c; };
   // The picture that stands in for it while it opens: how it looked last time, or the one that comes with the page.
   const STILL = 'beside.still';
@@ -136,7 +141,7 @@
   function size(force) {
     if (!E.stage) return; const r = E.stage.getBoundingClientRect(); if (r.width < 40) return; const w = Math.round(r.width), h1 = Math.round(r.height), hd = E.head.getBoundingClientRect(), dk = E.dock.getBoundingClientRect(), typing = document.documentElement.classList.contains('kb-up');
     if (!inn && !typing && hd.height) { const by = dk.left - r.left > w * .4; inset = { t: Math.round(E.head.firstChild.getBoundingClientRect().bottom - r.top + 42), b: by ? 10 : Math.round(r.bottom - dk.top + 6), l: 6, r: by ? Math.round(r.right - dk.left + 6) : 6 }; const fw = w - 6 - inset.r, fh = h1 - inset.t - inset.b, at = E.at ? [E.at[0] - r.left, E.at[1] - r.top, E.at[2], E.at[3]] : [6 + fw * .0175, inset.t + fh * .015, fw * .965, fh * .97]; ['left', 'top', 'width', 'height'].forEach((k, i) => { E.still.style[k] = at[i] + 'px'; });
-      if (flat) { const k = Math.min(at[2] / 900, at[3] / 696); for (const [w, x] of [['mo', -225], ['semal', 225]]) { const e = E.wall[w].el, y = 8 + .35 * (225 - e.offsetWidth / 2 / k) - 348; e.style.transform = 'translate(' + Math.round(at[0] + at[2] / 2 + x * k) + 'px,' + Math.round(at[1] + at[3] / 2 + y * k - 6) + 'px) translate(-50%,-100%)'; } } }
+      if (!D) { const k = Math.min(at[2] / 900, at[3] / 696); for (const [w, x] of [['mo', -225], ['semal', 225]]) { const e = E.wall[w].el, y = 8 + .35 * (225 - e.offsetWidth / 2 / k) - 348; e.style.transform = 'translate(' + Math.round(at[0] + at[2] / 2 + x * k) + 'px,' + Math.round(at[1] + at[3] / 2 + y * k - 6) + 'px) translate(-50%,-100%)'; } } }
     const s1 = [w, h1, inn, JSON.stringify(inset)].join(); if (!force && s1 === sized) return; sized = s1; if (D && !typing) { D.size(w, h1); if (!inn) D.front(true, inset); } if (F && H === F) F.size(w, h1);
   }
   function show(v) { on = v; if (!v) { if (wanted) want(false); if (inn) leave(true); quietBubbles(); if (O && O.busy() && F && F.tier === 's') { clearTimeout(dropT); drop(); } /* a phone needs its memory for the call */ } runs(); if (v && H) { size(); stand(); all(); } music(); }
@@ -194,9 +199,17 @@
   // On opening, their last unread words wait over their head.
   function waiting() { if (!on || !H || waiting.done || !U.loaded) return; waiting.done = true; const n = U.unread(), r = [...U.rows].reverse().find((q) => q.role === them && q.m && !q.del && q.m.t !== 'h' && q.m.t !== 'c'); if (n && r && !T.isShown()) speak(them, (n > 1 ? n + ' messages. ' : '') + T.gist(r).slice(0, 110), 0); }
   function put(el, x, y) { const W = E.stage.clientWidth, w = el.offsetWidth / 2 + 8; el.style.transform = 'translate(' + Math.round(Math.max(w, Math.min(W - w, x))) + 'px,' + Math.round(Math.max(96, y)) + 'px) translate(-50%,-100%)'; }
+  // Two of them over two heads close together: side by side, each on its own person's side, or one above the other when there is no room.
+  let mineL = true;
+  function apart([a, b]) {
+    const W = E.stage.clientWidth, wa = a[0].offsetWidth, wb = b[0].offsetWidth, tall = Math.max(a[0].offsetHeight, b[0].offsetHeight) + 5; if (Math.abs(a[1] - b[1]) >= (wa + wb) / 2 + 6 || Math.abs(a[2] - b[2]) >= tall) return;
+    if (wa + wb + 22 > W) { a[2] = Math.max(96 + tall, a[2], b[2]); b[2] = a[2] - tall; return; }
+    if (Math.abs(a[1] - b[1]) > 6) mineL = a[1] < b[1]; const [l, r, wl, wr] = mineL ? [a, b, wa, wb] : [b, a, wb, wa], m = Math.max(wl + 11, Math.min(W - wr - 11, (l[1] + r[1]) / 2)); l[1] = m - 3 - wl / 2; r[1] = m + 3 + wr / 2; l[2] = r[2] = Math.min(l[2], r[2]);
+  }
   function labels() {
-    if (!H || !on) return; for (const w in says) { if (Date.now() > says[w].until) { hush(w); continue; } put(says[w].el, ...H.at(w)); }
-    for (const role of [me, them]) { const w = whoOf(role), s = E['st_' + role]; if (s) { s.hidden = !!says[w]; if (!says[w]) put(s, ...H.at(w)); } }
+    if (!H || !on) return; const up = []; for (const w in says) if (Date.now() > says[w].until) hush(w);
+    for (const role of [me, them]) { const w = whoOf(role), s = E['st_' + role], el = says[w] ? says[w].el : s; if (s) s.hidden = !!says[w]; if (el) up.push([el, ...H.at(w)]); }
+    if (up.length === 2) apart(up); for (const l of up) put(...l);
     if (!H.flat) { for (const t of tagEls) put(t.el, ...H.spot(t.id)); if (!inn) { const wide = Math.max(E.wall.mo.el.offsetWidth, E.wall.semal.el.offsetWidth) / 2; for (const w of ['mo', 'semal']) { const at = (k) => (w === 'mo' ? H.point(-.35, H.top + .1, k) : H.point(k, H.top + .1, -.35)), u = innerWidth < 700 ? 8.7 : 10.4, [a, b] = at(u), [c, d] = at(u - 2); E.wall[w].el.style.transform = 'translate(' + Math.round(a) + 'px,' + Math.round(b + (d - b) / Math.abs(c - a) * wide - 6) + 'px) translate(-50%,-100%)'; } } return; } // just clear of the wall's sloping edge
     let l = 0, q = 0; const W = E.stage.clientWidth, top = innerWidth < 700 ? 132 : 150; for (const t of tagEls) { const [x, y, d] = H.spot(t.id), off = x < 0 || x > W, side = off ? (x < 0 ? 'l' : 'r') : '', hide = H.filming() || (off && !t.hot) || (!off && d > 7.5); if (t.side !== side + hide) { t.side = side + hide; t.el.className = 'hs-tag' + (t.hot ? ' hot' : '') + (side ? ' ' + side : ''); t.el.style.visibility = hide ? 'hidden' : ''; } if (hide) continue; if (off) t.el.style.transform = 'translate(' + (x < 0 ? 10 : W - 10) + 'px,' + (top + 44 * (x < 0 ? l++ : q++)) + 'px)' + (x < 0 ? '' : ' translateX(-100%)'); else put(t.el, x, y); }
   }
@@ -218,10 +231,10 @@
     if (!E.title) return; const r = (hs || early()).rooms.find((x) => x.who === whoOf(them)), nm = their(), here = U.here[them] > 0 && !U.cut;
     if (U.cut) { E.title.textContent = 'No connection'; E.sub.textContent = 'What you write is kept, and goes when it’s back.'; E.root.classList.remove('here'); return; } if (!r) { E.title.textContent = nm; return; }
     E.title.textContent = nm + (here ? ' is here' : r.late ? ' is asleep' : ' is awake'); const s = U.get('status:' + them), st = s && s.until > U.now() ? s.x : '';
-    E.sub.replaceChildren(r.clock, h('span', { class: 'at' }, ' in ' + r.place), r.wx ? ', ' + r.wx : '', st && !here ? '. ' + st : ''); E.ring.lastChild.textContent = 'Ring'; E.ring.setAttribute('aria-label', 'Ring ' + nm); E.say.placeholder = 'Say something to ' + nm; E.root.classList.toggle('here', here);
+    E.sub.replaceChildren(r.clock, h('span', { class: 'at' }, ' in ' + r.place), r.wx ? ', ' + r.wx : '', st && (!here || flat) ? '. ' + st : ''); E.ring.lastChild.textContent = 'Ring'; E.ring.setAttribute('aria-label', 'Ring ' + nm); E.say.placeholder = 'Say something to ' + nm; E.root.classList.toggle('here', here);
   }
   const told = new WeakMap(), of = (h1) => { let t = told.get(h1); if (!t) told.set(h1, t = { board: '', sky: '', frame: ['', '', ''] }); return t; };
-  function board(x) { hs = x; top(); if (flat) return; walls(); if (H) { boardOn(H); if (!U.here[them]) theirs(U.pose[them]); } }
+  function board(x) { hs = x; top(); walls(); if (H) { boardOn(H); if (!U.here[them]) theirs(U.pose[them]); } }
   function boardOn(h1) {
     if (!hs) return; const m = hs.month, R = Object.fromEntries(hs.rooms.map((r) => [r.who, r])), sig = JSON.stringify([m, hs.todos, hs.countdown, (hs.hearts || []).map((q) => q.id)]), t = of(h1);
     if (sig !== t.board) { t.board = sig; h1.calendar({ ...m, first: m.first }); h1.todos(hs.todos.slice().reverse(), hs.todos.length - 4); h1.chain(hs.countdown && !hs.countdown.past ? (hs.countdown.today ? 1 : hs.countdown.days) : null); h1.hearts(hs.hearts || []); }
@@ -304,7 +317,7 @@
     const row = (icon, a, b, fn) => h('button', { type: 'button', class: 'rowbtn', onclick: () => { closeSheet(); fn(); } }, ico(icon, 22), h('span', {}, a), b && h('span', { class: 'rv' }, b), ico('chev', 18));
     const flip = (icon, a, on1, fn) => h('label', { class: 'rowbtn' }, ico(icon, 22), h('span', {}, a), h('input', { type: 'checkbox', class: 'sw', role: 'switch', checked: on1, onchange: fn }));
     const DOES = [['hug', 'Hug'], ['wave', 'Wave'], ['five', 'High five'], ['dance', 'Dance'], ['sofa', 'Sit'], ['bed', 'Sleep']];
-    put2('Everything here', [h('div', { class: 'ush-does', role: 'group', 'aria-label': 'Do something together' }, DOES.map(([k, l]) => h('button', { type: 'button', onclick: () => { closeSheet(); setTimeout(() => act(k), 220); } }, pic(k, 64), h('span', {}, l)))),
+    put2('Everything here', [h('div', { class: 'ush-does', role: 'group', 'aria-label': 'Do something together' }, DOES.filter(([k]) => !flat || /^(hug|wave|five)$/.test(k)).map(([k, l]) => h('button', { type: 'button', onclick: () => { closeSheet(); setTimeout(() => act(k), 220); } }, pic(k, 64), h('span', {}, l)))),
       h('div', { class: 'ush-tiles' }, Object.keys(TILE).map(tile)),
       h('div', { class: 'rows group' }, row('smile', 'What are you up to?', up1 && up1.until > U.now() ? up1.x : '', status), row('bell', 'Ask ' + their() + ' to come in', '', nudge),
         h('details', { class: 'ush-more' }, h('summary', { class: 'rowbtn' }, ico('spark', 22), h('span', {}, 'Lights and sounds'), ico('chev', 18)), flip('spark', 'Fairy lights', f ? f.on : true, () => open('fairy')), strong() ? flip('fire', 'The fire', lit('fire'), () => open('fire')) : null, O.ios || !strong() ? null : flip('speaker', 'Sounds inside', get('beside.air') !== '0', () => { set('beside.air', get('beside.air') === '0' ? '1' : '0'); air(); }), !strong() ? null : flip('house', 'Simpler house inside', simple(), () => { const v = !simple(); if (inn) leave(); lost = 0; set(MODE, v ? 'lite' : ''); set(TRY, '0'); if (v) drop(); O.note(v ? 'Step inside now opens the simpler house.' : 'Step inside now opens the full flat.'); ahead.on = false; ahead(); })),
