@@ -1711,6 +1711,7 @@
   /* The page is at least as tall as the window (94 px above it, 24 px under it), so Say it always stands at the bottom */
   #boardMount.bb-tabs{min-height:calc(100dvh - 118px - env(safe-area-inset-bottom))}
   #boardMount.bb-tabs > .bb-talk{bottom:calc(24px + env(safe-area-inset-bottom))}
+  #boardMount.bb-tabs > .bb-talk::before{bottom:calc(-24px - env(safe-area-inset-bottom))}
   #boardMount.bb-plans-empty{display:flex;flex-direction:column}
   #boardMount.bb-plans-empty > .bb-talk{margin-top:auto}
   /* Hearts: the newest note and the button on the left, the week and the notes on the right */

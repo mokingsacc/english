@@ -542,7 +542,7 @@
       four(cells) { for (let i = 0; i < 42; i++) { const c = cells ? cells[i] : 0; discs[i].visible = !!c && c !== '.'; if (discs[i].visible) discs[i].material = c === 'h' ? gold : red; } dirty = 2; },
       // I walk: to a point, or to a thing (then onArrive says which)
       walk(x, z) { go(me(), x, z); if (o.onPose) o.onPose(poseNow()); },
-      visit(id, then) { const s = SPOTS[id]; if (id === 'sofa') { sit(me()); return; } if (id === 'bed') { sleep(me()); return; } go(me(), s.at[0], s.at[1], then, s.at[2]); if (o.onPose) o.onPose(poseNow()); },
+      visit(id, then) { const s = SPOTS[id]; if (id === 'sofa' || id === 'bed') { (id === 'bed' ? sleep : sit)(me()); if (o.onPose) o.onPose({ ...poseNow(), a: id }); /* told on setting off, so both screens show the walk at once */ return; } go(me(), s.at[0], s.at[1], then, s.at[2]); if (o.onPose) o.onPose(poseNow()); },
       stand() { up(me()); close(); tellPose(); },
       keys(k) { const P = me(); if (k && !P.key) { up(P); P.path = null; close(); } const had = !!P.key; P.key = k ? turn(k) : null; if (had !== !!k || k) tellPose(); },
       // the other one moved: on their own screen, or before this page opened (now)
