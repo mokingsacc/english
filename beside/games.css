@@ -190,7 +190,7 @@ body.play-open .stage.watch::before{content:"";position:fixed;inset:0;background
 @container gm (max-height:470px) and (max-aspect-ratio:11/10){.gm-p{min-height:42px;padding:2px 12px 2px 3px}.gm-face{width:34px;height:34px}.gm-game{gap:7px}.gm-foot{min-height:44px}}
 
 /* ───────── a sheet of paper over a board ───────── */
-.gm-lay{position:absolute;inset:0;z-index:8;display:grid;place-items:center;padding:8px 14px;background:color-mix(in srgb,var(--surface) 66%,transparent);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);animation:fade .18s}
+.gm-lay{position:absolute;inset:0;z-index:8;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center;padding:8px 14px;background:color-mix(in srgb,var(--surface) 66%,transparent);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);animation:fade .18s}
 .gm-lay-in{width:min(320px,100%);max-height:100%;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;align-items:center;gap:8px;padding:14px;border-radius:32px;background:var(--surface);box-shadow:var(--e2),inset 0 0 0 1px var(--line);text-align:center;animation:gm-up .3s var(--ease)}
 @keyframes gm-up{from{transform:translateY(18px) scale(.95)}}
 .gm-lay-in h3{font:var(--title);margin-top:2px}
