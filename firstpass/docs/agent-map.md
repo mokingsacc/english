@@ -123,6 +123,7 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/app/ops.js: The page's side of the change ops (docs/design.md, Server; the server's own copy is src/worker/store/ops.js): builders
 - public/js/app/prefs.js: Remembered settings on this browser only (palette sizes, which palettes are open, display layers, toggles): a small
 - public/js/app/round-drag.js: Dragging one of the roundabout's own grips (app/grips/): the hand's place becomes one or two parameters, the draft of
+- public/js/app/round3.js: The roundabout as a solid thing in the 3D view: its finished surface (result.grading, engine/roundabout/graded.js) in
 - public/js/app/sample.js: The first-run sample project, used when the page has no key or no server: the server's own sample (a rural four-way
 - public/js/app/search-worker.js: The worker behind Find a Design (engine/search.js): it is started for one search and answers as it goes.
 - public/js/app/selection.js: What she has selected, as keys every view shares: 'round' (the roundabout on screen), 'leg:<id>' (one of its legs) and
@@ -220,6 +221,7 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/engine/checks/view-angle.js: View angle: how far to the left a driver at the yield line has to turn to see the cars coming from the next leg upstream
 - public/js/engine/crs.js: State plane coordinates for California: latitude and longitude to and from the California Coordinate System of 1983
 - public/js/engine/curves.js: Arcs of drawn objects: a polyline's bulged segments, arcs and circles, as plain numbers. Shared by the kinds
+- public/js/engine/cut-hole.js: A hole cut in a surface (engine/tin.js) along a closed line, as the 3D view needs it: the ground with the finished
 - public/js/engine/edit.js: The geometry behind the editing commands and the object snaps: where lines and arcs cross, the nearest and the
 - public/js/engine/evaluate.js: evaluate(roundabout, rules, { objects, trucks, grading }) -> { ok, problems, geometry, movements, legs, rightOfWay, trucks, grading,
 - public/js/engine/export/dxf.js: DXF export: an evaluate() result as an ASCII DXF drawing, version R2000 (AC1015), to open in her CAD program.

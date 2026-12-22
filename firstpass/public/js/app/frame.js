@@ -40,8 +40,8 @@ export function createFrames(app) {
     if (result.ok) lastGood.set(option.id, result);
     const shown = result.ok ? result : lastGood.get(option.id) || null;
     // The surface takes longer than the rest: until the new one is there, the last one stands, marked as out of date.
-    if (shown && shown.grading) lastGrading.set(option.id, shown.grading);
-    const D = (shown && shown.grading) || lastGrading.get(option.id) || null, grading = D ? { D, stale: !(shown && shown.grading) } : null;
+    if (shown && shown.grading) lastGrading.set(option.id, shown);
+    const of = lastGrading.get(option.id) || null, grading = of ? { D: of.grading, stale: of !== shown, of } : null;
     // Grips show while nothing else is going on: a running command takes the clicks, as in the CAD original.
     const withGrips = !(app.runner && app.runner.running()) && !st.preview;
     const layers = app.layerView();
@@ -68,7 +68,7 @@ export function createFrames(app) {
     const focus = focusOf(st, F.shown);
     // The photo is not in this key: the layers keep it in its own bitmap and paint it again when it changes.
     // Truck turns show while their layer is on, and while their check is the one chosen.
-    const turns = F.layers.partOn('truck') || F.layers.partOn('truckBody') || (focus && st.focusCheck.id === 'truck-turns') ? shownTurns(F.shown, st.turns) : [];
+    const turns = F.turns = F.layers.partOn('truck') || F.layers.partOn('truckBody') || (focus && st.focusCheck.id === 'truck-turns') ? shownTurns(F.shown, st.turns) : [];
     const limits = linesOf(st.project).filter((o) => o.use === 'right_of_way' && F.layers.shows(o));
     const key = [turns.map(turnKey).join(','), st.display.photo, F.layers.key, st.toggles.grid, st.focusCheck && st.focusCheck.id, F.dim,
       st.selection.join(','),   // the selection's grips are kept clear of the speed labels

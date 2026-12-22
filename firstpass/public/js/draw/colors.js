@@ -28,6 +28,7 @@ export const LAYERS = {
   fgText:     { label: 'Finished elevations and grades', color: '#a8f0ff', halo: 'rgba(16,20,26,0.85)' },
   fgLine:     { label: 'Lines of the finished surface', color: '#9f9fff', width: 1 },
   fgFace:     { label: 'Triangles of the finished surface', color: 'rgba(160,170,184,0.45)', width: 1 },
+  ridge:      { label: 'Tops of curbs', color: '#e6e9ec', width: 1 },
   landtake:   { label: 'Land take', color: '#ff00ff', width: 1, dash: [12, 6], fill: 'rgba(255,0,255,0.05)' },
   sightEntering:    { label: 'Sight triangle, entering', color: '#b08cff', width: 1, fill: 'rgba(176,140,255,0.13)' },
   sightCirculating: { label: 'Sight triangle, circulating', color: '#ffb35c', width: 1, fill: 'rgba(255,179,92,0.13)' },
@@ -51,6 +52,12 @@ export const LAYERS = {
   contourLabel: { label: 'Contour elevations', color: '#f3c891', halo: 'rgba(16,20,26,0.88)' },
   sketch:     { label: 'What a command is drawing', color: '#ffffff', width: 1.2 },
   ghost:      { label: 'What a command is moving', width: 1.2, alpha: 0.75 },
+};
+
+// What the finished surface is made of, as the 3D view colors it (app/round3.js): asphalt, concrete, colored concrete for
+// the truck apron, grass on the islands and behind the curb, and the side slopes, bare in a cut and green in a fill.
+export const MATERIALS = {
+  road: '#5a6068', curb: '#c9ccd0', apron: '#a8705a', island: '#6f9a58', splitter: '#a4a8ad', berm: '#86a06a', cut: '#b08d62', fill: '#7d9b60',
 };
 
 // Each design vehicle's own color, so two trucks drawn through the same turn can be told apart.

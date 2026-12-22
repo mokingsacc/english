@@ -41,6 +41,12 @@ export function contourStep(interval, lowest, highest) {
   }
 }
 
+/** A surface's contour lines at every multiple of a step, each fifth one marked as a major one. */
+export function contourLines(mesh, every) {
+  const major = every * 5;
+  return contours(mesh, every).map((c) => ({ ...c, major: Math.abs(c.z / major - Math.round(c.z / major)) < 1e-9 }));
+}
+
 const kind = {
   kind: 'surface',
   title: 'Surface',
@@ -86,8 +92,7 @@ const kind = {
     const mesh = triangulate(obj.points);
     const s = surfaceMeasures(mesh);
     const every = contourStep(obj.interval, s.lowest, s.highest);
-    const major = every * 5;
-    const lines = contours(mesh, every).map((c) => ({ ...c, major: Math.abs(c.z / major - Math.round(c.z / major)) < 1e-9 }));
+    const lines = contourLines(mesh, every);
     const paths = boundary(mesh).map((loop) => ({ pts: loop.map((i) => ({ x: mesh.pts[i].x, y: mesh.pts[i].y, z: mesh.pts[i].z })), closed: true, tag: 'boundary' }));
     return { paths, points: [], mesh, contours: lines, interval: every };
   },

@@ -5,13 +5,15 @@
 // state plane feet near 6.6 million keep their inches in 32-bit floats. Build it again only when the drawing or the
 // selection changes; a camera move reuses it. Hover and hot grips are scene.marks, set by the page without a rebuild.
 //
-//   const scene = buildScene3([{ id, kind, shape, selected, color?, grips?, outline? }], { drapes: [{ pts, tag, id?, color? }], ground?, span?, grid? })
+//   const scene = buildScene3([{ id, kind, shape, selected, color?, tint?, grips?, outline?, edges? }], { drapes: [{ pts, tag, id?, color? }], ground?, span?, grid? })
 //   scene.surf {pos, nrm, col, idx}  scene.lines.<group> {seg, col, wid, n}  scene.points  scene.grips  scene.labels
 //   scene.pick (what pick3.js reads)  scene.bounds (true feet, for camera fit)  scene.origin  scene.span (tint levels)
 // A level that is null (on a path, a point or a grip) is the ground under it: opts.ground there, else the highest surface
 // there, else opts.base (0 when not given). scene.levelAt(x, y) answers that level, the one such a thing is drawn at.
 // A new line group is one name in LINE_GROUPS (drawn in that order) and its colors below. color, when given, is what an
-// item's lines and points (or a drape) are drawn in: its layer's. A text is one label at its place, its lines joined.
+// item's lines and points (or a drape) are drawn in: its layer's; tint, when given, is the one color of its surface, in
+// place of the level tint, and its levels then have no part in what the tint runs between. A text is one label at its
+// place, its lines joined.
 // A mesh's triangles may be a flat list of point indices, three per triangle (as engine/tin.js gives them), or a list of
 // [i, j, k] triples.
 
@@ -217,7 +219,8 @@ export function gripSetsShown(scene, camera) {
 /**
  * Builds the scene. items: [{ id, kind, shape, selected, grips?, outline? }] where shape is the kind's shape(obj) and
  * grips the kind's grips(obj) ([{ path, x, y, z }]; without it a selected object gets a grip on every point of its
- * shape); outline: false leaves out a selected mesh's outer edge (a piece of a surface, drawn beside the rest of it).
+ * shape); outline: false leaves out a selected mesh's outer edge (a piece of a surface, drawn beside the rest of it);
+ * edges: false leaves out the edges of its triangles.
  * opts.drapes: [{ pts: [{x, y}], tag, id?, closed?, selected? }] lines laid on the ground (the roundabout's curbs);
  * opts.ground(x, y): the level there or null (by default the highest surface among the items); opts.drapeStep: ft
  * between draped points; opts.span: { lo, hi } the levels the tint runs between (by default the items' own lowest and
@@ -248,7 +251,7 @@ export function buildScene3(items, opts = {}) {
     if (fin(z)) { if (z < B.z0) B.z0 = z; if (z > B.z1) B.z1 = z; }
   };
   let zmin = Infinity, zmax = -Infinity;
-  for (const { m } of meshes) for (const p of m.pts) if (p && fin(p.z)) { grow(p.x, p.y, p.z); if (p.z < zmin) zmin = p.z; if (p.z > zmax) zmax = p.z; }
+  for (const { it, m } of meshes) for (const p of m.pts) if (p && fin(p.z)) { grow(p.x, p.y, p.z); if (it.tint) continue; if (p.z < zmin) zmin = p.z; if (p.z > zmax) zmax = p.z; }
   for (const it of list) {
     for (const path of it.shape.paths || []) for (const p of (path && path.pts) || []) if (p) grow(p.x, p.y, zAt(p));
     for (const p of it.shape.points || []) if (p) grow(p.x, p.y, zAt(p));
@@ -274,11 +277,13 @@ export function buildScene3(items, opts = {}) {
   const eC = rgba(COLORS3.edge);
   for (const { it, m } of meshes) {
     const n = m.pts.length, first = vo, firstIdx = io, s = it.selected ? SEL_TINT : 0, outline = s && it.outline !== false;
+    const own = it.tint ? rgba(it.tint) : null;
+    if (own) { tint[0] = own[0]; tint[1] = own[1]; tint[2] = own[2]; }
     for (let i = 0; i < n; i++) {
-      const p = m.pts[i] || {}, z = fin(p.z) ? p.z : zmin;
+      const p = m.pts[i] || {}, z = fin(p.z) ? p.z : fin(zmin) ? zmin : base;
       const k = (vo + i) * 3;
       pos[k] = (p.x || 0) - origin.x; pos[k + 1] = (p.y || 0) - origin.y; pos[k + 2] = z - origin.z;
-      levelInto(span ? (z - zmin) / span : 0.5, tint);
+      if (!own) levelInto(span ? (z - zmin) / span : 0.5, tint);
       const q = (vo + i) * 4;
       col[q] = tint[0] + (selC[0] - tint[0]) * s; col[q + 1] = tint[1] + (selC[1] - tint[1]) * s; col[q + 2] = tint[2] + (selC[2] - tint[2]) * s; col[q + 3] = 255;
     }
@@ -311,12 +316,13 @@ export function buildScene3(items, opts = {}) {
     }
     // Triangle edges, each once (the wire view and an optional faint overlay); when selected, the outline: the edges
     // that only one triangle has. Each edge is listed under its lower corner, so a corner's few edges are counted alone.
+    const edged = it.edges !== false;
     const startAt = new Int32Array(n + 1);
     for (let k = 0; k < nt * 3; k++) startAt[Math.floor(keys[k] / n) + 1]++;
     for (let i = 0; i < n; i++) startAt[i + 1] += startAt[i];
     const fillAt = startAt.slice(0, n), other = new Int32Array(nt * 3);
     for (let k = 0; k < nt * 3; k++) { const i = Math.floor(keys[k] / n); other[fillAt[i]++] = keys[k] - i * n; }
-    for (let i = 0; i < n; i++) {
+    if (edged || outline) for (let i = 0; i < n; i++) {
       const lo = startAt[i], hi = startAt[i + 1];
       for (let q = lo + 1; q < hi; q++) { const v = other[q]; let r = q - 1; while (r >= lo && other[r] > v) { other[r + 1] = other[r]; r--; } other[r + 1] = v; }
       for (let q = lo; q < hi;) {
@@ -325,7 +331,7 @@ export function buildScene3(items, opts = {}) {
         while (q + count < hi && other[q + count] === j) count++;
         q += count;
         const a = (vo + i) * 3, b = (vo + j) * 3;
-        lines.edges.push(pos[a], pos[a + 1], pos[a + 2], pos[b], pos[b + 1], pos[b + 2], eC, WIDTHS.edge);
+        if (edged) lines.edges.push(pos[a], pos[a + 1], pos[a + 2], pos[b], pos[b + 1], pos[b + 2], eC, WIDTHS.edge);
         if (outline && count === 1) lines.sel.push(pos[a], pos[a + 1], pos[a + 2], pos[b], pos[b + 1], pos[b + 2], selC, WIDTHS.sel);
       }
     }

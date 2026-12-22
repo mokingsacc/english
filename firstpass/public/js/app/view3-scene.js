@@ -1,8 +1,10 @@
 // The 3D view's scene for the page (docs/design.md Phase 2, "5. Page, 3D view"): what the drawing holds, handed to
 // draw3d/scene3.js buildScene3 in the form it takes. Every object from the shape cache (app/shapes.js), with its kind's
-// shape, the selection and its grips; the roundabout on screen as lines draped on the highest surface under them
-// (engine/tin.js sampler), each line keyed 'round' or 'leg:<id>' (app/model-index.js) so a click on it selects as in the
-// plan view; the line a command is drawing. Pure (no DOM): tests/page/view3-scene.test.mjs.
+// shape, the selection and its grips; the roundabout on screen as its finished surface (app/round3.js), set in the ground
+// with the ground it takes the place of cut away, and its lines on it, each keyed 'round' or 'leg:<id>'
+// (app/model-index.js) so a click on it selects as in the plan view; the line a command is drawing. Pure (no DOM):
+// tests/page/view3-scene.test.mjs. Until its surface is worked out (or while a new one is) the roundabout's lines lie on
+// the highest surface under them (engine/tin.js sampler), or it stays as it was.
 // Off every surface, the roundabout (and a point or line with no level) lies at the level of the nearest point on a
 // surface's outer edge, so a leg runs on flat from where the ground ends; with no surface at all, at the lowest level in
 // the drawing, or 0 when nothing has a level. (Level 0 off the ground, as first designed, drew curbs 1,480 ft tall at a
@@ -18,10 +20,14 @@
 // (draw/layer-view.js), as in the plan view.
 //
 //   const feeder = createScene3Feeder(shapes);
-//   feeder.build({ project, selection, draft, result, display, layers, sketch, ghost }) -> scene (scene.extra as above)
+//   feeder.build({ project, selection, draft, result, grading, turns, drive, display, layers, sketch, ghost }) -> scene
+//     (scene.extra as above); grading: { D: result.grading, stale, of: the result it was worked out for } as app/frame.js
+//     keeps it; turns: the truck turns on show; drive: { turn, d }, the turn being driven and how far along it is, in ft
 //   feeder.stats  { builds, extras, lastBuildMs, lastExtraMs }
 import { buildScene3 } from '../draw3d/scene3.js';
-import { sampler, boundary } from '../engine/tin.js';
+import { sampler } from '../engine/tin.js';
+import { roundItems, truckItems, truckBody, roadLevel, holedShape, meshEdges, edgeSampler } from './round3.js';
+import { turnKey } from '../engine/roundabout/turn-shapes.js';
 import { objectsOf, pathInfo, shapeOf, gripsOf } from '../engine/objects.js';
 import { layerOf } from '../engine/layers.js';
 import { layerView } from '../draw/layer-view.js';
@@ -109,71 +115,6 @@ export function groundOf(entries, shapes) {
       edge = edgeSampler(all);
     }
     return edge(x, y);
-  };
-}
-
-/** A mesh's outer edges (engine/tin.js boundary) as segments, six numbers each: ax, ay, az, bx, by, bz. */
-export function meshEdges(mesh) {
-  const out = [];
-  let loops = [];
-  try { loops = boundary(mesh); } catch { loops = []; }
-  for (const loop of loops) {
-    for (let i = 0; i < loop.length; i++) {
-      const a = mesh.pts[loop[i]], b = mesh.pts[loop[(i + 1) % loop.length]];
-      if (a && b && fin(a.x) && fin(a.y) && fin(a.z) && fin(b.x) && fin(b.y) && fin(b.z)) out.push(a.x, a.y, a.z, b.x, b.y, b.z);
-    }
-  }
-  return Float64Array.from(out);
-}
-
-/**
- * (x, y) => the level of the nearest point (in plan) on any of the segments (six numbers each, as meshEdges gives them),
- * found along the segment between its two levels; null when there are none. The segments sit in a grid of buckets about
- * the square root of their count a side, searched ring by ring outward from the point, so a look-up reads a few.
- */
-export function edgeSampler(segs) {
-  const n = segs && segs.length ? Math.floor(segs.length / 6) : 0;
-  if (!n) return () => null;
-  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (let k = 0; k < n * 6; k += 6) {
-    x0 = Math.min(x0, segs[k], segs[k + 3]); x1 = Math.max(x1, segs[k], segs[k + 3]);
-    y0 = Math.min(y0, segs[k + 1], segs[k + 4]); y1 = Math.max(y1, segs[k + 1], segs[k + 4]);
-  }
-  const side = Math.max(1, Math.min(64, Math.round(Math.sqrt(n))));
-  const cw = Math.max(1e-6, (x1 - x0) / side), ch = Math.max(1e-6, (y1 - y0) / side), m = Math.min(cw, ch);
-  const ci = (v) => Math.min(side - 1, Math.max(0, Math.floor((v - x0) / cw)));
-  const cj = (v) => Math.min(side - 1, Math.max(0, Math.floor((v - y0) / ch)));
-  const cells = Array.from({ length: side * side }, () => []);
-  for (let s = 0; s < n; s++) {
-    const k = s * 6;
-    const i0 = ci(Math.min(segs[k], segs[k + 3])), i1 = ci(Math.max(segs[k], segs[k + 3]));
-    const j0 = cj(Math.min(segs[k + 1], segs[k + 4])), j1 = cj(Math.max(segs[k + 1], segs[k + 4]));
-    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) cells[j * side + i].push(s);
-  }
-  return (x, y) => {
-    if (!fin(x) || !fin(y)) return null;
-    const qi = ci(x), qj = cj(y);
-    const out = Math.hypot(Math.max(0, x0 - x, x - x1), Math.max(0, y0 - y, y - y1));
-    let best = Infinity, z = null;
-    const visit = (i, j) => {
-      if (i < 0 || j < 0 || i >= side || j >= side) return;
-      for (const s of cells[j * side + i]) {
-        const k = s * 6, ax = segs[k], ay = segs[k + 1], dx = segs[k + 3] - ax, dy = segs[k + 4] - ay, l2 = dx * dx + dy * dy;
-        const t = l2 > 0 ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2)) : 0;
-        const d = Math.hypot(ax + dx * t - x, ay + dy * t - y);
-        if (d < best) { best = d; z = segs[k + 2] + (segs[k + 5] - segs[k + 2]) * t; }
-      }
-    };
-    for (let r = 0; r <= side; r++) {
-      if (r === 0) visit(qi, qj);
-      else {
-        for (let i = qi - r; i <= qi + r; i++) { visit(i, qj - r); visit(i, qj + r); }
-        for (let j = qj - r + 1; j <= qj + r - 1; j++) { visit(qi - r, j); visit(qi + r, j); }
-      }
-      // Every cell further out is at least this far away.
-      if (best <= Math.max(out, r * m)) break;
-    }
-    return z;
   };
 }
 
@@ -295,29 +236,31 @@ export function createScene3Feeder(shapes) {
   const stats = { builds: 0, extras: 0, lastBuildMs: 0, lastExtraMs: 0 };
   let mainKey = '', main = null, split = null, extraKey = '', extra = null;
 
-  function build({ project, selection = [], draft = null, result = null, display = {}, layers = layerView(project), sketch = null, ghost = null } = {}) {
+  function build({ project, selection = [], draft = null, result: now3 = null, grading = null, turns = [], drive = null, display = {}, layers = layerView(project), sketch = null, ghost = null } = {}) {
     const all = shapes.entries(objectsOf(project)), entries = all.filter((e) => layers.shows(e.obj));
     const colorOf = (obj) => layers.style(layerOf(obj)).color;
     const selIds = new Set(selectedObjectIds(selection));
     const byId = new Map(entries.map((e) => [e.id, e]));
     const d = draft && byId.has(draft.id) ? draft : null;
     const contoursOn = display.contours !== false;
-    const key = [shapes.version, selection.join(','), idOf(result), contoursOn, layers.key, d ? `${d.id}|${d.path}|${idOf(d.base)}` : ''].join('|');
+    // While a new surface is worked out the roundabout stays whole, as it last was, its lines with it.
+    const D = now3 && grading ? grading.D : null, result = D && grading.stale && grading.of ? grading.of : now3;
+    const key = [shapes.version, selection.join(','), idOf(result), idOf(D), turns.map(turnKey).join(), contoursOn, layers.key, d ? `${d.id}|${d.path}|${idOf(d.base)}` : ''].join('|');
     if (key !== mainKey || !main) {
       const t0 = now();
       mainKey = key;
       split = null;
       // The ground is every surface's, its layer on or off: turning a layer off moves nothing.
-      const ground = groundOf(all, shapes);
-      const base = baseLevel(all);
-      const items = [];
+      const under = groundOf(all, shapes), base = baseLevel(all), lift = D && !D.placed ? base : 0;
+      const road = D ? roadLevel(D, lift) : null, ground = road ? (x, y) => { const z = road(x, y); return z === null && under ? under(x, y) : z; } : under;
+      const items = [], holed = (e, s3) => (D && D.placed && D.ground && D.ground.id === e.id && e.shape.mesh ? holedShape(e, s3, D, contoursOn) : s3);
       for (const e of entries) {
         const selected = selIds.has(e.id);
-        const s3 = shapes.memo(e, contoursOn ? 'shape3' : 'shape3:flat', (x) => shape3(x, contoursOn));
+        const s3 = holed(e, shapes.memo(e, contoursOn ? 'shape3' : 'shape3:flat', (x) => shape3(x, contoursOn)));
         if (d && d.id === e.id) {
           // The object being dragged: a surface without the triangles round the point; any other kind not at all.
           const base = shapes.entry(d.base) || e;
-          const b3 = shapes.memo(base, contoursOn ? 'shape3' : 'shape3:flat', (x) => shape3(x, contoursOn));
+          const b3 = holed(base, shapes.memo(base, contoursOn ? 'shape3' : 'shape3:flat', (x) => shape3(x, contoursOn)));
           const info = pathInfo(d.base, d.path);
           const v = info.ok && Number.isInteger(info.index) ? info.index : -1;
           if (b3.mesh && v >= 0 && v < b3.mesh.pts.length) {
@@ -328,7 +271,10 @@ export function createScene3Feeder(shapes) {
         }
         items.push({ id: e.id, kind: e.kind, shape: s3, selected, color: colorOf(e.obj), grips: selected ? e.grips : null });
       }
-      main = buildScene3(items, { drapes: roundDrapes(result, layers, selection), ground, base });
+      if (D) items.push(...roundItems(D, { layers, selected: selection.includes('round'), contoursOn, lift }));
+      const trucks = truckItems(turns, { layers, level: (x, y) => { const z = ground ? ground(x, y) : null; return fin(z) ? z : base; } });
+      items.push(...trucks.items);
+      main = buildScene3(items, { drapes: [...roundDrapes(result, layers, selection), ...trucks.drapes], ground, base });
       main.groundAt = ground;
       extraKey = ''; extra = null;
       stats.builds++;
@@ -364,7 +310,7 @@ export function createScene3Feeder(shapes) {
       const items = (ghost || []).map((g) => ({ id: null, kind: g.obj.kind, shape: shape3(g, false), selected: false, color: colorOf(g.obj) }));
       if (sketch) items.push({ id: null, kind: 'sketch', shape: { ...EMPTY_SHAPE(), paths: [{ pts: sketch.pts, closed: !!sketch.closed, tag: 'sketch' }] }, selected: false });
       main.extra = buildScene3(items, { span: main.span, ground: main.groundAt, base: main.base, drapeStep: main.drapeStep, grid: false });
-    }
+    } else if (drive) main.extra = buildScene3(truckBody(drive.turn, drive.d, main.levelAt), { span: main.span, ground: main.groundAt, base: main.base, drapeStep: main.drapeStep, grid: false });
     return main;
   }
 

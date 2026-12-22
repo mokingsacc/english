@@ -141,11 +141,11 @@ export function createView3Panel(app, host) {
   function saveSoon() { clearTimeout(saveTimer); saveTimer = setTimeout(saveCamera, 400); }
 
   /** One frame (app/frame.js calls it in place of the plan view's drawing while the 3D view is on). */
-  function frame(F, { sketch = null, ghost = null } = {}) {
+  function frame(F, { sketch = null, ghost = null, driving = null } = {}) {
     if (!on || !view || !F) return;
     const st = F.st;
     const t0 = performance.now();
-    scene = feeder.build({ project: st.project, selection: st.selection, draft: st.objectDraft, result: F.shown, display: st.display, layers: F.layers, sketch, ghost });
+    scene = feeder.build({ project: st.project, selection: st.selection, draft: st.objectDraft, result: F.shown, grading: F.grading, turns: F.turns || [], drive: driving, display: st.display, layers: F.layers, sketch, ghost });
     view.size(camera);
     placeCamera(scene, F);
     if (scaleSel.value !== String(camera.vscale)) scaleSel.value = String(camera.vscale);
