@@ -503,7 +503,7 @@
   function talkPlace() {
     if (!US.on) return;
     const el = $('talkRoot'), T = window.BesideTalk, B = window.BesideHome, out = SHELL.includes(app.state), home = out && app.tab === 'home';
-    const dock = home && WIDE.matches && !B.isFlat() && B.side(), to = dock || $('tabTalk');
+    const dock = home && WIDE.matches && !B.isFlat() && !B.playing() && B.side(), to = dock || $('tabTalk');
     if (el.parentNode !== to) { T.show(false); to.append(el); }
     T.show(!!dock || (out && app.tab === 'talk'));
     B.show(home);
@@ -542,7 +542,7 @@
     const say = (m) => note(m, 'info'), busy = () => !SHELL.includes(app.state) || !!H.starting || !!G.joining;
     T.mount(root, { them: themName, who: whoThem, place: theirRoom, busy, note: say, sealed: () => !!(LK.lock && LK.lock.on), heart: quickHeart, call: homeRing, card: talkCard, unwrap: B.unwrap, gift: B.wrap, draw: B.draw, frame: B.hang, hearts: () => (window.BesideBoard ? window.BesideBoard.hearts() : []) });
     B.boot($('tabHome'), {
-      role: ringRole(), them: themName, note: say, flat: flatHome, ring: homeRing, heart: quickHeart, cal: () => calSheet(true), todo: () => todoSheet(true), count: () => boardSheet(true, 'count'), setup: () => setupSheet(true), busy, ios: IS_IOS || NATIVE(),
+      role: ringRole(), them: themName, note: say, flat: flatHome, ring: homeRing, heart: quickHeart, cal: () => calSheet(true), todo: () => todoSheet(true), count: () => boardSheet(true, 'count'), setup: () => setupSheet(true), place: talkPlace, busy, ios: IS_IOS || NATIVE(),
       talk: () => { if ($('talkRoot').closest('.hs-side')) T.focus(); else setTab('talk'); }, face: () => {}, sheetOpen: () => !!document.querySelector('.sheet:not([hidden])'),
     });
     ['rows', 'state', 'loaded', 'who', 'things'].forEach((ev) => U.on(ev, talkBadge));
