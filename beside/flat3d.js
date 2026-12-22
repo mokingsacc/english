@@ -195,7 +195,7 @@ void main(){ vec3 v = normalize(cameraPosition - vP), n = vec3(sign(v.x), 0., 0.
 
   // ---------- the stage ----------
   F.stage = (canvas, data, opt) => {
-    const phone = data.tier === 's', info = data.info, R = new T.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance', stencil: false, depth: false, preserveDrawingBuffer: !!opt.keep }), S = new T.Scene(), cam = new T.PerspectiveCamera(62, 1, .06, 140), st = { phone, R, S, cam, time: 0, W: 0, H: 0 };
+    const phone = data.tier === 's', info = data.info, R = new T.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance', stencil: false, depth: false, preserveDrawingBuffer: !!opt.keep }), S = new T.Scene(), cam = new T.PerspectiveCamera(62, 1, .06, 140), st = { phone, R, S, cam, time: 0, W: 0, H: 0 }; R.debug.checkShaderErrors = false; // asking for errors makes the page wait for every shader
     R.autoClear = false; R.outputColorSpace = T.LinearSRGBColorSpace; R.toneMapping = T.NoToneMapping; R.info.autoReset = false; S.matrixWorldAutoUpdate = true;
     const TAPS = phone ? 6 : 12, half = { type: T.HalfFloatType, depthBuffer: false, magFilter: T.LinearFilter, minFilter: T.LinearFilter };
     const env = new T.WebGLCubeRenderTarget(phone ? 128 : 256, { type: T.HalfFloatType, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter }), envCam = new T.Object3D(), AT = new T.Vector3(4.5, 1.5, 3.6);

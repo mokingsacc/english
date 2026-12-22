@@ -199,16 +199,16 @@ void main(){ vec2 p = vec2(q.x * 2. - 1., q.y); float t = uTime * 1.25, w = (fbm
     }
 
     // ---------- each moment ----------
-    let raf = 0, on = true, lastMs = 0, busyT = 0, laid = {}, seen = false, slow = 0, count = 0, sum = 0, level = 0, best = 0, tryT = 0; const wake = () => { busyT = clock + 4; };
-    const LEVELS = phone ? [[1.6, 1, 4], [1.35, 1, 4], [1.15, 1, 2], [1, 0, 2], [.8, 0, 0], [.65, 0, 0]] : [[2, 1, 4], [1.5, 1, 4], [1.25, 1, 4], [1, 1, 4], [1, 0, 2], [.8, 0, 0], [.62, 0, 0]];
-    function grade(n, keep) { level = clamp(n, 0, LEVELS.length - 1); const [r, m, s] = LEVELS[level]; Object.assign(st.quality, { ratio: r, mirror: !!m, samples: s }); if (st.W) st.size(st.W, st.H); count = sum = 0; if (keep) try { localStorage.setItem('beside.flat.level', String(level)); } catch (e) { /* private */ } }
-    { let k = phone ? 1 : 2; try { const s = localStorage.getItem('beside.flat.level'); if (s != null) k = +s; } catch (e) { /* private */ } if (!o.ratio) grade(k); best = level; }
+    let raf = 0, on = true, lastMs = 0, busyT = 0, laid = {}, seen = false, slow = 0, since = 0, level = 0, best = 0, tryT = 0; const gaps = [], wake = () => { busyT = clock + 4; };
+    const LEVELS = phone ? [[1.6, 1, 4], [1.35, 1, 4], [1.15, 1, 2], [1, 0, 2], [.9, 0, 2], [.75, 0, 2]] : [[2, 1, 4], [1.5, 1, 4], [1.25, 1, 4], [1, 1, 4], [1, 0, 2], [.8, 0, 0], [.62, 0, 0]];
+    function grade(n, keep) { level = clamp(n, 0, LEVELS.length - 1); const [r, m, s] = LEVELS[level]; Object.assign(st.quality, { ratio: r, mirror: !!m, samples: s }); if (st.W) st.size(st.W, st.H); gaps.length = 0; if (keep) try { localStorage.setItem('beside.flat.level2', String(level)); } catch (e) { /* private */ } }
+    { let k = phone ? 0 : 2; try { const s = localStorage.getItem('beside.flat.level2'); if (s != null) k = +s; } catch (e) { /* private */ } if (!o.ratio) grade(k); best = level; }
     // Drops a step when frames come slowly, and tries one better when they never do. Two steps down that change nothing
     // mean the frames are slow for another reason (a phone saving its battery draws 30 a second whatever is in them):
     // back to where it was, and it stays there.
     let was0 = null, held = false;
     function measure(ms) {
-      if (o.ratio || ms > 250 || last.t < 1) return; sum += ms; if (++count < 45) return; const a = sum / count; count = sum = 0;
+      if (o.ratio || ms > 250 || last.t < 1 || clock < since + 3) return; gaps.push(ms); if (gaps.length < 45) return; const a = gaps.sort((p, q) => p - q)[22]; gaps.length = 0; // the middle one: a picture arriving or a hiccup says nothing about the device
       if (a <= 25) was0 = null; else if (was0 && level - was0.level >= 2) { const b = was0; was0 = null; if (a > b.a * .92) { held = true; best = b.level; tryT = clock; return grade(b.level, true); } }
       if (a > (held ? 42 : 25) && level < LEVELS.length - 1) { if (!was0) was0 = { level, a }; best = Math.max(best, level + 1); grade(level + 1, true); tryT = clock; }
       else if (a < 17.6 && level > best && clock - tryT > 20) { tryT = clock; grade(level - 1, true); } else if (a < 17.2 && level > 0 && level === best && clock - tryT > 45 && !api.tried) { api.tried = true; best = level - 1; tryT = clock; grade(level - 1, true); }
@@ -235,7 +235,7 @@ void main(){ vec2 p = vec2(q.x * 2. - 1., q.y); float t = uTime * 1.25, w = (fbm
     function tick(ms) {
       raf = requestAnimationFrame(tick); if (!on || !st.W) return; const gap = ms - lastMs, idle = clock > busyT; if (idle && gap < (phone ? 48 : 30)) return; const slow = o.slow ? o.slow() : 0; if (gap < slow) return; lastMs = ms;
       let left = clamp(gap / 1000, .001, slow ? .6 : .05), dt = 0; do { dt = Math.min(.05, left); left -= dt; if (move(dt)) wake(); } while (left > .001); // behind a sheet it moves on just the same, in fewer pictures
-      if (!idle && !slow) measure(gap); else count = sum = 0; if (o.onFrame) o.onFrame(clock); paint2(slow ? Math.min(.6, gap / 1000) : dt);
+      if (!idle && !slow) measure(gap); else gaps.length = 0; if (o.onFrame) o.onFrame(clock); paint2(slow ? Math.min(.6, gap / 1000) : dt);
     }
 
     // ---------- what is tapped ----------
@@ -275,7 +275,7 @@ void main(){ vec2 p = vec2(q.x * 2. - 1., q.y); float t = uTime * 1.25, w = (fbm
       nudgeView(dx, dy, k) { const q = (k || .0042) / G.zoom; G.yaw = wrap(G.yaw - dx * q); G.pitch = clamp(G.pitch - dy * q, -1.32, 1.25); G.touched = clock; G.steer = 0; if (shot && Math.abs(dx) + Math.abs(dy) > 3) shot.until = Math.min(shot.until, clock); wake(); }, lean() {},
       zoom(k) { if (G.mode === 'back') { G.d = clamp(G.d / k, .9, 3.4); if (G.d <= .92 && k > 1) { G.d = 1.8; api.view('eyes'); } } else { G.zoom = clamp(G.zoom * k, .9, 2.4); if (G.zoom <= .91 && k < 1) { G.zoom = 1; G.d = 1.3; api.view('back'); } } wake(); return G.zoom; }, view(m) { if (m && m !== G.mode) { G.mode = m; if (m === 'back') G.pitch = clamp(G.pitch, -.42, .15); if (o.onView) o.onView(m); wake(); } return G.mode; }, mode: () => G.mode, filming: () => !!shot,
       intro() { if (calm) return; const P = me(); mid.set(P.x, 1.3, P.z); const a = G.yaw + PI, d = V(sin(a), .32, cos(a)).normalize(), k = reachOut(mid, d, 3.4); view.p.copy(mid).addScaledVector(d, Math.max(.8, k - .1)); LK.lookAt(view.p, V(P.x, 1.25, P.z), UP); view.q.setFromRotationMatrix(LK); view.f = view.f0 = 66; kind = 'eyes'; cut(2.6); },
-      lookAt() {}, run(v) { on = v; if (v) { lastMs = performance.now(); wake(); st.blink = true; } }, stop() { cancelAnimationFrame(raf); on = false; st.dispose(); }, frame() { paint2(.016); }, step(s) { for (let t = 0; t < s; t += .033) { move(.033); liveTell(); } }, info: () => st.R.info.render, level: (n) => { if (n != null) grade(n, true); return level; }, setMe(w) { o.me = w; }, wake,
+      lookAt() {}, run(v) { if (v && !on) since = clock; on = v; if (v) { lastMs = performance.now(); wake(); st.blink = true; } }, stop() { cancelAnimationFrame(raf); on = false; st.dispose(); }, frame() { paint2(.016); }, step(s) { for (let t = 0; t < s; t += .033) { move(.033); liveTell(); } }, info: () => st.R.info.render, level: (n) => { if (n != null) grade(n, true); return level; }, setMe(w) { o.me = w; }, wake,
     };
     if (!o.onFrame) o.onFrame = null; const fr = o.onFrame; o.onFrame = (c) => { liveTell(); if (fr) fr(c); };
     st.noEnv = [...who.mo.meshes, ...who.semal.meshes, ...air.map((h) => h.m), carry]; calT.redo(null); todoT.redo([], 0); drawT.redo(null); setPlant(0); setChain(null); settle(who.mo, 'sofa', true); settle(who.semal, 'sofa', true); light({ t: Date.now(), wx: {} }); await Promise.race([Promise.all(coming), new Promise((r) => setTimeout(r, 5000))]); open = true; raf = requestAnimationFrame(tick); return api; // the view is there when the door opens

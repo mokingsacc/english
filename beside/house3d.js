@@ -72,7 +72,7 @@
 
   function make(canvas, opts) {
     const T = window.THREE, o = opts || {};
-    const R = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+    const R = new T.WebGLRenderer({ canvas, antialias: true, alpha: true }); R.debug.checkShaderErrors = false; // asking for errors makes the page wait for every shader
     R.outputEncoding = T.sRGBEncoding; R.toneMapping = T.ACESFilmicToneMapping; R.toneMappingExposure = 1.1;
     R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap; R.shadowMap.autoUpdate = false;
     const S = new T.Scene(), cam = new T.PerspectiveCamera(24, 1, 2, 140);
@@ -418,7 +418,7 @@
     }
     function arrive(P) { if (P.face != null) P.want = P.face; const f = P.then; P.then = null; if (f) f(); if (P === me()) tellPose(); }
     function sit(P, quiet) { const s = seatAt(P.who), settle = () => { P.path = null; P.a = 'sofa'; P.x = s[0]; P.z = s[1]; P.y = 0; P.r = P.want = Math.PI / 4; close(); if (P === me() && !quiet) tellPose(); }; if (quiet) return settle(); const k = Math.SQRT1_2, sx = SEAT[P.who][0]; go(P, 6.35 + (sx + 1.35) * k, 6.35 + (1.35 - sx) * k, settle); }
-    function sleep(P, quiet) { const settle = () => { P.path = null; P.a = 'bed'; P.x = 3.95; P.z = BED_Z[P.who]; P.y = .93; P.r = P.want = Math.PI / 2; if (P === me() && !quiet) tellPose(); }; if (quiet) return settle(); go(P, 5.35, BED_Z[P.who] - .5, settle); }
+    function sleep(P, quiet) { const settle = () => { P.path = null; P.a = 'bed'; P.x = 3.5; P.z = BED_Z[P.who]; P.y = 1.04; P.r = P.want = Math.PI / 2; if (P === me() && !quiet) tellPose(); }; if (quiet) return settle(); go(P, 5.35, BED_Z[P.who] - .5, settle); }
     const close = () => { const t = me().a === 'sofa' && them().a === 'sofa'; me().near = them().near = t; };
     function act(P, k, ms) { P.act = { k, t: clock, until: clock + (ms || 2200) / 1000 }; }
     // A hug, a kiss or a high five: one walks up to the other, they turn to each other, and it happens.
@@ -504,7 +504,7 @@
         if (P.want != null) { let d = P.want - P.r; d = Math.atan2(Math.sin(d), Math.cos(d)); if (Math.abs(d) > .005) { P.r += d * (1 - Math.exp(-dt * 13)); moving = true; } }
         const had = P.path; if (P.key && !P.path) P.path = [[P.x, P.z]], P.pace = 1; rig(P, clock, calm ? 1 : 1 - Math.exp(-dt * 11)); P.path = had; if (P.act) moving = true;
       }
-      const lay = Math.max(who.mo.cur.lie, who.semal.cur.lie); duvet.scale.y = mix(duvet.scale.y, 1 + lay * .95, .15);
+      const lay = Math.max(who.mo.cur.lie, who.semal.cur.lie); duvet.scale.y = mix(duvet.scale.y, 1 + lay * 1.05, .15);
       for (const h of air) { if (h.t === 9 || h.t >= h.life) { if (h.m.visible) h.m.visible = false; continue; } h.t += dt; if (h.t < 0) continue; moving = true; const k = clamp(h.t / h.life, 0, 1), s = h.s * Math.min(1, h.t * 5) * (h.b ? 1 : Math.min(1, (1 - k) * 2.5)); h.m.visible = true; if (h.b) h.m.position.set(mix(h.a[0], h.b[0], k), mix(h.a[1], h.b[1], k) + Math.sin(k * Math.PI) * 1.5, mix(h.a[2], h.b[2], k)); else h.m.position.set(h.a[0] + Math.sin(h.w + h.t * 2) * .18, h.a[1] + h.t * .95, h.a[2] + Math.cos(h.w + h.t * 2) * .18); h.m.rotation.y = eye.az + Math.sin(h.t * 3 + h.w) * .35; h.m.scale.setScalar(Math.max(.001, s)); }
       if (moving) moving = 2; if (heartsMove(dt)) moving = moving || true; if (api.playing) { spin += dt; deck.rotation.y = -spin * 3.5; moving = moving || true; } arm.rotation.y = mix(arm.rotation.y, api.playing ? -.62 : .1, .08);
       askLid.rotation.x = mix(askLid.rotation.x, api.asking ? -.75 : 0, .1);
@@ -564,7 +564,7 @@
       shift(x, y) { eye.ox += x; eye.oy += y; dirty = 2; }, // the page moved under it: it stays where it was, and glides on from there
       point: (x, y, z) => spot(x, y, z), top: HT,
       // A picture of the house alone, cut to its edges, for the moment before the next time it opens.
-      still() { place(); let b = [1e9, -1e9, 1e9, -1e9]; for (const e of EDGE) { const [x, y] = spot(...e); b = [Math.min(b[0], x), Math.max(b[1], x), Math.min(b[2], y), Math.max(b[3], y)]; } const w = b[1] - b[0], h = b[3] - b[2], c = document.createElement('canvas'), k = Math.min(canvas.width / W0, 900 / w), q = canvas.width / W0; c.width = Math.round(w * k); c.height = Math.round(h * k); R.render(S, cam); c.getContext('2d').drawImage(canvas, b[0] * q, b[2] * q, w * q, h * q, 0, 0, c.width, c.height); const u = c.toDataURL('image/webp', .82); return u.startsWith('data:image/webp') ? u : ''; },
+      still() { place(); let b = [1e9, -1e9, 1e9, -1e9]; for (const e of EDGE) { const [x, y] = spot(...e); b = [Math.min(b[0], x), Math.max(b[1], x), Math.min(b[2], y), Math.max(b[3], y)]; } const w = b[1] - b[0], h = b[3] - b[2], c = document.createElement('canvas'), k = Math.min(canvas.width / W0, 900 / w), q = canvas.width / W0; c.width = Math.round(w * k); c.height = Math.round(h * k); under.visible = false; R.render(S, cam); under.visible = true; dirty = 2; c.getContext('2d').drawImage(canvas, b[0] * q, b[2] * q, w * q, h * q, 0, 0, c.width, c.height); const u = c.toDataURL('image/webp', .82); return { u: u.startsWith('data:image/webp') ? u : '', at: [b[0], b[2], w, h].map(Math.round) }; },
       setMe(w) { o.me = w; },
     };
     const turn = ([x, y]) => { const a = eye.az, n = Math.hypot(x, y) || 1; const fx = -Math.sin(a), fz = -Math.cos(a), rx = Math.cos(a), rz = -Math.sin(a); return [(fx * y + rx * x) / n, (fz * y + rz * x) / n]; };

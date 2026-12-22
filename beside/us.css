@@ -48,7 +48,7 @@ body[data-tab=home]:not(.flat-home) .shell .tabpill{background:rgba(255,255,255,
 .hs-game{pointer-events:none;transition:opacity .55s var(--ease)}
 .real .hs-game{opacity:1;pointer-events:auto}
 .hs-canvas:focus-visible{box-shadow:inset 0 0 0 2px rgba(255,255,255,.5)}
-.hs-still{position:absolute;width:auto;height:auto;max-width:calc(96.5% - 20px);max-height:none;margin:auto;object-fit:contain;transition:opacity .5s .12s var(--ease);pointer-events:none}
+.hs-still{position:absolute;max-width:none;object-fit:contain;transition:opacity .5s .12s var(--ease);pointer-events:none}
 .ready .hs-still{opacity:0}
 /* the hearts on each wall, counted just above it */
 .hs-wall{position:absolute;left:0;top:0;display:inline-flex;align-items:center;gap:6px;min-height:30px;padding:0 12px;border-radius:15px;background:var(--g);color:#fff;font:600 13px/17px var(--font-ui);white-space:nowrap;box-shadow:var(--g-line);opacity:0;transition:opacity .5s .2s}
@@ -116,14 +116,14 @@ body[data-tab=home]:not(.flat-home) .shell .tabpill{background:rgba(255,255,255,
 .hs-ping{position:absolute;width:34px;height:20px;margin:-10px 0 0 -17px;border-radius:50%;border:2px solid #fff;opacity:0;animation:ping .5s ease-out}
 /* inside: the picture fills the window. A circle for the left thumb, what is in front of you, and the way out. The door
    says it is opening only when that takes more than a moment. */
-body.hs-in :is(.tabbar,.hs-side,.hs-top,.hs-home),#tabHome:not(.in) :is(.hs-tools,.hs-pad,.hs-acts,.hs-dot,.hs-keys),#tabHome:not(.real) :is(.hs-stick,.hs-use,.hs-dot,.hs-view){display:none!important}
+body.hs-in :is(.tabbar,.hs-side,.hs-top,.hs-home),#tabHome:not(.in) :is(.hs-tools,.hs-pad,.hs-acts,.hs-dot,.hs-keys,.hs-say),#tabHome:not(.real) :is(.hs-stick,.hs-use,.hs-dot,.hs-view){display:none!important}
 body.hs-in .hs{padding-left:0}
-.hs-load{position:absolute;left:0;right:0;bottom:calc(max(24px,env(safe-area-inset-bottom)) + 150px);display:flex;flex-direction:column;align-items:center;gap:12px;opacity:0;transition:opacity .4s;pointer-events:none}
+.hs-load{position:absolute;left:0;right:0;bottom:calc(max(24px,env(safe-area-inset-bottom)) + 28px);display:flex;flex-direction:column;align-items:center;gap:12px;opacity:0;transition:opacity .4s;pointer-events:none}
 .wait .hs-load{opacity:1}
 .hs-load p{font:500 21px/27px var(--font-voice);color:#fff;text-shadow:0 1px 16px rgba(0,0,0,.7)}
 .hs-load span{width:min(200px,50vw);height:4px;border-radius:2px;background:rgba(255,255,255,.28);overflow:hidden}
 .hs-load span i{display:block;height:100%;border-radius:2px;background:#fff;transform:scaleX(.04);transform-origin:left;transition:transform .3s linear}
-.wait :is(.hs-acts,.hs-pad,.hs-say){visibility:hidden}
+.in:not(.real):not(.here2) :is(.hs-acts,.hs-pad,.hs-say,.hs-keys,.hs-tags,.hs-over){visibility:hidden}
 .hs-dot{position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.35),0 0 8px rgba(0,0,0,.4);opacity:0;pointer-events:none;transition:opacity .25s,transform .18s var(--ease)}
 .hs-dot.see{opacity:.75}
 .hs-dot.see.on{opacity:1;transform:scale(1.9)}
@@ -364,16 +364,15 @@ body.hs-in .hs-dock{bottom:max(18px,env(safe-area-inset-bottom))}
 .ush-late{padding:14px 16px;border-radius:20px;background:var(--fill);display:flex;flex-direction:column;gap:8px;align-items:flex-start}
 .ush-late p{color:var(--ink);overflow-wrap:anywhere}
 .ush-does{display:flex;justify-content:space-between;gap:2px;overflow-x:auto;scrollbar-width:none}
-.ush-does button{flex:1 0 50px;display:flex;flex-direction:column;align-items:center;gap:6px;padding:2px 0;color:var(--ink);font:600 12px/15px var(--font-ui);white-space:nowrap}
+.ush-does button{flex:1 0 52px;display:flex;flex-direction:column;align-items:center;gap:6px;padding:2px 0;color:var(--ink);font:600 12px/15px var(--font-ui);white-space:nowrap}
 .ush-does i{width:48px;height:48px;display:grid;place-items:center;border-radius:50%;background:var(--fill);transition:transform var(--press) var(--ease)}
 .ush-does button:active i{transform:scale(.9)}
-.ush-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:10px}
-.ush-tile{position:relative;min-height:112px;padding:12px;border-radius:20px;background:var(--fill);display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:2px;transition:transform var(--press) var(--ease)}
+.ush-tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.ush-tile{position:relative;min-width:0;min-height:80px;padding:12px 2px 10px;border-radius:20px;background:var(--fill);display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:6px;text-align:center;transition:transform var(--press) var(--ease)}
 .ush-tile:active{transform:scale(.97)}
-.ush-tile svg{margin-bottom:auto;color:var(--ink-2)}
-.ush-tile b{font:600 15px/19px var(--font-ui)}
-.ush-tile small{font:var(--caption);color:var(--ink-2);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.ush-tile.hot{background:var(--them);color:var(--on-them)}.ush-tile.hot :is(svg,small){color:inherit}
+.ush-tile svg{color:var(--ink-2)}
+.ush-tile b{font:600 13px/17px var(--font-ui);max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.ush-tile.hot{background:var(--them);color:var(--on-them)}.ush-tile.hot svg{color:inherit}
 .ush-q{display:flex;flex-direction:column;gap:14px}
 .ush-ask{font:400 25px/33px var(--font-voice);color:var(--ink);text-wrap:balance}
 .ush-ans{padding:14px 16px;border-radius:20px;background:color-mix(in srgb,var(--mo) 14%,var(--surface))}
@@ -454,6 +453,7 @@ body[data-tab=home]:not(.flat-home) .cardstack .namefield{background:var(--surfa
 .tn-n b{font:600 13px/17px var(--font-ui)}.tn-n small{font:400 12px/16px var(--font-ui);color:var(--on-g2)}
 .tn.need .tn-n small{color:#fff;font-weight:600;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .tn-read{position:fixed;left:0;top:0;width:200px;height:200px;z-index:-1;opacity:.01;pointer-events:none}
+@media (min-width:700px){.ush-tiles{grid-template-columns:repeat(6,1fr)}}
 @media (min-width:700px){.tn{--x:20px;--b:24px;--ll:var(--side-w,0px)}}
 @media (min-width:700px){body[data-tab=home] .tn{--b:190px}}
 @media (min-width:1080px){body[data-tab=home] .tn{--b:124px}}
