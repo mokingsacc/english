@@ -286,7 +286,7 @@
     if (S.split) { // tabs: each section is a plain card, always open
       const sum = h('span', { class: 'bb-sum' });
       const body = h('div', { class: 'bb-body', id: 'bb-' + s.id });
-      const sec = h('section', { class: 'bb-sec bb-card', 'data-sec': s.id }, h('div', { class: 'bb-head bb-head-static' }, h('h3', { text: s.title }), sum), body);
+      const sec = h('section', { class: 'bb-sec bb-card', 'data-sec': s.id }, h('div', { class: 'bb-head bb-head-static' }, h('h2', { text: s.title }), sum), body);
       return { sec, sum, body };
     }
     const closed = (store.get('bboard.closed') || []).includes(s.id);
@@ -299,7 +299,7 @@
       const list = (store.get('bboard.closed') || []).filter((x) => x !== s.id);
       if (!open) list.push(s.id);
       store.set('bboard.closed', list);
-    } }, h('span', { class: 'bb-ico', html: s.icon }), h('h3', { text: s.title }), sum, h('span', { html: I.chev }));
+    } }, h('span', { class: 'bb-ico', html: s.icon }), h('h2', { text: s.title }), sum, h('span', { html: I.chev }));
     const sec = h('section', { class: 'bb-sec' + (closed ? ' bb-closed' : ''), 'data-sec': s.id }, head, body);
     return { sec, sum, body };
   }
@@ -489,7 +489,7 @@
         ui.thEmpty = h('div', { class: 'bb-empty-pat', hidden: true });
         ui.thWeek = h('div', { class: 'bb-hweek bb-card', role: 'img' });
         ui.thNotes = h('button', { type: 'button', class: 'bb-rowbtn bb-card', 'aria-haspopup': 'dialog', onclick: () => notesOpen() },
-          h('span', { class: 'bb-ri', html: svg('note') }), h('span', { class: 'bb-rl', text: 'Notes and photos' }), h('span', { class: 'bb-rv' }), h('span', { class: 'bb-rc', html: svg('chev') }));
+          h('span', { class: 'bb-ri', html: svg('note') }), h('span', { class: 'bb-rl', text: 'Notes and photos' }), ' ', h('span', { class: 'bb-rv' }), h('span', { class: 'bb-rc', html: svg('chev') }));
         // two groups, so a wide panel can set them side by side: the note and the button, then the week and the row
         s.body.append(ui.thEmpty, h('div', { class: 'bb-hcol' }, ui.thTop, h('div', { class: 'bb-th-send' }, go, more, extra)), h('div', { class: 'bb-hcol' }, ui.thWeek, ui.thNotes));
       } else s.body.append(ui.thTop, h('div', { class: 'bb-th-send' }, go, more, extra, ui.thSent), ui.thList);
@@ -1122,7 +1122,7 @@
       ui.thWeek.setAttribute('aria-label', 'This week you sent ' + sum[0] + (sum[0] === 1 ? ' heart' : ' hearts') + ' and ' + them + ' sent ' + sum[1] + '.');
       const dots = (n, c) => Array.from({ length: Math.min(MAX, n) }, () => h('i', { class: c }));
       ui.thWeek.replaceChildren(
-        h('div', { class: 'bb-hweek-head', 'aria-hidden': 'true' }, h('h3', { text: 'This week' }),
+        h('div', { class: 'bb-hweek-head', 'aria-hidden': 'true' }, h('h2', { text: 'This week' }),
           h('span', { class: 'bb-key' }, h('span', {}, h('i', { class: 'bb-me' }), 'You'), h('span', {}, h('i', { class: 'bb-them' }), them))),
         h('div', { class: 'bb-hweek-days', 'aria-hidden': 'true' }, days.map((d, i) => h('div', { class: 'bb-hday' + (i === 6 ? ' bb-today' : '') },
           h('div', { class: 'bb-hdots' }, dots(d.me, 'bb-me'), dots(d.them, 'bb-them')),
@@ -1130,7 +1130,7 @@
     }
     const notes = b.thinks.filter((t) => t.note || t.photo).length;
     ui.thNotes.querySelector('.bb-rv').textContent = String(notes);
-    ui.thNotes.setAttribute('aria-label', 'Notes and photos, ' + notes);
+    ui.thNotes.setAttribute('aria-label', 'Notes and photos ' + notes);
   }
   // Notes and photos: every heart with words or a photo, newest first, then every kept heart under one fold.
   function notesOpen() { sheetOpen('Notes and photos', h('div', { class: 'bb-notes' }), null, 'notes'); notesFill(); }
@@ -1217,7 +1217,7 @@
     }
     const toggle = h('button', { type: 'button', class: 'bb-month-go', 'aria-expanded': 'false', onclick: () => { S.folds.month = true; render(); const x = ui.week.querySelector('.bb-month-go'); if (x) x.focus(); } },
       h('span', { text: 'Whole month' }), h('span', { html: svg('chevd') }));
-    ui.week.replaceChildren(h('div', { class: 'bb-week-head' }, h('h3', { text: fmt('UTC', { month: 'long' }).format(noon) }), toggle), h('div', { class: 'bb-week' }, days));
+    ui.week.replaceChildren(h('div', { class: 'bb-week-head' }, h('h2', { text: fmt('UTC', { month: 'long' }).format(noon) }), toggle), h('div', { class: 'bb-week' }, days));
   }
   function calSplit(b, today, up, past) {
     const ui = S.ui;
@@ -1299,12 +1299,12 @@
     const mz = zoneOf(whoMe());
     const p = parts(c.at, mz);
     const when = fmt(mz, { weekday: 'short', day: 'numeric', month: 'short' }).format(c.at) + (p.h || p.mi ? ', ' + hm(c.at, mz) : '');
-    const words = left > 0 ? num + ' ' + unit + ' ' + c.title + ', ' + when : 'It’s here: ' + c.title;
+    const words = left > 0 ? [num, unit, c.title, when].join(' ') : 'It’s here ' + c.title + ' ' + when;
     ui.pTop.replaceChildren(h('button', { type: 'button', class: 'bb-hero', 'aria-label': words + '. Change the countdown', 'aria-haspopup': 'dialog', onclick: ui.cdSheet },
-      left > 0 ? h('b', { class: 'bb-hero-n', text: num }) : h('span', { class: 'bb-hero-n bb-hero-heart', html: I.heart }),
+      left > 0 ? h('b', { class: 'bb-hero-n', text: num }) : h('span', { class: 'bb-hero-n bb-hero-heart', html: I.heart }), ' ',
       h('span', { class: 'bb-hero-w' },
-        h('span', { class: 'bb-hero-t', text: left > 0 ? unit : 'It’s here' }),
-        h('span', { class: 'bb-voice', text: c.title }),
+        h('span', { class: 'bb-hero-t', text: left > 0 ? unit : 'It’s here' }), ' ',
+        h('span', { class: 'bb-voice', text: c.title }), ' ',
         h('span', { class: 'bb-hero-d', text: when })),
       meet(Math.ceil(left / DAY))));
   }
@@ -1317,7 +1317,7 @@
   const CSS = `
 .bboard{container-type:inline-size;position:relative;font:var(--body);color:var(--ink);-webkit-font-smoothing:antialiased;min-width:0}
 .bboard *,.bboard *::before,.bboard *::after{box-sizing:border-box}
-.bboard :where(p,h3){margin:0;padding:0}
+.bboard :where(p,h2){margin:0;padding:0}
 .bboard [hidden]{display:none !important}
 .bboard button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .bboard svg{width:20px;height:20px;flex:none;display:block}
@@ -1336,7 +1336,7 @@
 .bboard .bb-head{width:100%;display:flex;align-items:center;gap:10px;min-height:56px;padding:6px 16px 6px 18px;text-align:left}
 .bboard .bb-head:focus-visible,.bboard .bb-fold-btn:focus-visible,.bboard .bb-link:focus-visible{outline:2px solid var(--ink);outline-offset:-2px;border-radius:var(--r2)}
 .bboard .bb-ico{color:var(--ink-2);display:grid;place-items:center}
-.bboard .bb-head h3{font:var(--caption);font-weight:600;color:var(--ink-2);white-space:nowrap}
+.bboard .bb-head h2{font:var(--caption);font-weight:600;color:var(--ink-2);white-space:nowrap}
 .bboard .bb-sum{flex:1;min-width:0;text-align:right;font:var(--callout);color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:0;transition:opacity var(--press) var(--ease)}
 .bboard .bb-closed .bb-sum{opacity:1}
 .bboard .bb-chev{color:var(--ink-3);transition:transform var(--press) var(--ease);width:18px;height:18px}
@@ -1473,7 +1473,7 @@
 .bb-tabs{font-family:var(--font-ui)}
 .bb-tabs .bb-sec.bb-card{background:var(--surface);box-shadow:var(--e1);border-radius:var(--r3)}
 .bb-tabs .bb-head-static{min-height:0;padding:16px 18px 8px;display:flex;align-items:baseline;gap:10px}
-.bb-tabs .bb-head-static h3{font:var(--headline);color:var(--ink)}
+.bb-tabs .bb-head-static h2{font:var(--headline);color:var(--ink)}
 .bb-tabs .bb-head-static .bb-sum{opacity:1;font:var(--caption);color:var(--ink-3)}
 .bb-tabs .bb-body{padding:0 16px 16px;gap:12px}
 .bb-tabs .bb-grid{gap:14px}
@@ -1581,7 +1581,7 @@
 /* one week, and the month a tap away */
 .bb-tabs .bb-cal.bb-card{margin:0;padding:12px 12px 8px}
 .bb-tabs .bb-week-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 6px 4px}
-.bb-tabs .bb-week-head h3{font:var(--headline)}
+.bb-tabs .bb-week-head h2{font:var(--headline)}
 .bboard.bb-tabs .bb-month-go{display:inline-flex;align-items:center;gap:2px;min-height:44px;padding:0 6px;font:var(--caption);color:var(--ink-2)}
 .bboard.bb-tabs .bb-month-go svg{width:18px;height:18px}
 .bb-tabs .bb-up svg{transform:rotate(180deg)}
@@ -1612,7 +1612,7 @@
 .tabpanel .bb-cal-add{display:none}
 /* a row you swipe: Delete waits underneath */
 .bb-tabs .bb-swipe{position:relative;overflow:hidden;border-radius:0}
-.bboard.bb-tabs .bb-del{position:absolute;top:0;right:0;bottom:0;width:96px;display:grid;place-items:center;background:var(--end);color:var(--on-end);font:var(--headline)}
+.bboard.bb-tabs .bb-del{position:absolute;top:0;right:0;bottom:0;width:96px;display:grid;place-items:center;background:var(--end-fill);color:var(--on-end);font:var(--headline)}
 .bb-tabs .bb-face{position:relative;z-index:1;display:flex;align-items:center;gap:12px;min-height:56px;padding:6px 16px;background:var(--surface);touch-action:pan-y;-webkit-user-select:none;user-select:none;transition:transform var(--move) var(--ease)}
 .bb-tabs .bb-swipe:not(.bb-open):not(.bb-drag) .bb-del{opacity:0}
 .bb-tabs .bb-cal-title,.bb-tabs .bb-ev-title,.bb-tabs .bb-todo-text,.bb-tabs .bb-latest-note,.bb-tabs .bb-latest-plain,.bb-tabs .bb-notes .bb-th-note{color:var(--ink)}
@@ -1677,7 +1677,7 @@
 .bb-tabs .bb-th-extra{max-width:520px}
 .bb-tabs .bb-hweek{padding:16px 14px 12px}
 .bb-tabs .bb-hweek-head{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:0 4px 10px}
-.bb-tabs .bb-hweek-head h3{font:var(--headline)}
+.bb-tabs .bb-hweek-head h2{font:var(--headline)}
 .bb-tabs .bb-key{display:flex;gap:10px;font:var(--caption);color:var(--ink-2);min-width:0}
 .bb-tabs .bb-key > span{display:flex;align-items:center;gap:5px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bb-tabs .bb-key i,.bb-tabs .bb-hdots i{display:block;flex:none;width:9px;height:9px;border-radius:50%}

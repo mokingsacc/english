@@ -10,7 +10,7 @@ body.hs-in{--g:rgba(13,16,38,.5);--g2:rgba(13,16,38,.66);--g-hover:rgba(40,46,92
 .new{display:block;flex:none;width:8px;height:8px;border-radius:50%;background:var(--them)}
 
 /* ───────── the bar: House, Messages, Plans ───────── */
-.tabbar .tabbadge{position:absolute;top:4px;left:calc(50% - 40px);min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--end);color:var(--on-end);font:700 12px/20px var(--font-ui);text-align:center;font-variant-numeric:tabular-nums}
+.tabbar .tabbadge{position:absolute;top:4px;left:calc(50% - 40px);min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--end-fill);color:var(--on-end);font:700 12px/20px var(--font-ui);text-align:center;font-variant-numeric:tabular-nums}
 .tabbar button .tabbadge[hidden]{display:none}
 body[data-tab=home] .shell .tabbar{background:var(--g);border-color:transparent;box-shadow:var(--g-line),var(--g-shadow);-webkit-backdrop-filter:var(--g-blur);backdrop-filter:var(--g-blur)}
 body[data-tab=home] .shell .tabbar button{color:var(--on-g2)}
@@ -83,10 +83,11 @@ body[data-tab=home] .shell .tabpill{background:var(--g);box-shadow:var(--g-line)
 .hs-top{position:absolute;top:0;left:0;right:0;display:flex;align-items:flex-start;gap:12px;padding:max(16px,calc(env(safe-area-inset-top) + 8px)) 16px 0 22px;pointer-events:none}
 .hs-top > *{pointer-events:auto}
 .hs-top > div{position:relative;flex:1;min-width:0;pointer-events:none}
-.hs-top h1{font:700 25px/30px var(--font-ui);letter-spacing:-.022em;color:var(--on-g)}
-.hs-top p{font:500 15px/20px var(--font-ui);color:var(--on-g2);margin-top:1px;font-variant-numeric:tabular-nums}
-.here .hs-top h1::before{content:"";position:absolute;left:-15px;top:11px;width:9px;height:9px;border-radius:50%;background:#1FA35B}
-.dark .here .hs-top h1::before{background:#5EE29B}
+.hs-top h1{min-height:30px;font:700 25px/30px var(--font-ui);letter-spacing:-.022em;color:var(--on-g)}
+.hs-top p{min-height:20px;font:500 15px/20px var(--font-ui);color:var(--on-g2);margin-top:1px;font-variant-numeric:tabular-nums}
+.here .hs-top h1::before{content:"";position:absolute;left:-15px;top:11px;width:9px;height:9px;border-radius:50%;background:#1FA35B;color:#1FA35B;animation:here 1.1s var(--ease)}
+@keyframes here{0%{transform:scale(.2);box-shadow:0 0 0 0 currentColor}45%{transform:scale(1.3)}100%{transform:none;box-shadow:0 0 0 14px transparent}}
+.dark .here .hs-top h1::before{background:#5EE29B;color:#5EE29B}
 @media (max-width:430px){.hs-top .at{display:none}}
 .hs-ring.btn{min-height:48px;padding:0 20px 0 15px;gap:8px;font:600 16px/20px var(--font-ui);box-shadow:0 12px 26px -12px color-mix(in srgb,var(--them) 80%,#000)}
 .hs-r{width:44px;height:44px;flex:none;display:grid;place-items:center;border-radius:50%;background:var(--g);color:var(--on-g);box-shadow:var(--g-line);-webkit-backdrop-filter:var(--g-blur);backdrop-filter:var(--g-blur);transition:transform var(--press) var(--ease),background-color var(--press)}
@@ -176,7 +177,7 @@ body.hs-playing .typing .hs-keys{opacity:0}
 body:has(> .us-sheet) .us-toast{display:none}
 body.hs-in .hs-dock{bottom:max(18px,env(safe-area-inset-bottom))}
 @media (min-width:700px){.hs-dock,body.hs-in .hs-dock{bottom:22px;align-items:center}.hs-acts{padding:8px 12px 10px}.hs-acts button{min-width:76px;font-size:13px;letter-spacing:0}.hs-acts .pic{width:50px;height:50px}.hs-say{width:min(520px,calc(100% - 40px));margin:0}
-  .hs-top{padding:26px 24px 0 34px}.hs-top h1{font-size:32px;line-height:38px}.hs-top p{font-size:16px;line-height:22px;margin-top:2px}.hs-ring.btn{min-height:52px;padding:0 26px 0 20px}
+  .hs-top{padding:26px 24px 0 34px}.hs-top h1{min-height:38px;font-size:32px;line-height:38px}.hs-top p{min-height:22px;font-size:16px;line-height:22px;margin-top:2px}.hs-ring.btn{min-height:52px;padding:0 26px 0 20px}
   .hs-tools{padding:22px 24px 0}.hs-pad{width:100%;min-height:50px;grid-template-columns:112px 1fr 112px;padding:0 30px}
   .hs-home{gap:18px;max-width:100%}.hs-quick{display:flex;justify-content:center;gap:10px;width:auto;max-width:none}.hs-quick button{width:76px;font-size:13px}.hs-quick .pic{width:58px;height:58px}}
 /* a wide screen: the house and the messages, side by side */
@@ -199,7 +200,7 @@ body.hs-in .hs-dock{bottom:max(18px,env(safe-area-inset-bottom))}
 .tk-who{flex:1;min-width:0;margin-left:6px;display:flex;flex-direction:column}
 .tk-who b{font:var(--headline)}
 .tk-who small{font:var(--caption);color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.there .tk-who small{color:var(--go)}
+.there .tk-who small{color:var(--go-ink)}
 .tk-ic{width:44px;height:44px;flex:none;border-radius:50%;display:grid;place-items:center;color:var(--ink-2);transition:background-color var(--press),transform var(--press)}
 .tk-ic:active{transform:scale(.92)}
 @media (hover:hover){.tk-ic:hover{background:var(--fill);color:var(--ink)}}
@@ -251,7 +252,8 @@ body.hs-in .hs-dock{bottom:max(18px,env(safe-area-inset-bottom))}
 .tk-ph.n1 .tk-shot{width:min(300px,68vw);max-height:420px}
 .tk-shot img{width:100%;height:100%;object-fit:cover;display:block}
 .tk-voice{display:flex;align-items:center;gap:10px;min-width:210px}
-.tk-play{width:38px;height:38px;flex:none;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,currentColor 14%,transparent)}
+.tk-play{position:relative;width:38px;height:38px;flex:none;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,currentColor 14%,transparent)}
+.tk-play::after{content:"";position:absolute;inset:-4px;border-radius:50%}
 .tk-wave{flex:1;height:30px;display:flex;align-items:center;gap:2px;cursor:pointer}
 .tk-wave i{flex:1;min-width:2px;height:calc(var(--v) * 100%);border-radius:2px;background:currentColor;opacity:.36}
 .tk-wave i.on{opacity:1}
@@ -310,7 +312,7 @@ body.hs-in .hs-dock{bottom:max(18px,env(safe-area-inset-bottom))}
 .tk-re b{font:700 13px/17px var(--font-ui);color:var(--ink)}
 .tk-re i{font-style:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tk-late button{min-height:44px;padding:0 14px;font:600 15px/20px var(--font-ui);color:var(--ink)}
-.tk-x0{width:40px;height:40px;flex:none;border-radius:50%;display:grid;place-items:center;color:var(--ink-2)}
+.tk-x0{width:44px;height:44px;margin:0 -2px;flex:none;border-radius:50%;display:grid;place-items:center;color:var(--ink-2)}
 .tk-x0 svg{width:18px;height:18px}
 .tk-files{display:flex;gap:8px;overflow-x:auto;padding:6px 4px}
 .tk-files > span{position:relative;flex:none}
@@ -496,6 +498,14 @@ body.hs-in .tn{--rr:0px!important;--ll:0px;--b:24px}
 body.hs-in:not(.hs-playing) .tn{--b:190px}
 @media (max-height:520px){.tn{--t:max(10px,env(safe-area-inset-top));--b:max(10px,env(safe-area-inset-bottom))}}
 /* a phone on its side: everything makes room beside it */
+/* a phone held sideways: the house keeps one side, everything to press stands on the other */
+@media (min-width:600px) and (max-height:520px){
+  body:not(.hs-in) .hs-dock{left:auto;right:max(18px,env(safe-area-inset-right));bottom:max(14px,env(safe-area-inset-bottom));width:252px}
+  .hs-home{width:100%;gap:10px}
+  .hs-quick{display:grid;grid-template-columns:repeat(3,1fr);gap:8px 0;width:100%;padding:0}
+  .hs-quick button{width:auto}
+  .hs-quick .pic{width:54px;height:54px}
+}
 @media (min-width:600px) and (max-height:520px){body[data-tab=home]:has(> .tn[data-at$=r]) :is(.hs-top,.hs-dock){right:228px}body[data-tab=home]:has(> .tn[data-at$=r]) .hs-tools{right:244px}body[data-tab=home]:has(> .tn[data-at$=l]) :is(.hs-top,.hs-dock){left:228px}}
 /* while typing on a phone it slides up out of the way, its strip still there */
 @media (max-width:699px){.kb-up body .tn{top:calc(var(--vt,0px) + max(8px,env(safe-area-inset-top)) - 150px);bottom:auto}}

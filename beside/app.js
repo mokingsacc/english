@@ -519,10 +519,9 @@
         t.textContent = m.next.title;
         const l = document.createElement('small');
         l.textContent = m.next.line;
-        w.append(t, l);
+        w.append(t, ' ', l);
         b.append(bar, w);
         b.insertAdjacentHTML('beforeend', window.BesideIcons ? window.BesideIcons.svg('chev', 18) : '');
-        b.setAttribute('aria-label', 'Next plan: ' + m.next.title + ', ' + m.next.line + '. Open Plans');
         b.addEventListener('click', () => { calSheet(false); B.planDay(m.next.key); });
         nx.append(b);
       } else if (m.loaded) {
@@ -661,10 +660,26 @@
     // The rows that open a sheet of their own close this one first; Ring this phone and Use my room stay in it.
     const setupRows = $('setupSheet');
     if (setupRows) setupRows.addEventListener('click', (e) => {
-      const r = e.target.closest && e.target.closest('[data-check-open], [data-sound-open], #inviteRowBtn, #nameRowBtn, #startBtn, #joinBtn');
+      const r = e.target.closest && e.target.closest('[data-check-open], [data-sound-open], #inviteRowBtn, #startBtn, #joinBtn');
       if (r) homeSheet('setup', false);
     }, true);
-    on('nameRowBtn', 'click', () => { setTab('home', true); const row = $('nameRow'), inp = $('nameInput'); if (row) row.hidden = false; if (inp) { inp.focus(); inp.select(); } });
+    // Your name turns into a field where it stands: Enter or a tap elsewhere keeps it, Escape leaves it as it was.
+    const nameEdit = (open, back) => {
+      const inp = $('nameIn');
+      if (open) inp.value = cleanName(store.get('beside.name') || '');
+      $('nameEdit').hidden = !open; $('nameRowBtn').hidden = open;
+      if (open) { inp.focus(); inp.select(); } else if (back) $('nameRowBtn').focus();
+    };
+    const nameKeep = () => {
+      const n = cleanName($('nameIn').value), inp = $('nameInput');
+      if (n && inp && n !== cleanName(store.get('beside.name') || '')) { inp.value = n; inp.dispatchEvent(new Event('change')); homeSetupVals(); }
+    };
+    on('nameRowBtn', 'click', () => nameEdit(true));
+    on('nameIn', 'blur', () => { nameKeep(); if (!$('nameEdit').hidden) nameEdit(false); });
+    on('nameIn', 'keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); nameKeep(); nameEdit(false, true); }
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); $('nameIn').value = ''; nameEdit(false, true); }
+    });
     Object.keys(HOME_SHEETS).forEach((k) => {
       const sh = $(HOME_SHEETS[k]);
       if (!sh) return;
@@ -2035,6 +2050,8 @@
     root.dataset.view = view;
     root.dataset.faces = smalls.length ? '1' : '';
     root.dataset.ring = view === 'alone' && ringingNow() ? '1' : '';
+    const stop1 = $('stopBtn'), says = root.dataset.ring ? 'Cancel the call' : 'End the call'; // the same button, by the word it shows
+    if (stop1 && stop1.title !== says) { stop1.title = says; stop1.setAttribute('aria-label', says); }
     // the dot stays clear of the small pictures down the right and of the film's controls
     const corner = view === 'film' || (smalls.length && view !== 'share') ? 'b' + V.corner.charAt(1) : V.corner;
     dot.dataset.corner = corner;

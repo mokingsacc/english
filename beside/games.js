@@ -612,9 +612,9 @@ Growing old|By the sea|Near our families|Somewhere with good bread`.split('\n').
 
   // A sheet of paper over a board: one at a time, a tap beside it or Escape puts it away.
   function layer(el) {
-    let on = null; const shut = () => { if (!on) return false; const o = on; on = null; o.el.remove(); if (o.end) o.end(); if (o.back && o.back.isConnected) o.back.focus({ preventScroll: true }); return true; };
+    let on = null; const still = (v) => { for (const c of el.children) c.inert = v && c !== on.el; }, shut = () => { if (!on) return false; const o = on; on = null; o.el.remove(); still(false); if (o.end) o.end(); if (o.back && o.back.isConnected) o.back.focus({ preventScroll: true }); return true; };
     return { on: () => (on ? on.cls || 'on' : ''), shut, open(cls, label, kids, end) {
-      const back = on ? on.back : document.activeElement; if (on) on.el.remove(); const q = h('div', { class: 'gm-lay ' + cls, role: 'dialog', 'aria-label': label, onclick: (e) => { if (e.target === q) shut(); } }, h('div', { class: 'gm-lay-in' }, kids)); on = { el: q, back, end, cls }; el.append(q); const b = q.querySelector('button'); if (b) b.focus({ preventScroll: true });
+      const back = on ? on.back : document.activeElement; if (on) on.el.remove(); const q = h('div', { class: 'gm-lay ' + cls, role: 'dialog', 'aria-label': label, onclick: (e) => { if (e.target === q) shut(); } }, h('div', { class: 'gm-lay-in' }, kids)); on = { el: q, back, end, cls }; el.append(q); still(true); const b = q.querySelector('button'); if (b) b.focus({ preventScroll: true });
     } };
   }
   // A die that really tumbles: six faces on a cube. roll(v) ends on v.
@@ -634,7 +634,7 @@ Growing old|By the sea|Near our families|Somewhere with good bread`.split('\n').
       who(turn, extra, s) { const c = s || score(id); for (const r of ROLES) { N[r].el.classList.toggle('on', turn === r); N[r].b.textContent = name(r); N[r].s.textContent = c[r]; N[r].s.setAttribute('aria-label', num(c[r])); const e = extra && extra[r]; N[r].x.replaceChildren(...(e == null ? [] : [].concat(e))); } },
       say(x, y) { if (a.textContent !== x) a.textContent = x; b.textContent = stuck(id) ? 'No connection. Your move is kept and goes as soon as it can.' : y || ''; b.hidden = !b.textContent; },
       acts(k, make) { if (sig === k) return; sig = k; const had = acts.contains(document.activeElement); acts.replaceChildren(...[].concat(make ? make() : []).filter(Boolean)); if (had) { const n = acts.querySelector('button') || V.back; if (n) n.focus({ preventScroll: true }); } },
-      cover(k, make) { if (cover && cover.k === k) return; if (cover) cover.el.remove(); cover = null; if (k) { cover = { k, el: h('div', { class: 'gm-cover', 'data-k': k }, h('div', { class: 'gm-note' }, make())) }; board.append(cover.el); } },
+      cover(k, make) { if (cover && cover.k === k) return; if (cover) cover.el.remove(); cover = null; if (k) { cover = { k, el: h('div', { class: 'gm-cover', 'data-k': k }, h('div', { class: 'gm-note' }, make())) }; board.append(cover.el); } for (const c of board.children) c.inert = !!cover && c !== cover.el; }, // nothing behind the card can be pressed or reached
       // Before the first move, and while nothing can be shown yet. True when there is no game to draw.
       start(d, extra) {
         const t = raw(id), first = () => { if (send(id, fresh(id, d))) V.view.up(); };
@@ -775,7 +775,7 @@ Growing old|By the sea|Near our families|Somewhere with good bread`.split('\n').
 
   // ---------- chess ----------
   views.chess = () => {
-    const F = seat('chess'), grid = h('div', { class: 'gm-c-sq', role: 'grid', 'aria-label': 'Chess board' }), lay = h('div', { class: 'gm-c-men', 'aria-hidden': 'true' }), box = h('div', { class: 'gm-chess' }, grid, lay); F.board.append(box);
+    const F = seat('chess'), grid = h('div', { class: 'gm-c-sq', role: 'group', 'aria-label': 'Chess board' }), lay = h('div', { class: 'gm-c-men', 'aria-hidden': 'true' }), box = h('div', { class: 'gm-chess' }, grid, lay); F.board.append(box);
     let list = null, on = [], pick = -1, flip = false, drag = null, promo = null, cur = 52; const sqs = [];
     const at = (i) => (flip ? 63 - i : i), place = (el, i) => { const j = at(i); el.style.transform = 'translate(' + (j % 8) * 100 + '%,' + (j >> 3) * 100 + '%)'; };
     for (let j = 0; j < 64; j++) { const b = h('button', { type: 'button', class: ((j + (j >> 3)) % 2 ? 'd' : 'l'), tabindex: '-1', onclick: (e) => { if (e.detail === 0) tap(at(j)); }, onfocus: () => { cur = j; sqs.forEach((q, k) => { q.tabIndex = k === j ? 0 : -1; }); } }); sqs.push(b); grid.append(b); } sqs[cur].tabIndex = 0;
@@ -971,7 +971,7 @@ Growing old|By the sea|Near our families|Somewhere with good bread`.split('\n').
   // ---------- secret word ----------
   views.word = () => {
     const F = seat('word'), K = letters(press, 'Enter'), mine = h('div', { class: 'gm-w-grid', role: 'group', tabindex: '-1', 'aria-label': 'Your tries' }), theirs = h('div', { class: 'gm-w-grid small', role: 'group' }), side = h('div', { class: 'gm-w-side' }, h('small', {}), theirs), box = h('div', { class: 'gm-word' }, mine, side); F.board.append(box); F.tray.append(K.el); let typed = '', gid = '', drawn = -1, seenT = -1, hold = 0;
-    const row = (word, marks, cls) => h('div', { class: 'gm-w-row ' + (cls || ''), 'aria-label': word ? [...word].map((c, i) => c + (marks ? ', ' + { g: 'right place', a: 'in the word', '-': 'not in the word' }[marks[i]] : '')).join('. ') : 'Empty' }, [0, 1, 2, 3, 4].map((i) => h('i', { 'aria-hidden': 'true', class: (word[i] ? 'full ' : '') + (marks ? { g: 'g', a: 'a', '-': 'n' }[marks[i]] : ''), style: '--i:' + i }, word[i] || '')));
+    const row = (word, marks, cls) => h('div', { class: 'gm-w-row ' + (cls || ''), role: 'img', 'aria-label': word ? [...word].map((c, i) => c + (marks ? ', ' + { g: 'right place', a: 'in the word', '-': 'not in the word' }[marks[i]] : '')).join('. ') : 'Empty' }, [0, 1, 2, 3, 4].map((i) => h('i', { 'aria-hidden': 'true', class: (word[i] ? 'full ' : '') + (marks ? { g: 'g', a: 'a', '-': 'n' }[marks[i]] : ''), style: '--i:' + i }, word[i] || '')));
     const shake = (el) => { if (el && el.animate && !calm()) el.animate([0, -7, 6, -4, 2, 0].map((x) => ({ transform: 'translateX(' + x + 'px)' })), { duration: 320 }); buzz(30); };
     function press(k) {
       const d = now('word'), w = d ? G.word.waits(d, me) : ''; if ((w !== 'set' && w !== 'guess') || performance.now() < hold) return;
