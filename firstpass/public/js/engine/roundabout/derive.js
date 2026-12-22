@@ -1,6 +1,6 @@
 // Derived geometry of a single-lane roundabout, from the parameters to true lines and arcs.
 //
-// Everything here is worked in local coordinates with the centre of the circle at the origin, which keeps
+// Everything here is worked in local coordinates with the center of the circle at the origin, which keeps
 // the arithmetic exact to well below a thousandth of a foot; evaluate() moves the answer to state plane
 // coordinates at the end.
 //
@@ -49,7 +49,7 @@ export function derive(round, rr) {
   if (!(Rc > MIN_ISLAND_RADIUS)) {
     problems.push(`The circulatory roadway (${fmt(round.circWidth)} ft) leaves no room for a central island inside a ${fmt(round.icd)} ft circle. Make the circle bigger or the roadway narrower.`);
   } else if (!(Ra >= 0)) {
-    problems.push(`The truck apron (${fmt(round.apronWidth)} ft) is wider than the central island can hold. The island edge is only ${fmt(Rc)} ft from the centre. Make the apron narrower or the circle bigger.`);
+    problems.push(`The truck apron (${fmt(round.apronWidth)} ft) is wider than the central island can hold. The island edge is only ${fmt(Rc)} ft from the center. Make the apron narrower or the circle bigger.`);
   }
 
   const legs = round.legs.map((lg, idx) => legFrame(lg, idx, Ri, round.icd, problems));
@@ -177,7 +177,7 @@ function legFrame(lg, idx, Ri, icd, problems) {
     splitterLength: lg.splitterLength, splitterWidth: lg.splitterWidth, hw, P,
     crosswalkSetback: lg.crosswalkSetback, crosswalkWidth: lg.crosswalkWidth,
   };
-  // Angles of points about the centre, measured from the leg axis (counterclockwise positive); stations
+  // Angles of points about the center, measured from the leg axis (counterclockwise positive); stations
   // along the leg, and lateral offsets from its axis toward the entry side.
   L.alpha = (p) => Math.atan2(cross(u, p), dot(u, p));
   L.st = (p) => dot(p, u);
@@ -185,7 +185,7 @@ function legFrame(lg, idx, Ri, icd, problems) {
 
   for (const exit of [false, true]) {
     const q = hw + (exit ? lg.exitWidth : lg.entryWidth);
-    // The distance of the straight outer curb from the centre of the circle.
+    // The distance of the straight outer curb from the center of the circle.
     const off = Math.abs(exit ? q + o : q - o);
     if (off > Ri - CURB_ROOM) problems.push(curbMissProblem(L, exit, q, icd));
   }
@@ -195,7 +195,7 @@ function legFrame(lg, idx, Ri, icd, problems) {
 function curbMissProblem(L, exit, q, icd) {
   const what = exit ? 'exit' : 'entry';
   const shift = L.offset ? ', or reduce the approach offset' : '';
-  return `The ${what} curb of ${theLeg(L.name)} cannot turn onto the circle: it runs ${fmt(q)} ft from the leg's centre line (half the splitter island and the ${what} width), too far out for a ${fmt(icd)} ft circle. Make the circle bigger, or the splitter island or the ${what} narrower${shift}.`;
+  return `The ${what} curb of ${theLeg(L.name)} cannot turn onto the circle: it runs ${fmt(q)} ft from the leg's center line (half the splitter island and the ${what} width), too far out for a ${fmt(icd)} ft circle. Make the circle bigger, or the splitter island or the ${what} narrower${shift}.`;
 }
 
 // A guard: with the curb check in legFrame passed, every side can be laid out, so this is not expected.
@@ -237,7 +237,7 @@ function buildSide(L, exit, R, Ri, Rt = Ri) {
   const J = L.P(sO, sg * hw);
   if (dist(J, ORIGIN) > Ri) {
     // The concentric arc at the width asked for leaves the body line at J and meets the circle at two points
-    // either side of the line through the centres; the one toward the island is S.
+    // either side of the line through the centers; the one toward the island is S.
     const pts = circleCircle(O, R + W, ORIGIN, Ri);
     if (!pts.length) return { ok: false };
     side.kind = 'arc';
@@ -393,7 +393,7 @@ function finishLeg(L, Ri, lead, noseMargin, noseTaper, problems, notes) {
   L.exitMid = { x: Ri * Math.cos(midAng(L.alphaSx, L.alphaT2x)), y: Ri * Math.sin(midAng(L.alphaSx, L.alphaT2x)) };
 
   // Widths as built: square to the curb from where the island meets the circle, and the point on the curb
-  // each one is measured to (on the curve, square to it, so straight toward its centre).
+  // each one is measured to (on the curve, square to it, so straight toward its center).
   L.entryWidthBuilt = curbDistance(L.Se, L.entryCurb);
   L.exitWidthBuilt = curbDistance(L.Sx, L.exitCurb);
   L.entryWidthPoint = toward(L.entryO, L.Se, e.R);

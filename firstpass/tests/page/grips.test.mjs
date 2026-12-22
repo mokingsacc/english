@@ -31,7 +31,7 @@ test('selecting the roundabout and a leg gives each of their grips once, with un
   assert.deepEqual(gripPoints(round, null, ['round']), [], 'no drawing, no grips');
 });
 
-test('the round grips sit on the drawn centre and circle and give back the drawn size', () => {
+test('the round grips sit on the drawn center and circle and give back the drawn size', () => {
   const G = result.geometry;
   const [c] = grip('center').points({ round, result });
   assert.deepEqual(c, { x: G.center.x, y: G.center.y });

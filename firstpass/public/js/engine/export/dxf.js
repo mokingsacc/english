@@ -2,7 +2,7 @@
 // Pure: no DOM, no Node APIs, no clock unless no date is given, so the page builds the file in her browser (it needs no
 // server) and the Worker builds the same text for GET /api/projects/:id/export/<option>.dxf.
 //
-//   toDxf(result, { name, epsg, option, date?, units?, objects?, layers? }) -> string
+//   toDxf(result, { name, epsg, option, date?, units?, objects?, layers?, trucks?, off? }) -> string
 //   checkDxf(text) -> { ok, problems, counts, layers }
 //
 // units: 'survey' (the default) marks the drawing in US survey feet ($INSUNITS 21), the unit of California's state plane
@@ -16,13 +16,16 @@
 // every table with its standard entries, *Model_Space and *Paper_Space, the Model and Layout1 layouts, the plot style and
 // multiline style dictionaries, handles and owners on everything, and $HANDSEED past the last handle.
 //
-// What is drawn, one layer per kind (LAYERS below): the curb, edge, centre, yield and exit lines and the inscribed circle
+// What is drawn, one layer per kind (LAYERS below): the curb, edge, center, yield and exit lines and the inscribed circle
 // as true LINE and ARC entities, one per primitive of the engine's chains (arcs are never chopped: DXF arcs run
 // counterclockwise from the start angle to the end angle in degrees, so a clockwise chain arc is written from its end to
 // its start); the central island, the truck apron's inner edge, each splitter island and the land take as closed light
 // polylines whose arc segments are bulges (exact arcs; the polyline is one closed object, so its area and hatching work);
+// each crosswalk's edges as lines and its painted bars as closed light polylines;
 // the fastest paths as light polylines through the engine's points, with each fitted radius and its speed as TEXT; the
-// sight triangles as closed polylines; and a short note naming the tool, the option, the zone and the date. Coordinates
+// sight triangles as closed polylines; each truck turn she has on the drawing (opts.trucks, from shownTurns): the tracks
+// of its tires and the truck where it is tightest on FP-TRUCK, with a line of text saying which it is and its clearance,
+// and the ground its body sweeps on FP-TRUCK-BODY; and a short note naming the tool, the option, the zone and the date. Coordinates
 // are state plane feet exactly as the engine gives them: no shift, no scale. Nothing else goes in: only the engine's
 // result, the project's objects and the names given, never anything else of hers.
 //
@@ -50,18 +53,21 @@
 // With objects the extents carry their elevations and the note says the roundabout is drawn flat at 0 (and which layers
 // hold things with no elevation). opts.notes, when it is a list, gets a plain sentence for anything she should know (the
 // page echoes them): a line drawn without its elevations, a surface whose points had to stay on the triangulation's grid.
+// opts.off names the layers she has turned off: everything is still drawn, and those layers arrive turned off (a layer's
+// color below 0), so the file opens looking as her screen did.
 
 import { kindOf, shapeOf } from '../objects.js';
 import { DESIGN_LAYERS, OBJECT_LAYERS, NO_LEVEL_LAYERS, LINETYPE_PATTERN, layersOf, layerOf } from '../layers.js';
 import { LINE_SPACING } from '../kinds/text.js';
 import { exportMesh, shiftNote } from './mesh.js';
+import { turnShape } from '../roundabout/turn-shapes.js';
 
 /** The drawing's layers (engine/layers.js). */
 export { DESIGN_LAYERS as DXF_LAYERS, OBJECT_LAYERS, NO_LEVEL_LAYERS };
 const LAYER = Object.fromEntries([...DESIGN_LAYERS, ...OBJECT_LAYERS, ...NO_LEVEL_LAYERS].map((l) => [l.id, l.name]));
 // Chain layers written as closed polylines (each run of the chain is one closed outline); the rest are LINE and ARC.
 const CLOSED = new Set(['landtake', 'apron', 'island', 'splitter']);
-const CHAIN_ORDER = ['landtake', 'inscribed', 'apron', 'island', 'splitter', 'curb', 'edge', 'centerline', 'entrance', 'exit'];
+const CHAIN_ORDER = ['landtake', 'inscribed', 'apron', 'island', 'splitter', 'crossing', 'curb', 'edge', 'centerline', 'entrance', 'exit'];
 
 export const LABEL_HEIGHT = 2;    // ft: the radius and speed labels
 export const NOTE_HEIGHT = 3;     // ft: the note
@@ -121,7 +127,7 @@ export function runsOf(chain) {
   return runs;
 }
 
-/** The DXF arc for a chain arc: centre, radius, and start and end angles (degrees, counterclockwise from start to end). */
+/** The DXF arc for a chain arc: center, radius, and start and end angles (degrees, counterclockwise from start to end). */
 export function arcAngles(p) {
   return p.ccw ? { start: deg(angleOf(p.c, p.a)), end: deg(angleOf(p.c, p.b)) } : { start: deg(angleOf(p.c, p.b)), end: deg(angleOf(p.c, p.a)) };
 }
@@ -255,9 +261,33 @@ export function objectEntities(objects, notes = null) {
   return ents;
 }
 
+/**
+ * The entities of the truck turns on show: the tracks of the tires, the tractor and trailer where it is tightest and a
+ * line of text on the truck layer, and the two edges of the ground its body sweeps on the other. names: leg id to name.
+ */
+export function truckEntities(turns, names = new Map()) {
+  const ents = [];
+  const open = (layer, pts, turn, part) => { if (pts.length > 1) ents.push({ kind: 'LWPOLYLINE', layer, closed: false, from: 'truck', turn, part, verts: pts.map((p) => ({ x: p.x, y: p.y, bulge: 0 })) }); };
+  for (const t of turns || []) {
+    if (!t.places || !t.places.length) continue;
+    const s = turnShape(t), id = `${t.vehicle}:${t.id}`;
+    open(LAYER.truckBody, s.edges.left, id, 'left');
+    open(LAYER.truckBody, s.edges.right, id, 'right');
+    for (const [part, pts] of Object.entries(s.tracks)) open(LAYER.truck, pts, id, part);
+    const bodies = s.bodiesAt(s.tight);
+    for (const q of bodies) ents.push({ kind: 'LWPOLYLINE', layer: LAYER.truck, closed: true, from: 'truck', turn: id, part: 'body', verts: q.map((p) => ({ x: p.x, y: p.y, bulge: 0 })) });
+    const who = (leg) => (names.get(leg) || leg).replace(/ leg$/i, '');
+    const way = t.object ? 'along its drawn path' : `${who(t.from)} to ${who(t.to)}`;
+    const gap = t.gap === null || !t.curb ? '' : t.gap < 0 ? `, ${r1(-t.gap)} ft over ${t.curb.what}` : `, ${r1(t.gap)} ft from ${t.curb.what}`;
+    const [a, , c] = bodies[bodies.length - 1];
+    ents.push({ kind: 'TEXT', layer: LAYER.truck, x: (a.x + c.x) / 2, y: (a.y + c.y) / 2, height: LABEL_HEIGHT, text: `${t.vehicle} ${way}${gap}`, turn: id });
+  }
+  return ents;
+}
+
 /** Every entity of the drawing, in the order written: [{ kind: 'LINE'|'ARC'|'CIRCLE'|'LWPOLYLINE'|'TEXT'|'POINT'|
  * 'POLYLINE'|'3DFACE', layer, ... }]: the roundabout, then the objects (opts.objects), then the note. */
-export function dxfEntities(result, { name = 'First Pass project', epsg = 2226, option = null, date, units = 'survey', objects = [], notes = null } = {}) {
+export function dxfEntities(result, { name = 'First Pass project', epsg = 2226, option = null, date, units = 'survey', objects = [], notes = null, trucks = null } = {}) {
   if (!result || typeof result !== 'object') throw refuse('There is no worked-out roundabout to export.');
   if (!result.ok || !result.geometry) {
     const why = (result.problems && result.problems[0]) || 'the shape cannot be built';
@@ -283,7 +313,10 @@ export function dxfEntities(result, { name = 'First Pass project', epsg = 2226, 
     if (pts.length > 1 && near(pts[0], pts[pts.length - 1])) pts.pop();
     if (pts.length >= 3) ents.push({ kind: 'LWPOLYLINE', layer: LAYER.sight, closed: true, from: 'sight', verts: pts.map((p) => ({ x: p.x, y: p.y, bulge: 0 })), triangle: t });
   }
-  for (const id of CHAIN_ORDER.slice(1)) chainEnts(id);
+  for (const id of CHAIN_ORDER.slice(1)) {
+    chainEnts(id);
+    if (id === 'crossing') for (const c of G.crosswalks || []) for (const bar of c.bars) ents.push({ kind: 'LWPOLYLINE', layer: LAYER.crossing, closed: true, from: 'bar', leg: c.leg, verts: bar.map((p) => ({ x: p.x, y: p.y, bulge: 0 })) });
+  }
   for (const m of result.movements || []) {
     if (!m.ok || !m.path || !(m.path.n >= 2)) continue;
     const verts = [];
@@ -291,6 +324,7 @@ export function dxfEntities(result, { name = 'First Pass project', epsg = 2226, 
     ents.push({ kind: 'LWPOLYLINE', layer: LAYER.path, closed: false, from: 'path', verts, movement: m.id });
   }
   for (const l of pathLabels(result)) ents.push({ kind: 'TEXT', layer: LAYER.pathText, x: l.x, y: l.y, height: LABEL_HEIGHT, text: l.text, movement: l.movement, arc: l.arc });
+  ents.push(...truckEntities(trucks, new Map((result.legs || []).map((L) => [L.id, L.name]))));
   const said = [];
   const objEnts = objectEntities(objects, said);
   ents.push(...objEnts);
@@ -362,7 +396,7 @@ export function extentsOf(ents) {
 /** The circle of a polyline segment from p to q with bulge b: { c, r, ccw }. */
 export function bulgeArc(p, q, b) {
   const dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy);
-  const k = (1 - b * b) / (4 * b);       // the centre's offset from the chord's middle, in chord lengths, to the left
+  const k = (1 - b * b) / (4 * b);       // the center's offset from the chord's middle, in chord lengths, to the left
   return { c: { x: (p.x + q.x) / 2 - dy * k, y: (p.y + q.y) / 2 + dx * k }, r: (d * (1 + b * b)) / (4 * Math.abs(b)), ccw: b > 0 };
 }
 
@@ -399,7 +433,8 @@ export function toDxf(result, opts = {}) {
   const T = { VPORT: h(), LTYPE: h(), LAYER: h(), STYLE: h(), VIEW: h(), UCS: h(), APPID: h(), DIMSTYLE: h(), BLOCK_RECORD: h() };
   const O = { root: h(), groups: h(), layouts: h(), mlstyles: h(), plotsettings: h(), plotstyles: h(), normal: h(), mlStandard: h(), model: h(), layout1: h() };
   const R = { vport: h(), byBlock: h(), byLayer: h(), continuous: h(), style: h(), acad: h(), dim: h(), msRec: h(), psRec: h(), msBlock: h(), msEnd: h(), psBlock: h(), psEnd: h() };
-  const layerH = layers.map((l) => [l.name, l.color, h(), l.linetype]);
+  const off = new Set((opts.off || []).map((n) => String(n).toLowerCase()));
+  const layerH = layers.map((l) => [l.name, off.has(l.name.toLowerCase()) ? -l.color : l.color, h(), l.linetype]);
   const ltypeH = linetypes.map((t) => [t, h()]);
   const entH = ents.map((e) => (e.kind === 'POLYLINE' ? { h: h(), verts: e.verts.map(() => h()), seqend: h() } : { h: h() }));
   const seed = h();

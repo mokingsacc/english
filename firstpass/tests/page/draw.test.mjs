@@ -1,6 +1,6 @@
 // The page's drawing maths: the camera (screen and world, zoom about the cursor, fit), a mouse wheel told from a
 // trackpad and a pinch's rate, hit testing on true lines and arcs, selection windows (window takes what is inside,
-// crossing what it touches), the speed colours, and the zoomed-out R labels agreeing with the checks.
+// crossing what it touches), the speed colors, and the zoomed-out R labels agreeing with the checks.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createCamera, boxOf, wheelFactor, pinchFactor, dragZoom, MIN_K, MAX_K } from '../../public/js/draw/camera.js';
@@ -132,7 +132,7 @@ test('ZOOM in real time: a drag up half the view doubles it, down halves it', ()
   assert.equal(dragZoom(0, 600), 1);
 });
 
-test('speed colours run blue to red in buckets, and the display layers are named once', () => {
+test('speed colors run blue to red in buckets, and the display layers are named once', () => {
   assert.equal(speedBucket(0), 0);
   assert.equal(speedBucket(1000), SPEED_BUCKETS - 1);
   assert.ok(speedBucket(15) < speedBucket(25));
@@ -169,7 +169,7 @@ test('a pinch zooms as far as the fingers spread; a wheel notch about 1.25', () 
   close(1 / wheelFactor(100), 1.25, 0.01);
 });
 
-test('zoomed out, R1 is labelled from the movement the Entry speed check reads, not the fastest left turn', () => {
+test('zoomed out, R1 is labeled from the movement the Entry speed check reads, not the fastest left turn', () => {
   const p = sampleProject();
   const res = evaluate(p.options[0].round, p.rules);
   const arcs = overviewArcs(res);
@@ -180,7 +180,7 @@ test('zoomed out, R1 is labelled from the movement the Entry speed check reads, 
   const entry = res.checks.find((c) => c.id === 'entry-speed');
   const fastestV5 = Math.max(...res.legs.map((L) => L.V.V5 ?? -Infinity));
   if (maxV1 >= fastestV5) close(entry.value, r1.speed, 1e-9, 'and the Entry speed check gives the same speed');
-  // The fastest R1 over every movement can be another one (a left turn's): that is not the one labelled.
+  // The fastest R1 over every movement can be another one (a left turn's): that is not the one labeled.
   const any = Math.max(...res.movements.filter((m) => m.ok && m.arcs.R1).map((m) => m.arcs.R1.speed));
   assert.ok(any >= r1.speed);
   for (const { name, a } of arcs) {

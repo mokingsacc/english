@@ -1,9 +1,9 @@
 // The golden files (tests/golden/): what each writer gives for one fixed sample drawing (tests/golden/sample-drawing.mjs:
 // the sample roundabout plus a point, an open 3D line, a closed flat shape and a small surface), kept in the repo and
 // compared byte for byte, so a change to a writer's output by even one byte fails here until the reference is renewed
-// on purpose. roundabout.dxf is the sample roundabout alone, as the DXF writer gave it before objects were added (2 Dec
-// 2026): it proves the roundabout's drawing is unchanged. The engine's roundabout geometry feeds both DXF files, so a
-// change to the engine shows here too.
+// on purpose. roundabout.dxf is the sample roundabout alone; full.dxf has every kind of object, layers of her own, layers
+// turned off and truck turns. The engine's roundabout geometry feeds all three DXF files, so a change to the engine shows
+// here too.
 //
 // To renew them on purpose (a deliberate change to a writer or to the engine): run
 //   FP_GOLDEN_RENEW=1 node --test tests/engine/golden.test.mjs
@@ -17,7 +17,8 @@ import { fileURLToPath } from 'node:url';
 import { evaluate } from '../../public/js/engine/evaluate.js';
 import { toDxf, checkDxf } from '../../public/js/engine/export/dxf.js';
 import { toLandXml, checkLandXml } from '../../public/js/engine/export/landxml.js';
-import { sampleDrawing, GOLDEN_OPTS } from '../golden/sample-drawing.mjs';
+import { shownTurns } from '../../public/js/engine/roundabout/turn-shapes.js';
+import { sampleDrawing, fullDrawing, MORE_LAYERS, LAYERS_OFF, GOLDEN_OPTS } from '../golden/sample-drawing.mjs';
 
 const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'golden');
 const RENEW = process.env.FP_GOLDEN_RENEW === '1';
@@ -26,10 +27,14 @@ const d = sampleDrawing();
 const result = evaluate(d.option.round, d.project.rules);
 const { option, ...base } = GOLDEN_OPTS;
 const opts = { ...base, option };
+const full = fullDrawing();
+const steered = evaluate(d.option.round, d.project.rules, { objects: full.objects, trucks: true });
 
 export const GOLDEN = [
   { file: 'roundabout.dxf', what: 'the sample roundabout alone as DXF', make: () => toDxf(result, opts), check: checkDxf },
   { file: 'sample.dxf', what: 'the sample drawing with its objects as DXF', make: () => toDxf(result, { ...opts, objects: d.objects }), check: checkDxf },
+  { file: 'full.dxf', what: 'every kind of object, layers of her own, layers turned off and the truck turns on show as DXF',
+    make: () => toDxf(steered, { ...opts, objects: full.objects, layers: MORE_LAYERS, off: LAYERS_OFF, trucks: shownTurns(steered) }), check: checkDxf },
   { file: 'sample.xml', what: 'the sample drawing\'s surface as LandXML', make: () => toLandXml(null, { ...opts, objects: d.objects }), check: checkLandXml },
 ];
 

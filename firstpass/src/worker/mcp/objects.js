@@ -130,7 +130,7 @@ function partWords(obj, view) {
 // ---------------------------------------------------------------- far from the drawing
 // An object given in the wrong frame (local feet from 0,0, or another zone's numbers) lands miles from the roundabout,
 // where her page never shows it. A change answer names each object that now lies farther than this from every option's
-// centre and did not before, so Claude can tell her instead of saying "done".
+// center and did not before, so Claude can tell her instead of saying "done".
 
 export const FAR_FT = 15_840;   // 3 miles
 const MILE = 5280;
@@ -156,7 +156,7 @@ export function nearestOption(doc, obj) {
 const milesWords = mi => (mi >= 10 ? commas(Math.round(mi)) : String(Math.round(mi * 10) / 10));
 
 /**
- * The objects named in ids that lie far from every option's centre after a change and did not before it (or are new):
+ * The objects named in ids that lie far from every option's center after a change and did not before it (or are new):
  * {lines, far: [{id, name, miles, option}]}.
  */
 export function farOff(before, after, ids) {
@@ -172,7 +172,7 @@ export function farOff(before, after, ids) {
     const miles = Math.round(n.ft / MILE * 10) / 10;
     far.push({ id, name: obj.name, miles, option: n.option.id });
     if (far.length <= FAR_LINES) {
-      lines.push(`${obj.name} (${id}) is ${old ? 'now ' : ''}about ${milesWords(n.ft / MILE)} miles from the nearest option's centre (${n.option.name}, at x ${r3(n.center.x)}, y ${r3(n.center.y)}), far outside the drawing she sees. Coordinates are the project's state plane feet. If it belongs near the roundabout, undo this and give it again in those coordinates.`);
+      lines.push(`${obj.name} (${id}) is ${old ? 'now ' : ''}about ${milesWords(n.ft / MILE)} miles from the nearest option's center (${n.option.name}, at x ${r3(n.center.x)}, y ${r3(n.center.y)}), far outside the drawing she sees. Coordinates are the project's state plane feet. If it belongs near the roundabout, undo this and give it again in those coordinates.`);
     }
   }
   if (far.length > FAR_LINES) lines.push(`And ${far.length - FAR_LINES} more objects lie far from the drawing too (far in the JSON).`);

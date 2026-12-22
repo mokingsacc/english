@@ -243,17 +243,17 @@ test('a click at a point prompt takes a level only from a surface or a point tha
   // from the surface to a curb off it dropped 103 ft, and POINT on a no-level grip saved level 0.
   const ground = grid(11, 11, 20, () => 103);
   const edge = [{ x: SP.x + 40, y: SP.y + 60, z: null }, { x: SP.x + 160, y: SP.y + 60, z: null }];
-  const kerb = [{ x: SP.x + 400, y: SP.y, z: null }, { x: SP.x + 400, y: SP.y + 200, z: null }];
+  const curb = [{ x: SP.x + 400, y: SP.y, z: null }, { x: SP.x + 400, y: SP.y + 200, z: null }];
   const spot = { x: SP.x + 300, y: SP.y + 300, z: 104.25 };
   const s = buildScene3([
     surface('S1', ground),
     lineObj('L1', edge, { selected: true, grips: edge.map((p, i) => ({ path: `points.${i}`, ...p })) }),
-    lineObj('L2', kerb),
+    lineObj('L2', curb),
     pointObj('P1', spot),
   ], { drapes: [{ pts: [{ x: SP.x + 500, y: SP.y }, { x: SP.x + 500, y: SP.y + 200 }], tag: 'curb', id: 'leg:S' }] });
   const cam = createCamera3({ w: 1200, h: 800 });
   cam.view('top', s.bounds);
-  const nodes = { L1: edge, L2: kerb, P1: [spot], S1: ground.pts };
+  const nodes = { L1: edge, L2: curb, P1: [spot], S1: ground.pts };
   const opts = { snap: true, nodesOf: (id) => nodes[id] || null };
   const at = (w) => { const q = cam.project({ ...w, z: Number.isFinite(w.z) ? w.z : s.levelAt(w.x, w.y) }); return [q.x, q.y]; };
   // A grip of a line with no level: its exact place and no level (it is drawn on the ground at 103 ft).
@@ -270,10 +270,10 @@ test('a click at a point prompt takes a level only from a surface or a point tha
   near(r.point.y, SP.y + 77, 0.5);
   r = promptPoint(s, cam, ...at({ x: SP.x + 500, y: SP.y + 120, z: null }), opts);
   assert.deepEqual([r.kind, r.id, 'z' in r.point], ['line', 'leg:S', false]);
-  // Object snap: the end of the kerb (no level) and the spot level (104.25 ft) are taken exactly, as in the plan view.
-  const end = at(kerb[1]);
+  // Object snap: the end of the curb (no level) and the spot level (104.25 ft) are taken exactly, as in the plan view.
+  const end = at(curb[1]);
   r = promptPoint(s, cam, end[0] + 4, end[1] + 3, opts);
-  assert.deepEqual([r.kind, r.id, r.point], ['node', 'L2', { x: kerb[1].x, y: kerb[1].y }]);
+  assert.deepEqual([r.kind, r.id, r.point], ['node', 'L2', { x: curb[1].x, y: curb[1].y }]);
   const sp = at(spot);
   r = promptPoint(s, cam, sp[0] + 2, sp[1] - 2, opts);
   assert.deepEqual([r.kind, r.id, r.point], ['node', 'P1', spot]);

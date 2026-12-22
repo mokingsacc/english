@@ -55,8 +55,8 @@ function entityOf(rec) {
   const e = { type: rec.type, handle: first(rec.raw, 5), owner: first(rec.raw, 330), layer: first(rec.raw, 8), markers: all(rec.raw, 100), raw: rec.raw };
   switch (rec.type) {
     case 'LINE': e.a = point(rec.raw, 10, 'line start'); e.b = point(rec.raw, 11, 'line end'); break;
-    case 'ARC': e.c = point(rec.raw, 10, 'arc centre'); e.r = num(first(rec.raw, 40), 'radius'); e.start = num(first(rec.raw, 50), 'start'); e.end = num(first(rec.raw, 51), 'end'); break;
-    case 'CIRCLE': e.c = point(rec.raw, 10, 'circle centre'); e.r = num(first(rec.raw, 40), 'radius'); break;
+    case 'ARC': e.c = point(rec.raw, 10, 'arc center'); e.r = num(first(rec.raw, 40), 'radius'); e.start = num(first(rec.raw, 50), 'start'); e.end = num(first(rec.raw, 51), 'end'); break;
+    case 'CIRCLE': e.c = point(rec.raw, 10, 'circle center'); e.r = num(first(rec.raw, 40), 'radius'); break;
     case 'TEXT': e.rotation = num(first(rec.raw, 50) ?? '0', 'rotation'); e.at = point(rec.raw, 10, 'text'); e.height = num(first(rec.raw, 40), 'height'); e.text = first(rec.raw, 1); break;
     case 'POINT': e.at = point(rec.raw, 10, 'point'); break;
     case 'VERTEX': e.at = point(rec.raw, 10, 'vertex'); e.flags = num(first(rec.raw, 70) ?? '0', 'vertex flags'); break;

@@ -33,7 +33,7 @@ const bigSurface = (n, x0, y0) => ({ kind: 'surface', points: Array.from({ lengt
 /** Her change from the page, as the page sends it. */
 const herChange = (t, id, ops, base_seq) => t.call('POST', `/api/projects/${id}/changes`, { body: { ops, ...(base_seq != null ? { base_seq } : {}) } });
 
-/** The 25 point ground of the finding: 5 by 5 points 50 ft apart round the centre, all at level 100. */
+/** The 25 point ground of the finding: 5 by 5 points 50 ft apart round the center, all at level 100. */
 async function ground(t, c) {
   const r = await t.tool('add_objects', { objects: [{ kind: 'surface', name: 'Ground', points: grid(c.x - 100, c.y - 100, 5, 50, () => 100) }], reason: 'Ground' });
   assert.equal(r.isError, false, r.summary);
@@ -149,7 +149,7 @@ test('after set_site the answer says every object moved, by how much, and an old
   // Sent with the seq after the move (an old list all the same): it lands far from the drawing, and the answer says so.
   const far = await t.tool('change_objects', { seq: site.data.project.seq, changes: [{ object: 'S1', value: { points: list } }], reason: 'Lower the middle' });
   assert.equal(far.isError, false, far.summary);
-  assert.match(far.summary, /Ground \(S1\) is now about \d+ miles from the nearest option's centre \(Option A, at x \d+\.?\d*, y \d+\.?\d*\), far outside the drawing she sees\. Coordinates are the project's state plane feet\. If it belongs near the roundabout, undo this and give it again in those coordinates\./);
+  assert.match(far.summary, /Ground \(S1\) is now about \d+ miles from the nearest option's center \(Option A, at x \d+\.?\d*, y \d+\.?\d*\), far outside the drawing she sees\. Coordinates are the project's state plane feet\. If it belongs near the roundabout, undo this and give it again in those coordinates\./);
   assert.equal(far.data.far[0].id, 'S1');
   // A project without objects: no line about them.
   const t2 = await fresh();
@@ -215,25 +215,25 @@ test('a field another kind uses, sent as null, counts as left out in add_objects
   const { t, p, c } = await fresh();
   const spot = await t.tool('add_objects', { objects: [{ kind: 'point', name: 'Spot', at: [c.x, c.y, 101], points: null, closed: null, interval: null }], reason: 'spot' });
   assert.equal(spot.isError, false, spot.summary);
-  const line = await t.tool('add_objects', { objects: [{ kind: 'line', name: 'Kerb', points: [[c.x, c.y, 100], [c.x + 10, c.y, 100], [c.x + 10, c.y + 10, 100]], closed: true, interval: null, at: null }], reason: 'kerb' });
+  const line = await t.tool('add_objects', { objects: [{ kind: 'line', name: 'Curb', points: [[c.x, c.y, 100], [c.x + 10, c.y, 100], [c.x + 10, c.y + 10, 100]], closed: true, interval: null, at: null }], reason: 'curb' });
   assert.equal(line.isError, false, line.summary);
   const surf = await t.tool('add_objects', { objects: [{ kind: 'surface', points: grid(c.x, c.y, 3, 5, () => 1), closed: null, at: null }], reason: 'surface' });
   assert.equal(surf.isError, false, surf.summary);
-  const ch = await t.tool('change_objects', { seq: surf.data.project.seq, changes: [{ object: 'L1', value: { points: [[c.x, c.y, 100], [c.x + 20, c.y, 100], [c.x + 20, c.y + 20, 100]], interval: null, at: null } }], reason: 'Longer kerb' });
+  const ch = await t.tool('change_objects', { seq: surf.data.project.seq, changes: [{ object: 'L1', value: { points: [[c.x, c.y, 100], [c.x + 20, c.y, 100], [c.x + 20, c.y + 20, 100]], interval: null, at: null } }], reason: 'Longer curb' });
   assert.equal(ch.isError, false, ch.summary);
   // A field of its own sent as null is left as it is, not cleared.
-  const keep = await t.tool('change_objects', { changes: [{ object: 'L1', value: { name: 'Kerb line', closed: null } }], reason: 'Rename' });
+  const keep = await t.tool('change_objects', { changes: [{ object: 'L1', value: { name: 'Curb line', closed: null } }], reason: 'Rename' });
   assert.equal(keep.isError, false, keep.summary);
   const l1 = docOf(t, p.id).objects.find(o => o.id === 'L1');
   assert.equal(l1.closed, true);
-  assert.equal(l1.name, 'Kerb line');
+  assert.equal(l1.name, 'Curb line');
   // A field no kind has is still refused, and a level taken away with a path still works.
-  const odd = await t.tool('change_objects', { changes: [{ object: 'L1', value: { colour: null, closed: false } }], reason: 'x' });
+  const odd = await t.tool('change_objects', { changes: [{ object: 'L1', value: { color: null, closed: false } }], reason: 'x' });
   assert.equal(odd.isError, false, odd.summary);
   const gone = await t.tool('change_objects', { changes: [{ object: 'L1', path: 'points.0.z', value: null }], reason: 'x' });
   assert.equal(gone.isError, false, gone.summary);
   assert.equal(docOf(t, p.id).objects.find(o => o.id === 'L1').points[0].z, null);
-  const real = await t.tool('change_objects', { changes: [{ object: 'L1', value: { colour: 'red' } }], reason: 'x' });
+  const real = await t.tool('change_objects', { changes: [{ object: 'L1', value: { color: 'red' } }], reason: 'x' });
   assert.equal(real.isError, true);
 });
 
@@ -311,11 +311,11 @@ test('get_objects answers stay small: a long list of points comes in parts, and 
   assert.match(named.summary, /objects holds at most 50 items \(got 51\)\./);
 });
 
-test('an object added or moved far from every option\'s centre is named in the answer', async () => {
+test('an object added or moved far from every option\'s center is named in the answer', async () => {
   const { t, c } = await fresh();
   const pad = await t.tool('add_objects', { objects: [{ kind: 'surface', name: 'Pad', points: [[0, 0, 100], [200, 0, 100], [200, 200, 101], [0, 200, 101]] }], reason: 'pad' });
   assert.equal(pad.isError, false, pad.summary);
-  assert.match(pad.summary, /Pad \(S1\) is about 1,3\d\d miles from the nearest option's centre \(Option A, at x 6638894\.89, y 1987310\.58\), far outside the drawing she sees\. Coordinates are the project's state plane feet\. If it belongs near the roundabout, undo this and give it again in those coordinates\. Say "undo" to put it back\.$/);
+  assert.match(pad.summary, /Pad \(S1\) is about 1,3\d\d miles from the nearest option's center \(Option A, at x 6638894\.89, y 1987310\.58\), far outside the drawing she sees\. Coordinates are the project's state plane feet\. If it belongs near the roundabout, undo this and give it again in those coordinates\. Say "undo" to put it back\.$/);
   assert.equal(pad.data.far.length, 1);
   assert.equal(pad.data.far[0].option, 'A');
   assert.ok(pad.data.far[0].miles > 1200 && pad.data.far[0].miles < 1400, `${pad.data.far[0].miles}`);
@@ -327,7 +327,7 @@ test('an object added or moved far from every option\'s centre is named in the a
   const road = await t.tool('add_objects', { objects: [{ kind: 'line', name: 'Road', points: [[c.x - 30000, c.y, null], [c.x + 30000, c.y, null]] }], reason: 'Road' });
   assert.equal(road.data.far, undefined);
   const away = await t.tool('move_objects', { objects: ['S2'], dx: 26400, reason: 'Five miles east' });
-  assert.match(away.summary, /Ground \(S2\) is now about 5 miles from the nearest option's centre/);
+  assert.match(away.summary, /Ground \(S2\) is now about 5 miles from the nearest option's center/);
   // Already far, moved a little: not named again.
   const again = await t.tool('move_objects', { objects: ['S2'], dx: 10, reason: 'Nudge' });
   assert.equal(again.data.far, undefined);

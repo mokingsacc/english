@@ -40,7 +40,7 @@ test('the export follows the drawing: a change, then another option', async () =
   const b = await t.call('GET', `/api/projects/${p.id}/export/B.dxf`);
   assert.equal(b.status, 200);
   assert.equal(b.headers.get('content-disposition'), 'attachment; filename="Sample-roundabout-B.dxf"');
-  // The inscribed circle is written as true arcs of radius 75 ft about the centre.
+  // The inscribed circle is written as true arcs of radius 75 ft about the center.
   const c = proj.options[1].round.center;
   const arcs = [...b.text.matchAll(/  8\r\nFP-INSCRIBED\r\n100\r\nAcDbCircle\r\n 10\r\n([^\r]+)\r\n 20\r\n([^\r]+)\r\n 30\r\n0\.0\r\n 40\r\n([^\r]+)\r\n/g)];
   assert.ok(arcs.length >= 2);
@@ -84,7 +84,7 @@ test('units: survey feet by default, international feet when asked, anything els
   const intl = await t.call('GET', `/api/projects/${p.id}/export/A.dxf?units=international`);
   assert.equal(intl.status, 200);
   assert.equal(intl.headers.get('content-type'), 'application/dxf');
-  const bad = await t.call('GET', `/api/projects/${p.id}/export/A.dxf?units=metres`);
+  const bad = await t.call('GET', `/api/projects/${p.id}/export/A.dxf?units=meters`);
   assert.equal(bad.status, 400);
   assert.match(bad.json.error, /^Units are survey .* or international/);
 });

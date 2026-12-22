@@ -5,9 +5,10 @@
 // marker with its name, the crosshair with its pick box, the UCS icon, and a problem sentence by the cursor while the
 // shape cannot be built. A new mark: one function here, called from paintOverlay.
 
-import { LAYERS, GRIP, CURSOR, WINDOW, CROSSING, SNAP } from './colors.js';
+import { LAYERS, GRIP, CURSOR, WINDOW, CROSSING, SNAP, TRUCKS } from './colors.js';
 import { tracePrim, strokePrim } from './prims.js';
 import { paintObjectMarks, paintObjectDrag, paintSketch } from './paint-objects.js';
+import { paintTruck } from './paint-trucks.js';
 
 const FONT = '11px "Segoe UI", system-ui, sans-serif';
 
@@ -31,6 +32,7 @@ export function paintGrid(ctx, cam, scene) {
 }
 
 export function paintOverlay(ctx, cam, scene) {
+  if (scene.driving) { ctx.save(); paintTruck(ctx, cam, scene.driving.shape, scene.driving.d, TRUCKS[scene.driving.turn.vehicle] || LAYERS.truck.color, scene.driving.turn.vehicle); ctx.restore(); }
   paintObjectDrag(ctx, cam, scene);
   paintPicked(ctx, cam, scene);
   paintObjectMarks(ctx, cam, scene);

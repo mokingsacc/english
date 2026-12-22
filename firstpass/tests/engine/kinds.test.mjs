@@ -82,7 +82,7 @@ test('bad input is refused in plain sentences that say what is wrong and what is
     [point, { at: { x: 1, y: 2e9 } }, /Northing of the point must be between -100,000,000 and 100,000,000 ft; 2000000000 ft is outside that range\./],
     [point, { at: { x: 1, y: 2, z: 30000 } }, /Elevation of the point must be between -1,000 and 20,000 ft; 30000 ft is outside that range\./],
     [point, { at: 5 }, /Give the point as x \(easting\), y \(northing\) and z \(elevation\), in feet\./],
-    [point, { at: { x: 1, y: 2 }, colour: 'red' }, /A point has no field called "colour"\. Its fields are at and description\./],
+    [point, { at: { x: 1, y: 2 }, color: 'red' }, /A point has no field called "color"\. Its fields are at and description\./],
     [line, { points: [{ x: 0, y: 0 }] }, /A polyline needs at least 2 points; this one has 1\./],
     [line, { points: 'abc' }, /The points of a polyline must be a list/],
     [line, { points: [{ x: 0, y: 0 }, { x: 1, y: 1 }], closed: true }, /A closed shape needs at least 3 points; this one has 2\./],
@@ -257,8 +257,8 @@ test('paths into an object: name, a field, one point, one number of it; refused 
   assert.deepEqual([pathInfo(s, 'points.2').part, pathInfo(s, 'points.2').index], ['point', 2]);
   assert.deepEqual([pathInfo(p, 'at').part, pathInfo(p, 'at.z').part, pathInfo(p, 'at.z').coord], ['field', 'coord', 'z']);
   assert.equal(pathInfo(s, 'points.4').error, 'There is no points.4: Ground has 4 points, points.0 to points.3.');
-  assert.equal(pathInfo(s, 'colour').error,
-    'Ground has no part called "colour". Its parts are name, layer, points (one point is points.0, its elevation points.0.z) and interval. Points count from 0.');
+  assert.equal(pathInfo(s, 'color').error,
+    'Ground has no part called "color". Its parts are name, layer, points (one point is points.0, its elevation points.0.z) and interval. Points count from 0.');
   assert.equal(pathInfo(p, 'level').error, 'Spot has no part called "level". Its parts are name, layer, at (its elevation is at.z) and description.');
   assert.equal(pathInfo(p, 'points.0').ok, false);
   assert.equal(pathInfo(s, 'at.z').ok, false);

@@ -61,7 +61,7 @@ export function checksView(checks, { detail = false } = {}) {
 // What the engine built against the parameter she asked for: [engine's built value, parameter, key]. The engine may
 // build a leg a little differently from what was asked (a curb radius that has to meet the circle, a splitter island made
 // longer so its lanes can widen), and Claude should talk about the shape as built. The splitter island's width where it
-// meets the circle is another place than the body width she asks for (the island widens towards the circle), so it is
+// meets the circle is another place than the body width she asks for (the island widens toward the circle), so it is
 // given as its own number under its own key, not as a built body width.
 export const BUILT = [
   ['entryRadiusBuilt', 'entryRadius'], ['exitRadiusBuilt', 'exitRadius'],

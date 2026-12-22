@@ -10,6 +10,7 @@
 //
 //   const ev = createEvaluator(evaluate, { worker, trucks, onReady })
 //   ev.run(round, rules, lines) -> result     ev.full(round, rules, lines) -> result     ev.peek(...)     ev.ask(...)
+//   await ev.whole(round, rules, lines) -> result     the answer with its truck turns, however long they take
 //   lines: the drawing's lines with a use (linesOf below): right of way, and truck paths
 import { objectsOf } from '../engine/objects.js';
 
@@ -38,7 +39,9 @@ export function createEvaluator(evaluate, { size = 24, now = () => performance.n
   const times = [], workerTimes = [];
   let busy = null, next = null;
   const keyOf = (round, rules, lines) => `${JSON.stringify(round)}|${JSON.stringify(rules || {})}|${linesKey(lines)}`;
-  const whole = (key) => `${key}|trucks`;
+  const wholeKey = (key) => `${key}|trucks`;
+  let waiters = [];   // whole()'s callers: { key, resolve, quick }
+  const settle = () => { waiters = waiters.filter((w) => { const got = cache.get(w.key); if (!got && !lost.has(w.key)) return true; w.resolve(got || w.quick); return false; }); };
   const site = (lines, how) => ({ objects: lines || [], trucks: how });
   const keep = (list, v) => { list.push(v); if (list.length > 400) list.splice(0, list.length - 400); };
   const put = (key, res) => {
@@ -82,6 +85,7 @@ export function createEvaluator(evaluate, { size = 24, now = () => performance.n
       quiet = setTimeout(() => {
         waiting.delete(job.key);
         if (!cache.has(job.key)) put(job.key, evaluate(job.round, job.rules || {}, site(job.lines, true)));
+        settle();
         onReady();
         pump();
       }, QUIET_MS);
@@ -101,10 +105,11 @@ export function createEvaluator(evaluate, { size = 24, now = () => performance.n
       // An answer that failed is kept as none, so the same one is not asked for again and again.
       if (id) { if (!error && result) put(id, result); else lost.add(id); }
       steering = null;
+      settle();
       pump();
       onReady();
     };
-    trucks.onerror = () => { const key = steering; stopTrucks(); if (key) lost.add(key); pump(); onReady(); };
+    trucks.onerror = () => { const key = steering; stopTrucks(); if (key) lost.add(key); settle(); pump(); onReady(); };
   }
   const lost = new Set();
 
@@ -131,13 +136,19 @@ export function createEvaluator(evaluate, { size = 24, now = () => performance.n
     /** The answer with its truck turns when they are known; else the quick one now, with the truck turns asked for. */
     full(round, rules, lines) {
       if (!round) return null;
-      const key = whole(keyOf(round, rules, lines));
+      const key = wholeKey(keyOf(round, rules, lines));
       const got = hit(key);
       if (got) return got;
       const quick = ev.run(round, rules, lines);
       if (!quick.ok || quick.trucks || lost.has(key)) return quick;
       if (steering !== key) { waiting.delete(key); waiting.set(key, { key, round, rules, lines }); if (waiting.size > size) waiting.delete(waiting.keys().next().value); pump(); }
       return quick;
+    },
+    /** The answer with its truck turns, once they are worked out (the quick one when they cannot be). */
+    whole(round, rules, lines) {
+      const now1 = ev.full(round, rules, lines), key = wholeKey(keyOf(round, rules, lines));
+      if (!now1 || !now1.ok || now1.trucks || lost.has(key)) return Promise.resolve(now1);
+      return new Promise((resolve) => waiters.push({ key, resolve, quick: now1 }));
     },
     /** The quick answer if it is already known, or null. */
     peek(round, rules, lines) { return round ? hit(keyOf(round, rules, lines)) : null; },

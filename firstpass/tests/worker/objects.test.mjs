@@ -74,7 +74,7 @@ test('each of the four object changes, applied then undone, gives back the byte-
     [{ op: 'set_object', object: 'P1', path: 'at.z', value: null }],
     [{ op: 'set_object', object: 'P1', path: 'at', value: [c.x, c.y, 1] }],
     [{ op: 'put_object', object: 'S1', value: { points: grid(c, 4, 10, () => 90), interval: 2 } }],
-    [{ op: 'put_object', object: 'L1', value: { name: 'Kerb', closed: true } }],
+    [{ op: 'put_object', object: 'L1', value: { name: 'Curb', closed: true } }],
     [{ op: 'put_object', object: 'P1', value: { at: { x: 0, y: 0, z: 0 } } }],
     [{ op: 'set_site', lat: 34.0522, lon: -118.2437 }],
     [{ op: 'add_object', object: { kind: 'point' } }, { op: 'set_object', object: 'P2', path: 'at.z', value: 5 }, { op: 'remove_object', object: 'S1' },

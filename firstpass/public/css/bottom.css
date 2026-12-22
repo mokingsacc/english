@@ -1,4 +1,4 @@
-/* Under the drawing: the Panorama window (Checks and Compare), the command line, the dynamic input box and the status bar. */
+/* Under the drawing: the Panorama window (Checks, Truck Turns and Compare), the command line, the dynamic input box and the status bar. */
 
 /* ---- Panorama */
 .panorama { position: relative; flex: none; display: flex; height: var(--pano-h, 170px); background: var(--c-palette); border-top: 1px solid #1a2027; }
@@ -22,7 +22,7 @@
 /* ---- Checks */
 .ck-banner { position: sticky; top: 0; z-index: 2; padding: 5px 10px; background: #5a2a2a; color: #ffdcd6; border-bottom: 1px solid #7a3a36; }
 .ck-table { min-width: 740px; }
-.ck-row { display: grid; grid-template-columns: 42px minmax(150px, 1.1fr) 108px 92px minmax(180px, 2fr) minmax(180px, 2fr); align-items: start; min-height: 21px; border-bottom: 1px solid #2d343e; background: var(--c-row); }
+.ck-row { display: grid; grid-template-columns: 42px minmax(196px, 0.8fr) 92px 92px minmax(180px, 2fr) minmax(180px, 2fr); align-items: start; min-height: 21px; border-bottom: 1px solid #2d343e; background: var(--c-row); }
 .ck-row > span { padding: 3px 6px; overflow: hidden; text-overflow: ellipsis; }
 .ck-row:not(.ck-head):hover { background: #424b59; }
 .ck-row.focus { background: var(--c-select); }
@@ -42,10 +42,39 @@
 .ck-e, .ck-f { color: var(--c-ink-dim); white-space: nowrap; }
 .ck-row.focus .ck-e, .ck-row.focus .ck-f { white-space: normal; }
 .ck-row .ck-f { color: var(--c-ink); }
+.ck-row.nofix .ck-e { grid-column: span 2; }
+.ck-row.nofix .ck-f { display: none; }
 .ck-row .ck-v.calm { color: inherit; font-weight: inherit; }
 .ck-notes .ck-it { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .ck-items { background: #2f3641; border-bottom: 1px solid #2d343e; padding: 2px 0 4px 42px; }
 .ck-item { display: flex; align-items: flex-start; gap: 6px; padding: 2px 6px; color: var(--c-ink-dim); }
+
+/* ---- Truck Turns */
+.tk-pane { height: 100%; display: flex; flex-direction: column; }
+.tk-bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 3px 9px; min-height: 27px; padding: 3px 8px; background: #2f3641; border-bottom: 1px solid #262c35; white-space: nowrap; }
+.tk-lab { color: var(--c-ink-dim); }
+.tk-veh { display: inline-flex; align-items: center; gap: 4px; }
+.tk-veh input { margin: 0; }
+.tk-dot { width: 8px; height: 8px; border-radius: 50%; }
+.tk-gap { width: 6px; }
+.tk-btn { height: 20px; padding: 0 9px; border: 1px solid #56616f; border-radius: 2px; background: #3f4855; color: var(--c-ink); }
+.tk-btn:hover:not(:disabled) { background: var(--c-hover); }
+.tk-btn:disabled { opacity: 0.45; }
+.tk-note { color: var(--c-ink-dim); overflow: hidden; text-overflow: ellipsis; }
+.tk-table { flex: 1; min-height: 0; overflow: auto; }
+.tk-table > * { min-width: 860px; }
+.tk-row { display: grid; grid-template-columns: 28px 72px minmax(110px, 1fr) minmax(110px, 1fr) 84px 96px minmax(170px, 1.6fr) 112px 100px 104px; align-items: center; min-height: 21px; border-bottom: 1px solid #2d343e; background: var(--c-row); font-variant-numeric: tabular-nums; }
+.tk-row > span { padding: 2px 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tk-row > .ck-icon { padding: 0 0 0 7px; width: 28px; }
+.tk-row > span:nth-child(2) { font-weight: 600; }
+.tk-row > span:nth-child(6), .tk-row > span:nth-child(n + 8) { text-align: right; }
+.tk-list .tk-row { cursor: default; }
+.tk-list .tk-row:hover { background: #424b59; }
+.tk-list .tk-row.on { background: var(--c-select); }
+.tk-row.st-fail > span:nth-child(6) { color: #ff8b7f; font-weight: 600; }
+.tk-row.st-warn > span:nth-child(9), .tk-row.st-warn > span:nth-child(10) { color: #ffdc5c; }
+.tk-head { position: sticky; top: 0; z-index: 1; background: var(--c-cat); color: var(--c-ink-dim); font-weight: 600; border-bottom: 1px solid #262c35; }
+.tk-empty { padding: 10px 12px; color: var(--c-ink-dim); }
 
 /* ---- Compare */
 .cmp-wrap { padding: 0; }

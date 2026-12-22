@@ -3,7 +3,7 @@
 // corners give (a tile is small enough that this is exact to well under a pixel). Each tile is drawn exactly on its
 // square, and its last row and column are stretched a little under the next tile so no seam shows (stretching the whole
 // tile instead would move the picture by up to half a photo pixel). Tiles are kept in memory, fade in, are dimmed by
-// one veil of the background colour, and never hold up the drawing. While a tile is missing (still loading, or the
+// one veil of the background color, and never hold up the drawing. While a tile is missing (still loading, or the
 // photo service was slow) the part of a coarser tile already in memory is drawn in its place, and a tile that failed is
 // asked for again after 2, 6 and 20 s (the service sometimes takes over 8 s to answer). crs.js is loaded with a dynamic
 // import; when it is missing, or no tile has come at all, the drawing goes on without the photo and the status bar says
@@ -197,7 +197,7 @@ export function createUnderlay({ tileUrl, epsgOf, onChange = () => {}, onStatus 
       const s = (p) => ({ x: cam.sx(p.x), y: cam.sy(p.y) });
       const place = (t) => { const c = cornersOf(t, epsg); const m = affineFor(s(c.nw), s(c.ne), s(c.sw)); ctx.setTransform(m[0] * dpr, m[1] * dpr, m[2] * dpr, m[3] * dpr, m[4] * dpr, m[5] * dpr); };
       // Tiles are drawn at full strength (where one reaches under the next nothing shows twice), and one veil of the
-      // background colour over them all dims the photo to ALPHA so the drawing stays easy to read.
+      // background color over them all dims the photo to ALPHA so the drawing stays easy to read.
       let drew = 0;
       ctx.save();
       for (const t of list) {

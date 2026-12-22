@@ -230,7 +230,7 @@ export function splitSurface(s3, v, interval) {
     }
     flush();
   }
-  // Edge lines (the border): cut at v, keeping its neighbours on the line for the piece.
+  // Edge lines (the border): cut at v, keeping its neighbors on the line for the piece.
   const vp = P[v];
   const paths = [], ends = [];
   for (const p of s3.paths) {
@@ -251,7 +251,7 @@ export function splitSurface(s3, v, interval) {
     }
   }
   const rest = { ...s3, paths: paths.filter((p) => p.pts.length > 1), mesh: { pts: P, tris }, contours };
-  // The piece: its own small list of points (v and its neighbours), so building it each frame costs next to nothing.
+  // The piece: its own small list of points (v and its neighbors), so building it each frame costs next to nothing.
   const ids = [...new Set(Array.from(star, (t) => [T[t], T[t + 1], T[t + 2]]).flat())];
   const local = new Map(ids.map((id, i) => [id, i]));
   const ptris = Array.from(star, (t) => [local.get(T[t]), local.get(T[t + 1]), local.get(T[t + 2])]).flat();

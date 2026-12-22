@@ -4,7 +4,7 @@
 // in a contrasting color ("Roundabout: Option A", "Leg: North leg", "Surface: Ground") and opens it. Every button comes from the commands
 // registry (commands/index.js ribbonEntries); pressing one runs its command, which echoes on the command line.
 // A new tab or panel: one row in TABS (a panel a command names that is not listed is added at the end of its tab).
-// A short window (under SHORT_PX high, as a laptop at 150 per cent scaling) folds the ribbon to its tab row so the drawing
+// A short window (under SHORT_PX high, as a laptop at 150 percent scaling) folds the ribbon to its tab row so the drawing
 // keeps its room; a tab then opens its panels over the drawing until she presses a button or clicks elsewhere, and the
 // arrow at the right keeps them open on this browser. A narrow window folds panels from the right end into one button
 // each, named for the panel, that lists its buttons, until the tab fits (fit()); the page never scrolls sideways.

@@ -380,7 +380,7 @@ test('shapes that cannot be built are reported in plain words, not drawn', () =>
   // An outer curb too far out to turn onto the circle.
   const r5 = plainRound(); r5.icd = 70; r5.circWidth = 14; r5.apronWidth = 0;
   Object.assign(r5.legs[0], { splitterWidth: 40 });
-  cases.push([r5, /^The entry curb of the North leg cannot turn onto the circle: it runs 36 ft from the leg's centre line \(half the splitter island and the entry width\), too far out for a 70 ft circle\. Make the circle bigger, or the splitter island or the entry narrower\. The exit curb of the North leg cannot turn onto the circle: it runs 37 ft/]);
+  cases.push([r5, /^The entry curb of the North leg cannot turn onto the circle: it runs 36 ft from the leg's center line \(half the splitter island and the entry width\), too far out for a 70 ft circle\. Make the circle bigger, or the splitter island or the entry narrower\. The exit curb of the North leg cannot turn onto the circle: it runs 37 ft/]);
   // Wide entries and exits on a small circle crowd the corners: no curb radius fits.
   const r6 = plainRound(); r6.icd = 90; r6.circWidth = 18; r6.apronWidth = 0;
   r6.legs.forEach((l) => Object.assign(l, { entryWidth: 24, exitWidth: 26 }));

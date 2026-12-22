@@ -1,4 +1,4 @@
-// Connector tool get_project: the project at a glance (options with their centre and headline numbers, the objects with
+// Connector tool get_project: the project at a glance (options with their center and headline numbers, the objects with
 // their measures, project settings that differ from the standard, the last changes, her other projects). Claude calls it
 // first.
 import { PROJECT_ARG, projectFor, parseDoc, evaluateOption, headlineView } from '../common.js';
@@ -13,7 +13,7 @@ export const OBJECTS_SHOWN = 50;   // objects listed here; get_objects shows the
 export default {
   name: 'get_project',
   title: 'Project at a glance',
-  description: 'Call first. The project: each option with its centre (state plane ft) and headline numbers, the objects with their measures, project settings that differ from the standard, the last changes (seq, who, what) and her other projects.',
+  description: 'Call first. The project: each option with its center (state plane ft) and headline numbers, the objects with their measures, project settings that differ from the standard, the last changes (seq, who, what) and her other projects.',
   inputSchema: { type: 'object', properties: { project: PROJECT_ARG }, additionalProperties: false },
   annotations: READ_ONLY,
   async run(ctx, args) {

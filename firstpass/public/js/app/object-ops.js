@@ -78,7 +78,7 @@ function needObject(doc, id) {
 /** The name a new object gets: what the CAD original calls it, without its longer words, and its number ("Line 4"). */
 const plainName = (type, n) => `${type.replace(/^(COGO|TIN|3D) /, '')} ${n}`;
 
-/** Where a new object goes when it gives no position: near, or the first option's centre. */
+/** Where a new object goes when it gives no position: near, or the first option's center. */
 function nearFor(doc, raw) {
   const n = raw.near;
   if (isObj(n) && Number.isFinite(n.x) && Number.isFinite(n.y)) return { x: n.x, y: n.y };

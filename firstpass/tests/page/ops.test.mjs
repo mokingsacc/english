@@ -121,10 +121,10 @@ test('a change is named in the words the history uses', () => {
   const p = project();
   const icd = paramFor('icd');
   assert.equal(describe(p, [op.set('A', 'icd', 120)]), `${icd.label} set to 120 ${icd.unit}`);
-  assert.equal(describe(p, [op.set('A', 'center.x', 1), op.set('A', 'center.y', 2)]), 'Moved the centre');
+  assert.equal(describe(p, [op.set('A', 'center.x', 1), op.set('A', 'center.y', 2)]), 'Moved the center');
   assert.match(describe(p, [op.removeLeg('A', p.options[0].round.legs[0].id)]), /^Removed the .+ from Option A$/);
   const r = RULES[0];
-  assert.equal(describe(p, [op.setRule(r.id, null)]), `${ruleById(r.id).label} put back to the standard value`);
+  assert.equal(describe(p, [op.setRule(r.id, null)]), `${ruleById(r.id).label} put back to the standard ${r.value} ft`);
 });
 
 test('the page sample is the server sample', () => {
@@ -156,7 +156,7 @@ test('a site in California places the drawing in its zone on the page as on the 
   assert.throws(() => applyOps(p, [op.setSite(36.1699, -115.1398)]), /: 36\.1699, -115\.1398 is outside California\./);
 });
 
-test('California\'s outline takes its cities and its edges, and leaves out its neighbours', () => {
+test('California\'s outline takes its cities and its edges, and leaves out its neighbors', () => {
   const inside = [[34.0522, -118.2437], [37.7749, -122.4194], [32.7157, -117.1611], [40.8, -124.16], [41.756, -124.2], [41.49, -120.54],
     [38.94, -119.98], [39.33, -120.18], [33.61, -114.596], [34.85, -114.61], [36.46, -116.87], [34.45, -120.47], [32.9, -118.5], [32.68, -115.5]];
   const outside = [[36.1699, -115.1398], [39.5296, -119.8138], [32.5149, -117.0382], [42.05, -124.28], [45.5, -122.6], [33.45, -112.07], [40.71, -74.0], [35, -125]];

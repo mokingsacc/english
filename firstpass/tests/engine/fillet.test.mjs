@@ -148,7 +148,7 @@ test('a circle that touches two things, nearest where they were picked', () => {
   assert.equal(tangentCircle(s, at(1, 0), segmentsOf(line([[0, 50], [100, 50]]))[0], at(1, 50), 10), null);
 });
 
-test('two sides of one polyline: neighbours, across the start of a closed one, and round an arc already there', () => {
+test('two sides of one polyline: neighbors, across the start of a closed one, and round an arc already there', () => {
   const sq = line([[0, 0], [40, 0], [40, 40], [0, 40]], true);
   assert.deepEqual(as(sq, filletSides(sq, 0, 1, 10).fields).points.map(local), [[0, 0], [30, 0], [40, 10], [40, 40], [0, 40]]);
   assert.deepEqual(as(sq, filletSides(sq, 3, 0, 10).fields).points.map(local), [[0, 10], [10, 0], [40, 0], [40, 40], [0, 40]]);

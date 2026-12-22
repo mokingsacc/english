@@ -151,7 +151,7 @@ const hits = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] +
 
 // Each label tries four places round its arc's middle point and is left out when none is clear of the labels already
 // placed and of the leg names, and when another label already stands for a point this close (the same curve on two paths).
-// Zoomed out (the circle smaller than OVERVIEW_PX across) each of R1 to R5 is labelled once, from the movement the checks
+// Zoomed out (the circle smaller than OVERVIEW_PX across) each of R1 to R5 is labeled once, from the movement the checks
 // read it from (the legs' summaries in evaluate.js: R1 to R3 from a leg's through movement, R4 from its left turn, R5
 // from its right turn), on the leg where its speed is highest: so R1 on the drawing is the speed the Entry speed check
 // gives. Speeds have one decimal, as the Checks window shows them.

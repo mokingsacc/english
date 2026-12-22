@@ -1,18 +1,25 @@
-// The Panorama window docked under the drawing: its name down a strip at the left with close and collapse, the tabs
-// Checks and Compare along its bottom edge as in the CAD original, and a grip on its top edge to resize it. Height and
-// state are remembered on this browser; CHECK, COMPARE and PANORAMA (and the ribbon) open it again.
+// The Panorama window docked under the drawing: its name down a strip at the left with close and collapse, its tabs
+// (Checks, Truck Turns, Compare) along its bottom edge as in the CAD original, and a grip on its top edge to resize it.
+// Height and state are remembered on this browser; CHECK, TRUCKTURNS, COMPARE and PANORAMA (and the ribbon) open it again.
+// A new tab is one row in TABS: its name, and the view that fills it (createView(app, body) -> { update(st, option, result) }).
 import { h, ico, setClass } from './dom.js';
 import { prefs } from '../app/prefs.js';
+import { CHECKS } from '../engine/index.js';
 import { createChecksView } from './checks-view.js';
+import { createTrucksView } from './trucks-view.js';
 import { createCompareView } from './compare-view.js';
 
-export const PANO_TABS = [{ id: 'checks', label: 'Checks' }, { id: 'compare', label: 'Compare' }];
+export const PANO_TABS = [
+  { id: 'checks', label: 'Checks', make: createChecksView },
+  { id: 'trucks', label: 'Truck Turns', make: createTrucksView },
+  { id: 'compare', label: 'Compare', make: createCompareView },
+];
 // Column heads (22 px), three rows (23 px each) and the tab strip (25 px).
 export const FIRST_HEIGHT = 22 + 3 * 23 + 25;
-/** The first height for a window this tall: every check row (eight today) when there is room, so none is cut off at the
- * bottom (Mo, 11 Nov 2026: "the bottom bit just cuts off"); five rows on a middling window; three on a short one. */
-export function firstHeight(windowH, rows = 8) {
-  const n = windowH >= 860 ? rows : windowH >= 700 ? Math.min(rows, 5) : 3;
+/** The first height for a window this tall: every check row when there is room, so none is cut off at the bottom (Mo,
+ * 11 Nov 2026: "the bottom bit just cuts off"); fewer on a lower window, so the drawing keeps most of it. */
+export function firstHeight(windowH, rows = CHECKS.length) {
+  const n = windowH >= 1000 ? rows : windowH >= 860 ? Math.min(rows, 8) : windowH >= 700 ? Math.min(rows, 5) : 3;
   return 22 + n * 23 + 25 + 2;
 }
 
@@ -33,8 +40,7 @@ export function createPanorama(app, root) {
     tabs.append(tabBtns[t.id]);
   }
   root.append(grip, strip, h('div', { class: 'pano-main' }, views, tabs));
-  const checks = createChecksView(app, bodies.checks);
-  const compare = createCompareView(app, bodies.compare);
+  const made = Object.fromEntries(PANO_TABS.map((t) => [t.id, t.make(app, bodies[t.id])]));
 
   let tab = prefs.get('panorama.tab', 'checks');
   // First height: the column heads, every check row that fits the window (firstHeight) and the tabs.
@@ -80,8 +86,7 @@ export function createPanorama(app, root) {
     state,
     update(st, current, result) {
       if (state() !== 'open') return;
-      if (tab === 'checks') checks.update(result);
-      else compare.update(st, current, result);
+      made[tab].update(st, current, result);
     },
   };
 }

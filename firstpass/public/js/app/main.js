@@ -16,6 +16,7 @@ import { indexOf, roughExtents, whereBox } from './model-index.js';
 import { commandContext } from './context.js';
 import { objectsOf } from '../engine/objects.js';
 import { createObjectDrag } from './object-drag.js';
+import { createDrive } from './drive.js';
 import { boxWithObjects } from './object-scene.js';
 import { objIdOf } from './selection.js';
 import { createNewerWatch } from './newer.js';
@@ -211,6 +212,7 @@ export function boot() {
     },
     escape() {
       closeMenu();
+      if (app.drive.stop()) return;
       if (app.cancelDrag()) return;
       if (viewport) viewport.panMode(null);
       const cancelled = runner.cancel();
@@ -256,6 +258,7 @@ export function boot() {
 
   // ---- the drawing
   app.objectDrag = createObjectDrag(app);
+  app.drive = createDrive({ request: app.request });
   frames = createFrames(app);
   layers = createLayers(canvas, { onFrame: () => frames.frame() });
   app.layers = layers;
@@ -361,7 +364,7 @@ export function boot() {
     const saved = prefs.get(`view.${project.id || 'sample'}`, null);
     if (!saved || !camera.restore(saved)) {
       const o = project.options[0];
-      const res = evaluator.run(o.round, project.rules);
+      const res = evaluator.run(o.round, project.rules, linesOf(project));
       const ix = indexOf(res && res.ok ? res : null);
       // Framed on the roundabout and the objects; ZOOM Extents takes in the roads too.
       camera.fit(withObjects(ix ? ix.firstView : roughExtents(o.round), objectsOf(project)), 28);

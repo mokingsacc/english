@@ -1,5 +1,5 @@
 // The DXF export (public/js/engine/export/dxf.js) read back with a parser written here: every LINE, ARC and polyline
-// against the engine's chains to 1e-6 ft (ends, centres, radii, arc directions), arcs ending on the chain ends, closed
+// against the engine's chains to 1e-6 ft (ends, centers, radii, arc directions), arcs ending on the chain ends, closed
 // islands, the paths and their labels, sight triangles, the land take (its area too), the header (version, units in
 // feet, extents that hold everything, handles), the layers, the note, byte-stable output, and the refusals. The numbers
 // compared are whatever evaluate() answers now, never the engine's defaults. An outside check runs ezdxf's audit when
@@ -14,6 +14,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { evaluate } from '../../public/js/engine/evaluate.js';
 
@@ -111,7 +112,7 @@ function bulgeCircle(p, q, b) {
   const theta = 4 * Math.atan(Math.abs(b));
   const d = Math.hypot(q.x - p.x, q.y - p.y);
   const r = d / (2 * Math.sin(theta / 2));
-  const h = r * Math.cos(theta / 2);           // from the chord's middle to the centre, signed
+  const h = r * Math.cos(theta / 2);           // from the chord's middle to the center, signed
   const nx = -(q.y - p.y) / d, ny = (q.x - p.x) / d;   // left of p to q
   const s = b > 0 ? 1 : -1;
   return { c: { x: (p.x + q.x) / 2 + s * h * nx, y: (p.y + q.y) / 2 + s * h * ny }, r, ccw: b > 0, theta };
@@ -159,7 +160,7 @@ for (const [shapeName, res] of Object.entries(built)) {
         arcs++;
         assert.equal(e.type, 'ARC', `${at} is a true arc, not segments`);
         const c = { x: e.num(10), y: e.num(20) }, r = e.num(40), s = e.num(50), t = e.num(51);
-        closePt(c, p.c, `${at} centre`);
+        closePt(c, p.c, `${at} center`);
         close(r, p.r, `${at} radius`);
         assert.ok(s >= 0 && s < 360 && t >= 0 && t < 360, `${at} angles in degrees from 0 to 360`);
         // DXF arcs run counterclockwise from 50 to 51: a counterclockwise chain arc starts at its a, a clockwise one at b.
@@ -194,7 +195,7 @@ for (const [shapeName, res] of Object.entries(built)) {
           if (p.type === 'line') { assert.equal(v.bulge, 0, `${at} segment ${i} is straight`); return; }
           assert.notEqual(v.bulge, 0, `${at} segment ${i} is an arc`);
           const a = bulgeCircle(v, w, v.bulge);
-          closePt(a.c, p.c, `${at} segment ${i} centre`);
+          closePt(a.c, p.c, `${at} segment ${i} center`);
           close(a.r, p.r, `${at} segment ${i} radius`);
           assert.equal(a.ccw, !!p.ccw, `${at} segment ${i} turns the same way`);
           close(a.theta, sweep(p), `${at} segment ${i} sweep`);
@@ -263,12 +264,12 @@ for (const [shapeName, res] of Object.entries(built)) {
       if (e.type === 'TEXT') inside({ x: e.num(10), y: e.num(20) }, 'text');
     }
     const C = res.geometry.center;
-    inside(C, 'the centre');
-    // Coordinates are the engine's state plane feet: the centre of the central island is written as the engine gives it.
+    inside(C, 'the center');
+    // Coordinates are the engine's state plane feet: the center of the central island is written as the engine gives it.
     const island = d.entities.find((e) => e.get(8) === 'FP-ISLAND');
     const ic = bulgeCircle(island.verts[0], island.verts[1], island.verts[0].bulge).c;
-    closePt(ic, C, 'island centre is the roundabout centre, unshifted');
-    // Layers: each one in the table with its colour, every entity on one of them.
+    closePt(ic, C, 'island center is the roundabout center, unshifted');
+    // Layers: each one in the table with its color, every entity on one of them.
     const layers = d.tables.filter((t) => t.type === 'LAYER');
     const names = layers.map((l) => l.get(2));
     for (const L of DXF_LAYERS) {
@@ -453,6 +454,26 @@ test('outside check: ezdxf loads the drawing with objects, its audit finds nothi
   }
   assert.equal(got.extmin[2], 0);
   assert.equal(got.extmax[2], Math.max(...ob.S1.points.map((p) => p.z), ob.P1.at.z, ...ob.L1.points.map((p) => p.z), ...ob.L2.points.map((p) => p.z)));
+});
+
+test('outside check: ezdxf reads the fullest golden file: arcs, circles, texts, layers off and truck turns, with nothing to fix', { skip: process.env.FP_EZDXF_PYTHON ? false : 'set FP_EZDXF_PYTHON to a Python with ezdxf to run it' }, () => {
+  const file = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'golden', 'full.dxf');
+  const script = [
+    'import sys, json, ezdxf', 'from ezdxf import recover',
+    'doc = ezdxf.readfile(sys.argv[1]); a = doc.audit(); d2, a2 = recover.readfile(sys.argv[1])',
+    'msp = doc.modelspace()',
+    'print(json.dumps({"audit": [len(a.errors), len(a.fixes), len(a2.errors), len(a2.fixes)], "off": sorted(l.dxf.name for l in doc.layers if l.is_off()),',
+    '  "arc": [[list(e.dxf.center), e.dxf.radius, e.dxf.start_angle, e.dxf.end_angle] for e in msp.query("ARC") if e.dxf.layer == "C-ROAD-CURB"],',
+    '  "circle": [[list(e.dxf.center), e.dxf.radius] for e in msp.query("CIRCLE")], "ltypes": sorted(t.dxf.name for t in doc.linetypes),',
+    '  "trucks": len(msp.query("LWPOLYLINE[layer==\\"FP-TRUCK\\"]")), "swept": len(msp.query("LWPOLYLINE[layer==\\"FP-TRUCK-BODY\\"]"))}))',
+  ].join('\n');
+  const got = JSON.parse(execFileSync(process.env.FP_EZDXF_PYTHON, ['-I', '-c', script, file], { encoding: 'utf8' }));
+  assert.deepEqual(got.audit, [0, 0, 0, 0]);
+  assert.deepEqual(got.off, ['C-UTIL', 'FP-LANDTAKE', 'FP-SIGHT']);
+  assert.deepEqual(got.arc, [[[6638720, 1987500, 0], 25, 30, 200]]);
+  assert.deepEqual(got.circle, [[[6639100, 1987150, 99.5], 2]]);
+  for (const t of ['Dashed', 'Hidden']) assert.ok(got.ltypes.includes(t), t);
+  assert.ok(got.trucks > 8 && got.swept === 4, `${got.trucks} and ${got.swept}`);
 });
 
 test('outside check: ezdxf reads things with no level on their own layers at level 0, a half levelled line flat, and a 7 mile surface at her points', { skip: process.env.FP_EZDXF_PYTHON ? false : 'set FP_EZDXF_PYTHON to a Python with ezdxf to run it' }, () => {

@@ -11,8 +11,8 @@ export const PROJECTS_MAX = 500;
 export const DOC_MAX = OBJECT_LIMITS.docChars;   // 1,500,000 characters of project JSON (2 Dec 2026, for objects)
 
 // The sample site: a rural four-way crossing of two paved two-lane county roads in Yolo County, between Davis and
-// Woodland, open fields on three corners and a house on the fourth. The centre is the middle of the crossing as the USGS
-// NAIP photo shows it (each road's centre line fitted from its pavement edges, 25 to 140 m out on both sides, 11 Nov
+// Woodland, open fields on three corners and a house on the fourth. The center is the middle of the crossing as the USGS
+// NAIP photo shows it (each road's center line fitted from its pavement edges, 25 to 140 m out on both sides, 11 Nov
 // 2026); the bearings are those roads' directions on the zone 2 grid. Easting and northing are fromLatLon(2226, site) in
 // public/js/engine/crs.js (CCS83 zone 2, US survey feet), to 0.01 ft; tests/page/sample-site.test.mjs holds them to it.
 // Keep public/js/app/sample.js the same.
@@ -61,7 +61,7 @@ export async function latestRow(db, userId) {
 /**
  * The document of a new project from a request body {name?, epsg?, site?, round?, sample?}. Throws OpError.
  * A site without a round places the sample (or the default roundabout) there, in the site's zone (or epsg's), as the
- * set_site op does; a site with a round keeps the round's centre as given.
+ * set_site op does; a site with a round keeps the round's center as given.
  */
 export function newDoc(body = {}) {
   const sample = body.sample === true;

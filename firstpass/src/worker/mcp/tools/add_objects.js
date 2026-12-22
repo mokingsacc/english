@@ -15,7 +15,7 @@ export default {
   title: 'Add objects',
   get description() {
     return `Add up to ${ADD_MAX} objects as one step she can undo, with your reason as its name. A point is {x, y, z} or `
-      + '[x, y, z]: easting, northing and elevation in the project\'s state plane feet. Place objects at the roundabout\'s centre '
+      + '[x, y, z]: easting, northing and elevation in the project\'s state plane feet. Place objects at the roundabout\'s center '
       + '(get_project) unless she gives a place. Answers with each new id and its measures. Kinds:\n' + kindsText();
   },
   get inputSchema() {

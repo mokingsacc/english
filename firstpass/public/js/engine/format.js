@@ -64,7 +64,7 @@ export function listing(parts) {
   return `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
 }
 
-/** Capitalise the first letter of a sentence. */
+/** Capitalize the first letter of a sentence. */
 export function sentence(s) {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }

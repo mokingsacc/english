@@ -1,7 +1,7 @@
 // A truck driven along its turn on the drawing: start(turn) runs it from one end to the other at an even speed, over the
 // drawing and without painting the rest again; stop() takes it away. One at a time, and Esc stops it (ui/keys.js).
 //   app.drive.start(turn)   app.drive.now() -> { shape, d, turn } while one is moving, else null
-import { turnShape } from './truck-shapes.js';
+import { turnShape } from '../engine/index.js';
 
 const FT_PER_S = 70;      // a turn takes six or seven seconds to watch
 const PAUSE_MS = 600;     // it stands at the end before it goes

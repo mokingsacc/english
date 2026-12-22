@@ -1,7 +1,7 @@
-# First Pass: the contract (each behaviour as built)
+# First Pass: the contract (each behavior as built)
 
 `docs/design.md` is the plan; this file records what was built and how it behaves, one dated section per area. A
-behaviour change adds or edits a section here, with its tests.
+behavior change adds or edits a section here, with its tests.
 
 ## The project document (11 Nov 2026)
 
@@ -21,7 +21,7 @@ roads: bearings N 0.7, E 90.6, S 180.7, W 270.6 (grid bearings; true north there
 the page" for how it was measured. `SAMPLE` (`src/worker/store/projects.js`) and `SAMPLE_SITE`
 (`public/js/app/sample.js`) hold the same values (`tests/page/sample-site.test.mjs`). At most 12 options, 500 projects
 per user. `epsg` is one of California's zones, 2225 to 2230; anything else is refused. `POST /api/projects {site:
-{lat, lon}}` places the new project there as `set_site` does (below), unless a `round` with its own centre is given.
+{lat, lon}}` places the new project there as `set_site` does (below), unless a `round` with its own center is given.
 
 ## Changes, undo and redo (11 Nov 2026)
 
@@ -109,7 +109,7 @@ Changes made through the connector have actor `claude` and reach the page throug
   `#p=<id>&o=<option>&do=export-dxf` (see "Keys, users and links").
 - `set_site {lat, lon, epsg?, option?, reason, project?}` (11 Nov 2026): the `set_site` op as one change Claude can
   undo: "Placed the drawing at 34.0522, -118.2437 in California zone 5 (EPSG 2229); its coordinates were in zone 2.
-  Say "undo" to put it back." Data: the site, the epsg and every option's new centre (`tests/worker/site.test.mjs`).
+  Say "undo" to put it back." Data: the site, the epsg and every option's new center (`tests/worker/site.test.mjs`).
 
 `get_option`'s legs (`mcp/common.js legsView`, 11 Nov 2026): each leg's R1 to R5 and V1 to V5, and `as_built` when the
 engine built the leg other than asked: `entryRadius`, `exitRadius`, `entryWidth`, `exitWidth`, `splitterLength` as
@@ -149,9 +149,9 @@ NAD83 Lambert conformal conic with two standard parallels on GRS80, US survey fe
 northing 1,640,416.667 ft as EPSG gives them). The formulas are written out (EPSG Guidance Note 7-2, method 9802); the
 inverse latitude is iterated to 1e-15. Any other epsg, or a value that is not a finite number, throws a plain sentence.
 
-- Datum: NAD83 is treated as WGS84 (they differ by about a metre in California). The photo service publishes its
+- Datum: NAD83 is treated as WGS84 (they differ by about a meter in California). The photo service publishes its
   images in Web Mercator on WGS84 with no datum shift of its own, so taking the two as one keeps the photo and the
-  drawing together; a true NAD83 to WGS84 shift would move the drawing off the photo by that metre.
+  drawing together; a true NAD83 to WGS84 shift would move the drawing off the photo by that meter.
 - Accuracy against proj4 (dev dependency only; a test keeps it out of `public/` and `src/`): an 11 by 11 grid over each
   zone, forward within 0.001 ft (largest 2.5e-8 ft), inverse within 1e-9 degree (largest 4.2e-13), round trips, and
   twelve points from PROJ's own EPSG definitions. No published control values are used, since none could be checked.
@@ -161,7 +161,7 @@ inverse latitude is iterated to 1e-15. Any other epsg, or a value that is not a 
   line hooks south of Catalina and San Clemente so both islands stay in zone 5. A point is in zone 1 plus the number of
   lines it lies south of. Against TIGER: 23,200 random points in California with one wrong 1.4 m from a county line,
   and 43,035 points 150 m either side of every line with none wrong. The error case: within about 15 m of a county line
-  between two zones the answer can be the neighbour; outside California the answer means nothing. The project's `epsg`
+  between two zones the answer can be the neighbor; outside California the answer means nothing. The project's `epsg`
   is the override: set it and the zone guessed from the site is not used.
 - Tests: `tests/engine/crs.test.mjs` (named places in every zone, the islands, the counties' inside points, points
   near the lines, bad input).
@@ -181,9 +181,9 @@ entries, both block records and layouts, handles and owners on every object, `$H
   set to US survey feet scaled it by 0.999998, about 13 ft at state plane distances from the origin.)
 - Coordinates are state plane feet exactly as the engine gives them (no shift, no scale), each written as the shortest
   decimal that reads back to the same double.
-- Layers (CAD colour index): FP-LANDTAKE 6, FP-SIGHT 200, FP-INSCRIBED 9, FP-APRON 30, FP-ISLAND 4, FP-SPLITTER 3,
+- Layers (CAD color index): FP-LANDTAKE 6, FP-SIGHT 200, FP-INSCRIBED 9, FP-APRON 30, FP-ISLAND 4, FP-SPLITTER 3,
   FP-CURB 7, FP-EDGE 8, FP-CENTERLINE 2, FP-YIELD 7, FP-EXIT 8, FP-PATH 1, FP-PATH-TEXT 7, FP-NOTE 7; all Continuous.
-- Entities: curbs, edge, centre, yield and exit lines and the inscribed circle as one true LINE or ARC per primitive of
+- Entities: curbs, edge, center, yield and exit lines and the inscribed circle as one true LINE or ARC per primitive of
   the engine's chains (DXF arcs run counterclockwise in degrees, so a clockwise arc is written end to start; its ends
   are the chain's ends to 1e-6 ft); the central island, apron edge, splitter islands and land take as closed light
   polylines with bulges (exact arcs, one object each, so area and hatching work); each fastest path as a light polyline
@@ -217,8 +217,8 @@ entries, both block records and layouts, handles and owners on every object, `$H
   code and value pairs, the sections in order, EOF, handles unique and below `$HANDSEED`, every layer used in the
   layer table, numbers finite, something drawn; and counts the entities.
 - Tests: `tests/engine/dxf.test.mjs` parses the file back for the sample, a skewed four-leg and a three-leg shape and
-  compares every LINE, ARC and bulge to the engine's result to 1e-6 ft (arc ends on chain ends, sweeps, island centre on
-  the roundabout centre, land take area to 0.01 sq ft), the header, layers, handles, note, byte stability and refusals;
+  compares every LINE, ARC and bulge to the engine's result to 1e-6 ft (arc ends on chain ends, sweeps, island center on
+  the roundabout center, land take area to 0.01 sq ft), the header, layers, handles, note, byte stability and refusals;
   `FP_EZDXF_PYTHON=<python with ezdxf> node --test tests/engine/dxf.test.mjs` also runs ezdxf's audit.
   `tests/worker/export.test.mjs` covers the route. ezdxf 1.4.5 on the sample's file as the page saved it: audit 0
   errors and 0 fixes, recover 0 and 0, 104 entities on 14 layers.
@@ -228,7 +228,7 @@ entries, both block records and layouts, handles and owners on every object, `$H
 `public/js/draw/underlay.js` draws NAIP tiles (zoom 12 to 20, the zoom whose photo pixel is about a screen pixel) under
 the drawing. Each tile's corners go through `crs.js fromLatLon` and the tile is drawn with the affine transform the
 corners give, exactly on its square; its last row and column are stretched 0.75 pixel under the next tile so no seam
-shows. The tiles are drawn at full strength and one veil of the background colour at 0.4 dims them all to 0.6, so
+shows. The tiles are drawn at full strength and one veil of the background color at 0.4 dims them all to 0.6, so
 nothing is darker where tiles meet. A tile still loading is stood in for by the matching part of a coarser tile already
 in memory (up to 4 zooms up). A tile the service did not give (it sometimes takes over 8 s) is asked for again after 2,
 6 and 20 s. Tiles are kept in memory (400) and the browser and the Worker cache them (`immutable`, 30 days). The status
@@ -242,8 +242,8 @@ Measured on the dev server in Chromium (1440 by 900, pixel ratio 2), 11 Nov 2026
   and 20 tiles, before and after a pan). The service's tiles match its own single picture of the site to 0.02 tile
   pixel. Drawing each tile 256.5 px wide instead of exactly on its square (the first version) moved the picture by up to
   half a photo pixel; that is why the edges are stretched instead.
-- The sample against the crossing: the crossing's centre, from the pavement edges of both roads in the page's photo
-  (the widest view, 230 m of road each way), is 0.57 ft from the roundabout's centre (0.38 ft east, 0.42 ft south);
+- The sample against the crossing: the crossing's center, from the pavement edges of both roads in the page's photo
+  (the widest view, 230 m of road each way), is 0.57 ft from the roundabout's center (0.38 ft east, 0.42 ft south);
   the method's own uncertainty is about 3 ft (1 m: road edges with shoulders, 0.6 m photo pixels). Views showing only
   short stretches of road give 3 to 4 ft by the same method; the photo itself did not move between them (above). The
   roads run at grid bearings 0.6 to 0.7 and 90.4 to 90.6 by two measurements; the legs are at 0.7 and 90.6.
@@ -312,7 +312,7 @@ server's `store/ops.js` imports, so the page and the server place it the same wa
 
 - The site is a latitude and longitude in degrees as Google Maps copies them. The zone is `crs.js zoneFor(lat, lon)`
   unless `epsg` is given, and must be 2225 to 2230. `doc.site` becomes `{lat, lon}` to 6 decimals and `doc.epsg` the zone.
-- Every option's centre moves by one shift, so the option named (default the first; the page sends the one on screen)
+- Every option's center moves by one shift, so the option named (default the first; the page sends the one on screen)
   lands exactly on the site (`fromLatLon(zone, lat, lon)`, to 0.01 ft). The offsets between options are kept; bearings,
   sizes and legs are not touched. Bearings are grid bearings, so after a move to another zone she turns the legs to
   her roads as usual.
@@ -322,9 +322,9 @@ server's `store/ops.js` imports, so the page and the server place it the same wa
   as a latitude and a longitude in degrees, such as ..."), the numbers swapped ("A latitude is between -90 and 90
   degrees. Give the latitude first, then the longitude, such as ..."), another zone ("The zone must be one of
   California's state plane zones, EPSG 2225 to 2230 (zones 1 to 6).") and an unknown option.
-- Stored resolved with `was: {site, epsg, centers}`, so undo puts back the site, the zone and every centre exactly. The
+- Stored resolved with `was: {site, epsg, centers}`, so undo puts back the site, the zone and every center exactly. The
   step name: "Placed the drawing at 34.0522, -118.2437 in California zone 5 (EPSG 2229), was zone 2". The same site
-  again is "Nothing changed". It touches `site` and each option's centre, so once a later change moved a centre or
+  again is "Nothing changed". It touches `site` and each option's center, so once a later change moved a center or
   added an option, its undo is refused (409, "That was changed again since; undo the later change first.").
 - The page: SITE (alias LOCATE; ribbon Home, Modify, Site) asks "Enter the site as latitude, longitude", reads decimal
   degrees, hemisphere letters or degrees, minutes and seconds (a lone number asks "Enter the longitude"), asks again
@@ -497,7 +497,7 @@ objects yet; later parts do.
   `public/js/app/object-ops.js`, run by the server (`store/ops.js`) and the page (`app/ops.js`) alike, as placeSite
   is. Resolved ops carry `was`; applying one whose `was` no longer holds is a conflict ("That was changed again
   since; undo the later change first."). `add_object` also takes `near: {x, y}` for its defaults (the first option's
-  centre otherwise). `put_object` takes the fields given over the object's own; a field it does not know is refused.
+  center otherwise). `put_object` takes the fields given over the object's own; a field it does not know is refused.
 - `project.objects` is left out of the document while it is empty: the first object adds it at the end and removing
   the last takes it away, so a project from before objects keeps its text and every undo gives back the same JSON in
   any order.
@@ -566,7 +566,7 @@ manipulate the 3d model or she can prompt input on cluade in order to change it"
   the link `#p=<id>&o=A`, which opens it on her page, and asks Claude to name the project in its next calls.
 - `change_legs {option, add?: [{bearing, name?}], remove?: [leg id], reason}`: `add_leg` and `remove_leg` in one change,
   the additions first unless that would pass 6 legs; answers with the legs and the checks before and after.
-- `get_project` also gives each option's centre (where new objects go) and the objects (the first 50: id, kind, name,
+- `get_project` also gives each option's center (where new objects go) and the objects (the first 50: id, kind, name,
   measures; `objects_total` beyond), and a line "3 objects: Ground (S1, surface), ...".
 - `export_link {option, format?}`: one link per format, `#p=<id>&o=<option>&do=export-<format id>`, with the file name
   the page gives (the registry's `fileNameFor`); `link` is the first (DXF). "Open this in the browser where First Pass is
@@ -574,7 +574,7 @@ manipulate the 3d model or she can prompt input on cluade in order to change it"
   instead (Sample-roundabout-surfaces.xml): <link> ."
 - A conflict now says "Call get_option or get_objects again to see the drawing as it is now."
 - Sizes: tools/list may grow to 20,000 characters (`LIST_MAX`; 17,548 with three kinds and two formats); the
-  instructions are 1,691 of 2,000 and name the object tools, the centre as the place for new objects, and "her point 4
+  instructions are 1,691 of 2,000 and name the object tools, the center as the place for new objects, and "her point 4
   is points.3". Measured on the D1 fake: three 5,000 point surfaces added in 325 ms, moved in 175 to 215 ms.
 - Not done here (the page's part): her open page polls only its own project, so it does not switch to a project Claude
   made; she opens it from the link. And the page runs a `do=export-` link only for DXF so far.
@@ -597,7 +597,7 @@ readers written apart from the writers, by ezdxf and by the LandXML 1.2 schema.
   POLYLINE: flag 8 (9 closed), group 66 1, dummy point 0,0,0, one VERTEX per point (AcDbVertex, AcDb3dPolylineVertex,
   flag 32, owned by the polyline) and a SEQEND owned by the polyline, with handles straight after the polyline's. A mesh
   is one 3DFACE (AcDbFace) per triangle, counterclockwise from above, the third corner written again as the fourth.
-  Layers `FP-POINT` (colour 40), `FP-LINE` (140), `FP-SURFACE` (82), added to the layer table after the roundabout's
+  Layers `FP-POINT` (color 40), `FP-LINE` (140), `FP-SURFACE` (82), added to the layer table after the roundabout's
   only when there are objects; an object with a mesh puts all of it on FP-SURFACE, its outer edge (a closed 3D
   polyline) too. Contour lines are not written: Civil 3D makes its own from the triangles.
 - With objects, `$EXTMIN` and `$EXTMAX` (and the model layout's extents) carry the lowest and highest level, the
@@ -682,7 +682,7 @@ readers written apart from the writers, by ezdxf and by the LandXML 1.2 schema.
   0.58 MB LandXML file written in about 30 ms and checked in about 60 ms.
 - Open items: the first real import into Civil 3D 2024 is still to be done (open the DXF; Insert, LandXML for the XML;
   check a surface's points and the units). The LandXML leaves out `elevationUnit`, as Civil 3D's own files do, though
-  the schema's default for it is metres. `horizontalCoordinateSystemName` uses the Civil 3D code names (CA83-IIF and so
+  the schema's default for it is meters. `horizontalCoordinateSystemName` uses the Civil 3D code names (CA83-IIF and so
   on), not checked against her install. A very large project (tens of thousands of surface points) makes a DXF of tens
   of megabytes: fine in her browser, but the server route may run past the Worker's time limit, so the page's own
   export is the one to use. `docs/agent-map.md` and the page's preload list (`js/engine/export/landxml.js`) need
@@ -695,7 +695,7 @@ cost her more than missing features, so the drag draws a cheap preview and commi
 
 - Drawing (`draw/paint-objects.js`, `draw/object-paint.js`): lines and closed shapes as drawn; a point as a small mark
   with its level ("104.25", nothing when it has no level); a surface as faint triangle edges, each edge once, its border,
-  minor contours, and major contours (every fifth level) stronger and labelled with their level along the line, never
+  minor contours, and major contours (every fifth level) stronger and labeled with their level along the line, never
   upside down, never over another label, never off the screen. Layer display has Contours and Surface triangles.
 - `app/shapes.js` keeps one entry per object (its shape, box, Path2D lists in local feet, pick data), built again only
   when that object changes; `shapes.version` moves only then. The model bitmap is repainted only when the drawing, the
@@ -722,7 +722,7 @@ cost her more than missing features, so the drag draws a cheap preview and commi
   last level offered; "x,y,z" gives both; Enter ends; each point one change), LINE (L; click points, C closes, U takes
   back the last point, Enter ends; the line so far is drawn while it asks; one change for the line; "A line needs at
   least 2 points, so none was drawn."), SURFACE (SURF; from the points with a level of the selected objects, or a
-  Grid: centre, size, spacing, level, contour interval; "That makes 10,201 points; a surface takes at most 5,000. Make
+  Grid: center, size, spacing, level, contour interval; "That makes 10,201 points; a surface takes at most 5,000. Make
   the spacing at least 1.45 ft."), LEVEL (LEV, ELEV; one point's level, None or Raise; for a line or surface Every
   point, one Point by its number, or Raise by an amount; an object with no levels is said and left). ZOOM Object and
   RENAME take objects too. Selecting objects opens a contextual tab ("Surface: Ground") with Move, Erase, Level, Rename
@@ -794,8 +794,8 @@ of like important bugs"). All in `src/worker/mcp/`; tests in `tests/worker/mcp-r
   next." Several objects over 1,000 points: "Ask for the points of one object at a time; a long list comes in parts
   (from)."
 - An object far from the drawing is named. After `add_objects`, `change_objects` or `move_objects`, each object of the
-  change that now lies more than 3 miles (`FAR_FT`, 15,840 ft) from every option's centre, measured to its box, and did
-  not before (or is new), gets a line: "Pad (S1) is about 1,312 miles from the nearest option's centre (Option A, at x
+  change that now lies more than 3 miles (`FAR_FT`, 15,840 ft) from every option's center, measured to its box, and did
+  not before (or is new), gets a line: "Pad (S1) is about 1,312 miles from the nearest option's center (Option A, at x
   6638894.89, y 1987310.58), far outside the drawing she sees. Coordinates are the project's state plane feet. If it
   belongs near the roundabout, undo this and give it again in those coordinates." (`far: [{id, name, miles, option}]`).
   At most three lines, then a count. A long road line passing the roundabout is near.
@@ -828,7 +828,7 @@ like important bugs. Like, for example, the file doesn't open in Autodesk Civil 
   lines have a level on only some of their points, and are drawn the same way."
 - Things with no level are kept apart from things at level 0, so a surface she builds from FP-POINT or FP-LINE never takes
   one for ground at 0: a point with no level is a POINT at 0 on `FP-POINT-NO-LEVEL`, a line with no level at all a light
-  polyline with no elevation on `FP-LINE-NO-LEVEL` (both colour 8, in the layer table only when used), and the note says
+  polyline with no elevation on `FP-LINE-NO-LEVEL` (both color 8, in the layer table only when used), and the note says
   "Points and lines with no level are drawn at level 0 on the layers FP-POINT-NO-LEVEL and FP-LINE-NO-LEVEL. Leave those
   layers out when you build a surface from this drawing." (or the one layer used). Points and lines with levels, and
   surfaces, are as before; the golden files did not change.
@@ -902,8 +902,8 @@ failed first.
 - Many ops as changes the server takes (`app/ops.js` `changeParts`, `opBytes`, `OPS_PER_CHANGE` 60, `CHANGE_BYTES`
   1,400,000; `app.changeAll` in `app/main.js`, which `ctx.changeAll` and the Properties palette use). A change is cut at
   60 ops and at about 1,400,000 bytes of ops and undo data (each op as sent plus what it replaces, twice: under the
-  store's 1,800,000 byte row), and a list of ops given as one item is never cut. So MOVE sends the centre's easting and
-  northing together, after the objects (59 objects and the roundabout: 59, then the centre; one U never leaves the
+  store's 1,800,000 byte row), and a list of ops given as one item is never cut. So MOVE sends the center's easting and
+  northing together, after the objects (59 objects and the roundabout: 59, then the center; one U never leaves the
   roundabout half moved); LEVEL Every on four 5,000 point surfaces is four changes, one per surface, all kept (it was
   refused as too large after the page said it was done); ERASE counts the surfaces it removes. A Properties edit of more
   than 60 selected objects goes in several changes (it was refused with the store's words for the connector). More than
@@ -1045,3 +1045,84 @@ The last two:
 - Tests: `tests/web/page3d.test.mjs` (two tabs and OPEN for the scale; the one minute test with U's answer held),
   `tests/page/sync.test.mjs` (an undo answered late, with polls in between), `tests/page/commands.test.mjs` (words
   typed while a command winds down).
+
+## Drawing as the CAD original does it (22 Dec 2026)
+
+The rebuild of the drawing side so her hands need learn nothing new: the prompts, option words, keys, defaults and
+answers follow the CAD original's own (its help pages, read in December 2026). Where this section and an older one
+disagree, this one holds.
+
+- Objects (`engine/kinds/`). New kinds: arc `{center, radius, start, end}` (degrees counterclockwise from east), circle
+  `{center, radius}`, text `{at, text, height, rotation}`. A line's points may carry a `bulge` (tan of a quarter of the
+  arc's sweep, minus when clockwise), so one polyline holds arcs. A line has `use`: `null`, `right_of_way` or `truck_path`.
+  Every object may name a `layer`. `engine/curves.js` flattens, measures and splits them; `engine/transform.js` moves,
+  turns, scales and mirrors any kind; `engine/edit.js` and `fillet.js` trim, extend, offset, break, join, fillet.
+- Layers (`engine/layers.js`, `project.layers`, ops `put_layer`, `remove_layer`, `rename_layer`). The roundabout's parts
+  and each kind of object have a layer from the start; she adds her own with a color (1 to 255) and a linetype. Which are
+  off, and the current one, are kept on this browser for each project (`prefs` `layers.off.<id>`, `layer.now.<id>`), so
+  turning one off is no change to the drawing. At first FP-SIGHT, FP-LANDTAKE and the truck layers are off.
+- Typed points (`commands/point-words.js`): `x,y`, `x,y,z`, `@dx,dy`, `distance<angle`, `@distance<angle`, a bare distance
+  toward the cursor, `#x,y` for true coordinates while dynamic input makes them relative, `45d30'15"` angles, `'BD` and
+  the snap words (END, MID, CEN, INT, PER, TAN, NEA, NON) at any point prompt.
+- Picking (`app/snaps.js`, `draw/region.js`): object snaps with their markers, on or off each in OSNAP; a window set off
+  to the right takes what lies inside (blue), one to the left what it touches (green); a drag draws a lasso the same way;
+  Shift takes away. Pointing at a line anywhere shows its nearest end or middle.
+- Commands: LINE, PLINE (arc options), 3DPOLY, FEATURELINE, RECTANG, POLYGON, ARC (its eleven ways), CIRCLE, TEXT, MTEXT,
+  TEXTEDIT, POINT, DIVIDE, MEASURE, CREATESURFACE, MOVE, COPY, ROTATE, SCALE, MIRROR, STRETCH, OFFSET, TRIM, EXTEND, FILLET,
+  BREAK, JOIN, EXPLODE, PEDIT, REVERSE, ERASE, DIST, AREA, LIST, ID, UNITS, LAYER and its family, MATCHPROP, SELECT, QSELECT,
+  SELECTSIMILAR, COPYCLIP, COPYBASE, CUTCLIP, PASTECLIP, PASTEORIG, OSNAP, DSETTINGS, ZOOM (all its options), PAN,
+  EDITELEVATIONS, RAISELOWERFEATURES. A verb works before or after the selection, and Enter runs the last command again.
+- One U takes back one command. A change's id is `g_<command>-<step>-<part>`; the server undoes a `group` together
+  (`undoChange(db, project, { group })`, POST `/undo` with `group`), the page counts one step for it, and REDO puts it back.
+  A command that writes more than 60 ops cuts them (`changeParts`); the parts still undo as one.
+- `app/core.js` is the drawing without the page (store, layers, picks, changes), so the commands are tested without a
+  browser (`tests/page/command-page.mjs`).
+- Properties edits each kind's own fields, a list of its vertices, and several objects at once ("*VARIES*").
+- The golden `sample.dxf` changed in one word: its note says "elevation" where it said "level".
+- Tests: `tests/engine/{curves,edit,fillet,kinds}.test.mjs`, `tests/page/{draw-commands,modify-commands,other-commands,snaps,
+  page-server,runtime}.test.mjs`, `tests/worker/{objects,polling}.test.mjs`, `tests/web/drawing.test.mjs`.
+
+## Trucks, angles, crosswalks and right of way (22 Dec 2026)
+
+Her answers of 11 Nov: the slowest checks are truck turns, the entry angle and the crossings; designs come back for right
+of way. These are worked out for every shape, with twelve checks in all (`engine/checks/index.js`).
+
+- **Every limit read at its source.** All numbers in `engine/rules.js` were read in NCHRP Report 672 and NCHRP Research
+  Report 1043 themselves on 22 Dec 2026; each row names its page and the old `verify` mark is gone. Corrected on the way:
+  the speed equations are 1043's (9.3 and 9.4), the acceleration to the crosswalk 6.9 ft/s2, the intersection headway
+  5.0 s. The entry speed is the speed of the entry curve itself: 672's Equation 6-3 (slowing from the entry to the
+  circle) is not used to lower it, which 672 advises against on page 6-58. So entry speeds read a little higher than before.
+- **The default roundabout** passes every check, WB-40 and WB-50 turns included: 130 ft circle, 18 ft entry with a 55 ft
+  curb radius, 21 ft exit with 65 ft, a 150 ft splitter island 16 ft wide, a crosswalk 10 ft wide 20 ft back.
+- **Legs close together.** Two curbs that would cross before they reach the circle may now meet a little outside it, at the
+  smallest radii (30 and 40 ft), with a warning saying where and at what radii. Legs build down to about 71 degrees apart
+  at a 130 ft circle, 65 at 150 ft, 60 at 170 ft. Beyond that the refusal names the circle that would take them.
+- **Trucks** (`engine/vehicles.js`: SU-30, SU-40, BUS-40, WB-40, WB-50, WB-62, WB-67, AASHTO sizes; `roundabout/truck-fit.js`,
+  `truck-turns.js`). Each ticked truck is steered through every turn along the best line a careful driver could take: the
+  wheel path that keeps every tire farthest from every curb, the wheels never past their lock and never turned faster than
+  about 1 degree a foot, the trailer following. The apron is the trailer's to use, not the cab's. A tire within 1 ft of a
+  curb fails; under 2 ft it passes and the words say so; a cab on the apron or wheels hard over warns. A line with the use
+  `truck_path` is driven as drawn. Which trucks are checked: the limits `truck.<name>` (1 or 0). WB-40 and WB-50 at first.
+- **Entry angle** (phi) both ways the guides measure it, by how near the next exit is; 20 to 40 degrees. **View angle** to
+  the left at most 105 degrees. **Crosswalks**: setback, refuge width, island length, the speed cars cross at. **Right of
+  way**: the room between every outer curb and her lines with that use, and the ground beyond them, by area and by leg.
+- `evaluate(round, rules, { objects, trucks })`: `objects` are the project's lines with a use; `trucks` is true, `'later'`
+  (null in the answer, the check says so) or `{ legs, vehicles, outline }`. The answer has `rightOfWay`, `trucks`,
+  `geometry.crosswalks`, `geometry.layers.crossing`, and for each leg `entryAngle`, `viewAngle`, `crosswalk`.
+- The page (`app/evaluator.js`): the quick answer (about 12 ms) as before; the truck turns come from a second worker
+  (about 250 ms) once a drag is over, and the drawing takes them in when they arrive. The Compare window, Check myself and
+  EXPORT use the same answer.
+- On the drawing: crosswalks; the tightest turn of each truck while FP-TRUCK or FP-TRUCK-BODY is on or while the Truck
+  turns check is chosen; ground beyond the right of way in red; the lines and figures of the chosen check.
+- **Truck Turns** (TRUCKTURNS, TT), a tab of the Panorama window: a box for each truck, a row for each turn, worst first, a
+  click to draw it, Ctrl to add another, Drive (DRIVE) to run the truck along it. Esc stops it.
+- **The DXF** has the crosswalks (their edges as lines, each painted bar a closed polyline, FP-CROSSWALK), and the turns on
+  show: tires, tractor and trailer at the tightest place and a line of text on FP-TRUCK, the swept ground on FP-TRUCK-BODY.
+  Layers she has off arrive turned off. The three golden DXF files were renewed for the new default roundabout and the
+  crosswalks, and `full.dxf` is new: every kind of object, her layers, layers off and trucks.
+- Settings groups the limits, folds the ones that are method settings, and shows the trucks as check boxes.
+- The connector's list answers may be 32,000 characters (`LIST_MAX`), as twelve checks for several options need. Change
+  answers leave the truck turns out ("not part of this answer"), for the Worker's processor time.
+- Tests: `tests/engine/trucks.test.mjs` (published turning radii, clearance against brute force, step and rotation
+  independence), `site-checks.test.mjs`, `geometry.test.mjs` (legs close together), `rules.test.mjs` (every number against
+  its page), `export-readback.test.mjs` and the ezdxf check of `full.dxf` in `dxf.test.mjs`.

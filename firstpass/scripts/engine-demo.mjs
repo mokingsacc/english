@@ -196,7 +196,7 @@ function svg(res, round) {
       parts.push(`<path d="M${X(a).toFixed(3)} ${Y(a).toFixed(3)}L${X(b).toFixed(3)} ${Y(b).toFixed(3)}" fill="none" stroke="#1f6fd6" stroke-width="${lw(2)}"/>`);
     }
   }
-  // Fastest paths, coloured by speed.
+  // Fastest paths, colored by speed.
   for (const m of res.movements) {
     if (!m.ok) {
       parts.push(`<circle cx="${X(m.place)}" cy="${Y(m.place)}" r="${lw(9)}" fill="none" stroke="#d00" stroke-width="${lw(3)}"/>`);

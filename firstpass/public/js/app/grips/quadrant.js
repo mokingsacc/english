@@ -1,5 +1,5 @@
 // Grips: the four quadrant points of the inscribed circle as drawn. Dragging one in or out changes the inscribed
-// circle diameter (twice the distance from the centre to the cursor).
+// circle diameter (twice the distance from the center to the cursor).
 import { geomOf } from './frame.js';
 
 export default {

@@ -153,7 +153,7 @@ test('projects: create (sample, given round, refused round), list, read', async 
 test('settings: debug_capture only, true or false', async () => {
   const t = await setup();
   assert.deepEqual((await t.call('GET', '/api/settings')).json, { settings: { debug_capture: true } });
-  assert.equal((await t.call('PUT', '/api/settings', { body: { colour: 'red' } })).status, 400);
+  assert.equal((await t.call('PUT', '/api/settings', { body: { color: 'red' } })).status, 400);
   assert.equal((await t.call('PUT', '/api/settings', { body: { debug_capture: 'no' } })).status, 400);
   assert.deepEqual((await t.call('PUT', '/api/settings', { body: { debug_capture: false } })).json, { settings: { debug_capture: false } });
 });

@@ -11,7 +11,7 @@ import { createObjectScene } from './object-scene.js';
 import { shapeOf } from '../engine/objects.js';
 import { flatten } from '../engine/curves.js';
 import { linesOf } from './evaluator.js';
-import { shownTurns, turnKey } from './truck-shapes.js';
+import { shownTurns, turnKey } from '../engine/index.js';
 
 // These redraw the canvas but leave the panels alone ('objdraft': an object's point under her hand, app/object-drag.js).
 const QUIET = new Set(['cursor', 'view', 'objdraft']);
@@ -65,7 +65,7 @@ export function createFrames(app) {
     const focus = focusOf(st, F.shown);
     // The photo is not in this key: the layers keep it in its own bitmap and paint it again when it changes.
     // Truck turns show while their layer is on, and while their check is the one chosen.
-    const turns = F.layers.partOn('truck') || (focus && st.focusCheck.id === 'truck-turns') ? shownTurns(F.shown, st.turns) : [];
+    const turns = F.layers.partOn('truck') || F.layers.partOn('truckBody') || (focus && st.focusCheck.id === 'truck-turns') ? shownTurns(F.shown, st.turns) : [];
     const limits = linesOf(st.project).filter((o) => o.use === 'right_of_way' && F.layers.shows(o));
     const key = [turns.map(turnKey).join(','), st.display.photo, F.layers.key, st.toggles.grid, st.focusCheck && st.focusCheck.id, F.dim,
       st.selection.join(','),   // the selection's grips are kept clear of the speed labels
@@ -79,6 +79,7 @@ export function createFrames(app) {
       selection: st.selection, hover: vs.hover, grips: F.grips, hotGrip: vs.hotGrip, hoverGrip: vs.hoverGrip,
       band: vs.band, cursor, problem: F.dim && cursor && cursor.visible ? F.problem : null, focus,
       underlay: app.underlayFace, objects: F.objects, gripsHidden: F.objects.gripsHidden, sketch: sketchOf(), ghost: ghostOf(), mark: st.mark,
+      driving: app.drive.now(),
     };
     if (app.view3 && app.view3.active()) {
       // The 3D view draws in place of the plan view (ui/view3.js); the panels below are the same in both.

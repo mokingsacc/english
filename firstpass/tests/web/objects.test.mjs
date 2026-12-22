@@ -45,7 +45,7 @@ async function screenOf(page, x, y) {
 }
 
 /** True when a point's label on the drawing has this line: its number, its elevation or its description. */
-const labelled = async (page, words) => (await page.evaluate(() => window.fpPage.labels())).points.some((l) => l.lines.includes(words));
+const labeled = async (page, words) => (await page.evaluate(() => window.fpPage.labels())).points.some((l) => l.lines.includes(words));
 
 test('PLINE: three clicks and Enter draw one polyline, saved as one change; the grid surface comes from SURFACE', { skip }, async () => {
   const { page, errors, close, project, c } = await withObjects(null);
@@ -126,7 +126,7 @@ test('LINE: Esc after four clicks keeps the three lines through them, and one U 
 test('a point\'s grip: click it and type @0,0,3.25: the point stays and its elevation rises, the label changes, and U takes it back', { skip }, async () => {
   const { page, errors, close, project, c } = await withObjects((c) => [{ kind: 'point', name: 'Spot', at: { x: c.x + 150, y: c.y - 150, z: 104.25 } }]);
   try {
-    assert.ok(await labelled(page, '104.25'), 'the elevation is written beside the point');
+    assert.ok(await labeled(page, '104.25'), 'the elevation is written beside the point');
     const s = await screenOf(page, c.x + 150, c.y - 150);
     await page.mouse.move(s.x, s.y);
     await page.mouse.click(s.x, s.y);
@@ -145,13 +145,13 @@ test('a point\'s grip: click it and type @0,0,3.25: the point stays and its elev
     const at = objectsOf((await state(page)).project)[0].at;
     assert.equal(at.x, c.x + 150, 'the place did not move');
     await settle(page);
-    assert.ok(await labelled(page, '107.5'), 'the label says 107.5');
+    assert.ok(await labeled(page, '107.5'), 'the label says 107.5');
     await until(page, async () => objectsOf(await serverProject(project.id))[0].at.z === 107.5, 'the server has 107.5');
 
     await page.keyboard.press('Control+z');
     await until(page, async (p) => objectsOf((await state(p)).project)[0].at.z === 104.25, 'U puts the elevation back');
     await settle(page);
-    assert.ok(await labelled(page, '104.25'), 'the label is back to 104.25');
+    assert.ok(await labeled(page, '104.25'), 'the label is back to 104.25');
 
     // Pressed and dragged, the box beside the cursor has the point's three numbers.
     await page.mouse.move(g.x, g.y);
@@ -182,7 +182,7 @@ test('Claude\'s change arrives and shows; a change to the object she is dragging
     assert.ok(!r.result.isError, JSON.stringify(r).slice(0, 300));
     await until(page, async (p) => objectsOf((await state(p)).project)[0].at.z === 110, 'the page has Claude\'s elevation', 6000);
     await settle(page);
-    assert.ok(await labelled(page, '110'), 'the label says 110');
+    assert.ok(await labeled(page, '110'), 'the label says 110');
     assert.ok((await history(page)).some((l) => /^Claude: Raised the spot/.test(l)));
 
     // She takes point 13 (the middle) of the surface and holds it; Claude changes point 1 meanwhile.

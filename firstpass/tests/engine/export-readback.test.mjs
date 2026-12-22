@@ -13,8 +13,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readDxf, handlesOf } from './readers/dxf-reader.mjs';
 import { readLandXml } from './readers/landxml-reader.mjs';
-import { sampleDrawing, GOLDEN_OPTS } from '../golden/sample-drawing.mjs';
+import { sampleDrawing, fullDrawing, LAYERS_OFF, MORE_LAYERS, GOLDEN_OPTS } from '../golden/sample-drawing.mjs';
 import { evaluate } from '../../public/js/engine/evaluate.js';
+import { shownTurns, turnShape } from '../../public/js/engine/roundabout/turn-shapes.js';
 
 const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'golden');
 const read = (f) => fs.readFileSync(path.join(DIR, f), 'latin1');
@@ -201,13 +202,13 @@ test('DXF read back: the roundabout in the drawing with objects is the roundabou
 test('DXF read back: the roundabout alone is the engine\'s chains and fastest paths, coordinate for coordinate', () => {
   const res = evaluate(drawing.option.round, drawing.project.rules);
   const L = res.geometry.layers;
-  const layerOf = { curb: 'FP-CURB', edge: 'FP-EDGE', centerline: 'FP-CENTERLINE', entrance: 'FP-YIELD', exit: 'FP-EXIT', inscribed: 'FP-INSCRIBED' };
+  const layerOf = { curb: 'FP-CURB', edge: 'FP-EDGE', centerline: 'FP-CENTERLINE', entrance: 'FP-YIELD', exit: 'FP-EXIT', inscribed: 'FP-INSCRIBED', crossing: 'FP-CROSSWALK' };
   for (const [id, layer] of Object.entries(layerOf)) {
-    const ents = plain.entities.filter((e) => e.layer === layer);
+    const ents = plain.entities.filter((e) => e.layer === layer && e.type !== 'LWPOLYLINE');
     assert.equal(ents.length, L[id].length, `${layer}: one entity per primitive`);
     L[id].forEach((p, i) => {
       if (p.type === 'line') { assert.equal(ents[i].type, 'LINE'); samePt(ents[i].a, { ...p.a, z: 0 }, `${layer} ${i} start`); samePt(ents[i].b, { ...p.b, z: 0 }, `${layer} ${i} end`); }
-      else { assert.equal(ents[i].type, 'ARC'); samePt(ents[i].c, { ...p.c, z: 0 }, `${layer} ${i} centre`); same(ents[i].r, p.r, `${layer} ${i} radius`); }
+      else { assert.equal(ents[i].type, 'ARC'); samePt(ents[i].c, { ...p.c, z: 0 }, `${layer} ${i} center`); same(ents[i].r, p.r, `${layer} ${i} radius`); }
     });
   }
   const paths = plain.entities.filter((e) => e.layer === 'FP-PATH');
@@ -217,6 +218,67 @@ test('DXF read back: the roundabout alone is the engine\'s chains and fastest pa
     assert.equal(paths[i].verts.length, m.path.n);
     paths[i].verts.forEach((v, k) => { same(v.x, m.path.x[k], `${m.id} ${k} x`); same(v.y, m.path.y[k], `${m.id} ${k} y`); });
   });
+});
+
+test('DXF read back: each painted bar of a crosswalk is a closed polyline of its own four corners', () => {
+  const res = evaluate(drawing.option.round, drawing.project.rules);
+  const bars = res.geometry.crosswalks.flatMap((c) => c.bars);
+  const drawn = plain.entities.filter((e) => e.layer === 'FP-CROSSWALK' && e.type === 'LWPOLYLINE');
+  assert.ok(bars.length >= 16, `${bars.length} bars on four legs`);
+  assert.equal(drawn.length, bars.length);
+  bars.forEach((bar, i) => {
+    assert.equal(drawn[i].closed, true);
+    assert.equal(drawn[i].verts.length, 4);
+    drawn[i].verts.forEach((v, k) => { same(v.x, bar[k].x, `bar ${i} ${k} x`); same(v.y, bar[k].y, `bar ${i} ${k} y`); });
+  });
+});
+
+// ---------------------------------------------------------------- the DXF with everything in it
+
+const full = readDxf(read('full.dxf'));
+const everything = fullDrawing();
+const obj = Object.fromEntries(everything.objects.map((o) => [o.id, o]));
+
+test('DXF read back: arcs, circles, texts and a polyline with a curb return are the true ones, on her layers', () => {
+  const on = (layer, type) => full.entities.filter((e) => e.layer === layer && e.type === type);
+  const [ret] = on('C-ROAD-CURB', 'LWPOLYLINE');
+  assert.equal(on('C-ROAD-CURB', 'LWPOLYLINE').length, 1);
+  assert.deepEqual([ret.closed, ret.elevation], [false, 100]);
+  ret.verts.forEach((v, i) => { same(v.x, obj.L3.points[i].x, `x ${i}`); same(v.bulge, obj.L3.points[i].bulge || 0, `bulge ${i}`); });
+  const [arc] = on('C-ROAD-CURB', 'ARC');
+  assert.deepEqual([arc.c, arc.r, arc.start, arc.end], [[6638720, 1987500, 0], 25, 30, 200]);
+  const [hole] = on('C-UTIL', 'CIRCLE');
+  assert.deepEqual([hole.c, hole.r], [[6639100, 1987150, 99.5], 2]);
+  const text = on('FP-TEXT', 'TEXT');
+  assert.deepEqual(text.map((t) => t.text), ['PARCEL 12', 'NO TAKE'], 'one TEXT for each line');
+  const [row] = on('FP-RIGHT-OF-WAY', 'LWPOLYLINE');
+  assert.deepEqual([row.closed, row.hasElevation, row.verts.length], [true, false, 4]);
+});
+
+test('DXF read back: her layers keep their color and linetype, and the ones that are off arrive turned off', () => {
+  const table = new Map(full.tables.LAYER.map((r) => [r.name, r]));
+  const color = (name) => Number(table.get(name).raw.find(([c]) => c === 62)[1]), type = (name) => table.get(name).raw.find(([c]) => c === 6)[1];
+  for (const l of MORE_LAYERS) assert.deepEqual([Math.abs(color(l.name)), type(l.name)], [l.color, l.linetype], l.name);
+  for (const [name] of table) assert.equal(color(name) < 0, LAYERS_OFF.includes(name), `${name} is ${LAYERS_OFF.includes(name) ? 'off' : 'on'}`);
+  const types = full.tables.LTYPE.map((r) => r.name);
+  for (const t of ['Dashed', 'Hidden']) assert.ok(types.includes(t), `${t} is loaded`);
+});
+
+test('DXF read back: the tightest turn of each truck, its tires, its body and the ground it sweeps', () => {
+  const res = evaluate(everything.option.round, everything.project.rules, { objects: everything.objects, trucks: true });
+  const turns = shownTurns(res);
+  assert.deepEqual(turns.map((t) => t.vehicle).sort(), ['WB-40', 'WB-50']);
+  const lines = full.entities.filter((e) => e.type === 'LWPOLYLINE' && e.layer === 'FP-TRUCK' && !e.closed), bodies = full.entities.filter((e) => e.layer === 'FP-TRUCK' && e.closed);
+  const swept = full.entities.filter((e) => e.layer === 'FP-TRUCK-BODY');
+  const want = turns.map((t) => turnShape(t));
+  assert.equal(lines.length, want.reduce((n, s) => n + Object.keys(s.tracks).length, 0), 'one line for each tire track');
+  assert.equal(bodies.length, 4, 'a tractor and a trailer for each');
+  assert.equal(swept.length, 4, 'two edges for each');
+  const [left] = want[0].edges.left;
+  same(swept[0].verts[0].x, left.x, 'the first swept edge starts where the engine\'s does');
+  const said = full.entities.filter((e) => e.layer === 'FP-TRUCK' && e.type === 'TEXT').map((e) => e.text);
+  assert.equal(said.length, 2);
+  for (const t of said) assert.match(t, /^WB-[45]0 \w+ to \w+, \d\.\d ft from the .+ of the \w+ leg$/);
 });
 
 // ---------------------------------------------------------------- the LandXML

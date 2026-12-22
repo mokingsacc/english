@@ -4,7 +4,7 @@
 
 import { LAYERS, TRUCKS } from './colors.js';
 import { haloText } from './prims.js';
-import { turnShape } from '../app/truck-shapes.js';
+import { turnShape } from '../engine/index.js';
 
 const FONT = '600 11px "Segoe UI", system-ui, sans-serif';
 const REAR = /^(rear|drive)/;
@@ -13,24 +13,28 @@ function trace(ctx, cam, pts, start = true) {
   pts.forEach((p, k) => { if (k || !start) ctx.lineTo(cam.sx(p.x), cam.sy(p.y)); else ctx.moveTo(cam.sx(p.x), cam.sy(p.y)); });
 }
 
-/** turns: from app/truck-shapes.js shownTurns; view: the layers' look (layer-view.js). */
+/** turns: from shownTurns (engine/roundabout/turn-shapes.js); view: the layers' look (layer-view.js). */
 export function paintTrucks(ctx, cam, turns, view) {
+  // With both layers off the turns are drawn only because their check is the one chosen: then all of each.
+  const all = !view.partOn('truck') && !view.partOn('truckBody');
   if (!turns || !turns.length) return;
   ctx.save();
   ctx.lineJoin = 'round';
   for (const t of turns) {
-    const s = turnShape(t), st = view.part('truck', { ...LAYERS.truck, color: TRUCKS[t.vehicle] || LAYERS.truck.color });
+    const s = turnShape(t), own = { color: TRUCKS[t.vehicle] || LAYERS.truck.color };
+    const st = view.part('truck', { ...LAYERS.truck, ...own }), swept = view.part('truckBody', { ...LAYERS.truckBody, ...own });
     const { left, right } = s.edges;
-    if (left.length > 1 && right.length > 1) {
+    if (left.length > 1 && right.length > 1 && (all || view.partOn('truckBody'))) {
       ctx.beginPath();
       trace(ctx, cam, left);
       trace(ctx, cam, [...right].reverse(), false);
       ctx.closePath();
-      ctx.fillStyle = st.color; ctx.globalAlpha = LAYERS.truck.tint; ctx.fill(); ctx.globalAlpha = 1;
+      ctx.fillStyle = swept.color; ctx.globalAlpha = swept.tint; ctx.fill(); ctx.globalAlpha = 1;
       ctx.beginPath(); trace(ctx, cam, left); trace(ctx, cam, right);
-      ctx.strokeStyle = st.color; ctx.lineWidth = 1.2; ctx.setLineDash([]); ctx.stroke();
+      ctx.strokeStyle = swept.color; ctx.lineWidth = swept.width; ctx.setLineDash([]); ctx.stroke();
     }
-    ctx.globalAlpha = 0.75; ctx.lineWidth = 1;
+    if (!all && !view.partOn('truck')) continue;
+    ctx.globalAlpha = 0.75; ctx.lineWidth = st.width;
     for (const [name, pts] of Object.entries(s.tracks)) {
       ctx.beginPath(); trace(ctx, cam, pts);
       ctx.setLineDash(REAR.test(name) ? [5, 3] : []);
@@ -38,7 +42,7 @@ export function paintTrucks(ctx, cam, turns, view) {
     }
     ctx.globalAlpha = 1; ctx.setLineDash([]);
   }
-  for (const t of turns) paintTruck(ctx, cam, turnShape(t), turnShape(t).tight, TRUCKS[t.vehicle] || LAYERS.truck.color, t.vehicle);
+  if (all || view.partOn('truck')) for (const t of turns) paintTruck(ctx, cam, turnShape(t), turnShape(t).tight, TRUCKS[t.vehicle] || LAYERS.truck.color, t.vehicle);
   ctx.restore();
 }
 

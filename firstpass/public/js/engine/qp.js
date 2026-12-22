@@ -1,6 +1,6 @@
 // Box-constrained quadratic programme with a pentadiagonal symmetric positive definite matrix:
 //
-//   minimise 0.5 x'Ax + q'x   subject to   lo <= x <= hi,
+//   minimize 0.5 x'Ax + q'x   subject to   lo <= x <= hi,
 //
 // where A is given by its three diagonals: D0[i] = A[i][i], D1[i] = A[i][i+1], D2[i] = A[i][i+2].
 // A variable with lo[i] === hi[i], or with fixed[i] set (it then keeps its starting value), never moves.

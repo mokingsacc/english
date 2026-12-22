@@ -53,14 +53,37 @@ const RAW_OBJECTS = [
   },
 ];
 
+// What the fuller drawing adds: every other thing the page can draw, on her own layers, in their colors and linetypes.
+const MORE_OBJECTS = [
+  { id: 'L3', kind: 'line', name: 'Curb with a return', layer: 'C-ROAD-CURB', closed: false,
+    points: [{ x: 6638700, y: 1987400, z: 100, bulge: 0 }, { x: 6638750, y: 1987400, z: 100, bulge: 0.4142135624 }, { x: 6638760, y: 1987410, z: 100, bulge: 0 }, { x: 6638760, y: 1987460, z: 100 }] },
+  { id: 'L4', kind: 'line', name: 'Right of way', use: 'right_of_way', closed: true,
+    points: [{ x: 6638600, y: 1987000 }, { x: 6639200, y: 1987000 }, { x: 6639200, y: 1987600 }, { x: 6638600, y: 1987600 }] },
+  { id: 'A1', kind: 'arc', name: 'Arc 1', layer: 'C-ROAD-CURB', center: { x: 6638720, y: 1987500, z: null }, radius: 25, start: 30, end: 200 },
+  { id: 'C1', kind: 'circle', name: 'Manhole', layer: 'C-UTIL', center: { x: 6639100, y: 1987150, z: 99.5 }, radius: 2 },
+  { id: 'T1', kind: 'text', name: 'Parcel note', at: { x: 6639080, y: 1987500, z: null }, text: 'PARCEL 12\nNO TAKE', height: 5, rotation: 15 },
+];
+export const MORE_LAYERS = [{ name: 'C-ROAD-CURB', color: 30, linetype: 'Continuous' }, { name: 'C-UTIL', color: 5, linetype: 'Dashed' }, { name: 'FP-PATH', color: 3, linetype: 'Hidden' }];
+export const LAYERS_OFF = ['FP-SIGHT', 'FP-LANDTAKE', 'C-UTIL'];
+
+/** The sample project with every kind of object: { project, option, objects }. */
+export function fullDrawing() {
+  const d = sampleDrawing();
+  d.objects = d.project.objects = [...d.objects, ...MORE_OBJECTS.map(valid)];
+  d.project.layers = MORE_LAYERS;
+  return d;
+}
+
+function valid(raw) {
+  const v = validateObject(structuredClone(raw));
+  if (!v.ok) throw new Error(`The golden drawing's ${raw.id} is not valid: ${v.problems.join(' ')}`);
+  return v.value;
+}
+
 /** The sample project with its objects, each one checked as the store checks it: { project, option, objects }. */
 export function sampleDrawing() {
   const project = sampleProject();
-  const objects = RAW_OBJECTS.map((raw) => {
-    const v = validateObject(structuredClone(raw));
-    if (!v.ok) throw new Error(`The golden drawing's ${raw.id} is not valid: ${v.problems.join(' ')}`);
-    return v.value;
-  });
+  const objects = RAW_OBJECTS.map(valid);
   project.objects = objects;
   return { project, option: project.options[0], objects };
 }

@@ -6,7 +6,7 @@
 //   Math angles (radians) run counterclockwise from east. Counterclockwise (a left turn) is positive.
 //   The right of a direction (dx, dy) is (dy, -dx); the left is (-dy, dx).
 //
-// A primitive is { type: 'line', a, b, tag } or { type: 'arc', a, b, c, r, ccw, tag }, travelled from a to b.
+// A primitive is { type: 'line', a, b, tag } or { type: 'arc', a, b, c, r, ccw, tag }, traveled from a to b.
 // A chain is an array of primitives, each starting where the previous one ends.
 
 export const DEG = Math.PI / 180;
@@ -54,7 +54,7 @@ export function bearingOf(d) {
 export function line(a, b, tag) { return { type: 'line', a, b, tag }; }
 export function arc(a, b, c, r, ccw, tag) { return { type: 'arc', a, b, c, r, ccw, tag }; }
 
-/** Angle travelled along an arc from a to b in its own direction, in [0, 2 pi). */
+/** Angle traveled along an arc from a to b in its own direction, in [0, 2 pi). */
 export function arcSweep(p) {
   const a0 = Math.atan2(p.a.y - p.c.y, p.a.x - p.c.x);
   const a1 = Math.atan2(p.b.y - p.c.y, p.b.x - p.c.x);
@@ -136,11 +136,11 @@ export function closedChainArea(chain) {
 // ---------------------------------------------------------------- constructions
 
 /**
- * Fillet between a line and a circle centred at the origin.
- * The line passes through P0 with unit direction d; the fillet arc of radius R has its centre on the
+ * Fillet between a line and a circle centered at the origin.
+ * The line passes through P0 with unit direction d; the fillet arc of radius R has its center on the
  * side m (unit, perpendicular to d) and touches the circle of radius Rc from outside.
  * Returns { O, T1, T2, lambda } where T1 = P0 + lambda d is the tangent point on the line and T2 the
- * tangent point on the circle, taking the first solution met travelling along d; or null if none.
+ * tangent point on the circle, taking the first solution met traveling along d; or null if none.
  */
 export function filletLineCircle(P0, d, m, R, Rc) {
   const wx = P0.x + R * m.x, wy = P0.y + R * m.y;

@@ -33,7 +33,7 @@ test('the zoom follows the scale and stays from ZMIN to ZMAX (10 to 18)', () => 
   for (let i = 1; i < zs.length; i++) assert.ok(zs[i] >= zs[i - 1]);
   assert.equal(zoomFor(1e-6, LAT0), ZMIN);
   assert.equal(zoomFor(1e6, LAT0), ZMAX);
-  // About one photo pixel to a screen pixel below zoom 18: at zoom z a pixel is 156543 cos(lat) / 2^z metres. At k = 0.25
+  // About one photo pixel to a screen pixel below zoom 18: at zoom z a pixel is 156543 cos(lat) / 2^z meters. At k = 0.25
   // (4 ft to a screen pixel) that is zoom 16 or 17.
   const k = 0.25, z = zoomFor(k, LAT0);
   const ftPerPhotoPx = (156543.03392 * Math.cos((LAT0 * Math.PI) / 180) * 3.2808333333) / 2 ** z;

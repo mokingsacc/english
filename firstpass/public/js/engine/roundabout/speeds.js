@@ -74,7 +74,7 @@ export function movementSpeeds(mv, radii, entryCap, exitCap, rr) {
  * a right turn on a roundabout with many legs), so the profile slows for every curve. Drawing only: these
  * speeds are not reported or checked.
  */
-/** A knot: the speed v holds over the fitted stretch [s0, s1] of the path, centred on s. */
+/** A knot: the speed v holds over the fitted stretch [s0, s1] of the path, centered on s. */
 function knot(arc, v, name) {
   return { s: arc.sMid, s0: Number.isFinite(arc.s0) ? arc.s0 : arc.sMid, s1: Number.isFinite(arc.s1) ? arc.s1 : arc.sMid, v, name };
 }
@@ -91,7 +91,7 @@ function addRunKnots(out, radii, entryCap, exitCap, rr) {
 }
 
 /**
- * Speed at every point of a path (for drawing it coloured by speed): along each fitted curve the curve's
+ * Speed at every point of a path (for drawing it colored by speed): along each fitted curve the curve's
  * speed; between curves, as fast as the deceleration before the next one and the acceleration after the last
  * one allow;
  * never above the approach speeds (the entry leg's before the circulating curve, the exit leg's after it).

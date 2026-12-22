@@ -1,7 +1,7 @@
 // The 3D view's scene on the page (public/js/app/view3-scene.js): the roundabout's lines draped on the highest surface
 // under them and, off every surface, at the level of the nearest surface's edge (with no surface, at the drawing's lowest
 // level, or 0 when nothing has a level), keyed so a click selects the roundabout or a leg; the display layers; the kinds'
-// colours and point names; the scene built again only when something it shows changed (a camera move or a poll that
+// colors and point names; the scene built again only when something it shows changed (a camera move or a poll that
 // changed nothing builds nothing); and a grip drag that builds the drawing once and only the moving piece each frame,
 // a piece that meets the rest of the surface exactly (with the point back where it was, rest and piece together are the
 // whole surface: every triangle once, every contour line's length), measured on a 5,000 point surface.
@@ -24,9 +24,9 @@ const result = evaluate(round, {});
 const display = { contours: true, mesh: true };
 /** The layers on screen with these turned off too. */
 const without = (...names) => layerView(null, [...OFF_AT_FIRST, ...names]);
-const CURB_ONLY = ['FP-EDGE', 'FP-CENTERLINE', 'FP-ISLAND', 'FP-APRON', 'FP-SPLITTER', 'FP-INSCRIBED', 'FP-YIELD', 'FP-EXIT'];
+const CURB_ONLY = ['FP-EDGE', 'FP-CENTERLINE', 'FP-ISLAND', 'FP-APRON', 'FP-SPLITTER', 'FP-INSCRIBED', 'FP-YIELD', 'FP-EXIT', 'FP-CROSSWALK'];
 
-/** A surface n by n points, step ft apart, centred on (cx, cy), levels from f(x, y) in local feet. */
+/** A surface n by n points, step ft apart, centered on (cx, cy), levels from f(x, y) in local feet. */
 function surface(id, { n = 12, step = 40, cx = C.x, cy = C.y, f = (x) => 100 + 0.02 * x, name = `Surface ${id.slice(1)}` } = {}) {
   const points = [];
   const h = ((n - 1) * step) / 2;
@@ -150,7 +150,7 @@ test('ground at a real site level: the roundabout stays on it past its edge, nev
 
 test('with no surface, things with no level and the roundabout lie at the drawing\'s lowest level (0 when nothing has one)', () => {
   const objs = [{ id: 'P1', kind: 'point', name: 'Spot', at: { x: C.x + 50, y: C.y, z: 1482.25 } },
-    { id: 'L1', kind: 'line', name: 'Kerb', closed: false, points: [{ x: C.x, y: C.y + 80, z: 1490 }, { x: C.x + 60, y: C.y + 80, z: 1491 }] },
+    { id: 'L1', kind: 'line', name: 'Curb', closed: false, points: [{ x: C.x, y: C.y + 80, z: 1490 }, { x: C.x + 60, y: C.y + 80, z: 1491 }] },
     { id: 'P2', kind: 'point', name: 'Tree', description: 'Tree', at: { x: C.x - 50, y: C.y, z: null } }];
   const scene = createScene3Feeder(createShapeCache()).build({ project: project(objs), result, display });
   assert.equal(scene.bounds.z0, 1482.25);

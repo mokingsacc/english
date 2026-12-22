@@ -19,7 +19,7 @@ import { meshList, pathList, pointList, contourLabels, pointLabels } from './obj
 
 const FONT = '11px "Segoe UI", system-ui, sans-serif';
 const LABEL_LINE_PX = 13;  // from one line of a point's label to the next
-const DENSE_PX = 3;        // triangle edges shorter than this on screen, on average, are not drawn (a grey blur)
+const DENSE_PX = 3;        // triangle edges shorter than this on screen, on average, are not drawn (a gray blur)
 const CLIP_GROW_PX = 1.5;  // the kept drawing is left out a little beyond the moved triangles, so no old line shows
 
 const memo = (e, name, make) => (name in e.memo ? e.memo[name] : (e.memo[name] = make(e)));

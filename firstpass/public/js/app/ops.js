@@ -17,7 +17,7 @@
 // siteWords are shared with the server, which imports them from here, so both place a site to the same hundredth of a foot.
 
 import { paramFor, LEG_COUNT, defaultLeg, defaultRoundabout } from '../engine/index.js';
-import { ruleById } from '../engine/rules.js';
+import { ruleById, ruleWords } from '../engine/rules.js';
 import { fromLatLon, zoneFor } from '../engine/crs.js';
 import { r3 } from '../engine/kinds/fields.js';
 import { objectsOf, getPath } from '../engine/objects.js';
@@ -80,7 +80,7 @@ const EXAMPLE = 'such as 34.0522, -118.2437';
 
 /**
  * Where a site puts the drawing: { site: {lat, lon}, epsg, centers: {optionId: {x, y}}, shift: {dx, dy} }. The zone is the
- * one the place lies in (crs.js zoneFor) unless epsg names another California zone. Every option's centre moves by one
+ * one the place lies in (crs.js zoneFor) unless epsg names another California zone. Every option's center moves by one
  * shift, so the option named (the one on screen; the first when none is named) lands on the site and the options keep
  * their places to one another; bearings are not changed. shift is that option's move to the nearest 0.001 ft, which
  * every object makes too. Throws OpRefused in plain words.
@@ -297,7 +297,7 @@ export function opBytes(project, o) {
 
 /**
  * Many ops cut into as few changes as the server takes, in order: at most maxOps ops and about maxBytes bytes each
- * (opBytes). items: ops, or lists of ops that must go in one change (a centre's easting and northing), never split.
+ * (opBytes). items: ops, or lists of ops that must go in one change (a center's easting and northing), never split.
  * A single item larger than a change goes alone, and the server's own check answers for it.
  */
 export function changeParts(project, items, { maxOps = OPS_PER_CHANGE, maxBytes = CHANGE_BYTES } = {}) {
@@ -332,7 +332,7 @@ export function describe(project, ops) {
     const m = /^legs\.([^.]+)\.([A-Za-z]+)$/.exec(o.path);
     const leg = m && opt(o.option) ? opt(o.option).round.legs.find((l) => l.id === m[1]) : null;
     if (m && m[2] === 'name') text = `Renamed ${legWords(leg ? leg.name : m[1])} to "${o.value}"`;
-    else if (ops.length === 2 && ops.every((x) => x.op === 'set' && x.path.startsWith('center.'))) text = 'Moved the centre';
+    else if (ops.length === 2 && ops.every((x) => x.op === 'set' && x.path.startsWith('center.'))) text = 'Moved the center';
     else {
       const p = paramFor(o.path);
       text = `${p ? p.label : o.path}${m ? ` of ${legWords(leg ? leg.name : m[1])}` : ''} set to ${fmt(o.value)} ${p ? p.unit : ''}`.trim();
@@ -346,11 +346,9 @@ export function describe(project, ops) {
     text = `Removed ${legWords(leg ? leg.name : o.leg)} from ${optName(o.option)}`;
   } else if (o.op === 'set_site') {
     try { text = siteWords(placeSite(project, { lat: o.lat, lon: o.lon, epsg: o.epsg ?? null, option: o.option ?? null }), project.epsg); } catch { text = 'Placed the drawing at a new site'; }
-  } else if (o.op === 'set_rule') {
-    const r = ruleById(o.rule);
-    text = o.value == null ? `${r ? r.label : o.rule} put back to the standard value` : `${r ? r.label : o.rule} set to ${fmt(o.value)} ${r ? r.unit : ''} for this project`.trim();
-  } else text = 'Changed the drawing';
-  if (ops.length > 1 && text !== 'Moved the centre') text += ` and ${ops.length - 1} more change${ops.length === 2 ? '' : 's'}`;
+  } else if (o.op === 'set_rule') text = ruleWords(o.rule, o.value ?? null);
+  else text = 'Changed the drawing';
+  if (ops.length > 1 && text !== 'Moved the center') text += ` and ${ops.length - 1} more change${ops.length === 2 ? '' : 's'}`;
   return text;
 }
 

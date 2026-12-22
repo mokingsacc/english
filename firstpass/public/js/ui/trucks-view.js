@@ -3,9 +3,9 @@
 // Clicking a row shows that turn on the drawing (Ctrl adds more), and Drive runs the truck along it. The words, numbers
 // and passes are the engine's (engine/roundabout/truck-turns.js); this only lays them out.
 import { h, ico, setText, setAttr, setClass, keyed, STATUS_WORD } from './dom.js';
-import { VEHICLES, resolveRules } from '../engine/index.js';
-import { turnKey, shownTurns } from '../app/truck-shapes.js';
+import { VEHICLES, resolveRules, turnKey, shownTurns } from '../engine/index.js';
 import { TRUCKS } from '../draw/colors.js';
+import { TRUCK_LAYERS } from '../draw/layer-view.js';
 
 const RANK = { fail: 0, warn: 1, info: 2, pass: 3 };
 const ft = (v, places = 1) => (typeof v === 'number' && Number.isFinite(v) ? `${v.toFixed(places)} ft` : '-');
@@ -27,18 +27,18 @@ export function createTrucksView(app, body) {
   });
   const tight = btn('Show tightest', 'Shows the tightest turn of each truck on the drawing.', () => show(null));
   const all = btn('Show all', 'Shows every turn on the drawing.', () => show(turnsOf(latest).map(turnKey)));
-  const hide = btn('Hide', 'Takes the truck turns off the drawing (the layer FP-TRUCK).', () => { app.setLayerOff('FP-TRUCK', true); });
+  const hide = btn('Hide', 'Takes the truck turns off the drawing (the layers FP-TRUCK and FP-TRUCK-BODY).', () => app.showLayers(TRUCK_LAYERS, false));
   const bar = h('div', { class: 'tk-bar' }, h('span', { class: 'tk-lab', text: 'Trucks checked' }), boxes.map((b) => b.el), h('span', { class: 'tk-gap' }), drive, tight, all, hide, note);
   const cols = ['', 'Truck', 'From', 'To', 'Turn', 'Closest tire', 'Nearest curb', 'Trailer on apron', 'Cab on apron', 'Wheels turned'];
   const head = h('div', { class: 'tk-row tk-head', role: 'row' }, cols.map((c) => h('span', { text: c })));
   const list = h('div', { class: 'tk-list', role: 'rowgroup' });
   const empty = h('div', { class: 'tk-empty', hidden: true });
-  body.append(bar, h('div', { class: 'tk-table', role: 'grid', 'aria-label': 'Truck turns' }, head, list), empty);
+  body.append(h('div', { class: 'tk-pane' }, bar, empty, h('div', { class: 'tk-table', role: 'grid', 'aria-label': 'Truck turns' }, head, list)));
   let latest = null;
 
   const turnsOf = (result) => (result && result.trucks ? [...result.trucks.turns, ...result.trucks.lines] : []);
   function show(keys) {
-    app.setLayerOff('FP-TRUCK', false);
+    app.showLayers(TRUCK_LAYERS, true);
     app.store.set({ turns: keys }, 'turns');
   }
   function make(row) {
@@ -68,7 +68,7 @@ export function createTrucksView(app, body) {
   }
 
   return {
-    update(st, result) {
+    update(st, option, result) {
       latest = result;
       const rr = resolveRules(st.project.rules);
       for (const { v, box } of boxes) box.checked = rr.get(`truck.${v.id}`) >= 0.5;

@@ -2,9 +2,9 @@
 //
 // Right chain (the roadway on its left): the entry edge and curb of i, the inscribed circle
 // counterclockwise to j's exit curb, then the exit curb and edge of j.
-// Left chain (the roadway on its right): the centre line and splitter island entry edge of i up to Se, the straight
+// Left chain (the roadway on its right): the center line and splitter island entry edge of i up to Se, the straight
 // tangent from Se to the central island, the island counterclockwise, the tangent to j's Sx, then the
-// splitter exit edge and centre line of j. When the straight line from Se to Sx already clears the island
+// splitter exit edge and center line of j. When the straight line from Se to Sx already clears the island
 // (a right turn) the island is left out and that straight line is used.
 //
 // The bounds of the lateral offset along each station's normal come from the true distance to these
@@ -73,8 +73,8 @@ export function compileMovement(chains, clr) {
 // ---------------------------------------------------------------- reference line
 
 /**
- * Initial reference line for movement i to j into ws.rx, ws.ry: the entry lane centre from the far end,
- * the middle of the circulatory roadway, then the exit lane centre to the far end; smoothed, then
+ * Initial reference line for movement i to j into ws.rx, ws.ry: the entry lane center from the far end,
+ * the middle of the circulatory roadway, then the exit lane center to the far end; smoothed, then
  * resampled at the stations of `plan` (see stationPositions). Returns the number of stations.
  */
 export function initialReference(G, i, j, plan, ws) {

@@ -26,7 +26,7 @@ test('evaluate returns the design shape for the default roundabout', () => {
   assert.deepEqual(e.problems, []);
   assert.deepEqual(Object.keys(e).sort(), ['checks', 'geometry', 'headline', 'legs', 'movements', 'ok', 'problems', 'rightOfWay', 'trucks']);
   assert.deepEqual([e.rightOfWay, e.trucks], [null, null]);
-  // Geometry is in state plane coordinates, about the centre.
+  // Geometry is in state plane coordinates, about the center.
   assert.deepEqual(e.geometry.center, { x: 6000000, y: 2000000 });
   for (const layer of ['curb', 'edge', 'centerline', 'splitter', 'island', 'apron', 'entrance', 'exit', 'landtake']) {
     assert.ok(Array.isArray(e.geometry.layers[layer]) && e.geometry.layers[layer].length, layer);
@@ -38,7 +38,7 @@ test('evaluate returns the design shape for the default roundabout', () => {
   }
   assert.ok(Math.abs(e.geometry.landTake.acres - e.geometry.landTake.sqft / 43560) < 1e-12);
   assert.equal(e.geometry.sightTriangles.length, 8);
-  // Movements carry paths coloured by speed, radii and speeds.
+  // Movements carry paths colored by speed, radii and speeds.
   assert.equal(e.movements.length, 12);
   for (const m of e.movements) {
     assert.ok(m.ok);
@@ -72,8 +72,9 @@ test('evaluate returns the design shape for the default roundabout', () => {
   assert.ok(h.worstSpeedDrop.value > 0);
   assert.ok(h.landTake.sqft > 0);
   assert.equal(h.fails, 0);
-  assert.equal(h.warns, 0);
-  assert.match(h.text, /No check fails or warns\./);
+  assert.equal(h.warns, 1, 'the entry angle of this plain shape');
+  assert.equal(byId['entry-angle'].status, 'warn');
+  assert.match(h.text, /No check fails and 1 check warns\./);
 });
 
 test('evaluate is deterministic, whatever ran before it', () => {
@@ -203,7 +204,7 @@ test('legs, movements and checks are plain data that survive JSON', () => {
 
 test('ordinary curb radii evaluate: every movement fits and the shape check does not fail', () => {
   // Entry 30 to 150 ft and exit 40 to 400 ft on circles of 110 to 200 ft, at the default widths. Where
-  // neighbouring curves crowd, the corner is built with shorter radii and the geometry check warns.
+  // neighboring curves crowd, the corner is built with shorter radii and the geometry check warns.
   for (const icd of [110, 130, 160, 200]) {
     for (const er of [30, 65, 100, 150]) {
       for (const xr of [40, 100, 200, 400]) {

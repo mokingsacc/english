@@ -69,7 +69,7 @@ test('offset: a line, a circle, an arc, an L, a square in and out, to the side s
   assert.deepEqual(as(square, offsetObject(square, 5, at(20, 20)).fields).points.map(local), [[5, 5], [35, 5], [35, 35], [5, 35]]);
   assert.deepEqual(as(square, offsetObject(square, 5, at(20, 50)).fields).points.map(local), [[-5, -5], [45, -5], [45, 45], [-5, 45]]);
   assert.equal(offsetObject(square, 25, at(20, 20)).error, 'Offset distance is too large for this object.');
-  // A short side closes up and its neighbours meet.
+  // A short side closes up and its neighbors meet.
   const nick = line([[0, 0], [50, 0], [52, 2], [52, 60]]);
   const inside = as(nick, offsetObject(nick, 20, at(20, 30)).fields);
   assert.deepEqual(inside.points.map(local), [[0, 20], [32, 20], [32, 60]]);

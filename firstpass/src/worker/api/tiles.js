@@ -14,9 +14,9 @@ export const TILES = { zMin: 10, zMax: 20, quickMax: 16, maxAge: 30 * 86_400, ti
 export const CALIFORNIA_BOX = { south: 32.4, north: 42.1, west: -124.6, east: -114.0 };
 export const NAIP = 'https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/ImageServer/exportImage';
 export const QUICK = 'https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile';
-const EDGE = 20037508.342789244;   // half the Web Mercator world, metres
+const EDGE = 20037508.342789244;   // half the Web Mercator world, meters
 
-/** The tile's Web Mercator box [minx, miny, maxx, maxy] in metres. */
+/** The tile's Web Mercator box [minx, miny, maxx, maxy] in meters. */
 export function tileBox(z, x, y) {
   const size = (2 * EDGE) / 2 ** z;
   const minx = -EDGE + x * size, maxy = EDGE - y * size;

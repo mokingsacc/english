@@ -13,13 +13,16 @@ export function fmtCheckValue(v, unit, isLimit = false, places = 1) {
   if (typeof v !== 'number') return String(v);
   if (unit === 'sq ft') return `${whole(v)} sq ft`;
   if (isCount(unit)) return isLimit ? '' : v === 0 ? `No ${COUNTS[unit]}s` : `${whole(v)} ${COUNTS[unit]}${v === 1 ? '' : 's'}`;
-  if (unit === 'ft') return `${whole(v)} ft`;
+  // Room beside a curb or a right of way line is a matter of inches; a sight distance is not.
+  if (unit === 'ft') return Math.abs(v) < 10 && !Number.isInteger(v) ? `${v.toFixed(places)} ft` : `${whole(v)} ft`;
+  if (unit === 'degrees') return `${v.toFixed(places)}\u00b0`;
   return `${v.toFixed(places)}${unit ? ` ${unit}` : ''}`;
 }
 
 /** The value and limit as written in a row; the value gets another decimal when the two would read the same but differ. */
 export function valueAndLimit(c) {
   const lim = c.limit === null || c.limit === undefined ? (isCount(c.unit) ? '' : '-') : fmtCheckValue(c.limit, c.unit, true);
+  if (c.value === null && c.status === 'info') return ['-', ''];   // nothing to judge, so no limit to read against
   let val = fmtCheckValue(c.value, c.unit);
   if (val === lim && typeof c.value === 'number' && c.value !== c.limit) val = fmtCheckValue(c.value, c.unit, false, 2);
   return [val, lim];
@@ -74,11 +77,12 @@ export function createChecksView(app, body) {
     setText(t, c.title);
     const [vt, lt] = valueAndLimit(c);
     setText(v, vt);
-    setClass(v, 'calm', isCount(c.unit) && c.value === 0);   // "No problems" is not coloured as a warning
+    setClass(v, 'calm', isCount(c.unit) && c.value === 0);   // "No problems" is not colored as a warning
     setText(l, lt);
     // One line each, as a table; the whole text shows on the chosen row and when the pointer rests on it.
     setText(e, c.explain); setAttr(e, 'title', c.explain || null);
     setText(f, c.fix || ''); setAttr(f, 'title', c.fix || null);
+    setClass(p.row, 'nofix', !c.fix);   // nothing to do: the explanation takes the room
     setClass(p.row, `st-${c.status}`, true);
     for (const s of ['pass', 'warn', 'fail', 'info']) if (s !== c.status) setClass(p.row, `st-${s}`, false);
     const focus = app.store.get().focusCheck;
@@ -98,7 +102,7 @@ export function createChecksView(app, body) {
   }
 
   return {
-    update(result) {
+    update(st, option, result) {
       if (!result) return;
       banner.hidden = result.ok;
       if (!result.ok) setText(banner, `The shape cannot be built: ${result.problems[0] || ''} The drawing shows the last shape that could be built, dimmed.`);

@@ -3,7 +3,7 @@
 A browser tool where a highway engineer tries a roundabout idea in minutes, sees which checks pass, and only then builds
 it in Civil 3D. She changes one shared drawing by hand on the page or by asking Claude through the connector (on her own
 Claude plan; the server holds no AI key). `docs/design.md` is the design and the contract between the parts; read it
-first. `CONTRACT.md` records each behaviour as built.
+first. `CONTRACT.md` records each behavior as built.
 
 ## Commands (all from `firstpass/`)
 
@@ -96,7 +96,7 @@ with its first comment line. Read it to find a file. The overview:
    registry), Properties, Prospector, both views, the DXF and the problem reports need.
 3. `shape(obj)` gives `{ paths: [{ pts, closed, tag }], points: [{ x, y, z, label? }], mesh: { pts, tris } | null,
    contours }`: everything draws and writes from it. A mesh is also a LandXML surface. A new path tag takes the line
-   colour; its own colour is one entry in `draw/colors.js` `LAYERS` and one in `app/view3-scene.js` `TAG3`.
+   color; its own color is one entry in `draw/colors.js` `LAYERS` and one in `app/view3-scene.js` `TAG3`.
 4. An icon named as the kind in `public/icons/icons.js` (Prospector's folder). To draw it by hand: a command file in
    `public/js/commands/` (see `point.js`, `line.js`, `surface.js`) and its line in `commands/index.js`.
 5. Tests: `tests/engine/kinds.test.mjs` (the registry test names the kinds in order; its validate, shape, grips and
@@ -117,7 +117,7 @@ with its first comment line. Read it to find a file. The overview:
 - `public/_routes.json` lists the Worker's prefixes (`/api/*`, `/mcp/*`, `/tiles/*`); a test keeps it in step with
   the router. A new prefix goes in both.
 - Every source file starts with a `// ` comment saying what it is for (the agent map shows it; a test checks).
-- A behaviour change: a dated CONTRACT.md section, and tests.
+- A behavior change: a dated CONTRACT.md section, and tests.
 - The connector's tools/list stays under 32,000 characters (`LIST_MAX`, a test checks).
 
 ## Problem reports: how she reports and how you fix

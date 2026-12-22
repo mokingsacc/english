@@ -74,7 +74,7 @@ roundabout = {
   apronWidth: 10,              // truck apron, inside the circulatory roadway (mountable)
   legs: [{
     id: 'N', name: 'North leg',
-    bearing: 0,                // direction from the centre outward along the leg
+    bearing: 0,                // direction from the center outward along the leg
     offsetLeft: 0,             // shift of the approach line to the entering driver's left
     approachSpeed: 45,         // mph, for stopping sight distance
     approachWidth: 12, entryWidth: 16, entryRadius: 65,
@@ -98,7 +98,7 @@ cannot be built (legs overlapping, circle too small for its widths); it must nev
 All curbs are chains of true line segments and circular arcs `{ type: 'line'|'arc', a, b, c?, r?, ccw?, tag }` (never
 pre-flattened), so export can write real arcs.
 
-- Circles about the centre C: inscribed circle `Ri = icd/2` (outer curb of the circulatory roadway); central island
+- Circles about the center C: inscribed circle `Ri = icd/2` (outer curb of the circulatory roadway); central island
   edge `Rc = Ri - circWidth` (the curb cars follow); apron inner edge `Ra = Rc - apronWidth` (raised island).
 - For each leg: `u` = unit vector outward along the bearing; an entering driver travels along `-u`; `rIn` = that
   driver's right; the entry lane lies on the `rIn` side and the exit lane on the other side. The leg axis is the line
@@ -108,10 +108,10 @@ pre-flattened), so export can write real arcs.
   straight lines nose to `Se` and nose to `Sx` (curb, tag `splitter`).
 - Entry right edge: a straight line from the far point (lateral offset `approachWidth` from the axis, at the nose
   station) to near the circle (lateral offset `splitterWidth/2 + entryWidth`), then the entry curb: an arc of radius
-  `entryRadius` tangent to that line and externally tangent to the inscribed circle (centre at distance `Ri +
+  `entryRadius` tangent to that line and externally tangent to the inscribed circle (center at distance `Ri +
   entryRadius` from C and `entryRadius` outside the edge line). Beyond the nose the edge runs parallel to the axis for
   250 ft. The exit side mirrors this with `exitWidth`, `exitRadius`, `departWidth`. Upstream of the nose the painted
-  centreline is the axis (tag `centerline`).
+  centerline is the axis (tag `centerline`).
 - Outer curb between legs: inscribed circle arcs from one leg's exit tangent point to the next leg's entry tangent point.
 - `geometry` also carries: entrance line and exit line per leg (across the mouth on the inscribed circle), the land
   take polygon (outer edge all round, out to each nose station), and named layers for export.
@@ -120,7 +120,7 @@ pre-flattened), so export can write real arcs.
 
 Source: NCHRP Report 672 section 6.7.1 (carried into NCHRP Research Report 1043). The fastest path is the smoothest,
 flattest path of a single 6 ft wide car ignoring lane lines, kept clear of the edges by `fp.offset.curb` (5 ft from a
-curb face), `fp.offset.centerline` (5 ft from a painted centreline) and `fp.offset.paint` (3 ft from a painted edge).
+curb face), `fp.offset.centerline` (5 ft from a painted centerline) and `fp.offset.paint` (3 ft from a painted edge).
 
 We compute it the way a racing line is computed: minimum bending energy inside a corridor.
 
@@ -128,14 +128,14 @@ We compute it the way a racing line is computed: minimum bending energy inside a
    degrees of straight = through; otherwise right or left. No U-turns.
 2. Boundaries for a movement i to j, as chains of the true primitives with their tags:
    right chain = entry right edge and curb of i, inscribed circle counterclockwise to j's exit curb, exit curb and edge
-   of j. Left chain = centreline and splitter entry edge of i up to `Se`, the tangent segment from `Se` to the central
+   of j. Left chain = centerline and splitter entry edge of i up to `Se`, the tangent segment from `Se` to the central
    island circle, the central island arc counterclockwise, the tangent segment to j's `Sx`, splitter exit edge and
-   centreline of j.
-3. Reference line: entry lane centre from 250 ft out, the mid-roadway arc (radius `Ri - circWidth/2`), exit lane centre
+   centerline of j.
+3. Reference line: entry lane center from 250 ft out, the mid-roadway arc (radius `Ri - circWidth/2`), exit lane center
    to 250 ft out; smoothed and resampled every 4 ft. At each station k the allowed lateral offset `[lo_k, hi_k]` along
    the normal is found from the analytic distance to each chain minus its clearance (bisection on the true distance,
    not ray casting). If `lo > hi` anywhere, the movement reports "the path cannot fit" with the place.
-4. Solve for offsets `a_k`: minimise `sum |p[k-1] - 2 p[k] + p[k+1]|^2` with `p[k] = c[k] + a[k] n[k]`, subject to the
+4. Solve for offsets `a_k`: minimize `sum |p[k-1] - 2 p[k] + p[k+1]|^2` with `p[k] = c[k] + a[k] n[k]`, subject to the
    box bounds. Start and end are pinned to the left bound with the lane heading (two stations each end). The Hessian
    is pentadiagonal: use projected Newton with a banded Cholesky solve on the free set and a projected line search
    (`qp.js`, generic, with its own tests against a slow reference solver and a KKT check). Re-linearise two or three
@@ -221,14 +221,14 @@ and never invoke the Worker (faster, and free on the plan). A worker test keeps 
 
 ## The page: a small CAD workspace that behaves like the one she knows
 
-Match Civil 3D's conventions exactly where they are behaviour and layout. The owner (11 Nov 2026): "make the artwork
+Match Civil 3D's conventions exactly where they are behavior and layout. The owner (11 Nov 2026): "make the artwork
 and everything as similar to it so that the function is aided by this". So the look follows it too: the same dark
-theme, colours, proportions, fonts sizes and spacing; every button in the place she expects, with an icon of the same
+theme, colors, proportions, fonts sizes and spacing; every button in the place she expects, with an icon of the same
 subject and style as the tool it stands for (a magnifier for zoom, a hand for pan, stacked sheets for layers, and so
 on) so it reads at a glance. The icons are drawn fresh as SVG: nothing is traced or extracted from Autodesk's files,
 and the page never shows Autodesk's name, logo or product names as its own.
 
-- Layout: ribbon tabs across the top (Home, Roundabout, Analyze, Output, Manage) with labelled panels and buttons; a
+- Layout: ribbon tabs across the top (Home, Roundabout, Analyze, Output, Manage) with labeled panels and buttons; a
   Toolspace panel on the left (Prospector tree: project, options, roundabout, legs, paths, checks; a Settings tab with
   the rules table); a Properties palette on the right (category rows, name and value, editable in place); the drawing
   area in the middle, dark like model space, with crosshair cursor and a north arrow; a command line with history at
@@ -240,14 +240,14 @@ and the page never shows Autodesk's name, logo or product names as its own.
   dragging a grip edits live, with a dynamic input box by the cursor where she can type the exact value and press Enter.
 - Command line: commands and aliases from the registry, AutoCAD style prompts (`ICD <130.00>:`), for example `ICD`,
   `MOVE`, `LEG` (add), `ZOOM E`, `U`, `OPTION` (copy the current option), `EXPORT`, `CHECK`.
-- Live: `evaluate` runs on every drag frame; fastest paths draw coloured by speed with small speed labels; checks
+- Live: `evaluate` runs on every drag frame; fastest paths draw colored by speed with small speed labels; checks
   update in place. A drag commits one change on release.
 - Speed: the drawing area is one 2D canvas (the browser draws it on the graphics card), sized for the screen's pixel
   ratio. Redraw only inside `requestAnimationFrame`, at most once per frame, and only when something changed (no idle
   loop). The photo tiles are drawn images, cached in memory. Panels update only the rows whose values changed. Budget:
   a drag frame (evaluate plus redraw) under 16 ms on a laptop; Check myself reports the measured time.
 - Drawing sits behind one small face, `createLayers(canvas) -> { resize, request, draw(scene, camera), stats, destroy }`
-  in `public/js/draw/`, the same idea as the Practise Hub map (`public/js/map/render.js` and `map/gl/layers.js` there).
+  in `public/js/draw/`, the same idea as the Practice Hub map (`public/js/map/render.js` and `map/gl/layers.js` there).
   Phase 1 fills it with Canvas 2D. A WebGL2 drawer (the hub's pattern: lasting shapes uploaded once as buffers, a frame
   sends only the camera, drawn in a worker, falling back to 2D when the graphics context is lost) can replace it behind
   the same face without touching the rest of the page. Add it when the frame meter says a real drawing needs it (the
@@ -287,7 +287,7 @@ Per leg, entry side (the exit mirrors it with the exit radius and exit width):
 ## Open items on the engine (11 Nov 2026)
 
 - Not yet checked against anything outside the engine: a published worked example, or a roundabout she has already
-  analysed. Until then every speed is unproven, however sensible the trends look.
+  analyzed. Until then every speed is unproven, however sensible the trends look.
 - Corners are tight: on a 130 ft circle a leg can turn about 18 degrees before it cannot be built, and legs closer
   than roughly 70 degrees do not fit. Real designs join such curbs directly; the engine does not yet.
 - Islands grow long with wide entries (a 20 ft entry gives a 126 ft island) because of the 1 in 6 flare.

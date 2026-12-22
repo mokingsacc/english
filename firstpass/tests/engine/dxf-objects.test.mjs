@@ -61,7 +61,7 @@ test('a point with no level sits at level 0 on FP-POINT-NO-ELEV, a line with no 
 });
 
 test('a closed line whose levels differ is a closed 3D polyline (flag 9)', () => {
-  const L = obj({ id: 'L1', kind: 'line', name: 'Kerb', closed: true, points: [{ x: X, y: Y, z: 1 }, { x: X + 10, y: Y, z: 2 }, { x: X + 10, y: Y + 10, z: 3 }] });
+  const L = obj({ id: 'L1', kind: 'line', name: 'Curb', closed: true, points: [{ x: X, y: Y, z: 1 }, { x: X + 10, y: Y, z: 2 }, { x: X + 10, y: Y + 10, z: 3 }] });
   const text = dxfOf([L]);
   assert.deepEqual(checkDxf(text).problems, []);
   const poly = readDxf(text).entities.find((e) => e.type === 'POLYLINE');

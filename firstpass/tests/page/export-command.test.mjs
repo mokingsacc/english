@@ -17,12 +17,15 @@ import { toDxf, checkDxf } from '../../public/js/engine/export/dxf.js';
 import { toLandXml, checkLandXml } from '../../public/js/engine/export/landxml.js';
 import { EXPORTS, exportById } from '../../public/js/engine/export/index.js';
 import { sampleDrawing } from '../golden/sample-drawing.mjs';
+import { layerView, OFF_AT_FIRST } from '../../public/js/draw/layer-view.js';
 
 function fakeApp(project, optionId = 'A') {
   return {
     project: () => project,
     option: () => (project ? project.options.find((o) => o.id === optionId) : null),
     evaluateOption: (o) => evaluate(o.round, project.rules || {}),
+    layerView: () => layerView(project),
+    store: { get: () => ({ layersOff: OFF_AT_FIRST, turns: null }) },
   };
 }
 
@@ -39,13 +42,13 @@ test('buildExport: the writer\'s text for the option on screen, its name, and th
   assert.equal(r.ok, true, r.error);
   assert.equal(r.file, 'Sample-roundabout-A.dxf');
   assert.equal(r.mime, 'application/dxf');
-  const want = toDxf(evaluate(opt.round, p.rules || {}), { name: p.name, epsg: p.epsg, option: { id: opt.id, name: opt.name }, date: localDate() });
+  const want = toDxf(evaluate(opt.round, p.rules || {}), { name: p.name, epsg: p.epsg, option: { id: opt.id, name: opt.name }, date: localDate(), off: OFF_AT_FIRST });
   assert.equal(r.text, want);
   assert.equal(r.units, 'survey', 'US survey feet unless Settings says otherwise');
   assert.match(r.text, /\$INSUNITS\r\n 70\r\n21\r\n/);
   assert.deepEqual(checkDxf(r.text).problems, []);
   const intl = buildExport(fakeApp(p), undefined, { units: 'international' });
-  assert.equal(intl.text, toDxf(evaluate(opt.round, p.rules || {}), { name: p.name, epsg: p.epsg, option: { id: opt.id, name: opt.name }, date: localDate(), units: 'international' }));
+  assert.equal(intl.text, toDxf(evaluate(opt.round, p.rules || {}), { name: p.name, epsg: p.epsg, option: { id: opt.id, name: opt.name }, date: localDate(), units: 'international', off: OFF_AT_FIRST }));
   assert.match(intl.text, /\$INSUNITS\r\n 70\r\n2\r\n/);
 });
 
@@ -117,7 +120,7 @@ test('buildExport: the objects go into the DXF, and the LandXML is the writer\'s
   const now = new Date(2026, 11, 2, 9, 30, 0);
   const d = buildExport(fakeApp(project), exportById('dxf'), { units: 'survey', now });
   assert.equal(d.ok, true, d.error);
-  assert.equal(d.text, toDxf(evaluate(opt.round, project.rules), { name: project.name, epsg: project.epsg, option: { id: 'A', name: opt.name }, date: '2026-12-02', objects: project.objects }));
+  assert.equal(d.text, toDxf(evaluate(opt.round, project.rules), { name: project.name, epsg: project.epsg, option: { id: 'A', name: opt.name }, date: '2026-12-02', objects: project.objects, off: OFF_AT_FIRST }));
   assert.equal(d.counts.POINT, 1);
   assert.equal(d.counts['3DFACE'], 10);
   const x = buildExport(fakeApp(project), exportById('landxml'), { units: 'survey', now });

@@ -12,7 +12,7 @@
 //   remove_leg    {option, leg}                 leg id or index
 //   set_rule      {rule, value}                 value null puts the standard value back
 //   set_site      {lat, lon, epsg?, option?}    places the drawing at a place in California: the site and its zone, and
-//                                              every option's centre moved by one shift so the option named (the first
+//                                              every option's center moved by one shift so the option named (the first
 //                                              when none is) lands there, every object with it; resolved as
 //                                              {site, epsg, centers, shift?, was} (shift {dx, dy} only when there are objects)
 //   add_object    {object: {kind, ...fields}, id?, name?, index?}   remove_object {object}
@@ -21,7 +21,7 @@
 //                                              (docs/design.md, Phase 2; their resolve,
 //                                              apply, inverse, touch keys and words are public/js/app/object-ops.js, the
 //                                              page's own, as placeSite is)
-import { LEG_PARAMS, ROUND_PARAMS, LEG_COUNT, paramFor, legField, defaultRoundabout, defaultLeg, validate, ruleById } from '../engine.js';
+import { LEG_PARAMS, ROUND_PARAMS, LEG_COUNT, paramFor, legField, defaultRoundabout, defaultLeg, validate, ruleById, ruleWords } from '../engine.js';
 import { fmt, isObj } from '../http.js';
 // The site placement and the object ops are the page's own (public/js/app/ops.js, object-ops.js), so a change shown at
 // once on the page is the one kept.
@@ -286,7 +286,7 @@ function resolveSetRule(doc, raw) {
   return same(was, value) ? [] : [{ op: 'set_rule', rule: rule.id, value, was }];
 }
 
-/** Where the drawing is now: its site, zone and every option's centre (a set_site op's `was`). */
+/** Where the drawing is now: its site, zone and every option's center (a set_site op's `was`). */
 const placeOf = doc => ({ site: doc.site ?? null, epsg: doc.epsg, centers: Object.fromEntries(doc.options.map(o => [o.id, { x: o.round.center.x, y: o.round.center.y }])) });
 
 function resolveSetSite(doc, raw) {
@@ -476,11 +476,7 @@ function opWords(doc, op) {
     case 'add_leg': return `Added ${legWords(op.leg.name)} to ${optName(op.option)}`;
     case 'remove_leg': return `Removed ${legWords(op.was.name)} from ${optName(op.option)}`;
     case 'set_site': return op.site ? siteWords(op, op.was && op.was.epsg) : 'Took the drawing off its site';
-    case 'set_rule': {
-      const r = ruleById(op.rule);
-      const label = r ? r.label : op.rule;
-      return op.value === null ? `${label} put back to the standard ${withUnit(r ? r.value : '', r && r.unit)}` : `${label} set to ${withUnit(op.value, r && r.unit)} for this project`;
-    }
+    case 'set_rule': return ruleWords(op.rule, op.value);
     default: return OBJECT_OPS.includes(op.op) ? objectOpWords(doc, op) : 'Changed the drawing';
   }
 }
@@ -497,7 +493,7 @@ export function summarize(doc, ops) {
     const p = parsePath(ops[0].path);
     text = `${p ? p.param.label : ops[0].path} of ${ops.length} legs set to ${withUnit(ops[0].value, p && p.param.unit)}`;
   } else if (sets && ops.length === 2 && ops.every(o => o.path.startsWith('center.'))) {
-    text = 'Moved the centre';
+    text = 'Moved the center';
   } else {
     text = opWords(doc, ops[0]);
     if (ops.length > 1) text += ` and ${ops.length - 1} more change${ops.length === 2 ? '' : 's'}`;

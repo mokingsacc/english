@@ -7,11 +7,16 @@
 // file goes through its export's check before it is handed to the browser: a file that fails it is not saved, and she
 // reads one plain line instead. The file is marked in US survey feet unless Settings, DXF units, says international
 // feet (kept on this computer); the line it echoes says which, the zone, and how to bring it in, and any note the writer
-// gave (a line drawn without its levels) follows it on its own line.
+// gave (a line drawn without its levels) follows it on its own line. The drawing goes out as it is on screen: her layers
+// that are off arrive turned off, and while the truck layers are on the turns on show go with it (EXPORT waits for them
+// to be worked out).
 // The link #p=<project>&o=<option>&do=export-<format> (the format's id or ending: export-dxf, export-landxml or
 // export-xml) runs it once the option is open, with the file type answered (exportLinkAnswers, used by app/main.js).
 import { EXPORTS, exportById, fileNameFor } from '../engine/export/index.js';
+import { shownTurns } from '../engine/roundabout/turn-shapes.js';
 import { objectsOf } from '../engine/objects.js';
+import { linesOf } from '../app/evaluator.js';
+import { TRUCK_LAYERS } from '../draw/layer-view.js';
 import { zoneNumber } from '../app/sample.js';
 import { prefs } from '../app/prefs.js';
 
@@ -43,6 +48,9 @@ export function localTime(d = new Date()) {
 /** The question EXPORT asks, from the registry: "Enter a file type, DXF for the DXF drawing or XML for the ..." */
 export const formatPromptText = () => `Enter a file type, ${EXPORTS.map((e) => `${e.ext.toUpperCase()} for the ${e.label}`).join(' or ')}`;
 
+/** Whether the truck turns are on the drawing. */
+const trucksShown = (app) => { const lv = app.layerView(); return TRUCK_LAYERS.some((n) => lv.on(n)); };
+
 /**
  * The file for the option on screen in one export's format: { ok, file, text, mime, units, counts, notes } or
  * { ok: false, error } in plain words. The file is checked with its export's own check, and refused when it fails.
@@ -58,6 +66,7 @@ export function buildExport(app, format = exportById('dxf'), { units = exportUni
     text = format.build(result, {
       name: project.name, epsg: project.epsg, option: { id: opt.id, name: opt.name },
       date: localDate(now), time: localTime(now), units, objects: objectsOf(project), layers: project.layers, notes,
+      off: app.store.get().layersOff, trucks: trucksShown(app) ? shownTurns(result, app.store.get().turns) : null,
     });
   } catch (e) {
     return { ok: false, error: e && e.refused ? e.message : `The ${format.label} could not be written (${(e && e.message) || e}). Use Report a problem so it can be fixed.` };
@@ -117,6 +126,10 @@ export default {
       const kw = await ctx.keyword({ text: formatPromptText(), join: ' ', keywords, def: keywords[0] });
       if (!kw) return;
       format = exportByWord(kw) || EXPORTS[0];
+    }
+    if (format.scope !== 'project' && trucksShown(ctx.app)) {
+      ctx.echo('Working out the truck turns on the drawing...');
+      await ctx.app.evaluator.whole(ctx.option().round, ctx.project().rules, linesOf(ctx.project()));
     }
     const r = buildExport(ctx.app, format);
     if (!r.ok) { ctx.echo(`Not exported: ${r.error}`, 'error'); return; }

@@ -21,8 +21,8 @@ test('the one minute test through the connector', async () => {
   assert.equal(gp.isError, false);
   const c = gp.data.options[0].center;
 
-  // The ground: 200 by 200 ft about the roundabout's centre, 10 ft grid, falling 2% to the east (level 100 ft at the
-  // centre), with a cone 5 ft high and 40 ft across its base in the middle. The shape round it: 10 ft outside.
+  // The ground: 200 by 200 ft about the roundabout's center, 10 ft grid, falling 2% to the east (level 100 ft at the
+  // center), with a cone 5 ft high and 40 ft across its base in the middle. The shape round it: 10 ft outside.
   const plane = x => 100 - 0.02 * (x - c.x);
   const mound = (x, y) => 5 * Math.max(0, 1 - Math.hypot(x - c.x, y - c.y) / 40);
   const points = [];

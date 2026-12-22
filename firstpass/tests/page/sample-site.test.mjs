@@ -1,4 +1,4 @@
-// The sample site against the state plane conversion: its centre is its latitude and longitude in its zone (to 0.01 ft),
+// The sample site against the state plane conversion: its center is its latitude and longitude in its zone (to 0.01 ft),
 // the zone is the county's, the page and the server agree on the leg bearings too, and the sample builds with its legs
 // along the roads in the photo (bearings from the photo, opposite legs in line).
 import test from 'node:test';
@@ -8,7 +8,7 @@ import { SAMPLE, newDoc } from '../../src/worker/store/projects.js';
 import { fromLatLon, toLatLon, zoneFor } from '../../public/js/engine/crs.js';
 import { evaluate } from '../../public/js/engine/evaluate.js';
 
-test('the sample centre is the sample site in its zone, to 0.01 ft', () => {
+test('the sample center is the sample site in its zone, to 0.01 ft', () => {
   for (const s of [SAMPLE, SAMPLE_SITE]) {
     assert.equal(zoneFor(s.site.lat, s.site.lon), s.epsg);
     const p = fromLatLon(s.epsg, s.site.lat, s.site.lon);

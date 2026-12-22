@@ -13,14 +13,14 @@
 // 1200/3937 m.
 //
 // Datum: latitude and longitude here are treated as NAD83, and WGS84 is taken to be the same datum. In California the two
-// differ by about a metre (roughly 1 to 1.5 m today, growing a little each year as the plate moves). That is consistent
+// differ by about a meter (roughly 1 to 1.5 m today, growing a little each year as the plate moves). That is consistent
 // with the photo: the tiles come from the USGS NAIP Plus image service, whose imagery is made on NAD83 and served in Web
 // Mercator with no datum transformation (the service lists none), so a tile corner's latitude and longitude are NAD83
-// numbers already. Applying a WGS84 to NAD83 shift here would move the photo off her state plane grid by that metre.
-// Coordinates from a phone's GPS (true WGS84) can sit about a metre off for the same reason; NAIP's own placement
-// tolerance (a few metres) is larger than that anyway.
+// numbers already. Applying a WGS84 to NAD83 shift here would move the photo off her state plane grid by that meter.
+// Coordinates from a phone's GPS (true WGS84) can sit about a meter off for the same reason; NAIP's own placement
+// tolerance (a few meters) is larger than that anyway.
 
-const A = 6378137;                    // GRS80 semi-major axis, metres
+const A = 6378137;                    // GRS80 semi-major axis, meters
 const FLAT = 1 / 298.257222101;       // GRS80 flattening
 const E2 = FLAT * (2 - FLAT);
 const E = Math.sqrt(E2);

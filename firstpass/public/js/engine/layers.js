@@ -27,7 +27,8 @@ export const DESIGN_LAYERS = [
   { id: 'exit', name: 'FP-EXIT', color: 8, what: 'Exit lines' },
   { id: 'path', name: 'FP-PATH', color: 1, what: 'Fastest paths' },
   { id: 'pathText', name: 'FP-PATH-TEXT', color: 7, what: 'Fastest path radii and speeds' },
-  { id: 'truck', name: 'FP-TRUCK', color: 40, what: 'Truck wheel paths and swept paths', optional: true },
+  { id: 'truck', name: 'FP-TRUCK', color: 40, what: 'Trucks and the paths of their tires', optional: true },
+  { id: 'truckBody', name: 'FP-TRUCK-BODY', color: 42, what: 'Ground the truck bodies sweep over', optional: true },
   { id: 'note', name: 'FP-NOTE', color: 7, what: 'Note' },
 ];
 /** Where each kind of object goes unless a layer is named. */

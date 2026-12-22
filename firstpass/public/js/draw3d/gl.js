@@ -111,7 +111,7 @@ const MARK_CORNERS = [-1, -1, 1, -1, 1, 1, -1, -1, 1, 1, -1, 1];
 
 // Lines and markers are uploaded as plain triangles, six corners each, every corner carrying its piece's numbers. One
 // draw call per group, no instancing: a software drawer (no graphics card) pays heavily per instance, and a real card
-// does not mind. Line corner: a (3 floats), b (3), corner (2), width (1), colour (4 bytes) = 40 bytes.
+// does not mind. Line corner: a (3 floats), b (3), corner (2), width (1), color (4 bytes) = 40 bytes.
 const LINE_STRIDE = 40, MARK_STRIDE = 28;
 export function expandLines(L) {
   const buf = new ArrayBuffer(L.n * 6 * LINE_STRIDE), f = new Float32Array(buf), b = new Uint8Array(buf);
@@ -126,7 +126,7 @@ export function expandLines(L) {
   }
   return buf;
 }
-/** Marker corner: position (3 floats), corner (2), size (1), colour (4 bytes) = 28 bytes. */
+/** Marker corner: position (3 floats), corner (2), size (1), color (4 bytes) = 28 bytes. */
 export function expandMarks(M, from, to) {
   const n = to - from, buf = new ArrayBuffer(n * 6 * MARK_STRIDE), f = new Float32Array(buf), b = new Uint8Array(buf);
   for (let m = 0; m < n; m++) {

@@ -7,6 +7,7 @@
 //   SHOW         the display buttons of the ribbon (fastest paths, speed labels, sight triangles, land take, photo ...)
 import { layersOf, layerNamed, layerOf, sameName, parseColor, colorName, LINETYPES, DESIGN_LAYERS } from '../engine/layers.js';
 import { typeNameOf } from '../engine/objects.js';
+import { TRUCK_LAYERS } from '../draw/layer-view.js';
 import { objKey } from '../app/selection.js';
 import { matchKeyword } from './parser.js';
 
@@ -226,6 +227,7 @@ export const SHOWN = [
   { kw: 'Speeds', label: 'Speed Labels', icon: 'speeds', layers: ['FP-PATH-TEXT'] },
   { kw: 'Triangles', label: 'Sight Triangles', icon: 'sight', layers: ['FP-SIGHT'] },
   { kw: 'Landtake', label: 'Land Take', icon: 'landtake', layers: ['FP-LANDTAKE'] },
+  { kw: 'tRucks', label: 'Truck Turns', icon: 'truck', layers: TRUCK_LAYERS },
   { kw: 'pHoto', label: 'Aerial Photo', icon: 'photo', display: 'photo' },
   { kw: 'Contours', label: 'Contours', icon: 'surface', display: 'contours' },
   { kw: 'Mesh', label: 'Surface Triangles', icon: 'surface', display: 'mesh' },
@@ -234,7 +236,7 @@ export const SHOWN = [
 const show = {
   name: 'SHOW',
   aliases: [],
-  description: 'Shows or hides the fastest paths, speed labels, sight triangles, land take, the photo, contours or triangles.',
+  description: 'Shows or hides the fastest paths, speed labels, sight triangles, land take, truck turns, the photo, contours or triangles.',
   ribbon: SHOWN.map((s) => ({ tab: s.display ? 'view' : 'analyze', panel: 'Show', label: s.label, icon: s.icon, args: [s.kw] })),
   async run(ctx) {
     const kw = await ctx.keyword({ text: 'Show or hide', join: ' ', keywords: SHOWN.map((s) => s.kw) });

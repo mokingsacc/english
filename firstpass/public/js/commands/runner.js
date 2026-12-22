@@ -12,7 +12,7 @@
 // Top, Front, Side, Corner, Fit): typed on the very next line after it ("3D", Space, "Top"), such a word runs it again
 // with that word, unless the word answers the waiting prompt or names a command.
 // A point prompt takes a click, a typed point (parser.js parsePoint), a distance alone (that far from the base point
-// towards the cursor), an object snap for the next pick (END, MID, CEN ...) and a transparent point word ('BD, a bearing
+// toward the cursor), an object snap for the next pick (END, MID, CEN ...) and a transparent point word ('BD, a bearing
 // and a distance; point-words.js), which asks its own questions and hands its point to the prompt that waits.
 // A number prompt with whole: true takes a count (min to max); decimals says how its default is shown.
 // "Select objects:" (ctx.pickSet, pick-set.js) is a prompt of type 'set': clicks, windows and words add to the set or

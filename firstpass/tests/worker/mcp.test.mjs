@@ -58,7 +58,7 @@ test('tools/list: one file per tool, listed by the registry, small, and change_o
     const example = p.path.replace('*', 'N');
     assert.ok(new RegExp(PATH_PATTERN).test(example), example);
   }
-  assert.ok(!new RegExp(PATH_PATTERN).test('legs.N.colour'));
+  assert.ok(!new RegExp(PATH_PATTERN).test('legs.N.color'));
   for (const name of ['change_option', 'add_option']) assert.ok(tools.find(x => x.name === name).inputSchema.required.includes('reason'), name);
 });
 
@@ -102,7 +102,7 @@ test('change_option: a change with her reason as its name, seen through the API,
   const noReason = await t.tool('change_option', { option: 'A', changes: [{ path: 'icd', value: 140 }] });
   assert.equal(noReason.isError, true);
   assert.match(noReason.summary, /reason is needed/);
-  const badPath = await t.tool('change_option', { option: 'A', changes: [{ path: 'legs.N.colour', value: 1 }], reason: 'x' });
+  const badPath = await t.tool('change_option', { option: 'A', changes: [{ path: 'legs.N.color', value: 1 }], reason: 'x' });
   assert.equal(badPath.isError, true);
   const extra = await t.tool('change_option', { option: 'A', changes: [{ path: 'icd', value: 140 }], reason: 'x', confirm: true });
   assert.match(extra.summary, /Unknown argument confirm/);

@@ -79,7 +79,7 @@ export async function runSelfCheck(app) {
   return lines;
 }
 
-/** The objects of the exports' self-test, about the default roundabout's centre: a point, a 3D line, a flat closed shape
+/** The objects of the exports' self-test, about the default roundabout's center: a point, a 3D line, a flat closed shape
  * and a small surface, one of each way the DXF writes an object. */
 export function selfTestObjects(c = defaultRoundabout().center) {
   const at = (dx, dy, z) => ({ x: c.x + dx, y: c.y + dy, z });

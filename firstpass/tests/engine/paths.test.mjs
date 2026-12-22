@@ -44,7 +44,7 @@ test('every path point keeps every clearance to within 0.05 ft', () => {
   }
 });
 
-test('paths are smooth: no kinks, and the turn between neighbouring pieces stays small', () => {
+test('paths are smooth: no kinks, and the turn between neighboring pieces stays small', () => {
   for (const [name, r] of Object.entries(shapes())) {
     const { paths } = solveAll(r);
     for (const { mv, p } of paths) {

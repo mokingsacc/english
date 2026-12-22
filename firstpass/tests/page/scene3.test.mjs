@@ -101,7 +101,7 @@ test('draped curbs follow the surface between their points, and a closed ring cl
   // The last piece ends where the first began.
   const first = at(s, L.seg, 0), last = at(s, L.seg, L.n * 2 - 1);
   near(first.x, last.x, 1e-3); near(first.y, last.y, 1e-3);
-  assert.deepEqual([...L.col.subarray(0, 4)], rgba('#ffffff'), 'the curb layer colour');
+  assert.deepEqual([...L.col.subarray(0, 4)], rgba('#ffffff'), 'the curb layer color');
   // A line with its own levels does not drape.
   const own = buildScene3([surface('S1', mesh), { id: 'L', kind: 'line', shape: { paths: [{ pts: [{ x: SP.x, y: SP.y, z: 130 }, { x: SP.x + 200, y: SP.y + 200, z: 131 }] }] } }]);
   assert.equal(own.counts.paths, 1);
@@ -129,7 +129,7 @@ test('a selected object shows its outline and grips; the grips are the kind\'s o
   assert.deepEqual(s.grips.list.slice(12).map((g) => g.path), ['points.0', 'points.1', 'points.2']);
   assert.deepEqual(s.grips.sets.map((x) => [x.id, x.first, x.count]), [['S1', 0, 12], ['L1', 12, 3]]);
   assert.equal(s.grips.list[0].path, null, 'a derived grip has no path');
-  // Selected surface colours lean toward the selection blue.
+  // Selected surface colors lean toward the selection blue.
   const plain = buildScene3([surface('S1', mesh)]);
   assert.ok(s.surf.col[2] > plain.surf.col[2] || s.surf.col[0] !== plain.surf.col[0]);
   // A grip with no level is on the ground, and says so.

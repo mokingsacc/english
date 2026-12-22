@@ -34,7 +34,7 @@ const NO_WEBGL2 = () => {
   HTMLCanvasElement.prototype.getContext = function (t, o) { return t === 'webgl2' ? null : g.call(this, t, o); };
 };
 
-/** The ground: an 11 by 11 grid 20 ft apart north east of the centre, falling 2 percent to the east, a 5 ft mound. */
+/** The ground: an 11 by 11 grid 20 ft apart north east of the center, falling 2 percent to the east, a 5 ft mound. */
 function groundPoints(c, n = 11, step = 20) {
   const x0 = c.x + 80, y0 = c.y + 80, mid = ((n - 1) * step) / 2;
   const pts = [];
@@ -47,7 +47,7 @@ function groundPoints(c, n = 11, step = 20) {
 }
 
 /** A project with Claude's objects added through the connector, as he adds them. extra: more objects, or a function of
- * the roundabout's centre that gives them. */
+ * the roundabout's center that gives them. */
 async function projectWithObjects(extra = []) {
   const project = await server.newProject();
   const c = project.options[0].round.center;
@@ -413,7 +413,7 @@ test('a grip of a 5,000 point surface dragged in 3D: the surface is built once, 
   } finally { await close(); }
 });
 
-/** The page point of the middle of one of the 3D scene's pickable lines (a leg's curb: 'leg:S'), far from the centre. */
+/** The page point of the middle of one of the 3D scene's pickable lines (a leg's curb: 'leg:S'), far from the center. */
 async function lineOn3d(page, id, from) {
   const box = await page.locator('#canvas3').boundingBox();
   const p = await page.evaluate(({ id, from }) => {

@@ -188,7 +188,7 @@ test('random points: valid, every point used, the empty circle property holds', 
   }
 });
 
-test('cocircular and integer points (a rotated grid, a circle with its centre) stay valid', () => {
+test('cocircular and integer points (a rotated grid, a circle with its center) stay valid', () => {
   const ring = Array.from({ length: 64 }, (_, i) => P(100 * Math.cos(i * Math.PI / 32), 100 * Math.sin(i * Math.PI / 32), i));
   const m = triangulate([P(0, 0, 5), ...ring]);
   assertValid(m, 'ring');

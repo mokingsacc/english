@@ -194,7 +194,7 @@ test('turning a leg a few degrees builds a tighter corner, and the warning shows
     const c = await pointOn(page, 'round');
     const notes = () => page.locator('.ck-wrap:has(.ck-row[data-check="geometry"]) .ck-notes:not([hidden]) .ck-item').count();
     assert.equal(await notes(), 0, 'no notes before the turn');
-    // Round the centre, a few pixels at a time, until the shape check warns.
+    // Round the center, a few pixels at a time, until the shape check warns.
     const R = Math.hypot(g.x - c.x, g.y - c.y), a0 = Math.atan2(g.y - c.y, g.x - c.x);
     await page.mouse.move(g.x, g.y);
     await page.mouse.down();

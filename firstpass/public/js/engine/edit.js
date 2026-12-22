@@ -242,7 +242,7 @@ function offsetPiece(s, d) {
 
 const backwards = (was, a, b) => (b.x - a.x) * (was.b.x - was.a.x) + (b.y - a.y) * (was.b.y - was.a.y) < 0;
 
-/** Where two moved neighbours meet: their crossing nearest the old corner, else the middle of their ends. */
+/** Where two moved neighbors meet: their crossing nearest the old corner, else the middle of their ends. */
 function meet(p, q) {
   const hits = crossings(p, q, { extS: true, extT: true });
   const c = { x: (p.b.x + q.a.x) / 2, y: (p.b.y + q.a.y) / 2 };
@@ -256,7 +256,7 @@ function meet(p, q) {
 function offsetPolyline(obj, d) {
   const closed = obj.closed;
   let pieces = piecesOf(obj.points, closed).map((s) => ({ was: s, now: offsetPiece(s, d) })).filter((p) => p.now);
-  // A piece that would run backwards after its corners are cut has closed up: it goes, and its neighbours meet.
+  // A piece that would run backwards after its corners are cut has closed up: it goes, and its neighbors meet.
   for (let round = 0; round < obj.points.length; round++) {
     const n = pieces.length;
     if (n < (closed ? 2 : 1)) return null;
@@ -283,7 +283,7 @@ function offsetPolyline(obj, d) {
   return null;
 }
 
-/** An object offset by a distance towards a point (side), or by a signed distance when side is null. */
+/** An object offset by a distance toward a point (side), or by a signed distance when side is null. */
 export function offsetObject(obj, dist, side = null) {
   if (!EDITABLE.has(obj.kind)) return { error: 'Cannot offset that object.' };
   let d = dist;

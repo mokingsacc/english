@@ -239,7 +239,7 @@ function delaunay(X, Y, order) {
     dead[t] = 0; stamp[t] = 0;
     return t;
   };
-  // Sets t's neighbour across its edge x-y (the one opposite its third vertex).
+  // Sets t's neighbor across its edge x-y (the one opposite its third vertex).
   const across = (t, x, y, n) => {
     const o = 3 * t, v0 = tv[o], v1 = tv[o + 1];
     tn[o + (v0 !== x && v0 !== y ? 0 : v1 !== x && v1 !== y ? 1 : 2)] = n;

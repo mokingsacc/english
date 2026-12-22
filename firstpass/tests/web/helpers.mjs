@@ -120,7 +120,7 @@ export const settle = (page) => page.evaluate(() => new Promise((r) => requestAn
 /** The canvas's box on the page. */
 export const canvasBox = (page) => page.locator('#canvas').boundingBox();
 
-/** A screen point (page px) on an object of the drawing: 'round' (its centre) or 'leg:<id>' (the middle of a curb line). */
+/** A screen point (page px) on an object of the drawing: 'round' (its center) or 'leg:<id>' (the middle of a curb line). */
 export async function pointOn(page, key) {
   const box = await canvasBox(page);
   const p = await page.evaluate((k) => {

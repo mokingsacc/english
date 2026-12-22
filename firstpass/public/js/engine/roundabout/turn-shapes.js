@@ -1,5 +1,5 @@
-// What a truck turn of an evaluate result looks like on the drawing: the ground its body sweeps, the tracks of its tires,
-// and the truck itself at the tightest place. Pure; made once for each turn and kept.
+// What a truck turn of an evaluate result looks like on the drawing, on screen and in the DXF file: the ground its body
+// sweeps, the tracks of its tires, and the truck itself at the tightest place. Pure; made once for each turn and kept.
 //
 //   shownTurns(result, chosen) -> [turn]     the turns to draw: chosen (their keys), or for null the tightest of each truck
 //   turnKey(turn) -> 'WB-50:N-S'             as a check's items and the Truck Turns window name it
@@ -7,7 +7,8 @@
 //                      tight: how far along its way the truck is where a tire comes closest to a curb, ft;
 //                      bodiesAt(d): the outlines of its tractor and trailer d feet along, four corners each
 
-import { vehicleById, bodiesAt, axlesAt, tireTracks, sweptEdges } from '../engine/index.js';
+import { vehicleById, bodiesAt, axlesAt } from '../vehicles.js';
+import { tireTracks, sweptEdges } from './truck-fit.js';
 
 export const turnKey = (t) => `${t.vehicle}:${t.id}`;
 

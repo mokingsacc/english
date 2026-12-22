@@ -102,7 +102,7 @@ export function moveGrip(obj, path, p) {
 /**
  * Contour lines of a triangulated surface every `interval` ft: [{ z, pts }], each a joined polyline. Marching triangles:
  * a level crosses an edge where one end is below it and the other is not, so every triangle gives none or one piece,
- * and pieces of neighbouring triangles meet on their shared edge.
+ * and pieces of neighboring triangles meet on their shared edge.
  */
 export function contoursOf(pts, tris, interval = 1) {
   const n = pts.length;

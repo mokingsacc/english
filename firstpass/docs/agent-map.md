@@ -81,7 +81,7 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - src/worker/mcp/tools/export_link.js: Connector tool export_link: links that open First Pass on one option and save a file in her browser, one for every
 - src/worker/mcp/tools/get_objects.js: Connector tool get_objects: the drawing's objects (all, or those named), each with its fields, its box and its measures
 - src/worker/mcp/tools/get_option.js: Connector tool get_option: one option in full: its parameters, the headline, every check with its words, and each
-- src/worker/mcp/tools/get_project.js: Connector tool get_project: the project at a glance (options with their centre and headline numbers, the objects with
+- src/worker/mcp/tools/get_project.js: Connector tool get_project: the project at a glance (options with their center and headline numbers, the objects with
 - src/worker/mcp/tools/move_objects.js: Connector tool move_objects: moves whole objects by one shift east, north and up, as one change she can undo, with
 - src/worker/mcp/tools/new_project.js: Connector tool new_project: a new project from a sentence ("a new design for Elm and 5th"), with its roundabout as
 - src/worker/mcp/tools/remove_objects.js: Connector tool remove_objects: takes objects out of the drawing as one change she can undo (undo puts each back with
@@ -100,12 +100,13 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/app/api.js: The only place the page talks to the server (CONTRACT.md has every route). The key comes from the link (#k=<key>),
 - public/js/app/context.js: What a command is handed (ctx): the runner's questions (commands/runner.js) with the page's own helpers added: the
 - public/js/app/core.js: The drawing as the commands and the panels see it: what is on screen and selected, the layers, what a window picks, the
-- public/js/app/eval-worker.js: The worker that runs evaluate off the page's main thread while a grip is dragged, so the drawing keeps up with the
-- public/js/app/evaluator.js: evaluate() with a small cache and a stopwatch: the same roundabout and rules give the same answer without working it
+- public/js/app/drive.js: A truck driven along its turn on the drawing: start(turn) runs it from one end to the other at an even speed, over the
+- public/js/app/eval-worker.js: The worker that runs evaluate off the page's main thread, so the drawing keeps up with the mouse: it answers each
+- public/js/app/evaluator.js: evaluate() with a small cache and a stopwatch: the same roundabout, rules and lines give the same answer without working
 - public/js/app/frame-meter.js: The frame meter (the idea of practice-hub's public/js/map/frame-meter.js): while she moves the drawing (a press, a
 - public/js/app/frame.js: One animation frame of the page: work out the roundabout on screen (the draft while a grip is dragged), keep the last
 - public/js/app/grips/bearing.js: Grip: out along a leg, past its splitter island nose as drawn. Dragging it turns the leg (its bearing, clockwise from
-- public/js/app/grips/center.js: Grip: the centre of the roundabout as drawn. Dragging it moves the whole roundabout (centre easting and northing).
+- public/js/app/grips/center.js: Grip: the center of the roundabout as drawn. Dragging it moves the whole roundabout (center easting and northing).
 - public/js/app/grips/entry-radius.js: Grip: where a leg's entry curb curve starts, on the approach curb line (the curve as built runs from T1 there to T2 on the
 - public/js/app/grips/entry-width.js: Grip: the entry width where the engine measures it, at entryWidthPoint on the outer curb, square to that curb from Se
 - public/js/app/grips/exit-radius.js: Grip: where a leg's exit curb curve starts, on the departure curb line (the curve as built runs from T1x there to T2x on the
@@ -173,6 +174,7 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/commands/surface.js: CREATESURFACE (SURF): makes a TIN surface (ground from points with elevations) in one of two ways:
 - public/js/commands/text.js: Words in the drawing, with the CAD original's prompts:
 - public/js/commands/toolspace.js: TOOLSPACE (TS): shows or hides the Toolspace palette (Prospector and Settings) on the left.
+- public/js/commands/trucks.js: The truck commands:
 - public/js/commands/u.js: U: undoes the last command (hers or Claude's), as one step. Ctrl+Z does the same.
 - public/js/commands/view3d.js: 3D (3DO, 3DORBIT): shows the drawing in three dimensions in the drawing area (ui/view3.js), the choice remembered on
 - public/js/commands/zoom.js: ZOOM (Z): real time (the cursor becomes a glass, and dragging it up or down zooms), a window picked in the drawing, a
@@ -183,9 +185,10 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/draw/layers.js: The drawing's one face: createLayers(canvas, { onFrame }) -> { resize, request, draw(scene, camera), stats, destroy }.
 - public/js/draw/object-hit.js: Picking objects in the plan view (docs/design.md Phase 2): what is under the cursor and what a selection window takes,
 - public/js/draw/object-paint.js: What the plan view draws for the objects (docs/design.md Phase 2, The page), as plain lists with no canvas: made once
-- public/js/draw/paint-model.js: Paints the roundabout itself from an evaluate result: land take, sight triangles, islands with their hatch, edge and
+- public/js/draw/paint-model.js: Paints the roundabout itself from an evaluate result: land take, what of it lies beyond a right of way line, sight
 - public/js/draw/paint-objects.js: Paints the objects in the plan view (docs/design.md Phase 2, The page): surfaces as faint triangle edges with their
 - public/js/draw/paint-overlay.js: Paints what sits over the model and changes with every mouse move: the grid, selection and rollover highlights, grips
+- public/js/draw/paint-trucks.js: Paints truck turns: for each one the ground its body sweeps (a tint inside its edges), the tracks of its tires, and the
 - public/js/draw/prims.js: Tracing the engine's true lines and arcs onto a 2D canvas through the camera: arcs stay arcs (canvas arc() in screen
 - public/js/draw/region.js: What a selection window or a lasso takes. Both are a region: a window is a box, a lasso the loop the cursor drew.
 - public/js/draw/underlay.js: The aerial photo under the drawing: standard Web Mercator XYZ tiles from /tiles/naip/{z}/{x}/{y} (zoom 10 to 18),
@@ -244,6 +247,7 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/engine/roundabout/truck-fit.js: How a truck driven along a line fits a roundabout: the tracks of its tires, the ground its whole body sweeps, and the
 - public/js/engine/roundabout/truck-turns.js: Every truck turn of an option: each vehicle the project checks, through each movement, on the best line a driver could
 - public/js/engine/roundabout/trucks.js: Truck turns: the best line a careful driver could steer through each movement, and how it fits.
+- public/js/engine/roundabout/turn-shapes.js: What a truck turn of an evaluate result looks like on the drawing, on screen and in the DXF file: the ground its body
 - public/js/engine/rules.js: Design limits and constants. Every number the engine uses to judge or build a design lives here,
 - public/js/engine/sight.js: Sight distance.
 - public/js/engine/tin.js: The triangulated ground surface (TIN) maths (docs/design.md, Phase 2): a Delaunay triangulation of points in plan, the
@@ -270,7 +274,7 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/ui/object-rows.js: The Properties palette's rows for selected objects, laid out as the CAD original lays them out. General comes first
 - public/js/ui/offer.js: The offer of a project that appeared while the page was open (app/newer.js), such as one Claude just made: a bar over
 - public/js/ui/palettes.js: Docked palettes (Toolspace on the left, Properties on the right): a title strip with the name written down its edge,
-- public/js/ui/panorama.js: The Panorama window docked under the drawing: its name down a strip at the left with close and collapse, the tabs
+- public/js/ui/panorama.js: The Panorama window docked under the drawing: its name down a strip at the left with close and collapse, its tabs
 - public/js/ui/properties.js: The Properties palette: a dropdown naming the selection ("Roundabout", "Leg (1)", "Line (3)", "All (5)" with each kind to
 - public/js/ui/prospector.js: Prospector, the Toolspace's tree: the project, its Options, each option with its Roundabout, Legs, Fastest paths and
 - public/js/ui/ribbon.js: The ribbon: tabs Home, Insert, Annotate, Modify, Analyze, View, Manage, Output and Roundabout, each with panels titled
@@ -278,6 +282,7 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/ui/statusbar.js: The status bar along the very bottom, laid out as the CAD original's: the Model tab at the left; then, at the right, the
 - public/js/ui/titlebar.js: The title bar: the application button with our own FP mark (its menu: New, Open, Save, Export, Check myself, Report a
 - public/js/ui/tooltip.js: Tooltips in two stages, as CAD ribbons show them: rest on a button and its name, its command and one line come up;
+- public/js/ui/trucks-view.js: The Truck Turns tab of the Panorama window: which design vehicles are checked, then one row for each turn with how
 - public/js/ui/view3.js: The 3D view in the drawing area (docs/design.md Phase 2, "5. Page, 3D view"): the same drawing as the plan view, in
 - public/js/ui/viewport.js: The drawing area's mouse, trackpad and touch, as in the CAD original.
 

@@ -1,9 +1,9 @@
 // Fastest paths (NCHRP Report 672 section 6.7.1): the smoothest, flattest path of one car through the
-// roundabout, ignoring lane lines, kept clear of curbs, centre lines and painted edges.
+// roundabout, ignoring lane lines, kept clear of curbs, center lines and painted edges.
 //
 // Computed as a racing line: minimum bending energy inside the corridor. Along a reference line sampled
 // every few feet, each point may move sideways by a_k along its normal within [lo_k, hi_k]; the sum of
-// squared second differences of the points is minimised (a pentadiagonal box QP, solved by qp.js). The
+// squared second differences of the points is minimized (a pentadiagonal box QP, solved by qp.js). The
 // solution becomes the next reference and the problem is solved again, so the side moves stay small.
 // Then the path's curvature is split into turning runs and the radii R1 to R5 are fitted.
 
@@ -215,7 +215,7 @@ function cannotFit(G, mv, x, y, k, n, chains) {
 
 // ---------------------------------------------------------------- radii
 
-/** Signed curvature (counterclockwise positive) at each point, from the circle through three neighbours. */
+/** Signed curvature (counterclockwise positive) at each point, from the circle through three neighbors. */
 export function curvature(x, y, n, out) {
   const k = out || new Array(n);
   for (let i = 1; i < n - 1; i++) {
@@ -267,7 +267,7 @@ export function fitRadius(x, y, a, b) {
 
 /**
  * Smallest fitted radius over any window of `win` ft inside the run [i0, i1]. A run shorter than the window
- * is fitted whole, over at least `minWin` ft centred on the run. Returns { r, a, b, sMid }.
+ * is fitted whole, over at least `minWin` ft centered on the run. Returns { r, a, b, sMid }.
  */
 export function smallestRadius(x, y, s, n, i0, i1, win, minWin) {
   const L = s[i1] - s[i0];
@@ -335,7 +335,7 @@ export function pathRadii(path, mv, rr) {
     return out;
   }
 
-  // The circulating run: the left-turning run that comes closest to the centre.
+  // The circulating run: the left-turning run that comes closest to the center.
   let circ = -1, closest = Infinity;
   runs.forEach((run, idx) => {
     if (run.sign <= 0) return;
@@ -350,7 +350,7 @@ export function pathRadii(path, mv, rr) {
     for (let q = circ - 1; q >= 0; q--) if (runs[q].sign < 0) { entryRun = runs[q]; break; }
     for (let q = circ + 1; q < runs.length; q++) if (runs[q].sign < 0) { exitRun = runs[q]; break; }
   } else {
-    // No left-turning run at all: split the right-turning runs at the point nearest the centre.
+    // No left-turning run at all: split the right-turning runs at the point nearest the center.
     let iMin = 0;
     for (let i = 0; i < n; i++) if (x[i] * x[i] + y[i] * y[i] < x[iMin] * x[iMin] + y[iMin] * y[iMin]) iMin = i;
     for (const run of runs) {

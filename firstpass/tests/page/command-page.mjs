@@ -68,7 +68,7 @@ export async function commandPage({ objects = [], layers = null, selection = [],
     async enter() { await page.type(''); },
     /** A click at a place, for a point prompt; z when it was snapped to something with an elevation. */
     async at(x, y, z) { runner.pick({ x, y, ...(z === undefined ? {} : { z }) }); await tick(); },
-    /** The cursor held at a place, which a distance alone is measured towards. */
+    /** The cursor held at a place, which a distance alone is measured toward. */
     point(x, y) { cursor = { x, y }; },
     /** A click on something, where a command needs the place too ('obj:L1'), or at "Select objects:". */
     async on(key, x, y, { shift = false } = {}) {

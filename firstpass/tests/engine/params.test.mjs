@@ -36,7 +36,7 @@ test('paths name parameters by leg position or leg id', () => {
   assert.equal(paramFor('icd').path, 'icd');
   assert.equal(paramFor('legs.2.entryRadius').path, 'legs.*.entryRadius');
   assert.equal(paramFor('legs.N.entryRadius').path, 'legs.*.entryRadius');
-  assert.equal(paramFor('legs.N.colour'), null);
+  assert.equal(paramFor('legs.N.color'), null);
   assert.equal(paramFor(7), null);
   const r = defaultRoundabout();
   assert.equal(getAt(r, 'legs.E.bearing'), 90);

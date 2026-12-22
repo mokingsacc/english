@@ -12,6 +12,7 @@
 //   drag.cancel()   drag.state() -> { paths, values, params, built, word, ... } | null
 import { paramFor, setAt } from '../engine/index.js';
 import { gripPaths } from './grips/index.js';
+import { linesOf } from './evaluator.js';
 
 const BUILT = { entryRadius: 'entryRadiusBuilt', exitRadius: 'exitRadiusBuilt' };   // radii stored as built at the end of a drag
 const RADII = [['entryRadiusBuilt', 'entry curb radius'], ['exitRadiusBuilt', 'exit curb radius']];
@@ -89,6 +90,7 @@ function otherRadii(d, before, after) {
 export function createRoundDrag(app) {
   let d = null;
   const rules = () => (app.store.get().project || {}).rules;
+  const worked = (round) => app.evaluator.run(round, rules(), linesOf(app.store.get().project));
   function draft() { app.setDraft(roundWith(d.round, d.paths.map((p, i) => [p, d.values[i]]))); }
 
   return {
@@ -121,13 +123,13 @@ export function createRoundDrag(app) {
       d = null;
       if (!was) return { ok: true, nothing: true, notes: [] };
       let sets = was.paths.map((p, i) => [p, was.values[i]]);
-      const built = was.built.some(Boolean) ? app.evaluator.run(roundWith(was.round, sets), rules()) : null;
+      const built = was.built.some(Boolean) ? worked(roundWith(was.round, sets)) : null;
       if (built && built.ok) sets = asBuilt(was, sets, built);
       if (!sets.some(([p, v]) => Math.abs(readPath(was.round, p) - v) > 1e-9)) { app.setDraft(null); return { ok: true, nothing: true, notes: [] }; }
       const opt = app.option().id;
       const res = app.change(sets.map(([p, v]) => app.op.set(opt, p, v))) || { ok: false, error: 'Nothing was changed.' };
       app.setDraft(null);
-      const notes = res.ok && !res.nothing ? otherRadii(was, was.ctx.result, app.evaluator.run(roundWith(was.round, sets), rules())) : [];
+      const notes = res.ok && !res.nothing ? otherRadii(was, was.ctx.result, worked(roundWith(was.round, sets))) : [];
       return { ...res, notes };
     },
     cancel() { if (!d) return false; d = null; app.setDraft(null); return true; },

@@ -1,4 +1,4 @@
-/* The dark CAD theme: colour and size tokens, the base font, buttons and fields. Every other sheet uses these tokens. */
+/* The dark CAD theme: color and size tokens, the base font, buttons and fields. Every other sheet uses these tokens. */
 :root {
   --c-frame: #2b323c;        /* title bar, tab strips, status bar */
   --c-ribbon: #3b4351;       /* ribbon panels */

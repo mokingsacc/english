@@ -9,7 +9,7 @@
 //     was a polyline (B then goes)
 //   filletCorner(obj, i, r) -> { fields } | { error }     the corner at point i of a polyline
 //   filletAll(obj, r) -> { fields, done, left, inLine }   every corner that has one; left: too tight for this radius
-//   filletSides(obj, i, j, r) -> { fields } | { error }     two sides (pieces i and j) of one polyline: neighbours, or two
+//   filletSides(obj, i, j, r) -> { fields } | { error }     two sides (pieces i and j) of one polyline: neighbors, or two
 //     with an arc between them, which the new one takes the place of (with r 0 they meet in a corner)
 import { crossings, nearestPiece, joinObjects, elevationAt, vertex } from './edit.js';
 import { arcParam, arcBulge, segLength, segmentsOf as piecesOf } from './curves.js';

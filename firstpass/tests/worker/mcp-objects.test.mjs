@@ -176,7 +176,7 @@ test('add_objects: several objects as one step with her reason, on her page at t
   const more = await t.tool('add_objects', { objects: [{ kind: 'point' }, { kind: 'surface', points: grid(c.x, c.y, 3, 5, () => 1) }], reason: 'Two more' });
   assert.equal(more.isError, false, more.summary);
   assert.deepEqual(more.data.objects.map(o => [o.id, o.name]), [['P2', 'Point 2'], ['S2', 'Surface 2']]);
-  assert.deepEqual(more.data.objects[0].at, { x: c.x, y: c.y, z: null }, 'a point left without a place goes to the centre');
+  assert.deepEqual(more.data.objects[0].at, { x: c.x, y: c.y, z: null }, 'a point left without a place goes to the center');
   // Undo "Two more", then "Three to work on": the project is the text it was before any object.
   assert.match((await t.tool('undo', {})).summary, /^Undo: Two more/);
   await undoBack(t, p.id, before);
@@ -192,7 +192,7 @@ test('add_objects: bad input is refused in plain words that say what exists', as
     [{ objects: [{ kind: 'surface', points: [[c.x, c.y, 1], [c.x + 5, c.y, null], [c.x, c.y + 5, 2]] }], reason: 'x' }, /^Surface 1 cannot be added\. Elevation of point 2 must be a number in ft\. Every point of a surface needs an elevation\.$/],
     [{ objects: [{ kind: 'line', points: [[c.x, c.y, 1]] }], reason: 'x' }, /^Polyline 1 cannot be added\. A polyline needs at least 2 points; this one has 1\.$/],
     [{ objects: [{ kind: 'point', at: { x: c.x, y: c.y, z: 25000 } }], reason: 'x' }, /^Point 1 cannot be added\. Elevation of the point must be between -1,000 and 20,000 ft; 25000 ft is outside that range\.$/],
-    [{ objects: [{ kind: 'point', colour: 'red' }], reason: 'x' }, /objects\[0\] has no field colour\./],
+    [{ objects: [{ kind: 'point', color: 'red' }], reason: 'x' }, /objects\[0\] has no field color\./],
     [{ objects: [{ kind: 'point', name: 'x'.repeat(61) }], reason: 'x' }, /objects\[0\]\.name is 61 characters; at most 60\./],
     [{ objects: Array.from({ length: 51 }, () => ({ kind: 'point' })), reason: 'x' }, /objects holds at most 50 items \(got 51\)\./],
     [{ objects: [], reason: 'x' }, /objects needs at least 1 item\./],
@@ -249,7 +249,7 @@ test('change_objects: one part, several fields, a level taken away, refusals, no
   const before = docText(t, p.id);
   const refusals = [
     [[{ object: 'S9', path: 'name', value: 'x' }], /^There is no object S9 in this project\. The objects are S1, L1 and P1\.$/],
-    [[{ object: 'S1', path: 'colour', value: 1 }], /^Ground has no part called "colour"\. Its parts are name, layer, points \(one point is points\.0, its elevation points\.0\.z\) and interval\. Points count from 0\.$/],
+    [[{ object: 'S1', path: 'color', value: 1 }], /^Ground has no part called "color"\. Its parts are name, layer, points \(one point is points\.0, its elevation points\.0\.z\) and interval\. Points count from 0\.$/],
     [[{ object: 'S1', path: 'points.16.z', value: 1 }], /^There is no points\.16: Ground has 16 points, points\.0 to points\.15\.$/],
     [[{ object: 'S1', path: 'points.2.z', value: null }], /^Ground cannot take that\. Elevation of point 3 must be a number in ft\. Every point of a surface needs an elevation\.$/],
     [[{ object: 'S1', path: 'interval', value: 500 }], /^Ground cannot take that\. Contour interval of the surface must be between 0\.1 and 100 ft; 500 ft is outside that range\.$/],
@@ -451,7 +451,7 @@ test('change_legs: legs added and removed as one step, the checks after, undo, r
   assert.equal(docText(t, p.id), before);
 });
 
-test('get_project lists the objects with their measures, and each option\'s centre', async () => {
+test('get_project lists the objects with their measures, and each option\'s center', async () => {
   const { t, c } = await fresh();
   const none = await t.tool('get_project', {});
   assert.deepEqual(none.data.objects, []);

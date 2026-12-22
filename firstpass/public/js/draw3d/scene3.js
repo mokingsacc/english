@@ -31,7 +31,7 @@ export const COLORS3 = {
   grip: GRIP.cool, gripHover: GRIP.hover, gripHot: GRIP.hot, gripEdge: GRIP.edge,
   label: '#e8edf2', halo: 'rgba(16,20,26,0.85)',
 };
-// The wire drawer has no shaded surface behind the lines, so these groups take lighter colours there.
+// The wire drawer has no shaded surface behind the lines, so these groups take lighter colors there.
 export const WIRE_COLORS = {
   contours: 'rgba(160,196,224,0.55)', majors: 'rgba(214,232,246,0.9)', edges: 'rgba(110,140,170,0.26)',
 };
@@ -77,7 +77,7 @@ export function rgba(c) {
   return v;
 }
 
-/** A growable list of line segments: 6 floats each (two local points), a colour (4 bytes) and a width (CSS px). */
+/** A growable list of line segments: 6 floats each (two local points), a color (4 bytes) and a width (CSS px). */
 function segList() {
   let cap = 256, n = 0, seg = new Float32Array(cap * 6), col = new Uint8Array(cap * 4), wid = new Float32Array(cap);
   const grow = () => {
@@ -100,7 +100,7 @@ function segList() {
   };
 }
 
-/** A growable list of screen-sized markers (points or grips): a local point, a colour and a size in CSS px. */
+/** A growable list of screen-sized markers (points or grips): a local point, a color and a size in CSS px. */
 function markList() {
   const pos = [], col = [], size = [];
   return {

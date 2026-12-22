@@ -45,7 +45,7 @@ test('objects are added with the next id of their kind, a name, and their fields
   assert.equal(p.objects[0].interval, 1);
   assert.equal(p.objects[1].closed, false);
   assert.equal(p.objects[1].points[2].z, null);
-  // Defaults go where the drawing is: the first option's centre, or near when given.
+  // Defaults go where the drawing is: the first option's center, or near when given.
   const q = applyOps(p, [op.addObject({ kind: 'point' }), op.addObject({ kind: 'surface' }, { near: { x: 10, y: 20 } })]);
   assert.deepEqual(q.objects[3], { id: 'P2', kind: 'point', name: 'Point 2', at: { x: C().x, y: C().y, z: null } });
   assert.equal(q.objects[4].id, 'S2');
@@ -65,7 +65,7 @@ test('page and server give the same project for the same object changes', () => 
   const p = withObjects();
   const sequences = [
     [op.addObject(surfaceSpec(5, (i) => 90 + i * 0.37))],
-    [op.addObject({ kind: 'line', points: [{ x: 1, y: 2 }, { x: 3, y: 4 }], closed: false }, { id: 'L9', name: 'Kerb', index: 1 })],
+    [op.addObject({ kind: 'line', points: [{ x: 1, y: 2 }, { x: 3, y: 4 }], closed: false }, { id: 'L9', name: 'Curb', index: 1 })],
     [op.addObject({ kind: 'point' }), op.setObject('P2', 'at.z', 12)],
     [op.setObject('S1', 'points.3.z', 102.5)],
     [op.setObject('S1', 'points.3', { x: C().x + 31, y: C().y + 1, z: 99 })],
@@ -108,7 +108,7 @@ test('page and server refuse the same object changes, in plain words that say wh
     [[op.removeObject('S9')], 'There is no object S9 in this project. The objects are S1, L1 and P1.'],
     [[op.removeObject()], 'Say which object: its id, such as S1.'],
     [[op.setObject('S1', 'points.16.z', 1)], 'There is no points.16: Existing ground has 16 points, points.0 to points.15.'],
-    [[op.setObject('S1', 'colour', 1)], 'Existing ground has no part called "colour". Its parts are name, layer, points (one point is points.0, its elevation points.0.z) and interval. Points count from 0.'],
+    [[op.setObject('S1', 'color', 1)], 'Existing ground has no part called "color". Its parts are name, layer, points (one point is points.0, its elevation points.0.z) and interval. Points count from 0.'],
     [[op.setObject('S1', 'points.3.z', null)], 'Existing ground cannot take that. Elevation of point 4 must be a number in ft. Every point of a surface needs an elevation.'],
     [[op.setObject('S1', 'points.3.z', 25000)], 'Existing ground cannot take that. Elevation of point 4 must be between -1,000 and 20,000 ft; 25000 ft is outside that range.'],
     [[op.setObject('S1', 'interval', 500)], 'Existing ground cannot take that. Contour interval of the surface must be between 0.1 and 100 ft; 500 ft is outside that range.'],
@@ -116,7 +116,7 @@ test('page and server refuse the same object changes, in plain words that say wh
     [[op.setObject('L1', 'closed', 'yes')], 'Polyline 1 cannot take that. Closed of the polyline must be true or false.'],
     [[op.putObject('S1', { kind: 'line' })], 'Existing ground is a surface and cannot become a line. Remove it and add a new one instead.'],
     [[op.putObject('S1', { id: 'S2' })], 'An object keeps its id: S1 cannot become S2.'],
-    [[op.putObject('S1', { colour: 'red' })], 'Existing ground cannot take that. A surface has no field called "colour". Its fields are points and interval.'],
+    [[op.putObject('S1', { color: 'red' })], 'Existing ground cannot take that. A surface has no field called "color". Its fields are points and interval.'],
     [[op.putObject('S1', 7)], 'Give the new fields of Existing ground in value.'],
   ];
   for (const [ops, words] of refused) {

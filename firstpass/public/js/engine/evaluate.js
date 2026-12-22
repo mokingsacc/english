@@ -145,8 +145,8 @@ function evaluateShape(round, rules, site) {
       entryWidthBuilt: L.entryWidthBuilt, exitWidthBuilt: L.exitWidthBuilt,
       entryRadiusBuilt: L.entryRadiusBuilt, exitRadiusBuilt: L.exitRadiusBuilt,
       entryWidthPoint: W(L.entryWidthPoint), exitWidthPoint: W(L.exitWidthPoint),
-      // Points a grip or a label can use without working anything out: the centres of the curb curves (also
-      // the centres of the island's edge arcs beside them), where each curb's flare beside the island's taper
+      // Points a grip or a label can use without working anything out: the centers of the curb curves (also
+      // the centers of the island's edge arcs beside them), where each curb's flare beside the island's taper
       // meets its straight part, and the island's corners: where its taper meets its body, and where its edge
       // leaves the body line for the circle (the start of its edge arc, tangent there). The steps are always
       // null now (the edges no longer step) and stay for the page. An island edge radius is null when the
@@ -358,7 +358,7 @@ function headline(legs, landTake, checks, problems) {
   let entry = null, drop = null;
   for (const L of legs) {
     // Compared to a hundredth of a mph, so that legs with the same speed keep the first one named rather than
-    // whichever rounding happens to favour.
+    // whichever rounding happens to favor.
     for (const [v, m] of [[L.V.V1, L.main], [L.V.V5, L.right]]) {
       if (v !== null && (entry === null || above(v, entry.value))) entry = { value: v, leg: L.id, movement: m };
     }

@@ -106,7 +106,7 @@ function objectiveDense(P, x) {
 }
 
 // Slow but simple reference for larger problems: projected coordinate descent (Gauss-Seidel with
-// clamping), run until nothing moves. It converges to the minimiser for a positive definite matrix.
+// clamping), run until nothing moves. It converges to the minimizer for a positive definite matrix.
 function coordinateDescent(P) {
   const { n, dense, q, lo, hi } = P;
   const x = new Float64Array(n);

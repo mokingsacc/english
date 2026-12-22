@@ -119,7 +119,7 @@ export function paintWire(ctx, scene, camera, { edges = true } = {}) {
   for (const [key, from, to] of runs) {
     const M = scene[key];
     if (!M || !M.n) continue;
-    // One fill per run of one colour, and every edge in one stroke: thousands of grips stay a few calls.
+    // One fill per run of one color, and every edge in one stroke: thousands of grips stay a few calls.
     const rims = new Path2D();
     let fill = '';
     for (let i = from; i < to; i++) {

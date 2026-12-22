@@ -137,7 +137,7 @@ await check('a tile outside California is 404, and one asked by another site is 
 await check('/ serves the page without invoking the Worker, and /api/* reaches it', async () => {
   const r = await req('GET', '/');
   expect(r.status === 200 && /<!doctype html>/i.test(r.text), `got ${r.status}`);
-  expect(!r.headers.get('x-fp-via'), 'the Worker served / (X-FP-Via is set): _routes.json is not honoured');
+  expect(!r.headers.get('x-fp-via'), 'the Worker served / (X-FP-Via is set): _routes.json is not honored');
   const none = await req('GET', '/api/no-such-thing', { key: user.key });
   expect(none.status === 404 && typeof none.json?.error === 'string', `unknown /api path: ${none.status} ${none.text.slice(0, 200)}`);
 });

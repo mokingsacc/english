@@ -11,7 +11,9 @@ import { layersOf, layerOf, colorHex, DESIGN_LAYERS } from '../engine/layers.js'
 /** Each linetype as dashes on screen, in px: pieces drawn and gaps in turn. */
 export const LINETYPE_PX = { Continuous: null, Dashed: [12, 6], Hidden: [6, 4], Center: [24, 5, 5, 5], Phantom: [24, 5, 5, 5, 5, 5] };
 /** The layers that start turned off in a drawing: what would cover the design until she asks for it. */
-export const OFF_AT_FIRST = ['FP-SIGHT', 'FP-LANDTAKE', 'FP-TRUCK'];
+export const OFF_AT_FIRST = ['FP-SIGHT', 'FP-LANDTAKE', 'FP-TRUCK', 'FP-TRUCK-BODY'];
+/** What a truck turn is drawn on: the truck with its tire tracks, and the ground its body sweeps. */
+export const TRUCK_LAYERS = ['FP-TRUCK', 'FP-TRUCK-BODY'];
 
 const PART_LAYER = Object.fromEntries(DESIGN_LAYERS.map((l) => [l.id, l.name]));
 const low = (s) => String(s ?? '').toLowerCase();

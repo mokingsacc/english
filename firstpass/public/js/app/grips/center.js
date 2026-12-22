@@ -1,4 +1,4 @@
-// Grip: the centre of the roundabout as drawn. Dragging it moves the whole roundabout (centre easting and northing).
+// Grip: the center of the roundabout as drawn. Dragging it moves the whole roundabout (center easting and northing).
 import { geomOf } from './frame.js';
 
 export default {

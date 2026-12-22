@@ -8,6 +8,7 @@ import { NOTES } from '../../public/js/draw3d/index.js';
 import { evaluate } from '../../public/js/engine/index.js';
 import { sampleProject } from '../../public/js/app/sample.js';
 import { sampleDrawing } from '../golden/sample-drawing.mjs';
+import { layerView } from '../../public/js/draw/layer-view.js';
 
 const DEV_WORDS = /npm|node |wrangler|\.js\b|\.mjs\b|\.dxf\b|\.md\b|#k=|EXPORT|CHECKMYSELF|CLAUDE|scripts\/|=>|->|\{|\}/;
 
@@ -18,6 +19,7 @@ function fakeApp({ hasKey = true, server = null, frames = null, project = null, 
     store: { get: () => ({ photo: { state: 'off', text: 'Photo not available', why: 'the photo service did not answer' }, project: p }) },
     project: () => p, option: () => p.options[0], round: () => p.options[0].round,
     evaluateOption: (o) => evaluate(o.round, p.rules),
+    layerView: () => layerView(p),
     meter: { summary: () => ({ frames }) },
     layers: { bench: () => [4, 5, 6, 7, 8], stats: { draws: [] } },
     evaluator: { async: () => true },
