@@ -527,7 +527,7 @@ Growing old|By the sea|Near our families|Somewhere with good bread`.split('\n').
   function need(id) {
     if (!G[id].file || G[id].act) return Promise.resolve(); if (coming[id]) return coming[id];
     const get = (tag, end) => new Promise((ok, no) => { const el = document.createElement(tag), u = from.replace(/games\.js/, 'games-' + G[id].file + end); if (tag === 'link') { el.rel = 'stylesheet'; el.href = u; } else el.src = u; el.onload = ok; el.onerror = () => { el.remove(); no(new Error('not here')); }; document.head.append(el); });
-    return (coming[id] = Promise.all([get('link', '.css'), get('script', '.js')]).then(() => G[id].ready).then(() => { if (!G[id].act) throw new Error('not whole'); changed(id); }).catch((e) => { coming[id] = null; throw e; }));
+    return (coming[id] = get('link', '.css').then(() => get('script', '.js')).then(() => G[id].ready).then(() => { if (!G[id].act) throw new Error('not whole'); changed(id); }).catch((e) => { coming[id] = null; throw e; }));
   }
   function now(id) { let d = saved(id); for (const o of line[id] || []) d = apply(id, d, o) || d; return d; } // as this screen shows it
   function send(id, o, tell) { // one step, by me
