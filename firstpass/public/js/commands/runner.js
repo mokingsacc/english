@@ -69,9 +69,9 @@ export function createRunner({ commands, io, context = (c) => c }) {
 
   /** The finder of a prompt that takes a name (an object, a leg, a set of them), else null. */
   const finderOf = (spec) => (NAMED[spec.type] && spec[NAMED[spec.type]] ? (s) => picked(spec, s) : null);
-  /** What a name names at such a prompt, or null. Where a pick needs its place too, the place can follow the name: L1@100,200. */
+  /** What a name names at such a prompt, or null. The place it is picked at can follow it (L1@100,200), for a prompt that needs one. */
   function picked(spec, s) {
-    const find = spec[NAMED[spec.type]], m = spec.type === 'entity' ? PLACED.exec(s) : null, key = find(m ? m[1] : s);
+    const find = spec[NAMED[spec.type]], m = PLACED.exec(s), key = find(s) || (m ? find(m[1]) : null);
     return !key ? null : spec.type === 'entity' ? { key, at: m ? { x: Number(m[2]), y: Number(m[3]) } : null } : key;
   }
   /** The option she means: one the prompt shows, or one of the words it takes without showing. */

@@ -54,6 +54,15 @@ export function installKeys(app) {
   }, true);
   window.addEventListener('blur', () => { if (app.viewport.spaceHeld()) app.viewport.spaceUp(); });
 
+  // When a window closes, the browser gives the keyboard back to the command line that had it. After a click on a button of that
+  // window, though, what is typed there is lost until the command line takes the focus anew.
+  document.addEventListener('close', () => {
+    const line = app.cmdline.input;
+    if (document.activeElement !== line || windowOpen()) return;
+    line.blur();
+    line.focus({ preventScroll: true });
+  }, true);
+
   document.addEventListener('keydown', (e) => {
     const ctrl = (e.ctrlKey || e.metaKey) && !e.altKey ? `${e.shiftKey ? 'shift+' : ''}${e.key.toLowerCase()}` : null;
     // The browser's own Save and Print never open over the drawing, even while a window of the page is open.
