@@ -413,6 +413,7 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - scripts/deploy.sh: Deploys First Pass to Cloudflare Pages in one command from the owner's Mac: checks the Cloudflare sign-in, runs the
 - scripts/dev-server.mjs: The dev server on plain Node (no wrangler): static files from public/ first, and /api, /mcp, /tiles through the real
 - scripts/engine-demo.mjs: Engine demo: evaluates a roundabout, prints the headline, the per-leg radii and speeds and the time one
+- scripts/headers.mjs: public/_headers as Cloudflare Pages reads it, for the servers that stand in for Pages (the dev server, the browser tests):
 - scripts/module-graph.mjs: The page's modulepreload list: every module the page loads, found by following the imports from the scripts that
 - scripts/test-workerd.mjs: The Worker under real workerd: builds, starts `wrangler pages dev` on a local D1 (migrations applied, one test user)
 

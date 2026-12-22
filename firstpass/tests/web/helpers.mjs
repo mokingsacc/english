@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import worker from '../../src/worker/index.js';
 import { createD1 } from '../worker/d1-fake.mjs';
 import { makeUser, insertUser } from '../../src/worker/store/users.js';
+import { headersFor } from '../../scripts/headers.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const PUBLIC = path.join(ROOT, 'public');
@@ -82,7 +83,7 @@ function staticFile(pathname) {
   const full = path.normalize(path.join(PUBLIC, p));
   if (!full.startsWith(PUBLIC) || path.basename(full).startsWith('_')) return new Response('Not found', { status: 404 });
   try {
-    return new Response(fs.readFileSync(full), { headers: { 'Content-Type': TYPES[path.extname(full)] || 'application/octet-stream', 'Cache-Control': 'no-cache' } });
+    return new Response(fs.readFileSync(full), { headers: { 'Content-Type': TYPES[path.extname(full)] || 'application/octet-stream', 'Cache-Control': 'no-cache', ...headersFor(pathname) } });
   } catch {
     return new Response('Not found', { status: 404 });
   }

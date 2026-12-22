@@ -5,7 +5,7 @@
 //
 //   applyChange(db, project, {ops, actor, summary?, base_seq?, batch_id?})
 //   undoChange(db, project, {seq?, group?, actor, only_actor?, batch_id?})
-//     -> {ok: true, seq, change, doc} | {ok: true, nothing: true, seq, summary, doc} | {ok: false, status, error, conflict?, seq?}
+//     -> {ok: true, seq, change, doc, text (doc as it was written)} | {ok: true, nothing: true, seq, summary, doc} | {ok: false, status, error, conflict?, seq?}
 //        undoChange's answer also names the change it undid: undone: {seq, actor, summary, count?, more?}
 //   changesSince(db, userId, projectId, since)   the poll: one indexed read; an empty list when nothing is new
 //   docAt(db, row, seq)                          the project as it was after change seq, worked back from what it is now
@@ -78,7 +78,7 @@ async function commit(db, row, { doc, ops, inverse, actor, summary, batchId, und
   if (undoes.length) stmts.push(db.prepare('UPDATE changes SET undone = ?1 WHERE project_id = ?2 AND seq IN (SELECT value FROM json_each(?3)) AND undone IS NULL').bind(seq, row.id, JSON.stringify(undoes)));
   stmts.push(...marks);
   await db.batch(stmts);
-  return { ok: true, seq, doc, change: { seq, batch_id, at: new Date(now).toISOString(), actor, summary, ops, undone: null, undo_of: undoOf } };
+  return { ok: true, seq, doc, text, change: { seq, batch_id, at: new Date(now).toISOString(), actor, summary, ops, undone: null, undo_of: undoOf } };
 }
 
 /** Changes after `since`, ops parsed: {ops: [...all their ops], last: summary}, or null when there are more than max. */

@@ -1,0 +1,12 @@
+# What Cloudflare Pages sends with the static files (the Worker's own answers set theirs). The page loads nothing from any
+# other site: its scripts, workers, styles and pictures are its own, and a drawing she opens can never run anything.
+# The dev server and the browser tests read this file too (scripts/headers.mjs), so a rule that breaks the page shows there.
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: no-referrer
+  X-Robots-Tag: noindex, nofollow
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+
+/
+  Content-Security-Policy: default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'

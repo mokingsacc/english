@@ -50,12 +50,11 @@ export async function needRow(db, userId, projectId) {
 
 /** This user's projects, newest change first: [{id, name, seq, updated_at, options: [{id, name}]}]. */
 export async function listProjects(db, userId) {
-  const rows = (await db.prepare('SELECT id, doc, seq, updated_at FROM projects WHERE user_id = ?1 AND deleted_at IS NULL ORDER BY updated_at DESC LIMIT ?2').bind(userId, PROJECTS_MAX).all()).results || [];
-  return rows.map(r => {
-    let doc = { name: '(unreadable)', options: [] };
-    try { doc = JSON.parse(r.doc); } catch { /* listed by name only */ }
-    return { id: r.id, name: doc.name, seq: r.seq, updated_at: new Date(r.updated_at).toISOString(), options: (doc.options || []).map(o => ({ id: o.id, name: o.name })) };
-  });
+  // The database reads the names out of the documents: they can be over a megabyte each, and her page asks every minute.
+  const rows = (await db.prepare(`SELECT id, seq, updated_at, CASE WHEN json_valid(doc) THEN json_extract(doc, '$.name') END AS name,
+      CASE WHEN json_valid(doc) THEN (SELECT json_group_array(json_object('id', json_extract(value, '$.id'), 'name', json_extract(value, '$.name'))) FROM json_each(doc, '$.options')) END AS options
+    FROM projects WHERE user_id = ?1 AND deleted_at IS NULL ORDER BY updated_at DESC LIMIT ?2`).bind(userId, PROJECTS_MAX).all()).results || [];
+  return rows.map(r => ({ id: r.id, name: r.name ?? '(unreadable)', seq: r.seq, updated_at: new Date(r.updated_at).toISOString(), options: r.options ? JSON.parse(r.options) : [] }));
 }
 
 /** The newest-changed project of this user's, or null (the connector's default when no project is named). */

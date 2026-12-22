@@ -5,7 +5,7 @@
 //   POST /api/projects/:id/undo {seq?, group?, id?} -> as POST changes, plus undone: {seq, actor, summary, count?, more?}
 //                                                (what it took back); without seq or group, the newest change by anyone
 //                                                not yet undone, with the rest of the command that made it
-import { json, readJson, HttpError } from '../http.js';
+import { json, jsonText, readJson, HttpError } from '../http.js';
 import { applyChange, undoChange, changesSince } from '../store/change.js';
 import { parseDoc } from '../store/projects.js';
 
@@ -13,8 +13,10 @@ import { parseDoc } from '../store/projects.js';
 export function changeAnswer(r, projectId) {
   if (!r.ok) return json({ error: r.error, ...(r.conflict ? { conflict: true } : {}), ...(r.seq != null ? { seq: r.seq } : {}) }, r.status || 400);
   if (r.nothing) return json({ ok: true, nothing: true, seq: r.seq, summary: r.summary });
-  return json({ ok: true, ...(r.replay ? { replay: true } : {}), seq: r.seq, change: r.change, ...(r.undone ? { undone: r.undone } : {}),
-    project: { id: projectId, ...r.doc, seq: r.seq } });
+  const head = { ok: true, ...(r.replay ? { replay: true } : {}), seq: r.seq, change: r.change, ...(r.undone ? { undone: r.undone } : {}) };
+  if (!r.text) return json({ ...head, project: { id: projectId, ...r.doc, seq: r.seq } });
+  // The project's text was made a moment ago to be stored. Writing a large one out a second time is most of what an answer costs.
+  return jsonText(`${JSON.stringify(head).slice(0, -1)},"project":{"id":${JSON.stringify(projectId)},${r.text.slice(1, -1)},"seq":${r.seq}}}`);
 }
 
 async function post(request, env, ctx, params, url, user) {

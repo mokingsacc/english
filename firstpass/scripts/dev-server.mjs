@@ -11,6 +11,7 @@ import worker from '../src/worker/index.js';
 import { createD1, migrationFiles } from '../tests/worker/d1-fake.mjs';
 import { makeUser, insertUser } from '../src/worker/store/users.js';
 import { createProject } from '../src/worker/store/projects.js';
+import { headersFor } from './headers.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLIC = path.join(ROOT, 'public');
@@ -41,7 +42,7 @@ function serveStatic(pathname) {
   for (const f of tries) {
     try {
       if (fs.statSync(f).isFile()) {
-        return new Response(fs.readFileSync(f), { headers: { 'Content-Type': TYPES[path.extname(f).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-cache' } });
+        return new Response(fs.readFileSync(f), { headers: { 'Content-Type': TYPES[path.extname(f).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-cache', ...headersFor(pathname) } });
       }
     } catch { /* next */ }
   }

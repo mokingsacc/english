@@ -15,6 +15,9 @@ export function json(data, status = 200, headers = {}) {
   return new Response(JSON.stringify(data), { status, headers: { ...JSON_HEADERS, ...headers } });
 }
 
+/** A JSON answer whose text is made already. */
+export const jsonText = text => new Response(text, { status: 200, headers: JSON_HEADERS });
+
 export function errorResponse(status, message, extra = null) {
   return json({ error: message, ...(extra || {}) }, status);
 }
