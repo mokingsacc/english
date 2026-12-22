@@ -209,6 +209,7 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/engine/checks/entry-speed.js: Entry speed: the fastest path speed on entry (V1, from the entry curve R1) and on the right turn (V5, from
 - public/js/engine/checks/exit-speed.js: Exit speed (for information): the fastest speed of cars leaving by each leg (V3), which matters for people
 - public/js/engine/checks/geometry.js: The shape can be built: every curb meets the circle as drawn, and a car can follow every movement with the
+- public/js/engine/checks/grades.js: Grades and earthwork: how the roundabout lies in the ground (roundabout/graded.js). The slope across the circle, the
 - public/js/engine/checks/index.js: The checks registry. Each check is one file that default-exports { id, title, order, run(ctx) }; adding a
 - public/js/engine/checks/land-take.js: Land take (for information): the area inside the outer curbs, closed across each leg at its splitter
 - public/js/engine/checks/limits.js: Your limits: every limit of her own (engine/limits.js), each on its own line with the figure nearest to breaking it.
@@ -221,7 +222,7 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/engine/crs.js: State plane coordinates for California: latitude and longitude to and from the California Coordinate System of 1983
 - public/js/engine/curves.js: Arcs of drawn objects: a polyline's bulged segments, arcs and circles, as plain numbers. Shared by the kinds
 - public/js/engine/edit.js: The geometry behind the editing commands and the object snaps: where lines and arcs cross, the nearest and the
-- public/js/engine/evaluate.js: evaluate(roundabout, rules, { objects, trucks }) -> { ok, problems, geometry, movements, legs, rightOfWay, trucks, checks, headline }
+- public/js/engine/evaluate.js: evaluate(roundabout, rules, { objects, trucks, grading }) -> { ok, problems, geometry, movements, legs, rightOfWay, trucks, grading,
 - public/js/engine/export/dxf.js: DXF export: an evaluate() result as an ASCII DXF drawing, version R2000 (AC1015), to open in her CAD program.
 - public/js/engine/export/index.js: The exports registry (docs/design.md, Modular rule). Each export is one file in this folder that default-exports
 - public/js/engine/export/landxml.js: LandXML export: the project's surfaces as a LandXML 1.2 file, to bring them into her CAD program as TIN surfaces.
@@ -230,6 +231,7 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/engine/fillet.js: The rounding of corners: the geometry of FILLET, and of a circle that touches two things (CIRCLE Ttr). Pure, like
 - public/js/engine/format.js: Number formatting for the sentences the engine writes. Plain and the same everywhere (no locale).
 - public/js/engine/geom.js: Plane geometry on true line segments and circular arcs.
+- public/js/engine/ground.js: The ground a design is set on: the surface marked Existing ground, else the first one that is not marked Drawing only.
 - public/js/engine/impact.js: What a change does to a design: two designs side by side, what was changed to get from one to the other, and every
 - public/js/engine/index.js: The engine's public API. The page and the server import from here (and from the parameter, model and
 - public/js/engine/kinds/arc.js: The arc kind: a center, a radius and two directions from the center, in degrees counterclockwise from east, as the CAD
@@ -250,7 +252,10 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/engine/roundabout/crosswalk.js: The crosswalk of one leg: two stages square to the leg, across the entry lane and the exit lane, with the refuge cut
 - public/js/engine/roundabout/curbs.js: The outer curbs of a roundabout piece by piece, each with the words it is known by in an answer: the entry curb or the
 - public/js/engine/roundabout/derive.js: Derived geometry of a single-lane roundabout, from the parameters to true lines and arcs.
+- public/js/engine/roundabout/design-surface.js: The roundabout as a surface: pavement, curbs, truck apron, central island, splitter islands, the strip behind the curb
 - public/js/engine/roundabout/fastest-path.js: Fastest paths (NCHRP Report 672 section 6.7.1): the smoothest, flattest path of one car through the
+- public/js/engine/roundabout/graded.js: The design surface (design-surface.js) as evaluate() hands it out: in the drawing's own coordinates, volumes in cubic
+- public/js/engine/roundabout/grading.js: How high the roundabout lies: the elevation of every place on it, from the numbers in Properties and the ground.
 - public/js/engine/roundabout/model.js: Roundabout data: defaults, validation and clamping against the parameters table, and path access.
 - public/js/engine/roundabout/params.js: The single table of every roundabout parameter. The Properties palette, the command line, validation
 - public/js/engine/roundabout/right-of-way.js: How a design sits against the lines drawn as right of way.

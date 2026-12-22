@@ -7,6 +7,7 @@
 //
 //   limitLines(objects, center, reach) -> [{ id, name, segs }]   the lines' pieces near enough to matter, in the
 //     roundabout's own coordinates (the center at 0,0); a line with none is left out
+//   leastRoom(lines, places) -> the place of a list, such as the ends of the side slopes, nearest to a line
 //   rightOfWay(G, lines) -> { gap, at, on, what, leg, line, legs: [the same for each leg], circle, outside }
 //     gap       the least room between an outer curb and a line, ft; negative where the curb is beyond the line
 //     at, on    where on the curb, and the nearest point of the line; what: the curb's name; line: { id, name }
@@ -69,6 +70,16 @@ function roomAt(lines, x, y) {
     if (gap < NEAR.gap) { NEAR.gap = gap; NEAR.x = bx; NEAR.y = by; NEAR.line = L; }
   }
   return NEAR;
+}
+
+/** The place with the least room to a line: { gap, at, on, line, place }, or null where no line is near. places: [{ x, y }]. */
+export function leastRoom(lines, places) {
+  let best = null;
+  for (const p of places) {
+    const r = roomAt(lines, p.x, p.y);
+    if (r.line && (!best || r.gap < best.gap - 1e-9)) best = { gap: r.gap, at: { x: p.x, y: p.y }, on: { x: r.x, y: r.y }, line: { id: r.line.id, name: r.line.name }, place: p };
+  }
+  return best;
 }
 
 /** The point of a piece of curb nearest to p, when it is not one of its ends; else null. */

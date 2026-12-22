@@ -188,7 +188,7 @@ test('add_objects: bad input is refused in plain words that say what exists', as
   const refusals = [
     [{ objects: [{ kind: 'blob' }], reason: 'x' }, /^Fix these and call add_objects again: objects\[0\]\.kind must be one of "point", "line", "arc", "circle", "text", "surface" \(got "blob"\)\.$/],
     [{ objects: [{ name: 'No kind' }], reason: 'x' }, /objects\[0\]\.kind is needed\./],
-    [{ objects: [{ kind: 'surface', closed: true, points: grid(c.x, c.y, 3, 5, () => 1) }], reason: 'x' }, /^Surface 1 cannot be added\. A surface has no field called "closed"\. Its fields are points and interval\.$/],
+    [{ objects: [{ kind: 'surface', closed: true, points: grid(c.x, c.y, 3, 5, () => 1) }], reason: 'x' }, /^Surface 1 cannot be added\. A surface has no field called "closed"\. Its fields are points, interval and use\.$/],
     [{ objects: [{ kind: 'surface', points: [[c.x, c.y, 1], [c.x + 5, c.y, null], [c.x, c.y + 5, 2]] }], reason: 'x' }, /^Surface 1 cannot be added\. Elevation of point 2 must be a number in ft\. Every point of a surface needs an elevation\.$/],
     [{ objects: [{ kind: 'line', points: [[c.x, c.y, 1]] }], reason: 'x' }, /^Polyline 1 cannot be added\. A polyline needs at least 2 points; this one has 1\.$/],
     [{ objects: [{ kind: 'point', at: { x: c.x, y: c.y, z: 25000 } }], reason: 'x' }, /^Point 1 cannot be added\. Elevation of the point must be between -1,000 and 20,000 ft; 25000 ft is outside that range\.$/],
@@ -249,7 +249,7 @@ test('change_objects: one part, several fields, a level taken away, refusals, no
   const before = docText(t, p.id);
   const refusals = [
     [[{ object: 'S9', path: 'name', value: 'x' }], /^There is no object S9 in this project\. The objects are S1, L1 and P1\.$/],
-    [[{ object: 'S1', path: 'color', value: 1 }], /^Ground has no part called "color"\. Its parts are name, layer, points \(one point is points\.0, its elevation points\.0\.z\) and interval\. Points count from 0\.$/],
+    [[{ object: 'S1', path: 'color', value: 1 }], /^Ground has no part called "color"\. Its parts are name, layer, points \(one point is points\.0, its elevation points\.0\.z\), interval and use\. Points count from 0\.$/],
     [[{ object: 'S1', path: 'points.16.z', value: 1 }], /^There is no points\.16: Ground has 16 points, points\.0 to points\.15\.$/],
     [[{ object: 'S1', path: 'points.2.z', value: null }], /^Ground cannot take that\. Elevation of point 3 must be a number in ft\. Every point of a surface needs an elevation\.$/],
     [[{ object: 'S1', path: 'interval', value: 500 }], /^Ground cannot take that\. Contour interval of the surface must be between 0\.1 and 100 ft; 500 ft is outside that range\.$/],

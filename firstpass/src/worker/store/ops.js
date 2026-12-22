@@ -4,7 +4,8 @@
 // "changed again since"). Values are checked against the engine's parameters and rules tables, by label.
 //
 //   set           {option, path, value}        path 'icd', 'center.x', 'legs.<leg id or index>.<field>', 'legs.*.<field>'
-//                                              (every leg), or 'legs.<leg>.name' (text)
+//                                              (every leg), or 'legs.<leg>.name' (text); value null puts a value that can
+//                                              come from the ground back to it (params.js auto)
 //   add_option    {from?, id?, name?, index?} or {option: {id, name, round}, index?}
 //   remove_option {option}
 //   rename_option {option, name}
@@ -21,7 +22,7 @@
 //                                              (docs/design.md, Phase 2; their resolve,
 //                                              apply, inverse, touch keys and words are public/js/app/object-ops.js, the
 //                                              page's own, as placeSite is)
-import { LEG_PARAMS, ROUND_PARAMS, LEG_COUNT, paramFor, legField, defaultRoundabout, defaultLeg, validate, ruleById, ruleWords } from '../engine.js';
+import { LEG_PARAMS, ROUND_PARAMS, LEG_COUNT, paramFor, paramText, legField, defaultRoundabout, defaultLeg, validate, ruleById, ruleWords } from '../engine.js';
 import { fmt, isObj } from '../http.js';
 // The site placement and the object ops are the page's own (public/js/app/ops.js, object-ops.js), so a change shown at
 // once on the page is the one kept.
@@ -134,6 +135,7 @@ function locate(round, path) {
 // ---------------------------------------------------------------- value checks (plain words, by label)
 
 function checkNumber(param, value, whose) {
+  if (value === null && param.auto) return null;   // no number of her own: it comes from the ground
   const name = whose ? `${param.label} of ${whose}` : param.label;
   if (typeof value !== 'number' || !Number.isFinite(value)) throw new OpError(`${name} must be a number${param.unit ? ` in ${param.unit}` : ''}.`);
   if (value < param.min || value > param.max) {
@@ -453,7 +455,6 @@ export function overlaps(opsA, opsB) {
   return a.some(x => b.some(y => x === '*' || y === '*' || within(x, y) || within(y, x)));
 }
 
-const withUnit = (v, unit) => (unit ? `${fmt(v)} ${unit}` : fmt(v));
 function setWords(doc, op) {
   const opt = doc.options.find(o => o.id === op.option);
   const m = /^legs\.([^.]+)\.([A-Za-z]+)$/.exec(op.path);
@@ -461,9 +462,10 @@ function setWords(doc, op) {
   if (m && m[2] === 'name') return `Renamed ${legWords(String(op.was))} to "${op.value}"`;
   const p = parsePath(op.path);
   const label = p ? p.param.label : op.path;
-  const unit = p ? p.param.unit : null;
+  const says = v => (p ? paramText(p.param, v) : fmt(v));
   const whose = m ? ` of ${legWords(leg ? leg.name : m[1])}` : '';
-  return `${label}${whose} set to ${withUnit(op.value, unit)} (was ${withUnit(op.was, unit)})`;
+  // A drawing kept from before a value existed was built with the value a new one starts from.
+  return `${label}${whose} set to ${says(op.value)} (was ${says(op.was ?? (p ? p.param.default : op.was))})`;
 }
 function opWords(doc, op) {
   const opt = id => doc.options.find(o => o.id === id);
@@ -491,7 +493,7 @@ export function summarize(doc, ops) {
   if (sets && ops.length > 1 && ops.every(o => o.path.replace(/^legs\.[^.]+\./, '') === ops[0].path.replace(/^legs\.[^.]+\./, '') && same(o.value, ops[0].value))
       && /^legs\./.test(ops[0].path)) {
     const p = parsePath(ops[0].path);
-    text = `${p ? p.param.label : ops[0].path} of ${ops.length} legs set to ${withUnit(ops[0].value, p && p.param.unit)}`;
+    text = `${p ? p.param.label : ops[0].path} of ${ops.length} legs set to ${p ? paramText(p.param, ops[0].value) : fmt(ops[0].value)}`;
   } else if (sets && ops.length === 2 && ops.every(o => o.path.startsWith('center.'))) {
     text = 'Moved the center';
   } else {

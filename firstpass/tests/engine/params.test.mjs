@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PARAMS, LEG_PARAMS, ROUND_PARAMS, paramFor, legField, LEG_COUNT } from '../../public/js/engine/roundabout/params.js';
+import { PARAMS, LEG_PARAMS, ROUND_PARAMS, paramFor, legField, paramText, LEG_COUNT } from '../../public/js/engine/roundabout/params.js';
 import { defaultRoundabout, defaultLeg, validate, clamp, getAt, setAt } from '../../public/js/engine/roundabout/model.js';
 
 test('every parameter row is complete and its default lies within its range', () => {
@@ -8,8 +8,10 @@ test('every parameter row is complete and its default lies within its range', ()
   for (const p of PARAMS) {
     assert.ok(!paths.has(p.path), p.path);
     paths.add(p.path);
-    for (const k of ['min', 'max', 'step', 'default']) assert.ok(Number.isFinite(p[k]), `${p.path} ${k}`);
-    assert.ok(p.min <= p.default && p.default <= p.max, p.path);
+    for (const k of ['min', 'max', 'step']) assert.ok(Number.isFinite(p[k]), `${p.path} ${k}`);
+    // A number that may be left to the ground starts out that way: null, and a word for it.
+    if (p.auto) assert.ok(p.default === null && typeof p.auto === 'string', p.path);
+    else assert.ok(Number.isFinite(p.default) && p.min <= p.default && p.default <= p.max, p.path);
     assert.ok(p.step > 0);
     for (const k of ['label', 'unit', 'group', 'help']) assert.ok(typeof p[k] === 'string' && p[k].length, `${p.path} ${k}`);
   }
@@ -19,7 +21,7 @@ test('every parameter row is complete and its default lies within its range', ()
 
 test('the data model fields are exactly the parameters in the table', () => {
   const r = defaultRoundabout();
-  assert.deepEqual(Object.keys(r).sort(), ['apronWidth', 'center', 'circWidth', 'icd', 'legs']);
+  assert.deepEqual(Object.keys(r).sort(), ['apronWidth', 'center', 'circWidth', 'elevation', 'icd', 'legs', 'tilt', 'tiltBearing']);
   assert.equal(r.legs.length, 4);
   const legKeys = Object.keys(r.legs[0]).filter((k) => k !== 'id' && k !== 'name').sort();
   assert.deepEqual(legKeys, LEG_PARAMS.map(legField).sort());

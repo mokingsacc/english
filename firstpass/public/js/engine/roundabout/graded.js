@@ -1,0 +1,66 @@
+// The design surface (design-surface.js) as evaluate() hands it out: in the drawing's own coordinates, volumes in cubic
+// yards, with each leg's profile and the room its side slopes leave to the right of way.
+//
+//   gradeDesign(G, round, rr, surface, lines) -> {
+//     ground        { id, name, covers (false when it does not reach under the whole circle) } or null when none is drawn
+//     used          { elevation, tilt, tiltBearing, legs: { N: { grade, tieIn } } }: the numbers it is built with, those left
+//                   to the ground included
+//     circle        { high, low: { x, y, z }, outward (percent) }
+//     legs          [{ leg, name, start, tie: { x, y, z }, length, grade, tieIn, grades: [beside the circle, between, the
+//                   ground's at the tie-in], steepest, met, pvis: [{ d, x, y, z, length, from, to, k, need, kind }],
+//                   profile: { d, z, ground } }]
+//     mesh, parts, lines, catches, open       as in design-surface.js
+//     cut, fill, net (fill less cut), area (sq ft), deepest, highest: { depth, x, y } or null
+//     unknown       sq ft of the surface with no ground under it
+//     room          the end of a side slope nearest to a right of way line: { gap, at, on, line, leg } or null
+//     rooms         the same for each leg, and for the circle (leg null)
+//   }                                                                lines: limitLines() of the right of way lines
+
+import { designSurface } from './design-surface.js';
+import { leastRoom } from './right-of-way.js';
+import { groundAt } from '../ground.js';
+
+const YARD = 27;                 // cubic feet
+const STEP = 5, BEYOND = 60;     // ft between the points of a profile, and how far past the tie-in the ground is shown
+
+export function gradeDesign(G, round, rr, surface, lines = []) {
+  const { x: cx, y: cy } = round.center, near = surface ? groundAt(surface) : null;
+  const D = designSurface(G, round, rr, near ? { at: (x, y) => near(x + cx, y + cy) } : null);
+  const W = (p) => ({ x: r3(p.x + cx), y: r3(p.y + cy), z: r4(p.z) });
+  const known = !!near && D.known;
+
+  const legs = D.legs.map((q) => {
+    const at = (d) => { const p = q.L.P(q.s0 + d, 0); return W({ x: p.x, y: p.y, z: q.profile.at(d) }); };
+    const d = [], z = [], ground = [];
+    for (let k = 0; k * STEP <= q.length + BEYOND; k++) { const v = k * STEP; d.push(v); z.push(v <= q.length ? r3(q.profile.at(v)) : null); const g = q.groundAt(v); ground.push(g === null ? null : r3(g)); }
+    const own = q.end ? q.profile.grades.slice(0, 2) : [q.grade];
+    return {
+      leg: q.L.id, name: q.L.name, start: at(0), tie: at(q.length), length: q.length, grade: q.grade, tieIn: q.tieIn, grades: q.profile.grades,
+      steepest: own.reduce((a, b) => (Math.abs(b) > Math.abs(a) ? b : a)), met: !!q.end, pvis: q.profile.pvis.map((v) => ({ ...v, ...at(v.d), z: r3(v.z) })), profile: { d, z, ground },
+    };
+  });
+
+  const rooms = [];
+  let room = null;
+  if (lines.length && known) {
+    for (const id of [...G.legs.map((L) => L.id), null]) {
+      const r = leastRoom(lines, D.catches.filter((c) => c.leg === id));
+      if (r) rooms.push({ gap: r.gap, at: { x: r.at.x + cx, y: r.at.y + cy }, on: { x: r.on.x + cx, y: r.on.y + cy }, line: r.line, leg: id, cut: r.place.cut });
+    }
+    room = rooms.reduce((a, b) => (a === null || b.gap < a.gap - 1e-9 ? b : a), null);
+  }
+  const spot = (s) => (s ? { depth: s.depth, x: s.x + cx, y: s.y + cy } : null);
+  return {
+    ground: surface ? { id: surface.id, name: surface.name, covers: D.known } : null,
+    used: { elevation: D.used.elevation, tilt: D.used.tilt, tiltBearing: D.used.tiltBearing, legs: Object.fromEntries(G.legs.map((L, i) => [L.id, D.used.legs[i]])) },
+    circle: { high: W(D.circle.high), low: W(D.circle.low), outward: D.circle.outward },
+    legs,
+    mesh: { pts: D.mesh.pts.map(W), tris: D.mesh.tris }, parts: D.parts,
+    lines: D.lines.map((l) => ({ ...l, pts: l.pts.map(W) })),
+    catches: D.catches.map((c) => ({ ...c, ...W(c) })), open: D.open,
+    cut: known ? D.cut / YARD : null, fill: known ? D.fill / YARD : null, net: known ? (D.fill - D.cut) / YARD : null, area: D.area, unknown: D.unknown,
+    deepest: spot(D.deepest), highest: spot(D.highest), room, rooms,
+  };
+}
+const r3 = (v) => Math.round(v * 1000) / 1000;
+const r4 = (v) => Math.round(v * 10000) / 10000;

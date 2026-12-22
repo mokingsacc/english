@@ -1,10 +1,11 @@
 // The surface kind: ground made from 3 to 5,000 points, each with an elevation; the triangles (Delaunay, engine/tin.js) and the
 // contour lines are worked out from the points every time and never stored (docs/design.md, Phase 2).
-//   surface = { id: 'S1', kind: 'surface', name: 'Surface 1', points: [{ x, y, z }], interval: 1 }
+//   surface = { id: 'S1', kind: 'surface', name: 'Surface 1', points: [{ x, y, z }], interval: 1, use?: 'ground' }
+// use says whether the design is set on it (engine/ground.js).
 // interval is the contour interval in ft (added to the design's fields on 2 Dec 2026: contours need one, and she sets
 // it as she would on a surface style). A surface with a lot of relief for its interval draws every 2nd, 5th, 10th ...
 // elevation so at most MAX_LEVELS are drawn; shape(obj).interval says which.
-import { cleanPoints, cleanNumber, unknownFields, nearOf, objectOf, r3 } from './fields.js';
+import { cleanPoints, cleanNumber, cleanChoice, unknownFields, nearOf, objectOf, r3 } from './fields.js';
 import { whole } from '../format.js';
 import { triangulate, contours, boundary, surfaceMeasures, volumeAbove } from '../tin.js';
 
@@ -17,6 +18,15 @@ const POINTS = {
 const INTERVAL = {
   path: 'interval', label: 'Contour interval', unit: 'ft', type: 'number', min: 0.1, max: 100, default: 1,
   help: 'The difference in elevation between contour lines. Every fifth line is a major one.',
+};
+export const USES = [
+  { value: null, label: 'Automatic' },
+  { value: 'ground', label: 'Existing ground' },
+  { value: 'other', label: 'Drawing only' },
+];
+const USE = {
+  path: 'use', label: 'Use as', unit: null, type: 'choice', options: USES, optional: true,
+  help: 'Existing ground: the design is set on this surface, and its cut and fill are counted from it. Automatic: the same, while no other surface is marked as the ground. Drawing only: never.',
 };
 
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -37,9 +47,10 @@ const kind = {
   plural: 'surfaces',
   prefix: 'S',
   order: 30,
-  fields: [POINTS, INTERVAL],
+  fields: [POINTS, INTERVAL, USE],
   describe: `Ground made from 3 to ${whole(MAX)} points, each with x (easting), y (northing) and z (elevation) in feet; the `
-    + 'triangles and contour lines are worked out from the points. interval is the contour interval in feet (1 when left out).',
+    + 'triangles and contour lines are worked out from the points. interval is the contour interval in feet (1 when left out). '
+    + 'The design is set on the first surface; use may be ground (this one) or other (never this one).',
 
   create(partial = {}, ctx = {}) {
     const p = objectOf(partial);
@@ -50,7 +61,7 @@ const kind = {
       points = [];
       for (let j = 0; j < 5; j++) for (let i = 0; i < 5; i++) points.push({ x: r3(near.x - 50 + 25 * i), y: r3(near.y - 50 + 25 * j), z: 0 });
     }
-    return { points, interval: p.interval === undefined || p.interval === null ? INTERVAL.default : p.interval };
+    return { points, interval: p.interval === undefined || p.interval === null ? INTERVAL.default : p.interval, ...(p.use ? { use: p.use } : {}) };
   },
 
   validate(raw) {
@@ -60,11 +71,12 @@ const kind = {
       if (extra) return { ok: false, value: null, problems: [extra] };
       const pts = cleanPoints(raw.points, { what: 'surface', min: POINTS.min, max: POINTS.max, needZ: true });
       const interval = cleanNumber(raw.interval, INTERVAL, 'the surface', INTERVAL.default);
-      const problems = [...pts.problems, ...interval.problems];
+      const use = cleanChoice(raw.use, USE, 'the surface');
+      const problems = [...pts.problems, ...interval.problems, ...use.problems];
       if (!pts.problems.length && !triangulate(pts.value).tris.length) {
         problems.push('A surface needs at least 3 points that are not all on one line, and not on top of each other.');
       }
-      return problems.length ? { ok: false, value: null, problems } : { ok: true, value: { points: pts.value, interval: interval.value }, problems: [] };
+      return problems.length ? { ok: false, value: null, problems } : { ok: true, value: { points: pts.value, interval: interval.value, ...(use.value ? { use: use.value } : {}) }, problems: [] };
     } catch {
       return { ok: false, value: null, problems: ['That surface cannot be read.'] };
     }
@@ -101,6 +113,7 @@ const kind = {
       { cat: 'Statistics', label: 'Maximum grade/slope', value: m.steepest, unit: 'percent' },
       { cat: 'Statistics', label: 'Volume above its minimum elevation', value: m.volume, unit: 'cu yd' },
       ...(m.unused ? [{ cat: 'Statistics', label: 'Points on top of another', value: m.unused, count: true }] : []),
+      { cat: 'Design', label: 'Use as', value: obj.use ?? null, path: 'use', type: 'choice', options: USES },
     ];
   },
   /** shape: the shape already made for this object, so the triangles are not worked out twice. */

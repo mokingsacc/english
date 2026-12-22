@@ -128,7 +128,7 @@ test('projects: create (sample, given round, refused round), list, read', async 
   assert.equal(sample.epsg, 2226);
   assert.deepEqual(sample.site, SAMPLE.site);
   assert.deepEqual(Object.keys(sample), ['id', 'name', 'epsg', 'site', 'rules', 'options', 'seq', 'updated_at']);
-  assert.deepEqual(Object.keys(sample.options[0].round), ['center', 'icd', 'circWidth', 'apronWidth', 'legs']);
+  assert.deepEqual(Object.keys(sample.options[0].round), ['center', 'icd', 'circWidth', 'apronWidth', 'elevation', 'tilt', 'tiltBearing', 'legs']);
   const plain = await t.newProject({ name: 'Elm and 5th' });
   assert.equal(plain.site, null);
   assert.equal(plain.options[0].round.legs.length, 4);

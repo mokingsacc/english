@@ -1,29 +1,16 @@
 // Roundabout data: defaults, validation and clamping against the parameters table, and path access.
 //
 // roundabout = { center: { x, y }, icd, circWidth, apronWidth, legs: [leg] }
-// leg = { id, name, bearing, offsetLeft, approachSpeed, approachWidth, entryWidth, entryRadius,
-//         exitWidth, exitRadius, departWidth, splitterLength, splitterWidth }
+// leg = { id, name, and a value for every leg row of the table (bearing, entryWidth, ...) }
+// A row with `auto` may hold null: the value then comes from the ground.
 
 import { PARAMS, LEG_PARAMS, ROUND_PARAMS, LEG_COUNT, legField, paramFor } from './params.js';
-
-const COMPASS = [
-  [0, 'N', 'North'], [45, 'NE', 'Northeast'], [90, 'E', 'East'], [135, 'SE', 'Southeast'],
-  [180, 'S', 'South'], [225, 'SW', 'Southwest'], [270, 'W', 'West'], [315, 'NW', 'Northwest'],
-];
-
-function compassName(bearing) {
-  let best = COMPASS[0], bd = Infinity;
-  for (const c of COMPASS) {
-    const d = Math.abs(((bearing - c[0] + 540) % 360) - 180);
-    if (d < bd) { bd = d; best = c; }
-  }
-  return best;
-}
+import { compassName } from '../format.js';
 
 /** A leg with every value at its default, pointing along `bearing`. */
 export function defaultLeg(bearing = 0, id, name) {
   const c = compassName(bearing);
-  const leg = { id: id || c[1], name: name || `${c[2]} leg` };
+  const leg = { id: id || c.short, name: name || `${c.name} leg` };
   for (const p of LEG_PARAMS) leg[legField(p)] = p.default;
   leg.bearing = bearing;
   return leg;
@@ -90,7 +77,7 @@ export function validate(round) {
     const rawBearing = lg.bearing;
     const fallback = compassName(typeof rawBearing === 'number' && Number.isFinite(rawBearing) ? rawBearing : 0);
     out.id = typeof lg.id === 'string' && lg.id.trim() !== '' ? lg.id.trim() : `L${i + 1}`;
-    out.name = typeof lg.name === 'string' && lg.name.trim() !== '' ? lg.name.trim() : `${fallback[2]} leg`;
+    out.name = typeof lg.name === 'string' && lg.name.trim() !== '' ? lg.name.trim() : `${fallback.name} leg`;
     if (seen.has(out.id)) problems.push(`Two legs share the id "${out.id}". Give each leg its own id.`);
     seen.add(out.id);
     for (const p of LEG_PARAMS) {
@@ -111,6 +98,7 @@ function checkNumber(p, raw, what, problems, filled, lower) {
     filled.push(p.path);
     return p.default;
   }
+  if (raw === null && p.auto) return null;
   if (typeof raw !== 'number' || !Number.isFinite(raw)) {
     problems.push(`${name} is ${describeValue(raw)}. Enter a number in ${p.unit}.`);
     return p.default;

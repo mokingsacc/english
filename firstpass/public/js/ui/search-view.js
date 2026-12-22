@@ -21,8 +21,8 @@ export function opsBetween(op, optionId, from, to) {
   const out = [];
   for (const p of PARAMS) {
     if (p.path.startsWith('center.')) { const k = p.path.slice(7); if (from.center[k] !== to.center[k]) out.push(op.set(optionId, p.path, to.center[k])); continue; }
-    if (!p.path.startsWith('legs.*.')) { if (from[p.path] !== to[p.path]) out.push(op.set(optionId, p.path, to[p.path])); continue; }
-    const f = legField(p), legs = to.legs.filter((L, i) => from.legs[i][f] !== L[f]);
+    if (!p.path.startsWith('legs.*.')) { if ((from[p.path] ?? null) !== (to[p.path] ?? null)) out.push(op.set(optionId, p.path, to[p.path])); continue; }
+    const f = legField(p), legs = to.legs.filter((L, i) => (from.legs[i][f] ?? null) !== (L[f] ?? null));
     if (legs.length === to.legs.length && legs.every((L) => L[f] === legs[0][f])) out.push(op.set(optionId, p.path, legs[0][f]));
     else for (const L of legs) out.push(op.set(optionId, `legs.${L.id}.${f}`, L[f]));
   }

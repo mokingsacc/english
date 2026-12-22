@@ -1,10 +1,14 @@
-// evaluate(roundabout, rules, { objects, trucks }) -> { ok, problems, geometry, movements, legs, rightOfWay, trucks, checks, headline }
+// evaluate(roundabout, rules, { objects, trucks, grading }) -> { ok, problems, geometry, movements, legs, rightOfWay, trucks, grading,
+//   checks, headline }
 //
-//   objects   the project's own objects: lines whose use is Right of way are what the design is held inside, and lines
-//             whose use is Truck path are driven along by the design trucks. Left out, there are none.
+//   objects   the project's own objects: lines whose use is Right of way are what the design is held inside, lines whose
+//             use is Truck path are driven along by the design trucks, and a surface is the ground (ground.js). Left out,
+//             there are none.
 //   trucks    true to work out the truck turns, which takes longer than everything else together; or { legs, vehicles,
 //             outline } for some of them (ids; outline false leaves out the ways steered). Left out, trucks is null; so it
 //             is with 'later', for a caller that is having them worked out meanwhile, unless no truck is chosen.
+//   grading   true to work out the design as a surface set in the ground, with its cut and fill (roundabout/graded.js),
+//             which takes a few times as long as the rest without trucks. Left out or 'later', grading is null.
 //
 // Pure and deterministic. Never throws: a shape that cannot be built, a bad number or a bad project setting
 // gives ok false with plain-word problems. Everything returned is in world coordinates (state plane ft).
@@ -21,6 +25,8 @@ import {
 import { entryAngle, viewAngle } from './roundabout/angles.js';
 import { limitLines, rightOfWay, designReach, LINE_REACH } from './roundabout/right-of-way.js';
 import { truckTurns, vehiclesOn } from './roundabout/truck-turns.js';
+import { gradeDesign } from './roundabout/graded.js';
+import { groundOf } from './ground.js';
 import { vehicleById } from './vehicles.js';
 import { runChecks } from './checks/index.js';
 import { translatePrim } from './geom.js';
@@ -172,18 +178,21 @@ function evaluateShape(round, rules, site) {
 
   const lines = objectsOf(site).filter((o) => o.kind === 'line' && o.use);
   const limits = lines.filter((o) => o.use === 'right_of_way');
-  const row = limits.length ? worldRow(rightOfWay(G, limitLines(limits, R.center, designReach(G) + LINE_REACH)), W) : null;
-  if (site.paths === false) return { ok: true, problems: [], geometry, movements, legs: legsOut, rightOfWay: row, trucks: null, checks: [], headline: null };
+  const near = limits.length ? limitLines(limits, R.center, designReach(G) + LINE_REACH) : [];
+  const row = limits.length ? worldRow(rightOfWay(G, near), W) : null;
+  if (site.paths === false) return { ok: true, problems: [], geometry, movements, legs: legsOut, rightOfWay: row, trucks: null, grading: null, checks: [], headline: null };
   const wanted = site.trucks === 'later' ? !vehiclesOn(rr).length : !!site.trucks;
   const trucks = wanted ? worldTrucks(truckTurns(G, rr, { ...truckChoice(site.trucks), objects: lines.filter((o) => o.use === 'truck_path'), center: R.center }), W) : null;
 
+  const grading = site.grading === true ? gradeDesign(G, R, rr, groundOf(objectsOf(site)), near) : null;
+
   const ctx = {
     ok: true, problems: [], round: R, rules: rr, rule: (id) => rr.get(id), overridden: rr.overridden,
-    geometry, movements, legs: legsOut, derived: G, toWorld: W, warnings: G.warnings, notes: G.notes, rightOfWay: row, trucks,
-    trucksLater: site.trucks === 'later',
+    geometry, movements, legs: legsOut, derived: G, toWorld: W, warnings: G.warnings, notes: G.notes, rightOfWay: row, trucks, grading,
+    trucksLater: site.trucks === 'later', gradingLater: site.grading === 'later',
   };
   const checks = runChecks(ctx);
-  return { ok: true, problems: [], geometry, movements, legs: legsOut, rightOfWay: row, trucks, checks, headline: headline(legsOut, landTake, checks) };
+  return { ok: true, problems: [], geometry, movements, legs: legsOut, rightOfWay: row, trucks, grading, checks, headline: headline(legsOut, landTake, checks) };
 }
 
 /** Which turns are wanted, from evaluate's trucks: true for all of them, or some legs and vehicles by id. */
@@ -239,7 +248,7 @@ function crosswalkUse(L, moves, W) {
 function failed(problems, rr, round) {
   const ctx = { ok: false, problems, round, rules: rr, rule: (id) => rr.get(id), overridden: rr.overridden, geometry: null, movements: [], legs: [], warnings: [] };
   const checks = runChecks(ctx);
-  return { ok: false, problems, geometry: null, movements: [], legs: [], rightOfWay: null, trucks: null, checks, headline: headline([], null, checks, problems) };
+  return { ok: false, problems, geometry: null, movements: [], legs: [], rightOfWay: null, trucks: null, grading: null, checks, headline: headline([], null, checks, problems) };
 }
 
 function nulls(keys) {

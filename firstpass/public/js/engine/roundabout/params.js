@@ -1,13 +1,17 @@
 // The single table of every roundabout parameter. The Properties palette, the command line, validation
 // and the connector's tool schema all read this table.
 //
-// Row shape: { path, label, unit, min, max, step, default, group, help }
+// Row shape: { path, label, unit, min, max, step, default, group, help, auto? }
+//   auto  the words for no number of her own (null, the default): the value then comes from the ground
+//         (roundabout/grading.js), and is 0 where there is no ground.
 // The defaults together make the roundabout a new design starts from: one that passes every check as it stands, with
 // WB-40 and WB-50 as its trucks (tests/engine/evaluate.test.mjs holds it to that).
 // Paths: 'icd' for the whole roundabout, 'legs.*.entryRadius' for a value every leg has. A concrete leg
 // path names the leg by its position or its id: 'legs.0.entryRadius' or 'legs.N.entryRadius'.
 
 export const LEG_COUNT = { min: 3, max: 6 };
+
+const GROUND = 'By ground';
 
 export const PARAMS = [
   { path: 'center.x', label: 'Center easting', unit: 'ft', min: -100000000, max: 100000000, step: 1, default: 6000000,
@@ -21,6 +25,13 @@ export const PARAMS = [
     group: 'Circle', help: 'The width of the roadway that runs around the central island, from the outer curb to the edge of the truck apron.' },
   { path: 'apronWidth', label: 'Truck apron width', unit: 'ft', min: 0, max: 30, step: 0.5, default: 10,
     group: 'Circle', help: 'The width of the mountable truck apron around the central island. Cars stay off it; long trucks may run over it.' },
+
+  { path: 'elevation', label: 'Circle elevation', unit: 'ft', min: -300, max: 15000, step: 0.1, default: null, auto: GROUND,
+    group: 'Elevation', help: 'The elevation of the outer edge of the circulatory roadway, half way between its high side and its low side. By ground sets it so that the edge lies as close to the ground as it can all the way round.' },
+  { path: 'tilt', label: 'Circle tilt', unit: 'percent', min: 0, max: 10, step: 0.1, default: null, auto: GROUND,
+    group: 'Elevation', help: 'How much the whole circle leans, like a plate, down toward the tilt direction. By ground leans it the way the ground does, as far as the slope across the roadway allows.' },
+  { path: 'tiltBearing', label: 'Tilt direction', unit: 'degrees', min: 0, max: 360, step: 1, default: null, auto: GROUND,
+    group: 'Elevation', help: 'The compass direction the circle leans down toward, measured clockwise from north.' },
 
   { path: 'legs.*.bearing', label: 'Bearing', unit: 'degrees', min: 0, max: 360, step: 0.5, default: 0,
     group: 'Leg position', help: 'The compass direction of the leg, measured clockwise from north, looking from the center outward along the leg.' },
@@ -48,6 +59,10 @@ export const PARAMS = [
     group: 'Leg crosswalk', help: 'How far back the crosswalk is, measured along the leg from where the splitter island meets the circle to the near edge of the crosswalk. NCHRP Research Report 1043 advises 20 ft, one car length, or more. 0 means no crosswalk on this leg.' },
   { path: 'legs.*.crosswalkWidth', label: 'Crosswalk width', unit: 'ft', min: 6, max: 30, step: 0.5, default: 10,
     group: 'Leg crosswalk', help: 'The width of the crosswalk, measured along the leg. 10 ft lets people walking and cycling share it.' },
+  { path: 'legs.*.grade', label: 'Grade at the circle', unit: 'percent', min: -12, max: 12, step: 0.1, default: null, auto: GROUND,
+    group: 'Leg profile', help: 'The grade of the leg over its first 50 ft from the circle, going away from it: positive goes up. By ground takes the grade that keeps the leg closest to the ground, up to 2 percent, or 3 where the ground is steep. Beyond it the leg runs on vertical curves to meet the ground at the tie-in.' },
+  { path: 'legs.*.tieIn', label: 'Tie-in distance', unit: 'ft', min: 0, max: 1000, step: 5, default: null, auto: GROUND,
+    group: 'Leg profile', help: 'How far beyond the nose of the splitter island the leg meets the existing road or ground again. The new surface ends there. By ground takes the shortest, from 50 ft, that keeps the grade and the vertical curves of the leg within the limits.' },
 ];
 
 const BY_PATH = new Map(PARAMS.map((p) => [p.path, p]));
@@ -58,6 +73,13 @@ export const ROUND_PARAMS = PARAMS.filter((p) => !p.path.startsWith('legs.*.'));
 /** The leg field name of a leg parameter row: 'legs.*.entryRadius' gives 'entryRadius'. */
 export function legField(param) {
   return param.path.slice('legs.*.'.length);
+}
+
+/** A row's value as she reads it: "55 ft", "22.5 degrees" ("22.5\u00b0" with symbols), "2%", or "by ground" for none of her own. */
+export function paramText(p, v, { symbols = false } = {}) {
+  if (v === null || v === undefined) return p.auto ? p.auto.toLowerCase() : 'none';
+  const n = String(Number.isInteger(v) ? v : Math.round(v * 100) / 100);
+  return p.unit === 'percent' ? `${n}%` : symbols && p.unit === 'degrees' ? `${n}\u00b0` : `${n} ${p.unit}`;
 }
 
 /**

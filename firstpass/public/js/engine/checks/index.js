@@ -4,7 +4,7 @@
 // run(ctx) returns { status: 'pass' | 'warn' | 'fail' | 'info', value, unit, limit,
 //   items: [{ leg, status, value, text }], explain, fix, where: { legs, movements, points, polygons, lines } }.
 // ctx = { ok, problems, round, rules, rule(id), overridden, geometry, movements, legs, derived, toWorld, warnings, notes,
-//   rightOfWay (null when no line is drawn), trucks (null when not asked for) }
+//   rightOfWay (null when no line is drawn), trucks and grading (null when not asked for) }
 // with every point in world coordinates. A check that needs a buildable shape sets needsShape (the default);
 // when the shape cannot be built such a check is reported as not checked, without being run.
 
@@ -21,10 +21,11 @@ import crosswalks from './crosswalks.js';
 import landTake from './land-take.js';
 import rightOfWay from './right-of-way.js';
 import truckTurns from './truck-turns.js';
+import grades from './grades.js';
 
 export const CHECKS = [
   geometry, limits, entrySpeed, speedConsistency, exitSpeed, entryAngle, sightStopping, sightIntersection, viewAngle, crosswalks, landTake,
-  rightOfWay, truckTurns,
+  rightOfWay, truckTurns, grades,
 ].sort((a, b) => a.order - b.order);
 
 export function checkById(id) {

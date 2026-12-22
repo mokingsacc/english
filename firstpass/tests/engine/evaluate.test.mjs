@@ -24,8 +24,8 @@ test('evaluate returns the design shape for the default roundabout', () => {
   const e = evaluate(plainRound(), {});
   assert.equal(e.ok, true);
   assert.deepEqual(e.problems, []);
-  assert.deepEqual(Object.keys(e).sort(), ['checks', 'geometry', 'headline', 'legs', 'movements', 'ok', 'problems', 'rightOfWay', 'trucks']);
-  assert.deepEqual([e.rightOfWay, e.trucks], [null, null]);
+  assert.deepEqual(Object.keys(e).sort(), ['checks', 'geometry', 'grading', 'headline', 'legs', 'movements', 'ok', 'problems', 'rightOfWay', 'trucks']);
+  assert.deepEqual([e.rightOfWay, e.trucks, e.grading], [null, null, null]);
   // Geometry is in state plane coordinates, about the center.
   assert.deepEqual(e.geometry.center, { x: 6000000, y: 2000000 });
   for (const layer of ['curb', 'edge', 'centerline', 'splitter', 'island', 'apron', 'entrance', 'exit', 'landtake']) {

@@ -100,7 +100,10 @@ export function createSearch({ round, rules = {}, lines = [], vary, each = false
   // The longest truck she checks stands for the others while it searches; the answers are steered with all of them.
   const [longest] = VEHICLES.filter((v) => rr.get(`truck.${v.id}`) >= 0.5).sort((a, b) => vehicleLength(b) - vehicleLength(a));
   const isTruck = (l) => l.measure.startsWith('truck.');
-  const holds = [...(standard ? standardLimits(rr) : []), ...limitsOf(rules)].filter((l) => trucks || !isTruck(l));
+  // Limits on grades and earthwork are judged on the answers only: setting every shape in the ground would take too long.
+  const isEarth = (l) => /^(grade|earth)\./.test(l.measure);
+  const all = [...(standard ? standardLimits(rr) : []), ...limitsOf(rules)].filter((l) => trucks || !isTruck(l));
+  const holds = all.filter((l) => !isEarth(l)), after = all.filter(isEarth);
   const steer = trucks && !!longest && (holds.some(isTruck) || goal === 'truck.gap');
   const row = goal === 'closest' ? null : measureById(goal);
 
@@ -298,20 +301,22 @@ export function createSearch({ round, rules = {}, lines = [], vary, each = false
     /** Goes to the last step, bettering the best shape value by value; next() then runs it until settled() says it is done. */
     finish() { scatter = 0; if (settled !== best) trim = trim || 4; },
     settled: () => settled === best,
-    /** The best shapes found that differ from one another, each worked out in full with every truck. */
+    /** The best shapes found that differ from one another, each worked out in full with every truck and set in the ground. */
     answers(count = 3) {
-      const out = [], list = [...new Set([best, ...found])].sort((a, b) => a.cost - b.cost);
+      const out = [], second = [], list = [...new Set([best, ...found])].sort((a, b) => a.cost - b.cost);
       const apart = (a, b) => Math.max(...vars.map((v, i) => (v.max > v.min ? Math.abs(a.values[i] - b.values[i]) / (v.max - v.min) : 0)));
       for (const g of list) {
-        if (out.length >= count || (out.length && g.cost >= TRUCKS)) break;
-        if (g.cost >= BUILT || out.some((o) => apart(o, g) < 0.15)) continue;
-        const r = g.round, result = evaluate(r, rules, { objects: lines, trucks: trucks || 'later' });
+        if (out.length >= count || out.length + second.length >= 4 * count || (out.length + second.length && g.cost >= TRUCKS)) break;
+        if (g.cost >= BUILT || [...out, ...second].some((o) => apart(o, g) < 0.15)) continue;
+        const r = g.round, result = evaluate(r, rules, { objects: lines, trucks: trucks || 'later', grading: true });
         const figures = measuresOfShape(result, rr), broken = holds.filter((l) => over(figures, [l]) > 1e-9);
         // The longest truck stood for the others while it searched: a shape one of them does not fit is left out.
         if (broken.length && g.cost < TRUCKS) continue;
-        out.push({ values: g.values, round: r, ok: !broken.length, broken, cost: g.cost, result });
+        // One that breaks only a limit on grades or earthwork is shown when too few keep those as well.
+        const dug = after.filter((l) => over(figures, [l]) > 1e-9);
+        (dug.length ? second : out).push({ values: g.values, round: r, ok: !broken.length && !dug.length, broken: [...broken, ...dug], cost: g.cost, result });
       }
-      return out;
+      return [...out, ...second].slice(0, count);
     },
   };
 }

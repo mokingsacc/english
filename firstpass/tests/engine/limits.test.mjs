@@ -43,6 +43,18 @@ test('a limit on a leg that is gone, on trucks not steered yet, or on no line is
   assert.match(check(run({ 'own.min.row.gap': 5 })).items[0].text, /not judged, no right of way line/);
 });
 
+test('limits on grades and earthwork wait for the surface, and need a ground', () => {
+  const c = defaultRoundabout().center, points = [];
+  for (let x = -480; x <= 480; x += 60) for (let y = -480; y <= 480; y += 60) points.push({ x: c.x + x, y: c.y + y, z: 100 + 0.03 * x });
+  const objects = [{ id: 'g', kind: 'surface', name: 'Ground', points, interval: 1 }], rules = { 'own.max.earth.cut': 50, 'own.max.grade.entry@E': 3 };
+  const on = check(run(rules, { objects, grading: true }));
+  assert.equal(on.status, 'fail');
+  assert.match(on.items[0].text, /^The cut at most 50 cu yd: it is [\d,]+ cu yd\.$/);
+  assert.ok(on.items.some((i) => i.status === 'pass' && /grade beside the circle of the East leg at most 3%: the East leg has 2\.0%/.test(i.text)), JSON.stringify(on.items));
+  assert.equal(check(run(rules, { objects, grading: 'later' })).status, 'info');
+  assert.match(check(run({ 'own.max.earth.cut': 50 }, { grading: true })).items[0].text, /not judged/);
+});
+
 test('a limit outside what its unit allows stops the shape with a plain sentence, as any bad setting does', () => {
   const r = run({ 'own.max.speed.entry': 500 });
   assert.equal(r.ok, false);

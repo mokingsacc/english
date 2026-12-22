@@ -15,7 +15,7 @@ import { MEASURES, MEASURE_GROUPS, measureById, measureText, ofWhat } from './me
 import { sentence, theLeg } from './format.js';
 
 const ID = /^own\.(min|max)\.([a-z]+\.[a-z]+)(?:@([A-Za-z0-9-]{1,12}))?$/;
-const BOUNDS = { ft: [-10000, 100000], mph: [0, 100], degrees: [-180, 180], 'sq ft': [0, 100000000] };
+const BOUNDS = { ft: [-10000, 100000], mph: [0, 100], degrees: [-180, 180], 'sq ft': [0, 100000000], percent: [0, 100], 'cu yd': [-10000000, 10000000] };
 const WORDS = { max: 'at most', min: 'at least' };
 
 export const limitId = (dir, measure, leg = null) => `own.${dir}.${measure}${leg ? `@${leg}` : ''}`;
@@ -71,7 +71,7 @@ export function judge(l, figures, names = null) {
   const words = limitWords(l, names);
   if (!mine.length) {
     const why = l.measure.startsWith('truck.') ? 'the truck turns are not worked out yet, or that truck is not checked'
-      : l.measure.startsWith('row.') ? 'no right of way line is drawn near it' : l.measure.startsWith('cross.') ? 'there is no crosswalk' : 'the design has no such figure';
+      : /^(grade|earth)\./.test(l.measure) ? 'the surface is not worked out yet, or there is no ground in this drawing' : l.measure.startsWith('row.') ? 'no right of way line is drawn near it' : l.measure.startsWith('cross.') ? 'there is no crosswalk' : 'the design has no such figure';
     return { status: 'info', worst: null, by: null, says: sentence(`${words}: not judged, ${why}.`) };
   }
   const worst = mine.reduce((a, b) => (past(l, b.value) > past(l, a.value) ? b : a)), by = past(l, worst.value);

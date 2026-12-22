@@ -12,6 +12,8 @@ import { limitRule, limitWords, parseLimit } from './limits.js';
 const AASHTO = 'AASHTO A Policy on Geometric Design of Highways and Streets, stopping sight distance (Equation 3-2)';
 const GUIDE = 'NCHRP Research Report 1043';
 const REPORT = 'NCHRP Report 672';
+const HDM = 'Caltrans Highway Design Manual';
+const GREEN = 'AASHTO, for 30 mph, as printed in the Texas DOT Roadway Design Manual, Table 4-12';
 export const METHOD = 'First Pass method setting, not a design standard';
 
 export const RULES = [
@@ -116,6 +118,52 @@ export const RULES = [
     label: 'Smallest room allowed between an outer curb and a right of way line' },
   { id: 'row.want', value: 7, unit: 'ft', min: 0, max: 100, source: `A 5 ft sidewalk and the 2 ft buffer of ${GUIDE} (page 10-19)`,
     label: 'Room wanted between an outer curb and a right of way line' },
+
+  // Grading: the roundabout as a surface in the ground (roundabout/grading.js)
+  { id: 'grade.circ', value: 2, unit: 'percent', min: 0, max: 4, source: `${REPORT}, section 6.8.7.2 (page 6-83); ${GUIDE}, section 11.4.1 (page 11-10): 1.5 to 3 percent`,
+    label: 'Slope of the circulatory roadway, down from the truck apron to the outer curb' },
+  { id: 'grade.apron', value: 2, unit: 'percent', min: 0, max: 4, source: `${REPORT}, section 6.8.7.4 (page 6-85); ${GUIDE}, section 11.6 (page 11-14): 2 percent at most`,
+    label: 'Slope of the truck apron, down toward the circulatory roadway' },
+  { id: 'grade.lane', value: 2, unit: 'percent', min: 0, max: 6, source: `${GUIDE}, section 11.4.1 (page 11-10)`,
+    label: 'Cross slope of the legs, down from the center line to each side' },
+  { id: 'grade.circle.max', value: 4, unit: 'percent', min: 0, max: 12, source: `${GUIDE}, section 11.3 (page 11-8); ${REPORT}, section 6.8.7.5 (page 6-86)`,
+    label: 'Steepest slope outward across the circulatory roadway, its own slope and the tilt of the circle together' },
+  { id: 'grade.entry.want', value: 2, unit: 'percent', min: 0, max: 12, source: `${REPORT}, section 6.8.7.5 (page 6-87)`,
+    label: 'Grade of a leg beside the circle above which it gets a warning' },
+  { id: 'grade.entry.max', value: 3, unit: 'percent', min: 0, max: 12, source: `${REPORT}, section 6.8.7.5 (page 6-87)`,
+    label: 'Steepest grade of a leg beside the circle' },
+  { id: 'grade.leg.max', value: 6, unit: 'percent', min: 0, max: 15, source: `${HDM}, Table 204.3 (page 200-27), for urban highways in level terrain`,
+    label: 'Steepest grade along a leg' },
+  { id: 'grade.k.crest', value: 19, unit: 'ft per percent', min: 1, max: 400, source: GREEN,
+    label: 'Length of a crest vertical curve for each percent the grade changes (K)' },
+  { id: 'grade.k.sag', value: 37, unit: 'ft per percent', min: 1, max: 400, source: GREEN,
+    label: 'Length of a sag vertical curve for each percent the grade changes (K)' },
+  { id: 'grade.curve.min', value: 90, unit: 'ft', min: 0, max: 800, source: GREEN,
+    label: 'Shortest vertical curve' },
+  { id: 'grade.curve.none', value: 0.5, unit: 'percent', min: 0, max: 5, source: `${HDM}, Index 204.4 (page 200-27)`,
+    label: 'Change of grade that needs no vertical curve' },
+  { id: 'grade.slope', value: 4, unit: 'ft per ft', min: 1, max: 20, source: `${HDM}, Index 304.1 (page 300-17)`,
+    label: 'Side slopes of cuts and fills: feet across for each foot up or down' },
+  { id: 'grade.catch.clear', value: 10, unit: 'ft', min: 0, max: 50, source: `${HDM}, Index 304.2 (page 300-19)`,
+    label: 'Least room between the end of a side slope and a right of way line' },
+  { id: 'grade.catch.want', value: 15, unit: 'ft', min: 0, max: 80, source: `${HDM}, Index 304.2 (page 300-19)`,
+    label: 'Room wanted between the end of a side slope and a right of way line' },
+  { id: 'grade.mound', value: 10, unit: 'ft per ft', min: 6, max: 100, source: `${REPORT}, section 9.3 (page 9-8): 3.5 to 6 ft high and no steeper than 6 to 1`,
+    label: 'Slope of the mound on the central island: feet across for each foot up' },
+  { id: 'grade.apron.lip', value: 0.25, unit: 'ft', min: 0, max: 0.5, source: `${REPORT}, section 6.8.7.4 (page 6-85): 2 to 3 inches`,
+    label: 'Height of the curb around the truck apron' },
+  { id: 'grade.curb', value: 0.5, unit: 'ft', min: 0, max: 1, source: METHOD,
+    label: 'Height of the other curbs' },
+  { id: 'grade.landing', value: 50, unit: 'ft', min: 0, max: 200, source: `${REPORT}, section 6.8.7.5 (page 6-87): about two car lengths`,
+    label: 'Length of each leg beside the circle that keeps the grade at the circle' },
+  { id: 'grade.blend', value: 75, unit: 'ft', min: 10, max: 200, source: `${GUIDE}, section 11.6 (page 11-15): the cross slope should change by 0.02 to 0.04 percent for each foot`,
+    label: 'Length over which each leg turns from the slope of the circle to its own cross slope' },
+  { id: 'grade.berm', value: 10, unit: 'ft', min: 0, max: 40, source: METHOD,
+    label: 'Width graded behind the curb, for a sidewalk and its buffer' },
+  { id: 'grade.berm.slope', value: 2, unit: 'percent', min: 0, max: 10, source: METHOD,
+    label: 'Slope of the ground behind the curb, down toward the road' },
+  { id: 'grade.reach', value: 200, unit: 'ft', min: 20, max: 500, source: METHOD,
+    label: 'Farthest a side slope is followed to where it meets the ground' },
 
   // Truck turns. Which vehicles are checked: 1 for each one that is, 0 for each one that is not.
   { id: 'truck.WB-40', value: 1, unit: 'switch', min: 0, max: 1, source: 'Your usual design vehicle',

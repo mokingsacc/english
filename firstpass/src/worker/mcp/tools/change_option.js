@@ -15,7 +15,7 @@ export default {
     properties: {
       project: PROJECT_ARG,
       option: OPTION_ARG,
-      changes: { type: 'array', minItems: 1, maxItems: 20, items: { type: 'object', properties: { path: PATH_ARG, value: { type: 'number' } }, required: ['path', 'value'], additionalProperties: false } },
+      changes: { type: 'array', minItems: 1, maxItems: 20, items: { type: 'object', properties: { path: PATH_ARG, value: { type: ['number', 'null'] } }, required: ['path', 'value'], additionalProperties: false } },
       reason: REASON_ARG,
     },
     required: ['option', 'changes', 'reason'],

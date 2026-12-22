@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createFrameMeter } from '../../public/js/app/frame-meter.js';
-import { createEvaluator, percentiles } from '../../public/js/app/evaluator.js';
+import { createEvaluator, percentiles, linesOf, createShelf, hash } from '../../public/js/app/evaluator.js';
 import { createStore, initialState, currentOption, selectedLegs, shownRound } from '../../public/js/app/store.js';
 import { parseLink, linkFor, newChangeId } from '../../public/js/app/api.js';
 import { createSync } from '../../public/js/app/sync.js';
@@ -77,6 +77,44 @@ test('while dragging, the worker gets the newest shape, one at a time, and its a
   assert.equal(ev.async(), false, 'a worker that fails is dropped');
   ev.ask({ icd: 4 }, {});
   assert.equal(local, 1, 'and the page works it out itself');
+});
+
+test('the ground: quick answers leave it out, whole ones have it, and it goes to the worker once', async () => {
+  const at = (z) => [{ x: 0, y: 0, z }, { x: 9, y: 0, z }, { x: 0, y: 9, z }];
+  const ground = { id: 'g', kind: 'surface', name: 'Ground', points: at(1), interval: 1 }, other = { id: 's', kind: 'surface', name: 'Rock', use: 'other', points: at(2), interval: 1 };
+  const row = { id: 'l', kind: 'line', name: 'Row', use: 'right_of_way', points: at(0) }, plain = { id: 'm', kind: 'line', name: 'Fence', use: null, points: at(0) };
+  const project = { objects: [plain, row, other, ground] }, lines = linesOf(project);
+  assert.deepEqual(lines.map((o) => o.id), ['l', 'g']);
+  assert.equal(linesOf(project), lines, 'the same list while the objects are the same');
+  assert.deepEqual(linesOf({ objects: [plain, other] }), []);
+
+  const sent = [], asked = [];
+  const trucks = { postMessage: (m) => sent.push(m), terminate() {} };
+  const ev = createEvaluator((r, rules, site) => { asked.push(site); return { ok: true, quick: true, icd: r.icd }; }, { trucks });
+  assert.equal(ev.full({ icd: 1 }, {}, lines).quick, true, 'the quick answer first');
+  assert.deepEqual(asked[0].objects.map((o) => o.id), ['l']);
+  assert.equal(asked[0].grading, 'later');
+  assert.deepEqual([sent[0].site.objects.map((o) => o.id), sent[0].site.grading, sent[0].site.trucks], [['l'], true, true]);
+  assert.equal(sent[0].ground.surface, ground);
+  const later = ev.whole({ icd: 1 }, {}, lines);
+  trucks.onmessage({ data: { id: sent[0].id, result: { ok: true, n: 1 } } });
+  assert.deepEqual(await later, { ok: true, n: 1 });
+  ev.full({ icd: 2 }, {}, lines);
+  assert.deepEqual(sent[1].ground, { key: sent[0].ground.key }, 'by its key after that');
+  trucks.onmessage({ data: { id: sent[1].id, result: { ok: true, n: 2 } } });
+  // A copy of the same drawing is the same answer; another ground is another one, with no new quick answer.
+  const copy = linesOf({ objects: structuredClone(project.objects) }), moved = linesOf({ objects: [row, { ...ground, points: at(3) }] });
+  assert.deepEqual(ev.full({ icd: 2 }, {}, copy), { ok: true, n: 2 });
+  const n = asked.length;
+  assert.equal(ev.full({ icd: 2 }, {}, moved).quick, true);
+  assert.equal(asked.length, n);
+  assert.notEqual(sent[2].ground.key, sent[0].ground.key);
+  assert.ok(sent[2].ground.surface);
+  // Page and worker drop grounds from their shelves alike, so a key alone is only ever sent for one the worker has.
+  const a = createShelf(2), b = createShelf(2);
+  for (const k of ['x', 'y', 'z']) { a.put(k, 1); b.put(k, 2); }
+  assert.deepEqual(['x', 'y', 'z'].map((k) => [a.get(k), b.get(k)]), [[undefined, undefined], [1, 2], [1, 2]]);
+  assert.notEqual(hash('ab'), hash('ba'));
 });
 
 test('the store tells its listeners and finds the option, selection and draft on screen', () => {

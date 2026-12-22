@@ -18,10 +18,12 @@ import { speedDifference } from './roundabout/speeds.js';
 import { resolveRules } from './rules.js';
 import { whole } from './format.js';
 
-export const MEASURE_GROUPS = ['Right of way', 'Speeds', 'Entry and view angles', 'Truck turns', 'Crosswalks', 'Sight distance', 'Size and land'];
+export const MEASURE_GROUPS = ['Right of way', 'Speeds', 'Entry and view angles', 'Truck turns', 'Crosswalks', 'Sight distance', 'Grades and earthwork', 'Size and land'];
 
 const inside = (min, max) => (v) => Math.max(min - v, v - max, 0);
 const cross = (k) => (L) => (L.crosswalk ? L.crosswalk[k] : null);
+const road = (of) => (L, r) => { const g = r.grading && r.grading.legs.find((x) => x.leg === L.id); return g ? of(g, r.grading) : null; };
+const earth = (of) => (r) => (r.grading && r.grading.ground ? of(r.grading) : null);
 
 /** The rows. cost(rr): how far a figure is from good, for one judged against two values (rr: the rules in force). */
 export const MEASURES = [
@@ -49,6 +51,18 @@ export const MEASURES = [
   { id: 'sight.stop', group: 'Sight distance', label: 'Stopping sight distance, approach', unit: 'ft', places: 0, better: 'low', check: 'sight-stopping', leg: (L) => (L.ssd && L.ssd.approach ? L.ssd.approach.distance : null) },
   { id: 'sight.entering', group: 'Sight distance', label: 'Sight triangle, entering traffic', unit: 'ft', places: 0, better: 'low', check: 'sight-intersection', leg: (L) => (L.isd && L.isd.entering ? L.isd.entering.length : null) },
   { id: 'sight.circulating', group: 'Sight distance', label: 'Sight triangle, circulating traffic', unit: 'ft', places: 0, better: 'low', check: 'sight-intersection', leg: (L) => (L.isd && L.isd.circulating ? L.isd.circulating.length : null) },
+
+  { id: 'grade.entry', group: 'Grades and earthwork', label: 'Grade beside the circle', unit: 'percent', places: 1, better: 'low', check: 'grades', leg: road((g) => Math.abs(g.grades[0])) },
+  { id: 'grade.leg', group: 'Grades and earthwork', label: 'Steepest grade', unit: 'percent', places: 1, better: 'low', check: 'grades', leg: road((g) => Math.abs(g.steepest)) },
+  { id: 'grade.tie', group: 'Grades and earthwork', label: 'Road rebuilt, from the circle to the tie-in', unit: 'ft', places: 0, better: 'low', check: 'grades', leg: road((g, D) => (D.ground && g.met ? g.length : null)) },
+  { id: 'grade.circle', group: 'Grades and earthwork', label: 'Steepest slope across the circle\'s roadway', unit: 'percent', places: 1, better: 'low', check: 'grades', all: (r) => (r.grading ? r.grading.circle.outward : null) },
+  { id: 'earth.row', group: 'Grades and earthwork', label: 'Room from the side slopes to the right of way line', unit: 'ft', places: 1, better: 'high', check: 'grades', all: earth((D) => (D.room ? D.room.gap : null)) },
+  { id: 'earth.cut', group: 'Grades and earthwork', label: 'Cut', unit: 'cu yd', places: 0, better: 'low', check: 'grades', all: earth((D) => D.cut) },
+  { id: 'earth.fill', group: 'Grades and earthwork', label: 'Fill', unit: 'cu yd', places: 0, better: 'low', check: 'grades', all: earth((D) => D.fill) },
+  { id: 'earth.net', group: 'Grades and earthwork', label: 'Fill to bring in, less the cut', unit: 'cu yd', places: 0, better: 'inside', check: 'grades', all: earth((D) => D.net), cost: () => Math.abs },
+  { id: 'earth.deepest', group: 'Grades and earthwork', label: 'Deepest cut', unit: 'ft', places: 1, better: 'low', check: 'grades', all: earth((D) => (D.deepest ? D.deepest.depth : null)) },
+  { id: 'earth.highest', group: 'Grades and earthwork', label: 'Highest fill', unit: 'ft', places: 1, better: 'low', check: 'grades', all: earth((D) => (D.highest ? D.highest.depth : null)) },
+  { id: 'earth.area', group: 'Grades and earthwork', label: 'Ground worked over, slopes included', unit: 'sq ft', places: 0, better: 'low', check: 'grades', all: earth((D) => (D.cut === null ? null : D.area)) },
 
   { id: 'size.icd', group: 'Size and land', label: 'Inscribed circle', unit: 'ft', places: 1, better: null, check: 'land-take', all: (r) => 2 * r.geometry.radii.inscribed },
   { id: 'size.land', group: 'Size and land', label: 'Land take', unit: 'sq ft', places: 0, better: 'low', check: 'land-take', all: (r) => r.geometry.landTake.sqft },
@@ -100,7 +114,7 @@ function statusOf(check, { of, leg: key }) {
 }
 
 /**
- * The figures alone, from what evaluate() worked out ({ legs, geometry, rightOfWay, trucks }), before any check has
+ * The figures alone, from what evaluate() worked out ({ legs, geometry, rightOfWay, trucks, grading }), before any check has
  * judged them: the check of her own limits and a search read them this way. rr: the rules in force (resolveRules).
  */
 export function measuresOfShape(result, rr) {
@@ -149,5 +163,5 @@ export function measureText(m, value = m.value) {
   if (value === null || value === undefined || !Number.isFinite(value)) return 'none';
   const n = m.places ? value.toFixed(m.places) : whole(value);
   const s = Number(n.replace(/,/g, '')) === 0 ? n.replace('-', '') : n;
-  return m.unit === 'degrees' ? `${s}\u00b0` : `${s} ${m.unit}`;
+  return m.unit === 'degrees' ? `${s}\u00b0` : m.unit === 'percent' ? `${s}%` : `${s} ${m.unit}`;
 }

@@ -99,6 +99,18 @@ test('no shape can keep the limit: the nearest one comes back, marked, with the 
   assert.ok(answers[0].broken.some((l) => parseLimit(l.id)));
 });
 
+test('a limit on cut and fill is judged on the answers, set in the ground, and one that breaks it says so', () => {
+  const c = defaultRoundabout().center, points = [];
+  for (let x = -480; x <= 480; x += 60) for (let y = -480; y <= 480; y += 60) points.push({ x: c.x + x, y: c.y + y, z: 100 + 0.03 * x });
+  const lines = [{ id: 'g', kind: 'surface', name: 'Ground', points, interval: 1 }];
+  const id = limitId('max', 'earth.cut');
+  const ask = (most) => run({ rules: { [id]: most }, vary: some(['icd']), lines, goal: 'size.land' }, 2).answers;
+  const easy = ask(5000), hard = ask(5);
+  assert.ok(easy[0].ok && easy[0].result.grading.cut > 5 && easy[0].result.grading.cut < 5000);
+  assert.ok(hard.length && !hard[0].ok, 'shown, but marked');
+  assert.deepEqual(hard[0].broken.map((l) => l.id), [id]);
+});
+
 test('a truck that has to fit is steered through the answers', () => {
   const { answers } = run({ round: defaultRoundabout(), vary: some(['icd']), trucks: true, goal: 'truck.gap' }, 1);
   assert.ok(answers[0].result.trucks && answers[0].result.trucks.turns.length);

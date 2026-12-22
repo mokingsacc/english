@@ -5,7 +5,7 @@
 export { evaluate } from './evaluate.js';
 
 export { RULES, METHOD, ruleById, resolveRules, ruleWords, ruleValue } from './rules.js';
-export { PARAMS, LEG_PARAMS, ROUND_PARAMS, LEG_COUNT, paramFor, legField } from './roundabout/params.js';
+export { PARAMS, LEG_PARAMS, ROUND_PARAMS, LEG_COUNT, paramFor, legField, paramText } from './roundabout/params.js';
 export { defaultRoundabout, defaultLeg, validate, clamp, getAt, setAt } from './roundabout/model.js';
 export { CHECKS, checkById, runChecks } from './checks/index.js';
 
@@ -16,6 +16,7 @@ export { VEHICLES, vehicleById, vehicleLength, axlesAt, bodiesAt, steerDegrees }
 export { tireTracks, sweptEdges } from './roundabout/truck-fit.js';
 export { shownTurns, turnKey, turnShape } from './roundabout/turn-shapes.js';
 export { beyondRings } from './roundabout/right-of-way.js';
+export { groundOf, groundAt } from './ground.js';
 export { stoppingSightDistance, stoppingSightDistanceRaw, intersectionSightLength } from './sight.js';
 export { solveBoxQP, kktResidual } from './qp.js';
 export {

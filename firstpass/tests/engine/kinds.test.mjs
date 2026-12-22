@@ -258,7 +258,7 @@ test('paths into an object: name, a field, one point, one number of it; refused 
   assert.deepEqual([pathInfo(p, 'at').part, pathInfo(p, 'at.z').part, pathInfo(p, 'at.z').coord], ['field', 'coord', 'z']);
   assert.equal(pathInfo(s, 'points.4').error, 'There is no points.4: Ground has 4 points, points.0 to points.3.');
   assert.equal(pathInfo(s, 'color').error,
-    'Ground has no part called "color". Its parts are name, layer, points (one point is points.0, its elevation points.0.z) and interval. Points count from 0.');
+    'Ground has no part called "color". Its parts are name, layer, points (one point is points.0, its elevation points.0.z), interval and use. Points count from 0.');
   assert.equal(pathInfo(p, 'level').error, 'Spot has no part called "level". Its parts are name, layer, at (its elevation is at.z) and description.');
   assert.equal(pathInfo(p, 'points.0').ok, false);
   assert.equal(pathInfo(s, 'at.z').ok, false);

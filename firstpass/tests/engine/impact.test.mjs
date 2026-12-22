@@ -6,10 +6,10 @@ import { MEASURES, MEASURE_GROUPS, designMeasures, measureText, measureKey, meas
 import { impactOf, impactLines, inputsChanged, changeText, mergedRows } from '../../public/js/engine/impact.js';
 
 const row = { id: 'o_1', kind: 'line', name: 'North side', use: 'right_of_way', closed: false, points: [{ x: 5999700, y: 2000100, z: null }, { x: 6000300, y: 2000100, z: null }] };
-const design = (change = () => {}, { rules = {}, lines = [], trucks = true } = {}) => {
+const design = (change = () => {}, { rules = {}, lines = [], trucks = true, grading = true } = {}) => {
   const round = defaultRoundabout();
   change(round);
-  return { round, rules, lines, result: evaluate(round, rules, { objects: lines, trucks }) };
+  return { round, rules, lines, result: evaluate(round, rules, { objects: lines, trucks, grading }) };
 };
 const value = (list, id, leg = null) => list.find((m) => m.id === id && m.leg === leg);
 
@@ -94,10 +94,11 @@ test('rules, right of way lines, legs added and removed, and a moved center are 
 });
 
 test('truck figures wait for the truck turns, and a shape that cannot be built says so', () => {
-  const before = design(() => {}, { trucks: true }), quick = design((r) => { r.icd = 140; }, { trucks: 'later' });
+  const before = design(() => {}, { trucks: true }), quick = design((r) => { r.icd = 140; }, { trucks: 'later', grading: 'later' });
   const I = impactOf(before, quick);
   assert.ok(I.waiting);
-  assert.ok(I.rows.filter((r) => r.id.startsWith('truck.')).every((r) => r.verdict === 'waiting'));
+  assert.ok(I.rows.filter((r) => /^(truck|grade|earth)\./.test(r.id)).every((r) => r.verdict === 'waiting'));
+  assert.ok(I.rows.some((r) => r.id === 'earth.cut') && I.rows.some((r) => r.id === 'truck.gap'));
   const bad = design((r) => { r.circWidth = 40; r.apronWidth = 30; r.icd = 70; });
   assert.equal(bad.result.ok, false);
   const J = impactOf(before, bad);

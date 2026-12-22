@@ -25,13 +25,14 @@ test('every number taken from a report says where in it', () => {
     assert.match(r.source, /(page|pages|section|sections|equation|equations|exhibit) [\dA]+[-.]\d+/i, `${r.id}: ${r.source}`);
   }
   assert.ok(from > 20, String(from));
-  // Read in the reports themselves on 22 December 2026 (672: pages 6-27, 6-54, 6-57 to 6-59 and 6-64; 1043: pages 9-7, 9-11,
+  // Read in the reports themselves on 22 December 2026 (672: pages 6-27, 6-54, 6-57 to 6-59, 6-64 and 6-83 to 6-87; 1043: pages 9-7, 9-11,
   // 9-12, 9-17, 9-19, 10-27 to 10-30, 10-49, 10-55 and A-6).
   const read = {
     'speed.eq.pos.k': 3.4415, 'speed.eq.pos.p': 0.3861, 'speed.eq.neg.k': 3.4614, 'speed.eq.neg.p': 0.3673, 'speed.accel': 6.9,
     'speed.entry.max': 25, 'fp.offset.curb': 5, 'fp.offset.centerline': 5, 'fp.offset.paint': 3, 'fp.window': 65,
     'sight.isd.criticalHeadway': 5, 'angle.entry.min': 20, 'angle.entry.max': 40, 'angle.view.max': 105, 'cross.setback.min': 20,
     'cross.refuge.min': 6, 'cross.width.shared': 10, 'splitter.length.min': 50, 'splitter.length.fast': 150,
+    'grade.circ': 2, 'grade.apron': 2, 'grade.circle.max': 4, 'grade.entry.want': 2, 'grade.entry.max': 3, 'grade.apron.lip': 0.25, 'grade.landing': 50,
   };
   for (const [id, v] of Object.entries(read)) assert.equal(ruleById(id).value, v, id);
 });

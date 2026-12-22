@@ -16,7 +16,7 @@
 // A new op: a builder here, a case in APPLY, and the same op on the server (store/ops.js). placeSite, inCalifornia and
 // siteWords are shared with the server, which imports them from here, so both place a site to the same hundredth of a foot.
 
-import { paramFor, LEG_COUNT, defaultLeg, defaultRoundabout } from '../engine/index.js';
+import { paramFor, paramText, LEG_COUNT, defaultLeg, defaultRoundabout } from '../engine/index.js';
 import { ruleById, ruleWords } from '../engine/rules.js';
 import { fromLatLon, zoneFor } from '../engine/crs.js';
 import { r3 } from '../engine/kinds/fields.js';
@@ -145,6 +145,7 @@ function needOption(doc, id) {
 }
 
 function checkValue(param, value, whose) {
+  if (value === null && param.auto) return null;   // no number of her own: it comes from the ground
   const name = whose ? `${param.label} of ${whose}` : param.label;
   if (typeof value !== 'number' || !Number.isFinite(value)) throw new OpRefused(`${name} must be a number${param.unit ? ` in ${param.unit}` : ''}.`);
   if (value < param.min || value > param.max) {
@@ -338,7 +339,7 @@ export function describe(project, ops) {
     else if (ops.length === 2 && ops.every((x) => x.op === 'set' && x.path.startsWith('center.'))) text = 'Moved the center';
     else {
       const p = paramFor(o.path);
-      text = `${p ? p.label : o.path}${m ? ` of ${legWords(leg ? leg.name : m[1])}` : ''} set to ${fmt(o.value)} ${p ? p.unit : ''}`.trim();
+      text = `${p ? p.label : o.path}${m ? ` of ${legWords(leg ? leg.name : m[1])}` : ''} set to ${p ? paramText(p, o.value) : fmt(o.value)}`;
     }
   } else if (o.op === 'add_option') text = `Added a new option${o.from ? ` as a copy of ${optName(o.from)}` : ''}`;
   else if (o.op === 'remove_option') text = `Removed ${optName(o.option)}`;

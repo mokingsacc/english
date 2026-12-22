@@ -68,3 +68,10 @@ export function listing(parts) {
 export function sentence(s) {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
+
+const COMPASS = [['N', 'North'], ['NE', 'Northeast'], ['E', 'East'], ['SE', 'Southeast'], ['S', 'South'], ['SW', 'Southwest'], ['W', 'West'], ['NW', 'Northwest']];
+/** The nearest of the eight compass points to a bearing: { short: 'NE', name: 'Northeast' }. */
+export function compassName(bearing) {
+  const [short, name] = COMPASS[Math.round((((bearing % 360) + 360) % 360) / 45) % 8];
+  return { short, name };
+}

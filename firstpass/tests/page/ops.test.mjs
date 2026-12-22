@@ -7,7 +7,7 @@ import { op, applyOps, OpRefused, nextOptionId, freeBearing, sameDrawing, descri
 import { fromLatLon } from '../../public/js/engine/crs.js';
 import { sampleProject, SAMPLE_SITE, zoneText, zoneCode } from '../../public/js/app/sample.js';
 import { paramFor, ruleById, RULES } from '../../public/js/engine/index.js';
-import { resolveAndApply, canonicalDoc, LIMITS, summarize } from '../../src/worker/store/ops.js';
+import { resolveAndApply, applyResolved, canonicalDoc, LIMITS, summarize } from '../../src/worker/store/ops.js';
 import { SAMPLE } from '../../src/worker/store/projects.js';
 
 const project = () => ({ ...sampleProject(), id: 'p_test', seq: 3 });
@@ -89,6 +89,25 @@ test('page and server refuse the same changes, and the page says why in plain wo
     assert.match(e.message, new RegExp(`^${icd.label} must be between ${icd.min} and ${icd.max} ${icd.unit}`));
     assert.doesNotMatch(e.message, /->|=>|[<>]/);
   }
+});
+
+test('a number left to the ground is null, on the page and on the server, and only where that is allowed', () => {
+  const p = project(), set = [op.set('A', 'elevation', 312.5), op.set('A', 'legs.*.grade', -1.5)], back = [op.set('A', 'elevation', null), op.set('A', 'legs.N.grade', null)];
+  const one = pageApply(p, set), two = pageApply(one, back);
+  assert.deepEqual(one, serverApply(p, set));
+  assert.deepEqual(two, serverApply(one, back));
+  assert.equal(two.options[0].round.elevation, null);
+  assert.deepEqual(two.options[0].round.legs.map((L) => L.grade), [null, -1.5, -1.5, -1.5]);
+  assert.equal(describe(one, [back[1]]), 'Grade at the circle of the North leg set to by ground');
+  assert.equal(summarize(one, resolveAndApply(canonicalDoc(one), [back[0]]).ops), 'Circle elevation set to by ground (was 312.5 ft)');
+  for (const f of [pageApply, serverApply]) assert.throws(() => f(p, [op.set('A', 'icd', null)]), /must be a number/);
+  // A drawing kept from before these values existed takes them the same way, and gives back what it was.
+  const old = canonicalDoc(structuredClone(p));
+  for (const L of old.options[0].round.legs) { delete L.grade; delete L.tieIn; delete L.crosswalkSetback; }
+  delete old.options[0].round.elevation;
+  const r = resolveAndApply(old, [op.set('A', 'legs.N.crosswalkSetback', 30), op.set('A', 'elevation', 100)]);
+  assert.equal(summarize(old, r.ops.slice(0, 1)), 'Crosswalk setback of the North leg set to 30 ft (was 20 ft)');
+  assert.deepEqual(JSON.parse(JSON.stringify(applyResolved(r.doc, JSON.parse(JSON.stringify(r.inverse))))), old);
 });
 
 test('a roundabout keeps its smallest number of legs and a project its last option', () => {
