@@ -16,6 +16,7 @@ import { keepSelection, selectedObjects, objKey, objIdOf } from '../../public/js
 import { objectRows, VARIES } from '../../public/js/ui/object-rows.js';
 import { createNewerWatch } from '../../public/js/app/newer.js';
 import { createCamera } from '../../public/js/draw/camera.js';
+import { boxRegion } from '../../public/js/draw/region.js';
 import { createStore, initialState } from '../../public/js/app/store.js';
 import { op, applyOps } from '../../public/js/app/ops.js';
 import { shapeOf, measuresOf } from '../../public/js/engine/objects.js';
@@ -98,14 +99,14 @@ test('a surface is drawn as each triangle edge once, its border, and minor and m
   assert.equal(pathList(shape), null, 'a surface has no plain lines');
 });
 
-test('lines and closed shapes keep their points; a point is written with its level, none when it has no level', () => {
+test('lines and closed shapes keep their points; a point is written with its number, elevation and description', () => {
   const l = pathList(shapeOf(line('L1', [[X0, Y0], [X0 + 100, Y0 + 40], [X0 + 30, Y0 + 90]], true)));
   assert.equal(l.paths.length, 1);
   assert.equal(l.paths[0].closed, true);
   assert.equal(l.paths[0].tag, 'shape');
   assert.deepEqual(Array.from(l.paths[0].pts), [-50, -45, 50, -5, -20, 45]);
-  assert.deepEqual(pointList(shapeOf(point('P1', X0, Y0, 104.25))), [{ x: X0, y: Y0, z: 104.25, text: '104.25' }]);
-  assert.equal(pointList(shapeOf(point('P2', X0, Y0, null)))[0].text, '');
+  assert.deepEqual(pointList(shapeOf(point('P1', X0, Y0, 104.25))), [{ x: X0, y: Y0, z: 104.25, lines: ['1', '104.25'] }]);
+  assert.deepEqual(pointList(shapeOf({ ...point('P2', X0, Y0, null), description: 'EP' }))[0].lines, ['2', 'EP'], 'no elevation: its number and description');
   assert.equal(levelText(102.5), '102.5');
   assert.equal(levelText(105), '105');
   assert.equal(levelText(null), '');
@@ -131,7 +132,7 @@ test('contour labels run along their line, never upside down, never over another
     }
   }
   // Point labels keep clear of those and of each other: two points on top of each other get one label.
-  const pts = [{ x: X0 + 10, y: Y0 + 10, text: '101' }, { x: X0 + 10.5, y: Y0 + 10, text: '102' }];
+  const pts = [{ x: X0 + 10, y: Y0 + 10, lines: ['1', '101'] }, { x: X0 + 10.5, y: Y0 + 10, lines: ['2', '102'] }];
   assert.equal(pointLabels(pts, cam, []).length, 1);
 });
 
@@ -234,11 +235,12 @@ test('picking: a point beats a line just as near; a surface is picked near its c
 test('a window takes what lies wholly inside it; a crossing window takes what it touches, a surface it lies inside too', () => {
   const objs = [point('P1', X0 + 10, Y0 + 10), line('L1', [[X0, Y0 + 200], [X0 + 100, Y0 + 200]]), surface('S1', 6, 20)];
   const items = objs.map((o) => ({ id: o.id, pick: pickData(shapeOf(o)) }));
-  assert.deepEqual(windowObjects(items, { x0: X0 - 5, y0: Y0 - 5, x1: X0 + 20, y1: Y0 + 20 }, false), ['P1']);
-  assert.deepEqual(windowObjects(items, { x0: X0 - 5, y0: Y0 - 5, x1: X0 + 120, y1: Y0 + 120 }, false), ['P1', 'S1']);
-  assert.deepEqual(windowObjects(items, { x0: X0 + 50, y0: Y0 + 190, x1: X0 + 60, y1: Y0 + 210 }, false), []);
-  assert.deepEqual(windowObjects(items, { x0: X0 + 50, y0: Y0 + 190, x1: X0 + 60, y1: Y0 + 210 }, true), ['L1']);
-  assert.deepEqual(windowObjects(items, { x0: X0 + 41, y0: Y0 + 41, x1: X0 + 42, y1: Y0 + 42 }, true), ['S1'], 'a small crossing inside the surface');
+  const box = (x0, y0, x1, y1) => boxRegion({ x0: X0 + x0, y0: Y0 + y0, x1: X0 + x1, y1: Y0 + y1 });
+  assert.deepEqual(windowObjects(items, box(-5, -5, 20, 20), false), ['P1']);
+  assert.deepEqual(windowObjects(items, box(-5, -5, 120, 120), false), ['P1', 'S1']);
+  assert.deepEqual(windowObjects(items, box(50, 190, 60, 210), false), []);
+  assert.deepEqual(windowObjects(items, box(50, 190, 60, 210), true), ['L1']);
+  assert.deepEqual(windowObjects(items, box(41, 41, 42, 42), true), ['S1'], 'a small crossing inside the surface');
 });
 
 // ---------------------------------------------------------------- the scene, the drag, the selection
@@ -294,7 +296,7 @@ test('the scene: the selected objects\' grips, a surface dragged from a cheap pr
   drag.start({ id: 'P1', path: 'at' });
   drag.move({ x: X0 - 40, y: Y0 + 5 });
   sc = scene.build(store.get(), cam, null);
-  assert.deepEqual(sc.drag.shape.points[0], { x: X0 - 40, y: Y0 + 5, z: 99, label: '99' });
+  assert.deepEqual(sc.drag.shape.points[0], { x: X0 - 40, y: Y0 + 5, z: 99, label: '99', number: '1', description: '' });
 });
 
 test('dragging a point makes one set_object on release; Esc makes none; Claude\'s change meanwhile does not move it', () => {
@@ -304,10 +306,10 @@ test('dragging a point makes one set_object on release; Esc makes none; Claude\'
   assert.equal(drag.start({ id: 'S1', path: 'points.99' }), null, 'there is no point 100');
   const d = drag.start({ id: 'S1', path: 'points.7' });
   assert.equal(d.words, 'point 8 of Surface 1');
-  assert.deepEqual(drag.fields().map((f) => f.label), ['Easting', 'Northing', 'Level']);
+  assert.deepEqual(drag.fields().map((f) => f.label), ['Easting', 'Northing', 'Elevation']);
   drag.move({ x: X0 + 41.23456, y: Y0 + 22.1 });
   drag.move({ x: X0 + 45.0004, y: Y0 + 25 });
-  assert.deepEqual(store.get().objectDraft.at, { x: X0 + 45, y: Y0 + 25, z: s.points[7].z }, 'to the thousandth; the level kept');
+  assert.deepEqual(store.get().objectDraft.at, { x: X0 + 45, y: Y0 + 25, z: s.points[7].z }, 'to the thousandth; the elevation kept');
   // Claude raises point 1 while she holds point 8: her draft stays as it was.
   const claude = applyOps(store.get().project, [op.setObject('S1', 'points.0.z', 90)]);
   store.set({ project: claude }, 'remote');
@@ -349,7 +351,7 @@ test('Claude changing the object she drags: her release never puts back his valu
   let t = claudeDoes([{ op: 'move_object', object: 'S1', dx: 0, dy: 0, dz: 2 }]);
   let f = t.drag.follow(t.project);
   assert.equal(f.stopped, false);
-  assert.equal(f.text, 'Point 13 of Surface 1 was given a level of 106 ft by another change while you held it. Your move keeps that level.');
+  assert.equal(f.text, 'Point 13 of Surface 1 was given an elevation of 106 ft by another change while you held it. Your move keeps that elevation.');
   assert.equal(t.store.get().objectDraft.at.z, 106, 'the draft has his level');
   assert.equal(t.store.get().objectDraft.base, t.project.objects[0], 'drawn over his object');
   assert.deepEqual(t.drag.shown().values[2], '106');
@@ -370,7 +372,7 @@ test('Claude changing the object she drags: her release never puts back his valu
   assert.equal(t.store.get().project.objects[0].points[12].z, 120);
   assert.equal(t.store.get().project.objects[0].points[12].x, held.x + 7);
 
-  // ... but when she was changing the level herself (the box's Level, or Alt in 3D), his level and hers clash: stopped.
+  // ... but when she was changing the elevation herself (the box's Elevation, or Alt in 3D), his and hers clash: stopped.
   {
     const { app, store, sent } = fakeApp(projectWith([s]));
     const drag = createObjectDrag(app);
@@ -380,7 +382,7 @@ test('Claude changing the object she drags: her release never puts back his valu
     store.set({ project }, 'remote');
     const r = drag.commit();
     assert.equal(r.ok, false);
-    assert.equal(r.error, 'The level of point 13 of Surface 1 was changed by another change while you were changing it, so your change was not made. Take its grip again to change it from where it is now.');
+    assert.equal(r.error, 'The elevation of point 13 of Surface 1 was changed by another change while you were changing it, so your change was not made. Take its grip again to change it from where it is now.');
     assert.equal(sent.length, 0);
     assert.equal(store.get().project.objects[0].points[12].z, 120, 'his level stands');
   }
@@ -426,7 +428,7 @@ test('Claude changing the object she drags: her release never puts back his valu
     pd.move({ x: X0 + 5, y: Y0 });
     const pp = applyOps(q.store.get().project, [op.setObject('P9', 'at.z', null)]);
     q.store.set({ project: pp }, 'remote');
-    assert.equal(pd.follow(pp).text, 'Spot had its level taken away by another change while you held it. Your move keeps it without a level.');
+    assert.equal(pd.follow(pp).text, 'Spot had its elevation taken away by another change while you held it. Your move keeps it without one.');
     assert.ok(pd.commit().ok);
     assert.deepEqual(q.store.get().project.objects[0].at, { x: X0 + 5, y: Y0, z: null });
   }
@@ -453,47 +455,59 @@ test('the first view and zoom extents take in every object, as far from the roun
 
 // ---------------------------------------------------------------- Properties
 
-test('Properties rows: a point\'s easting, northing and level, a line\'s points, a surface\'s interval and measures', () => {
+test('Properties rows: General, then the sheet of the object: a COGO point, a polyline with its vertex, a surface', () => {
   const sent = [];
   const change = (ops) => { sent.push(ops); return { ok: true }; };
   const P = point('P1', X0 + 1.234, Y0, 104.25, 'Spot');
-  let spec = objectRows([P], { op, change, measures: (o) => measuresOf(o) });
+  let spec = objectRows([P], { op, change, layers: ['0', 'FP-POINT', 'C-ROAD'], epsg: 2226 });
   const row = (key) => spec.rows.find((r) => r.key === key);
-  assert.deepEqual(spec.rows.filter((r) => r.cat === 'General').map((r) => [r.label, r.get()]), [['Name', 'Spot'], ['Kind', 'Point'], ['Id', 'P1']]);
-  assert.equal(row('o-f-at-x').get(), `${X0 + 1.234} ft`);
-  assert.equal(row('o-f-at-z').get(), '104.25 ft');
-  assert.deepEqual(row('o-f-at-z').parse('none'), { ok: true, value: null });
-  assert.deepEqual(row('o-f-at-z').parse('106.5 ft'), { ok: true, value: 106.5 });
-  assert.match(row('o-f-at-z').parse('high').error, /^Level must be a number in ft, or None for no level\.$/);
-  assert.match(row('o-f-at-z').parse('30000').error, /between -1000 and 20000 ft/);
-  row('o-f-at-z').set(106.5);
+  const of = (cat) => spec.rows.filter((r) => r.cat === cat).map((r) => [r.label, r.get()]);
+  assert.deepEqual(of('General'), [['Color', 'ByLayer'], ['Layer', 'FP-POINT'], ['Linetype', 'ByLayer'], ['Name', 'Spot'], ['Id', 'P1']]);
+  assert.deepEqual(of('Information'), [['Point Number', '1'], ['Easting', `${X0 + 1}.2340`], ['Northing', `${Y0}.0000`], ['Point Elevation', '104.2500'], ['Raw Description', ''],
+    ['Latitude', row('o-lat').get()], ['Longitude', row('o-lon').get()]]);
+  assert.ok(Math.abs(Number(row('o-lat').get()) - 38.6) < 0.5 && Number(row('o-lon').get()) < -120);
+  const z = row('o-information-point-elevation');
+  assert.deepEqual(z.parse('none'), { ok: true, value: null });
+  assert.deepEqual(z.parse('106.5 ft'), { ok: true, value: 106.5 });
+  assert.match(z.parse('high').error, /^Point Elevation must be a number, or <none> for no elevation\.$/);
+  assert.match(z.parse('30000').error, /between -1000 and 20000 ft/);
+  z.set(106.5);
   row('o-name').set('Spot 2');
-  assert.deepEqual(sent, [[op.setObject('P1', 'at.z', 106.5)], [op.setObject('P1', 'name', 'Spot 2')]]);
-  assert.ok(spec.rows.some((r) => r.cat === 'Measures' && r.label === 'Level'));
+  row('o-layer').set('C-ROAD');
+  row('o-layer').set('FP-POINT');
+  assert.deepEqual(sent, [[op.setObject('P1', 'at.z', 106.5)], [op.setObject('P1', 'name', 'Spot 2')], [op.setObject('P1', 'layer', 'C-ROAD')], [op.setObject('P1', 'layer', null)]]);
 
   const L = line('L1', [[X0, Y0, 100], [X0 + 30, Y0, null], [X0 + 30, Y0 + 40, 102]], true);
-  spec = objectRows([L], { op, change, measures: (o) => measuresOf(o) });
-  assert.equal(row('o-f-closed').get(), 'Yes');
-  assert.deepEqual(row('o-f-closed').parse('no'), { ok: true, value: false });
-  assert.equal(row('o-f-points-n').get(), '3');
-  assert.equal(row('o-p-1-z').get(), 'None');
-  assert.equal(row('o-p-2-z').label, 'Point 3 level');
-  assert.ok(spec.rows.some((r) => r.cat === 'Measures' && r.label === 'Perimeter'));
+  const at = (vertex) => { spec = objectRows([L], { op, change, vertex }); };
+  at(2);
+  const labels = spec.rows.map((r) => r.label);
+  for (const l of ['Current Vertex', 'Vertex X', 'Vertex Y', 'Vertex Z', 'Closed', 'Area', 'Length']) assert.ok(labels.includes(l), `${l} in ${labels}`);
+  const vz = spec.rows.find((r) => r.label === 'Vertex Z');
+  assert.equal(vz.get(), '102.0000');
+  sent.length = 0;
+  vz.set(103);
+  assert.deepEqual(sent, [[op.setObject('L1', 'points.2.z', 103)]]);
+  at(1);
+  assert.equal(spec.rows.find((r) => r.label === 'Vertex Z').get(), '<none>');
+  const closed = spec.rows.find((r) => r.label === 'Closed');
+  assert.equal(closed.get(), 'Yes');
+  assert.deepEqual(closed.options.map((o) => o.label), ['Yes', 'No']);
 
-  const S = surface('S1', 4);
-  spec = objectRows([S], { op, change, measures: (o) => measuresOf(o) });
-  assert.equal(row('o-f-interval').get(), '1 ft');
-  assert.equal(spec.rows.filter((r) => r.cat === 'Points').length, 48, 'each of 16 points: easting, northing, level');
-  assert.match(row('o-p-15-z').parse('none').error, /must be a number in ft\.$/, 'a surface\'s point keeps a level');
-  const S2 = { ...surface('S2', 4), name: 'Other' };
-  spec = objectRows([S, S2], { op, change, measures: () => [] });
+  const S = surface('S1', 4), S2 = { ...surface('S2', 4), name: 'Other' };
+  spec = objectRows([S], { op, change, shapeOf });
+  assert.ok(spec.rows.length < 40, 'a surface gives its figures, not a row for each of its points');
+  assert.ok(spec.rows.some((r) => /elevation/i.test(r.label) && /^\d/.test(r.get())));
+  spec = objectRows([S, S2], { op, change, shapeOf });
   assert.equal(row('o-name').get(), VARIES);
   assert.equal(row('o-name').set, undefined, 'several objects are not given one name');
+  assert.equal(row('o-count').get(), '2');
+  const every = spec.rows.find((r) => /interval/i.test(r.label));
   sent.length = 0;
-  row('o-f-interval').set(0.5);
+  every.set(0.5);
   assert.deepEqual(sent[0], [op.setObject('S1', 'interval', 0.5), op.setObject('S2', 'interval', 0.5)]);
-  spec = objectRows([P, S], { op, change, measures: () => [] });
-  assert.equal(row('o-kind').get(), VARIES);
+  spec = objectRows([P, S], { op, change });
+  assert.deepEqual(spec.rows.map((r) => r.cat), ['General', 'General', 'General', 'General', 'General'], 'two kinds share the General rows only');
+  assert.equal(row('o-layer').get(), VARIES);
 });
 
 // ---------------------------------------------------------------- a project Claude made

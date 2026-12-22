@@ -99,14 +99,6 @@ export function primPick(p, step = 1) {
   return { box: primBox(p), segs };
 }
 
-/** A selection window from two corners: { box, crossing }. Dragged right to left it is a crossing window. */
-export function selectionWindow(w0, w1, sx0, sx1) {
-  return {
-    box: { x0: Math.min(w0.x, w1.x), y0: Math.min(w0.y, w1.y), x1: Math.max(w0.x, w1.x), y1: Math.max(w0.y, w1.y) },
-    crossing: sx1 < sx0,
-  };
-}
-
 /**
  * The owner keys a region (region.js) takes from `items` ([{ prim, key }]): a window takes an owner whose primitives all
  * lie inside it; a crossing window takes an owner with any primitive inside or crossing it.

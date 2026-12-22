@@ -22,7 +22,7 @@ export const TABS = [
   { id: 'home', label: 'Home', panels: ['Palettes', 'Create Ground Data', 'Create Design', 'Draw', 'Modify', 'Layers', 'Clipboard', 'Utilities'] },
   { id: 'insert', label: 'Insert', panels: ['Import', 'Location'] },
   { id: 'annotate', label: 'Annotate', panels: ['Text'] },
-  { id: 'modify', label: 'Modify', panels: ['Modify', 'Ground Data', 'Clipboard'] },
+  { id: 'modify', label: 'Modify', panels: ['Modify', 'Ground Data'] },
   { id: 'analyze', label: 'Analyze', panels: ['Design Checks', 'Show', 'Inquiry'] },
   { id: 'view', label: 'View', panels: ['Views', 'Navigate', 'Show', 'Palettes'] },
   { id: 'manage', label: 'Manage', panels: ['Project', 'Settings', 'Help'] },

@@ -15,11 +15,15 @@ import { shapeOf } from '../../public/js/engine/objects.js';
 import { createCamera3 } from '../../public/js/draw3d/camera3.js';
 import { pick3 } from '../../public/js/draw3d/pick3.js';
 import { indexOf } from '../../public/js/app/model-index.js';
+import { layerView, OFF_AT_FIRST } from '../../public/js/draw/layer-view.js';
 
 const round = defaultRoundabout();
 const C = round.center;
 const result = evaluate(round, {});
-const display = { curbs: true, edges: true, islands: true, contours: true, mesh: true };
+const display = { contours: true, mesh: true };
+/** The layers on screen with these turned off too. */
+const without = (...names) => layerView(null, [...OFF_AT_FIRST, ...names]);
+const CURB_ONLY = ['FP-EDGE', 'FP-CENTERLINE', 'FP-ISLAND', 'FP-APRON', 'FP-SPLITTER', 'FP-INSCRIBED', 'FP-YIELD', 'FP-EXIT'];
 
 /** A surface n by n points, step ft apart, centred on (cx, cy), levels from f(x, y) in local feet. */
 function surface(id, { n = 12, step = 40, cx = C.x, cy = C.y, f = (x) => 100 + 0.02 * x, name = `Surface ${id.slice(1)}` } = {}) {
@@ -51,8 +55,8 @@ test('an arc becomes points on its circle, ends included, either way round and w
   assert.deepEqual(primPoints(null), []);
 });
 
-test('the roundabout drapes: each line keyed to the roundabout or its leg, joined into runs, following the display layers', () => {
-  const all = roundDrapes(result, display, ['leg:N']);
+test('the roundabout drapes: each line keyed to the roundabout or its leg, joined into runs, the parts whose layer is on', () => {
+  const all = roundDrapes(result, without(), ['leg:N']);
   assert.ok(all.length > 8);
   const keys = new Set(all.map((d) => d.id));
   assert.ok(keys.has('round'));
@@ -60,10 +64,10 @@ test('the roundabout drapes: each line keyed to the roundabout or its leg, joine
   assert.ok(all.filter((d) => d.selected).every((d) => d.id === 'leg:N') && all.some((d) => d.selected), 'the selected leg');
   const tags = new Set(all.map((d) => d.tag));
   for (const t of ['curb', 'splitter', 'island', 'edge', 'centerline']) assert.ok(tags.has(t), t);
-  const curbsOnly = roundDrapes(result, { ...display, edges: false, islands: false }, []);
+  const curbsOnly = roundDrapes(result, without(...CURB_ONLY), []);
   assert.ok(curbsOnly.length && curbsOnly.every((d) => d.tag === 'curb'));
-  assert.deepEqual(roundDrapes(result, { curbs: false, edges: false, islands: false }), []);
-  assert.deepEqual(roundDrapes(null, display), [], 'a roundabout that cannot be built drapes nothing');
+  assert.deepEqual(roundDrapes(result, without('FP-CURB', ...CURB_ONLY)), []);
+  assert.deepEqual(roundDrapes(null, without()), [], 'a roundabout that cannot be built drapes nothing');
 });
 
 /** The level of the nearest point on any of the meshes' outer edges, worked out the slow way (every edge). */
@@ -146,7 +150,7 @@ test('ground at a real site level: the roundabout stays on it past its edge, nev
 test('with no surface, things with no level and the roundabout lie at the drawing\'s lowest level (0 when nothing has one)', () => {
   const objs = [{ id: 'P1', kind: 'point', name: 'Spot', at: { x: C.x + 50, y: C.y, z: 1482.25 } },
     { id: 'L1', kind: 'line', name: 'Kerb', closed: false, points: [{ x: C.x, y: C.y + 80, z: 1490 }, { x: C.x + 60, y: C.y + 80, z: 1491 }] },
-    { id: 'P2', kind: 'point', name: 'Tree', at: { x: C.x - 50, y: C.y, z: null } }];
+    { id: 'P2', kind: 'point', name: 'Tree', description: 'Tree', at: { x: C.x - 50, y: C.y, z: null } }];
   const scene = createScene3Feeder(createShapeCache()).build({ project: project(objs), result, display });
   assert.equal(scene.bounds.z0, 1482.25);
   const o = scene.origin;
@@ -154,11 +158,11 @@ test('with no surface, things with no level and the roundabout lie at the drawin
     for (const s of segs({ n: q.seg.length / 6, seg: q.seg })) near(o.z + s[5], 1482.25, 1e-6);
   }
   near(scene.levelAt(C.x - 50, C.y), 1482.25, 1e-9);
-  assert.ok(scene.labels.some((l) => l.text === 'Tree' && Math.abs(o.z + l.z - 1482.25) < 1e-6), 'the tree with no level sits at that level');
+  assert.ok(scene.labels.some((l) => l.text === '2 Tree' && Math.abs(o.z + l.z - 1482.25) < 1e-6), 'the tree with no elevation sits at that level');
 });
 
 test('a click on a draped curb picks its leg or the roundabout, so the selection is the plan view\'s', () => {
-  const scene = createScene3Feeder(createShapeCache()).build({ project: project([]), result, display: { ...display, edges: false, islands: false } });
+  const scene = createScene3Feeder(createShapeCache()).build({ project: project([]), result, display, layers: without(...CURB_ONLY) });
   const cam = createCamera3({ w: 1000, h: 800 });
   cam.view('top', scene.bounds);
   const N = result.geometry.legs.find((l) => l.id === 'N');
@@ -169,19 +173,19 @@ test('a click on a draped curb picks its leg or the roundabout, so the selection
   assert.equal(hit && hit.id, 'leg:N');
 });
 
-test('kinds keep their plan colours and a point is named with its level', () => {
+test('a point is named by its number, description and elevation; a text and a line keep their own marks', () => {
   const shapes = createShapeCache();
   const objs = [
-    { id: 'P1', kind: 'point', name: 'Spot', at: { x: C.x, y: C.y, z: 104.25 } },
+    { id: 'P1', kind: 'point', name: 'Spot', at: { x: C.x, y: C.y, z: 104.25 }, description: 'EP' },
     { id: 'P2', kind: 'point', name: 'Tree', at: { x: C.x + 10, y: C.y, z: null } },
     { id: 'L1', kind: 'line', name: 'Edge', closed: true, points: [{ x: C.x, y: C.y, z: 1 }, { x: C.x + 9, y: C.y, z: 1 }, { x: C.x, y: C.y + 9, z: 1 }] },
   ];
   const es = shapes.entries(objs);
-  assert.equal(shape3(es[0]).points[0].label, 'Spot');
-  assert.equal(shape3(es[1]).points[0].label, 'Tree');
-  assert.equal(shape3(es[2]).paths[0].tag, TAG3.shape);
+  assert.equal(shape3(es[0]).points[0].label, '1 EP');
+  assert.equal(shape3(es[1]).points[0].label, '2');
+  assert.equal(shape3(shapes.entries([surface('S9', { n: 3 })])[0]).paths[0].tag, TAG3.boundary);
   const scene = createScene3Feeder(shapes).build({ project: project(objs), result: null, display });
-  assert.deepEqual(scene.labels.map((l) => l.text).sort(), ['Spot 104.25', 'Tree']);
+  assert.deepEqual(scene.labels.map((l) => l.text).sort(), ['1 EP 104.25', '2']);
 });
 
 test('built again only when something it shows changed: not for the same inputs, nor for a fresh copy of the same drawing', () => {

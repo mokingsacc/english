@@ -262,13 +262,13 @@ test('typed ahead while a command winds down: the words go to the next command, 
   assert.equal(runner.running(), null);
 });
 
-test('3D and PLAN are transparent, kept out of Enter, on the ribbon\'s Draw panel (design.md)', () => {
+test('3D and PLAN are transparent, kept out of Enter, on the View tab (design.md)', () => {
   for (const w of ['3D', '3DO', '3DORBIT', 'PLAN']) assert.ok(findCommand(COMMANDS, w), w);
   for (const name of ['3D', 'PLAN']) {
     const c = findCommand(COMMANDS, name);
     assert.equal(c.transparent, true);
     assert.equal(c.noRepeat, true);
-    assert.ok(ribbonEntries().some((e) => e.command === name && e.tab === 'home' && e.panel === 'Draw'));
+    assert.ok(ribbonEntries().some((e) => e.command === name && e.tab === 'view' && e.panel === 'Views'));
   }
 });
 
@@ -363,7 +363,7 @@ function page({ mode = 'local' } = {}) {
       },
       view: { window: (a, b) => views.push([a, b]) },
       app: {
-        sync: { mode: () => mode, resetLocal: () => { project = { ...sampleProject(), id: null, seq: 0 }; } },
+        sync: { mode: () => mode, settle: async () => {}, holds: () => false, resetLocal: () => { project = { ...sampleProject(), id: null, seq: 0 }; } },
         zoomFirst: () => views.push('first'),
         api: { createProject: async (body) => { made.push(body); return { ok: true, data: { project: { id: 'p_2', name: body.name, epsg: body.site ? 2229 : 2226, site: body.site || null } } }; } },
         openProject: async () => ({ ok: true }),
@@ -385,7 +385,7 @@ test('SITE (LOCATE): pasted after the command, the drawing goes to Los Angeles i
   const c = h.project().options[0].round.center;
   assert.ok(a.x < c.x && c.x < b.x && a.y < c.y && c.y < b.y, 'the view frames the roundabout at its new place');
   assert.ok(findCommand(COMMANDS, 'SITE') && findCommand(COMMANDS, 'LOCATE'));
-  assert.ok(ribbonEntries().some((e) => e.command === 'SITE' && e.tab === 'home' && e.panel === 'Modify'));
+  assert.ok(ribbonEntries().some((e) => e.command === 'SITE' && e.tab === 'insert' && e.panel === 'Location'));
 });
 
 test('SITE says why a place cannot be used and asks again; Enter keeps the site', async () => {

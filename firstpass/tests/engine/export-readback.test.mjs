@@ -183,8 +183,8 @@ test('DXF read back: the layers, the handles and owners, and the note', () => {
   const ms = dxf.tables.BLOCK_RECORD.find((r) => r.name === '*Model_Space').handle;
   for (const e of dxf.entities) assert.equal(e.owner, ms, `${e.type} is owned by the model space`);
   const note = dxf.entities.filter((e) => e.layer === 'FP-NOTE').map((e) => e.text);
-  assert.ok(note.some((t) => /roundabout is drawn flat at level 0/.test(t)), 'the note says the roundabout is flat');
-  assert.ok(!plain.entities.some((e) => e.layer === 'FP-NOTE' && /level 0/.test(e.text)), 'a drawing without objects keeps its old note');
+  assert.ok(note.some((t) => /roundabout is drawn flat at elevation 0/.test(t)), 'the note says the roundabout is flat');
+  assert.ok(!plain.entities.some((e) => e.layer === 'FP-NOTE' && /elevation 0/.test(e.text)), 'a drawing without objects keeps its old note');
 });
 
 test('DXF read back: the roundabout in the drawing with objects is the roundabout alone, entity for entity', () => {

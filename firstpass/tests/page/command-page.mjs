@@ -8,6 +8,7 @@ import { createSync } from '../../public/js/app/sync.js';
 import { createEvaluator } from '../../public/js/app/evaluator.js';
 import { commandContext } from '../../public/js/app/context.js';
 import { evaluate } from '../../public/js/engine/index.js';
+import { createObjectDrag } from '../../public/js/app/object-drag.js';
 import { prefs } from '../../public/js/app/prefs.js';
 import { COMMANDS } from '../../public/js/commands/index.js';
 import { createRunner } from '../../public/js/commands/runner.js';
@@ -18,8 +19,11 @@ export const near = (a, b, eps = 1e-3) => Math.abs(a - b) <= eps;
 
 const evaluator = createEvaluator(evaluate);
 
-/** objects: the drawing's; layers: its own layers; selection; toggles; dialogs: stand-ins for ui/dialogs.js. */
-export async function commandPage({ objects = [], layers = null, selection = [], toggles = {}, dialogs = {} } = {}) {
+/**
+ * objects: the drawing's; layers: its own layers; selection; toggles; dialogs: stand-ins for ui/dialogs.js; api: app/api.js
+ * on a server (tests/page/page-server.test.mjs), else the page keeps everything itself; project: the one to open there.
+ */
+export async function commandPage({ objects = [], layers = null, selection = [], toggles = {}, dialogs = {}, api = { hasKey: () => false }, project = null } = {}) {
   for (const k of ['osnap.modes', 'pickadd', 'toggles', 'layer.now.sample', 'layers.off.sample']) prefs.set(k, undefined);
   const lines = [], prompts = [], calls = [];
   const store = createStore(initialState());
@@ -38,9 +42,11 @@ export async function commandPage({ objects = [], layers = null, selection = [],
     evaluateOption: (o) => evaluator.run(o.round, app.project().rules),
     view: () => 'plan',
   });
-  app.sync = createSync({ api: { hasKey: () => false }, store, echo: app.echo, doc: null });
-  await app.sync.start();
-  store.set({ project: { ...store.get().project, ...(objects.length ? { objects } : {}), ...(layers ? { layers } : {}) }, toggles: { ...store.get().toggles, ...toggles }, selection }, 'load');
+  app.sync = createSync({ api, store, echo: app.echo, doc: null });
+  await app.sync.start({ projectId: project });
+  if (objects.length || layers) store.set({ project: { ...store.get().project, ...(objects.length ? { objects } : {}), ...(layers ? { layers } : {}) } }, 'load');
+  store.set({ toggles: { ...store.get().toggles, ...toggles }, selection }, 'load');
+  app.objectDrag = createObjectDrag(app);
   const runner = app.runner = createRunner({
     commands: COMMANDS,
     io: { echo: app.echo, prompt: (s) => { if (s) prompts.push(s); }, cursor: () => cursor, relative: () => store.get().toggles.dyn, snapOnce: (m) => calls.push(['snapOnce', m]) },

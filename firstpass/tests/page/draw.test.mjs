@@ -3,12 +3,13 @@
 // crossing what it touches), the speed colours, and the zoomed-out R labels agreeing with the checks.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createCamera, boxOf, wheelFactor, pinchFactor, MIN_K, MAX_K } from '../../public/js/draw/camera.js';
+import { createCamera, boxOf, wheelFactor, pinchFactor, dragZoom, MIN_K, MAX_K } from '../../public/js/draw/camera.js';
 import { wheelKind } from '../../public/js/ui/viewport.js';
 import { overviewArcs } from '../../public/js/draw/paint-model.js';
 import { evaluate } from '../../public/js/engine/index.js';
 import { sampleProject } from '../../public/js/app/sample.js';
-import { distToSegment, distToArc, arcSweep, nearest, selectionWindow, windowSelect, primBox } from '../../public/js/draw/hit.js';
+import { distToSegment, distToArc, arcSweep, nearest, windowSelect, primBox } from '../../public/js/draw/hit.js';
+import { boxRegion, lassoRegion, taken } from '../../public/js/draw/region.js';
 import { speedBucket, SPEED_BUCKETS, speedColor, DISPLAY, defaultDisplay } from '../../public/js/draw/colors.js';
 
 const close = (a, b, tol = 1e-9, msg) => assert.ok(Math.abs(a - b) <= tol, msg || `${a} is not ${b}`);
@@ -97,18 +98,38 @@ test('a window drawn left to right takes what is wholly inside; right to left, w
     { prim: line(20, 0, 30, 0), key: 'leg:B' },
     { prim: quarter, key: 'round' },
   ];
-  const win = selectionWindow({ x: -1, y: -1 }, { x: 12, y: 12 }, 100, 300);
-  assert.equal(win.crossing, false);
-  assert.deepEqual(windowSelect(items, win.box, false).sort(), ['leg:A', 'round']);
-  const cross = selectionWindow({ x: 25, y: -1 }, { x: 5, y: 1 }, 300, 100);
-  assert.equal(cross.crossing, true);
+  const box = (x0, y0, x1, y1) => boxRegion({ x0, y0, x1, y1 });
+  assert.deepEqual(windowSelect(items, box(-1, -1, 12, 12), false).sort(), ['leg:A', 'round']);
   // The arc's east end (10, 0) is inside this crossing window too.
-  assert.deepEqual(windowSelect(items, cross.box, true).sort(), ['leg:A', 'leg:B', 'round']);
-  assert.deepEqual(windowSelect(items, cross.box, false), []);
-  const onlyB = selectionWindow({ x: 35, y: -1 }, { x: 25, y: 1 }, 300, 100);
-  assert.deepEqual(windowSelect(items, onlyB.box, true), ['leg:B']);
+  assert.deepEqual(windowSelect(items, box(5, -1, 25, 1), true).sort(), ['leg:A', 'leg:B', 'round']);
+  assert.deepEqual(windowSelect(items, box(5, -1, 25, 1), false), []);
+  assert.deepEqual(windowSelect(items, box(25, -1, 35, 1), true), ['leg:B']);
   const b = primBox(quarter);
   close(b.x0, 0, 1e-6); close(b.y1, 10, 1e-6);
+});
+
+test('a lasso takes by the loop she drew, not by its box: a line whose ends are in but whose middle is out is not inside it', () => {
+  // A U shape, open at the top: x 0 to 30, y 0 to 20, with the gap from x 10 to 20 above y 5.
+  const U = lassoRegion([[0, 0], [30, 0], [30, 20], [20, 20], [20, 5], [10, 5], [10, 20], [0, 20]].map(([x, y]) => ({ x, y })));
+  const seg = (ax, ay, bx, by) => ({ box: { x0: Math.min(ax, bx), y0: Math.min(ay, by), x1: Math.max(ax, bx), y1: Math.max(ay, by) }, pts: [ax, ay, bx, by], segs: [ax, ay, bx, by] });
+  assert.equal(taken(U, false, seg(2, 2, 28, 2)), true, 'along the foot of the U');
+  assert.equal(taken(U, false, seg(5, 15, 25, 15)), false, 'across the gap: both ends in, the middle out');
+  assert.equal(taken(U, true, seg(5, 15, 25, 15)), true, 'crossing it is enough for a crossing lasso');
+  assert.equal(taken(U, true, seg(12, 15, 18, 15)), false, 'wholly in the gap, inside the box of the lasso');
+  assert.equal(taken(U, true, seg(-10, 10, 40, 10)), true, 'through both arms with no end in');
+  // A surface's border: a small window inside it touches it; a window takes it only when all of it is in.
+  const S = { box: { x0: 0, y0: 0, x1: 100, y1: 100 }, loops: [[0, 0, 100, 0, 100, 100, 0, 100]] };
+  const at = (x0, y0, x1, y1) => boxRegion({ x0, y0, x1, y1 });
+  assert.equal(taken(at(40, 40, 41, 41), true, S), true);
+  assert.equal(taken(at(40, 40, 41, 41), false, S), false);
+  assert.equal(taken(at(-1, -1, 101, 101), false, S), true);
+  assert.equal(taken(at(140, 40, 141, 41), true, S), false);
+});
+
+test('ZOOM in real time: a drag up half the view doubles it, down halves it', () => {
+  assert.equal(dragZoom(300, 600), 2);
+  assert.equal(dragZoom(-300, 600), 0.5);
+  assert.equal(dragZoom(0, 600), 1);
 });
 
 test('speed colours run blue to red in buckets, and the display layers are named once', () => {
