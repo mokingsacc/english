@@ -105,7 +105,7 @@ body.play-open .stage.watch::before{content:"";position:fixed;inset:0;background
 .dark :is(.ga-who,[data-id=who],[data-on=who]){--a:#B75F47;--b:#783828}
 .dark :is(.ga-quiz,[data-id=quiz],[data-on=quiz]){--a:#4964A3;--b:#2A3D6D}
 .dark :is(.ga-town,[data-id=town],[data-on=town]){--a:#1E8792;--b:#10535E}
-.ga{display:grid;place-items:center;width:100%;height:100%;overflow:hidden}
+.ga{display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center;width:100%;height:100%;overflow:hidden}
 .ga img{width:86%;height:86%;object-fit:contain}
 .gm-pick,.gm-log{height:100%;overflow-y:auto;overscroll-behavior:contain;padding:4px 16px max(16px,env(safe-area-inset-bottom))}
 .gm-log{display:flex;flex-direction:column;gap:14px}
@@ -197,8 +197,8 @@ body.play-open .stage.watch::before{content:"";position:fixed;inset:0;background
 .gm-x1:empty{display:none}
 .gm-p strong{font:700 24px/28px var(--font-ui);font-variant-numeric:tabular-nums}
 .gm-board{flex:1 1 0;position:relative;container-type:size;min-width:0;min-height:0;display:grid;place-items:center}
-/* a tall phone: the two of you, the board and its words sit together in the middle of what is left */
-.gm-who{margin-top:auto}.gm-foot{margin-bottom:auto}
+/* a tall phone: the two of you stay at the top; the board and its words sit in the middle of what is left */
+.gm-who,.gm-foot{margin-bottom:auto}
 [data-game=four] .gm-board{max-height:98.600cqw}[data-game=chess] .gm-board{max-height:100cqw}
 .gm-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:46px}
 .gm-words{min-width:0;display:flex;flex-direction:column}
@@ -210,9 +210,12 @@ body.play-open .stage.watch::before{content:"";position:fixed;inset:0;background
 /* nothing to say yet: the card on the board says it */
 .gm-game:has(> .gm-board > .gm-cover:is([data-k=new],[data-k=load],[data-k=soon])) .gm-words{visibility:hidden}
 .gm-quiet.sure{color:var(--end)!important}
-.gm-cover{position:absolute;inset:-4px;z-index:6;display:grid;place-items:center;border-radius:24px;-webkit-backdrop-filter:blur(9px);backdrop-filter:blur(9px);animation:fade .2s}
+.gm-cover{position:absolute;inset:-4px;z-index:6;display:grid;place-items:center;border-radius:24px;animation:fade .2s}
+/* the board waits behind the card: soft and pale, its own edges fading, never a hard cut of blur */
+.gm-board > :not(.gm-cover){transition:opacity .25s,filter .25s}
+.gm-board:has(> .gm-cover) > :not(.gm-cover){opacity:.36;filter:blur(5px)}
 .gm-note{display:flex;flex-direction:column;align-items:center;gap:14px;width:min(330px,calc(100% - 20px));padding:20px;border-radius:28px;background:var(--surface);box-shadow:var(--e2),inset 0 0 0 1px var(--line);text-align:center}
-.gm-note p{color:var(--ink)}
+.gm-note p{color:var(--ink);text-wrap:balance}
 .gm-note-art{width:150px;height:132px;margin:-4px 0 -8px}
 .gm-note-art .ga{background:none!important}
 .gm-note-art img{width:100%;height:100%}
@@ -224,7 +227,7 @@ body.play-open .stage.watch::before{content:"";position:fixed;inset:0;background
 @container gm (min-aspect-ratio:11/10){
   .gm-game{display:grid;grid-template-columns:minmax(0,1fr) clamp(190px,29cqw,290px);grid-template-rows:auto minmax(0,1fr);column-gap:clamp(12px,2.4cqw,28px);padding:4px clamp(12px,2.4cqw,28px) max(14px,2cqw)}
   .gm-game .gm-board{grid-column:1;grid-row:1/-1;max-height:none}
-  .gm-who{margin-top:0}.gm-foot{margin-bottom:0}
+  .gm-who,.gm-foot{margin-bottom:0}
   .gm-who{grid-column:2;grid-row:1;grid-template-columns:1fr}
   .gm-foot{grid-column:2;grid-row:2;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:14px;padding:6px 0 0}
   .gm-words{padding:0 6px}.gm-words b{font:var(--title)}
@@ -377,7 +380,7 @@ body.play-open .stage.watch::before{content:"";position:fixed;inset:0;background
 .gm-w-side{--t2:calc(var(--t) * .44);display:flex;flex-direction:column;gap:6px;align-self:flex-end}
 .gm-w-side small{font:var(--caption);color:var(--ink-2);max-width:calc(var(--t2) * 5 + 12px);line-height:15px}
 .gm-w-side .gm-w-grid{--t:var(--t2);gap:3px}.gm-w-side .gm-w-row{grid-template-columns:repeat(5,var(--t2));gap:3px}
-[data-game=word] :is(.gm-who,.gm-foot){margin:0}[data-game=word] .gm-board{order:1}[data-game=word] .gm-tray{order:2}
+[data-game=word] :is(.gm-who,.gm-foot){margin:0}[data-game=word] .gm-board{order:1}[data-game=word] .gm-tray{order:2}[data-game=word]:has(> .gm-board > .gm-cover) .gm-foot{order:3}
 .gm-w-grid{outline:0}
 .gm-w-row.kept i{background:var(--fill);box-shadow:none}
 [data-game=word] .btn svg{margin-right:2px}

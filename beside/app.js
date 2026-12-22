@@ -168,12 +168,12 @@
     if (state !== 'join') joinStage(false);
     if (state === 'live' || state === 'watching') { ringBanner(''); layout(); wakeControls(); clockRun(true); }
     else { closeMore(); shareOpen(false); soundOpen(false); document.body.classList.remove('idle'); if (SHELL.includes(state)) callReset(); }
-    if (!isGuest) hostTitle();
+    docTitle();
   }
   function text(id, s) { const el = $(id); if (el) el.textContent = s; }
   // Calls are always dark: the sheets, banners and notes that open over a call take the call's dark set.
   function callDark(on) {
-    ['note', 'moreSheet', 'shareSheet', 'boardSheet', 'linkBanner', 'bNote'].forEach((id) => { const el = $(id); if (el) el.classList.toggle('dark', on); });
+    ['note', 'moreSheet', 'shareSheet', 'boardSheet', 'linkBanner'].forEach((id) => { const el = $(id); if (el) el.classList.toggle('dark', on); });
     const ck = document.querySelector('.sheet[data-state="check"]');
     if (ck) ck.classList.toggle('dark', on);
   }
@@ -188,7 +188,8 @@
   function boardMountNow() {
     window.BesideBoard.mount($('boardMount'), {
       room: boardRoom(), name: boardName(), them: isGuest ? theirName : '', role: isGuest ? 'guest' : 'host', go: (t) => setTab(t), onRender: boardRendered, onLock: lockSet, onDenied: lockDenied, key: () => LK.key, photoKey: () => LK.p,
-      targets: { countdown: $('bHomeCount'), plans: $('boardMount'), hearts: $('bHearts'), note: $('bNote'), shared: $('bShared') },
+      targets: { countdown: $('bHomeCount'), plans: $('boardMount'), hearts: $('bHearts'), shared: $('bShared') },
+      say: (words, act) => note(words, 'info', act ? [[act.label, act.fn]] : []),
     });
   }
   function boardPlace(state) {
@@ -231,10 +232,16 @@
         body.appendChild(el);
       });
       try { boardMountNow(); window.BesideBoard.refresh(); } catch (e) {}
+      if (sh.hidden) boardSheet.back = document.activeElement;
       sh.hidden = false;
-    } else {
+      sh.firstElementChild.tabIndex = -1;
+      sh.firstElementChild.focus({ preventScroll: true });
+    } else if (!sh.hidden) {
       sh.hidden = true;
       boardSheetBack();
+      const b = boardSheet.back;
+      boardSheet.back = null;
+      if (b && b.isConnected && b.focus && b.getClientRects().length) b.focus({ preventScroll: true });
     }
   }
   // Who is who: Mo's figure lives in London, Semal's in LA. The top of Home and the Ring button say their name.
@@ -324,6 +331,7 @@
     const b = $('talkBadge'), n = window.BesideUs.unread(), t = $('tb-talk');
     if (b) { b.hidden = !n; b.textContent = n > 99 ? '99+' : n; }
     if (t) t.setAttribute('aria-label', 'Messages' + (n ? ', ' + n + ' new' : ''));
+    docTitle();
     try { if (n) { if (navigator.setAppBadge) navigator.setAppBadge(n).catch(() => {}); } else if (navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {}); } catch (e) { /* no badge here */ }
   }
   // One quiet card over the message box: Lock Beside (the host, while the link alone still opens it), then notifications.
@@ -363,7 +371,7 @@
     const U = window.BesideUs, T = window.BesideTalk, B = window.BesideHome, root = $('talkRoot');
     if (!U || !T || !B || !root) { const u = $('tabHome'); if (u) u.append(lostPart()); return; }
     US.on = true;
-    const say = (m) => note(m, 'info'), busy = () => !SHELL.includes(app.state) || !!H.starting || !!G.joining;
+    const say = (m, act) => note(m, 'info', act ? [[act.label, act.fn]] : []), busy = () => !SHELL.includes(app.state) || !!H.starting || !!G.joining;
     T.mount(root, { them: themName, who: whoThem, place: theirRoom, busy, note: say, sealed: () => !!(LK.lock && LK.lock.on), heart: quickHeart, call: homeRing, card: talkCard, unwrap: B.unwrap, gift: B.wrap, draw: B.draw, frame: B.hang, hearts: () => (window.BesideBoard ? window.BesideBoard.hearts() : []) });
     B.boot($('tabHome'), {
       role: ringRole(), them: themName, note: say, ring: homeRing, heart: quickHeart, cal: () => calSheet(true), todo: () => todoSheet(true), count: () => boardSheet(true, 'count'), setup: () => setupSheet(true), hearts: () => setTab('hearts'), place: talkPlace, busy, ios: IS_IOS || NATIVE(),
@@ -408,6 +416,16 @@
       if (b && b.focus && b.getClientRects().length) b.focus({ preventScroll: true });
     }
   }
+  // While a window is open, Tab goes round inside it. (The house's own windows, in talk.js, do the same.)
+  addEventListener('keydown', (e) => {
+    if (e.key !== 'Tab' || document.querySelector('.us-sheet:not(.going)')) return;
+    const sh = [...document.querySelectorAll('.sheet:not([hidden])')].filter((s) => s.getClientRects().length).pop();
+    if (!sh) return;
+    const f = [...sh.querySelectorAll('button,input,textarea,select,a[href],summary,[tabindex="0"]')].filter((x) => !x.disabled && x.tabIndex >= 0 && x.getClientRects().length);
+    if (!f.length) return;
+    const at = document.activeElement, to = e.shiftKey ? f[f.length - 1] : f[0], end = e.shiftKey ? f[0] : f[f.length - 1];
+    if (at === end || !sh.contains(at) || (e.shiftKey && !f.includes(at))) { e.preventDefault(); to.focus(); }
+  });
   function homeSheetsClose() { Object.keys(HOME_SHEETS).forEach((k) => homeSheet(k, false)); }
   // whichever button opens Calls and setup on this screen size (Home's round one, or the sidebar's)
   const setupBtn = () => [...document.querySelectorAll('[data-setup-open]')].find((b) => b.getClientRects().length) || $('homeSetupBtn');
@@ -770,14 +788,18 @@
       b.onclick = () => { el.hidden = true; fn(); };
       el.appendChild(b);
     });
-    const x = document.createElement('button');
-    x.setAttribute('aria-label', 'Close');
-    x.innerHTML = window.BesideIcons ? window.BesideIcons.svg('x', 18) : '';
-    x.onclick = () => { el.hidden = true; };
-    el.appendChild(x);
+    const asks = kind === 'stay' || !!(acts && acts.length); // it waits to be read; anything else leaves by itself, or with a tap
+    if (asks || el.classList.contains('dark')) {
+      const x = document.createElement('button');
+      x.setAttribute('aria-label', 'Close');
+      x.innerHTML = window.BesideIcons ? window.BesideIcons.svg('x', 18) : '';
+      x.onclick = () => { el.hidden = true; };
+      el.appendChild(x);
+    }
+    el.onclick = asks ? null : () => { el.hidden = true; };
     el.dataset.kind = kind || 'info';
-    el.hidden = false;
-    if (kind !== 'stay') noteTimer = setTimeout(() => { el.hidden = true; }, 7000);
+    el.hidden = true; void el.offsetWidth; el.hidden = false; // a second one is seen to be new
+    if (kind !== 'stay') noteTimer = setTimeout(() => { el.hidden = true; }, asks ? 9000 : Math.min(8000, 2200 + 55 * msg.length));
   }
   // The call shows no speed number (Check my setup keeps the numbers). "Weak connection" shows only once the round
   // trip has been bad (200 ms or more) for a few seconds, and goes a few seconds after it is fine again.
@@ -2952,11 +2974,11 @@
     if (b) b.hidden = !okNow;
     if (!okNow && C.open) chatOpen(false);
   }
-  function unreadPrefix() { return C.unread ? '(' + C.unread + ') ' : ''; }
+  // The browser tab: how many messages wait, and in a call who it is with. The same words on both sides.
   function docTitle() {
-    if (!isGuest) { hostTitle(); return; }
-    const n = hostLabel();
-    document.title = unreadPrefix() + (n ? n + ' · Beside' : 'Beside');
+    const n = C.unread || (US.on && SHELL.includes(app.state) ? window.BesideUs.unread() : 0);
+    const now = inCallWithSomeone() ? '● ' + themName() : ringingNow() ? 'Ringing ' + themName() : app.state === 'live' ? 'Waiting' : '';
+    document.title = (n ? '(' + n + ') ' : '') + (now ? now + (amSharing() ? ', sharing' : '') + ' · ' : '') + 'Beside';
   }
   function badge() {
     const b = $('chatBadge');
@@ -3305,7 +3327,12 @@
     navigator.serviceWorker.getRegistration().then((r) => (r ? r.getNotifications({ tag: 'beside-ring' }) : [])).then((ns) => ns.forEach((n) => n.close())).catch(() => {});
   }
   // A message's notification opens Messages; one about the house opens the house.
-  function goTo(where) { if (SHELL.includes(app.state)) { homeSheetsClose(); setTab(where === 'chat' && !(WIDE.matches && app.tab === 'home') ? 'talk' : 'home', true); } }
+  function goTo(where) {
+    if (!SHELL.includes(app.state)) return;
+    homeSheetsClose(); boardSheet(false); closeMore(); if (window.BesideBoard) window.BesideBoard.closeSheet();
+    if (US.on) { window.BesideTalk.ui.closeSheet(); window.BesideGames.close(); if (window.BesideHome.playing()) window.BesideHome.leave(true); }
+    setTab(where === 'chat' && !(WIDE.matches && app.tab === 'home') ? 'talk' : 'home', true);
+  }
   function ringAnswer() {
     let q;
     try { q = new URLSearchParams(location.search); } catch (e) { return; }
@@ -4684,12 +4711,6 @@
       el.append(dim, (last ? last + '/' : ''), em);
     });
   }
-  function hostTitle() {
-    if (app.state !== 'live') { document.title = unreadPrefix() + 'Beside'; return; }
-    const n = watchers().length;
-    document.title = unreadPrefix() + '● ' + (n ? n + ' in call' : 'Waiting') + (amSharing() ? ' · sharing' : '') + ' · Beside';
-  }
-
   async function getDisplay(withAudio) {
     const v = { frameRate: { ideal: 30, max: 60 }, width: { max: 1920 }, height: { max: 1080 } };
     // Safari and Firefox: a plain request, made straight inside the click as Safari requires.
@@ -7020,6 +7041,7 @@
       // Phones: keep the chat's typing line above the on-screen keyboard.
       const kb = () => {
         const vv = window.visualViewport;
+        if (vv.scale > 1.01) return; // pinched bigger: that is no keyboard
         const el = document.documentElement, up = Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop));
         el.style.setProperty('--kb', up + 'px');
         el.style.setProperty('--vt', Math.max(0, Math.round(vv.offsetTop)) + 'px'); // how far the page slid up under it
@@ -7064,6 +7086,7 @@
       if (st && !st.hidden) stepsClose();
       else if (vw && !vw.hidden) vw.hidden = true;
       else if (sheet && !sheet.hidden) closeSheet();
+      else if (document.querySelector('.bb-psheet:not([hidden])')) window.BesideBoard.closeSheet();
       else if (HS.setup || HS.cal || HS.todo) homeSheetsClose();
       else if ($('boardSheet') && !$('boardSheet').hidden) { e.stopPropagation(); boardSheet(false); }
       else if (sp && !sp.hidden) soundOpen(false);
@@ -7137,7 +7160,6 @@
       if (n) {
         text('tapToHearText', 'Tap to hear ' + n);
         text('camName', n);
-        document.title = n + ' · Beside';
       }
       show('join');
       if (joinFirst()) joinStage(true);

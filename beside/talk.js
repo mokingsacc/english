@@ -74,14 +74,26 @@
   U.preps.p = async (m, x) => { const p = await upPhotos(x); return { m: { ...m, p }, b: p.map((q) => q.id) }; }; // photos, with their words or in a present
   U.preps.v = async (m, x) => { const b = await U.put(x); return { m: { ...m, b }, b: [b.id] }; };
   const upPhotos = async (files) => { const p = []; for (const f of files) { const s = await shrink(f), r = await U.put(s.bytes); p.push({ ...r, w: s.w, h: s.h, th: s.th }); } return p; };
-  function photo(p, alt, cls) { const i = h('img', { class: cls || '', alt: alt || 'Photo', width: p.w, height: p.h, draggable: 'false', style: p.th ? 'background:url(' + p.th + ') center/cover' : '' }); U.url(p).then((u) => { i.src = u; }).catch(() => i.classList.add('gone')); return i; }
-  const pickPhotos = (many) => new Promise((ok) => { const i = h('input', { type: 'file', accept: 'image/*', multiple: many }); i.style.display = 'none'; document.body.append(i); i.onchange = () => { ok([...i.files].filter((f) => /^image\//.test(f.type) || /\.(heic|heif)$/i.test(f.name)).slice(0, 6)); i.remove(); }; i.click(); });
+  const CLEAR = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', wants = new Set(); let wantT = 0;
+  function photo(p, alt, cls) {
+    const i = h('img', { class: ((cls || '') + ' soft').trim(), alt: alt || 'Photo', width: p.w, height: p.h, draggable: 'false', src: p.th || CLEAR });
+    const load = () => U.url(p).then(async (u) => { const q = new Image(); q.src = u; try { await q.decode(); } catch (e) { /* shown as it comes */ } i.src = u; i.classList.remove('soft'); }).catch(() => { wants.add(load); clearTimeout(wantT); wantT = setTimeout(again, 20000); });
+    load(); return i;
+  }
+  // Any other picture that can't be fetched leaves its place empty, never a broken one, and is asked for again.
+  const broken = new Set(); addEventListener('error', (e) => { const i = e.target; if (i && i.tagName === 'IMG' && !i.classList.contains('soft')) { i.classList.add('noimg'); broken.add(i); } }, true);
+  addEventListener('load', (e) => { const i = e.target; if (i && i.tagName === 'IMG' && broken.delete(i)) i.classList.remove('noimg'); }, true);
+  const again = () => { clearTimeout(wantT); for (const i of broken) if (i.isConnected) i.src = i.src; else broken.delete(i); // eslint-disable-line no-self-assign
+    const l = [...wants]; wants.clear(); l.forEach((f) => f()); };
+  const isPic = (f) => /^image\//.test(f.type) || /\.(heic|heif)$/i.test(f.name);
+  const pickPhotos = (many) => new Promise((ok) => { const i = h('input', { type: 'file', accept: 'image/*', multiple: many }); i.style.display = 'none'; document.body.append(i); i.onchange = () => { ok([...i.files].filter(isPic)); i.remove(); }; i.click(); });
 
   // ---------- the thread ----------
   let O = null, R = null, re = null, editing = null, typingT = 0, typedAt = 0, theyType = '', theyT = 0, stuck = true, nodes = new Map(), shown = false, files = [];
   const mineRole = () => U.role, first = () => O.them();
   const YT = /(?:youtube\.com\/(?:watch\?(?:[^#\s]*&)?v=|shorts\/|live\/)|youtu\.be\/)([\w-]{11})/, URLS = /\bhttps?:\/\/[^\s<>"']+[^\s<>"'.,;:!?)\]]/g;
-  function wordsEl(x) { const out = []; let at = 0; for (const m of x.matchAll(URLS)) { out.push(x.slice(at, m.index), h('a', { href: m[0], target: '_blank', rel: 'noopener noreferrer' }, m[0].replace(/^https?:\/\/(www\.)?/, '').slice(0, 60))); at = m.index + m[0].length; } out.push(x.slice(at)); return out.filter((q) => q !== ''); }
+  const neat = (u) => { const s = u.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, ''); return s.length > 48 ? s.slice(0, 46) + '…' : s; };
+  function wordsEl(x) { const out = []; let at = 0; for (const m of x.matchAll(URLS)) { out.push(x.slice(at, m.index), h('a', { href: m[0], target: '_blank', rel: 'noopener noreferrer' }, neat(m[0]))); at = m.index + m[0].length; } out.push(x.slice(at)); return out.filter((q) => q !== ''); }
   const onlyEmoji = (x) => { try { return x.length < 24 && /^(?:\p{Extended_Pictographic}(?:\uFE0F|\u200D|\p{Emoji_Modifier}|\p{Extended_Pictographic})*\s*){1,3}$/u.test(x); } catch (e) { return false; } };
   const gist = (r) => { const m = r && r.m; if (!m) return r && r.del ? 'Deleted' : 'A message'; return m.t === 't' ? m.x : m.t === 'p' ? m.x || (m.p && m.p.length > 1 ? m.p.length + ' photos' : 'Photo') : m.t === 'v' ? 'Voice note' : m.t === 'g' ? 'A present' : m.t === 'q' ? m.q : m.t === 'h' ? (m.k === 'kiss' ? 'Left a kiss' : 'Left a hug') : m.t === 'heart' ? m.x || 'A heart' : m.t === 'c' ? 'Call' : 'A message'; };
   const long = (s) => (s < 60 ? s + ' seconds' : s < 3600 ? Math.round(s / 60) + (Math.round(s / 60) === 1 ? ' minute' : ' minutes') : Math.floor(s / 3600) + (Math.floor(s / 3600) === 1 ? ' hour ' : ' hours ') + Math.round((s % 3600) / 60) + ' minutes');
@@ -89,12 +101,12 @@
 
   const sounds = new Map(); // a voice note goes on playing when its row is drawn again
   function voice(m) {
-    let a = sounds.get(m.b && m.b.id) || null; const bars = (m.w && m.w.length ? m.w : Array(36).fill(.4)).map((v) => h('i', { style: '--v:' + Math.max(.12, v).toFixed(2) })), t = h('small', {}, secs(m.s || 0)), wave = h('span', { class: 'tk-wave', 'aria-hidden': 'true' }, bars);
+    let a = sounds.get(m.b && m.b.id) || null; const w0 = m.w && m.w.length ? m.w : [.4], bars = Array.from({ length: 28 }, (_, i) => Math.max(...w0.slice(Math.floor(i * w0.length / 28), Math.max(Math.floor(i * w0.length / 28) + 1, Math.ceil((i + 1) * w0.length / 28))))).map((v) => h('i', { style: '--v:' + Math.max(.12, v).toFixed(2) })), t = h('small', {}, secs(m.s || 0)), wave = h('span', { class: 'tk-wave', 'aria-hidden': 'true' }, bars);
     const b = h('button', { type: 'button', class: 'tk-play', 'aria-label': 'Play voice note, ' + secs(m.s || 0) }, ico('play', 20)), face = (n, l) => { b.replaceChildren(ico(n, 20)); b.setAttribute('aria-label', l); };
     const draw = () => { const k = a && m.s ? a.currentTime / (isFinite(a.duration) && a.duration ? a.duration : m.s) : 0; bars.forEach((e, i) => e.classList.toggle('on', i / bars.length < k)); t.textContent = secs(a && a.currentTime ? a.currentTime : m.s || 0); };
     b.onclick = async () => {
       if (a && !a.paused) return a.pause();
-      if (!a) { b.disabled = true; try { const u = await U.url(m.b, m.y || 'audio/mp4'); a = new Audio(u); sounds.set(m.b.id, a); wire(); } catch (e) { b.disabled = false; O.note('That voice note couldn’t be opened. Try again.'); return; } b.disabled = false; }
+      if (!a) { b.disabled = true; try { const u = await U.url(m.b, m.y || 'audio/mp4'); a = new Audio(u); sounds.set(m.b.id, a); wire(); } catch (e) { b.disabled = false; O.note(U.cut ? 'No connection. Try again when you’re back online.' : 'That voice note couldn’t be opened. Try again.'); return; } b.disabled = false; }
       a.play().catch(() => O.note('This browser can’t play that voice note.'));
     };
     function wire() { a.ontimeupdate = draw; a.onpause = () => face('play', 'Play voice note'); a.onended = () => { a.currentTime = 0; draw(); face('play', 'Play voice note'); }; a.onplay = () => { face('pause', 'Pause voice note'); document.querySelectorAll('.tk-play').forEach((q) => { if (q !== b && q.stop) q.stop(); }); }; b.stop = () => a.pause(); draw(); if (!a.paused) face('pause', 'Pause voice note'); }
@@ -187,7 +199,7 @@
   function menu(row, r) {
     unpop(); const mine = r.role === U.role, m = r.m || {}, act = (icon, label, fn, cls) => h('button', { type: 'button', class: cls || '', onclick: () => { unpop(); fn(); } }, h('span', {}, label), ico(icon, 20));
     const box = h('div', { class: 'tk-menu', role: 'dialog', 'aria-label': 'Message' }, !r.heart && !r.shut && h('div', { class: 'tk-rxs' }, RX.map((e) => h('button', { type: 'button', 'aria-label': 'React ' + e, 'aria-pressed': String((r.rx || {})[U.role] === e), onclick: () => { unpop(); react(r, (r.rx || {})[U.role] === e ? '' : e); } }, e))),
-      h('div', { class: 'tk-acts' }, !r.heart && !r.shut && act('reply', 'Reply', () => replyTo(r)), m.x && act('copy', 'Copy', () => navigator.clipboard && navigator.clipboard.writeText(m.x).then(() => O.note('Copied'))), mine && m.t === 't' && act('draw', 'Edit', () => editIt(r)), m.p && m.p.length ? act('photo', 'Put it in a frame', () => O.frame(m.p[0])) : null, mine && !r.heart && act('bin', 'Delete for both', () => U.del(r.id).catch((x) => O.note(x.message)), 'bad'), h('small', {}, dayWords(r.at) + ', ' + clock(r.at) + ' for you, ' + clock(r.at, Z[O.who()]) + ' for ' + first() + (r.plain ? '. Sent before the lock was on.' : ''))));
+      h('div', { class: 'tk-acts' }, !r.heart && !r.shut && act('reply', 'Reply', () => replyTo(r)), m.x && act('copy', 'Copy', () => navigator.clipboard && navigator.clipboard.writeText(m.x).then(() => O.note('Copied'))), mine && m.t === 't' && act('draw', 'Edit', () => editIt(r)), m.p && m.p.length ? act('photo', 'Put it in a frame', () => O.frame(m.p[0])) : null, mine && !r.heart && h('button', { type: 'button', class: 'bad', onclick: (e) => { const b = e.currentTarget; if (b.dataset.sure) { unpop(); U.del(r.id).catch((x) => O.note(x.message)); } else { b.dataset.sure = '1'; b.firstChild.textContent = 'Tap again to delete it'; } } }, h('span', {}, 'Delete for both'), ico('bin', 20)), h('small', {}, dayWords(r.at) + ', ' + clock(r.at) + ' for you, ' + clock(r.at, Z[O.who()]) + ' for ' + first() + (r.plain ? '. Sent before the lock was on.' : ''))));
     pop = h('div', { class: 'tk-pop', onpointerdown: () => { popDown = true; }, onclick: (e) => { if (e.target === pop && popDown) unpop(); } }, box); popDown = false; R.root.append(pop); row.classList.add('held');
     const a = row.querySelector('.tk-in').getBoundingClientRect(), z = R.root.getBoundingClientRect(), W = box.offsetWidth, H = box.offsetHeight, end = R.foot.getBoundingClientRect().bottom - (parseFloat(getComputedStyle(R.foot).paddingBottom) || 0), y = a.bottom + 8 + H < end ? a.bottom + 8 - z.top : Math.max(8, a.top - z.top - H - 8);
     box.style.top = y + 'px'; box.style.left = Math.max(10, Math.min(z.width - W - 10, mine ? a.right - z.left - W : a.left - z.left)) + 'px'; const f = box.querySelector('button'); if (f) f.focus({ preventScroll: true });
@@ -196,22 +208,31 @@
 
   // ---------- writing ----------
   function replyTo(r) { editing = null; re = { id: r.id, role: r.role, x: gist(r).slice(0, 120) }; reUi(); R.input.focus(); }
+  // Words not sent yet stay on this device, through a reload and through an edit of another message.
+  const DRAFT = 'beside.draft.talk', kept = () => { try { return localStorage.getItem(DRAFT) || ''; } catch (e) { return ''; } }, keepW = (v) => { try { if (v) localStorage.setItem(DRAFT, v); else localStorage.removeItem(DRAFT); } catch (e) { /* private mode */ } };
   function editIt(r) { re = null; editing = r; R.input.value = r.m.x; grow(); reUi(); R.input.focus(); }
-  function reUi() { R.re.hidden = !re && !editing; if (editing) R.re.replaceChildren(ico('draw', 18), h('span', {}, h('b', {}, 'Editing'), h('i', {}, editing.m.x)), x()); else if (re) R.re.replaceChildren(ico('reply', 18), h('span', {}, h('b', {}, re.role === U.role ? 'You' : first()), h('i', {}, re.x)), x()); function x() { return btn('tk-x0', 'x', 'Cancel', () => { if (editing) { R.input.value = ''; grow(); } re = editing = null; reUi(); }); } }
+  function reUi() { R.re.hidden = !re && !editing; if (editing) R.re.replaceChildren(ico('draw', 18), h('span', {}, h('b', {}, 'Editing'), h('i', {}, editing.m.x)), x()); else if (re) R.re.replaceChildren(ico('reply', 18), h('span', {}, h('b', {}, re.role === U.role ? 'You' : first()), h('i', {}, re.x)), x()); function x() { return btn('tk-x0', 'x', 'Cancel', () => { if (editing) { R.input.value = kept(); grow(); } re = editing = null; reUi(); }); } }
   function filesUi() { R.files.hidden = !files.length; R.files.replaceChildren(...files.map((f, i) => h('span', {}, h('img', { src: (f.url = f.url || URL.createObjectURL(f)), alt: 'Photo to send' }), h('button', { type: 'button', 'aria-label': 'Take this photo out', onclick: () => { files.splice(i, 1); filesUi(); sendUi(); } }, ico('x', 14))))); }
   const sendUi = () => { const any = !!R.input.value.trim() || files.length > 0; R.send.hidden = !any; R.mic.hidden = any || !canRecord(); };
   function grow() { const i = R.input; i.style.height = 'auto'; i.style.height = Math.min(140, i.scrollHeight) + 'px'; sendUi(); }
-  function typed() { grow(); const now = Date.now(); if (now - typedAt > 3000 && R.input.value) { typedAt = now; U.typing(true); } clearTimeout(typingT); typingT = setTimeout(() => { typedAt = 0; U.typing(false); }, 4000); }
+  function typed() { grow(); if (!editing) keepW(R.input.value); const now = Date.now(); if (now - typedAt > 3000 && R.input.value) { typedAt = now; U.typing(true); } clearTimeout(typingT); typingT = setTimeout(() => { typedAt = 0; U.typing(false); }, 4000); }
   // One line of words, from here or from the house.
   function sendWords(x, o) { x = String(x || '').trim().slice(0, 4000); if (!x) return false; if (!U.role) { O.note('Open your Beside link on this device first.'); return false; } stuck = true; U.send({ t: 't', x, ...((o && o.re) ? { re: o.re } : {}) }); return true; }
   function sendPhotos(list, x, r) { stuck = true; const m = { t: 'p', x: x || undefined, ...(r ? { re: r } : {}) }; U.send(m, { files: list, tell: list.length > 1 ? 'Sent you ' + list.length + ' photos' : 'Sent you a photo', keep: { k: 'p', x: [...list] }, prep: () => U.preps.p(m, list) }); }
   function submit(e) {
     if (e) e.preventDefault(); const x = R.input.value.trim(); clearTimeout(typingT); typedAt = 0; U.typing(false);
-    if (editing) { const r = editing; editing = null; if (x && x !== r.m.x) U.edit(r.id, { ...r.m, x: x.slice(0, 4000) }).catch((q) => { O.note(q.message); if (!R.input.value && !editing) { editIt(r); R.input.value = x; grow(); } }); }
+    const was = editing; if (editing) { const r = editing; editing = null; if (x && x !== r.m.x) U.edit(r.id, { ...r.m, x: x.slice(0, 4000) }).catch((q) => { O.note(q.message); if (!R.input.value && !editing) { editIt(r); R.input.value = x; grow(); } }); }
     else if (files.length) { sendPhotos(files, x.slice(0, 4000), re); files = []; filesUi(); } else if (!sendWords(x, { re })) return;
-    R.input.value = ''; re = null; reUi(); grow(); stuck = true; draw(); R.input.focus();
+    if (!was) keepW(''); R.input.value = was ? kept() : ''; re = null; reUi(); grow(); stuck = true; draw(); R.input.focus();
   }
-  const addFiles = (l) => { files = files.concat([...l].filter((f) => /^image\//.test(f.type))).slice(0, 6); filesUi(); sendUi(); if (files.length) R.input.focus(); };
+  // Six at a time, and only ones this device can open: anything left out is said now, not when it is sent.
+  const opens = (f) => new Promise((ok) => { const i = new Image(); f.url = f.url || URL.createObjectURL(f); i.onload = () => ok(true); i.onerror = () => ok(false); i.src = f.url; });
+  async function addFiles(l) {
+    const all = [...l], pics = all.filter(isPic), fine = []; let bad = 0; if (all.length && !pics.length) return O.note('Only photos can go here.');
+    for (const f of pics) { if (files.length + fine.length >= 6) break; if (await opens(f)) fine.push(f); else bad++; }
+    const left = pics.length - fine.length - bad; files = files.concat(fine).slice(0, 6); filesUi(); sendUi(); if (files.length) R.input.focus();
+    if (bad) O.note(bad === 1 ? 'One photo couldn’t be opened here, so it was left out.' : bad + ' photos couldn’t be opened here, so they were left out.'); else if (left > 0) O.note('Six photos at a time. Send these, then the rest.');
+  }
 
   // ---------- voice notes ----------
   const canRecord = () => !!(window.MediaRecorder && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
@@ -245,7 +266,7 @@
     const pick = h('input', { type: 'datetime-local', 'aria-label': 'Or pick a time, on your clock' }), bs = opts.map(([l, t]) => h('button', { type: 'button', class: 'ush-chip', 'aria-pressed': String(t === when), onclick: (e) => { when = t; pick.value = ''; bs.forEach((b) => b.setAttribute('aria-pressed', String(b === e.currentTarget))); tell(); } }, l));
     const tell = () => { say.textContent = dayWords2(when) + ', ' + clock(when, z) + ' for ' + first() + ' and ' + clock(when) + ' for you'; }; tell();
     pick.onchange = () => { const t = new Date(pick.value).getTime(); if (t > Date.now()) { when = t; bs.forEach((b) => b.setAttribute('aria-pressed', 'false')); tell(); } };
-    const go = h('button', { type: 'button', class: 'btn primary wide', onclick: async () => { const v = x.value.trim(); if (!v) return x.focus(); go.disabled = true; try { await U.sendLater({ t: 't', x: v }, when); R.input.value = ''; grow(); closeSheet(); O.note('It will go by itself.'); } catch (e) { go.disabled = false; O.note(e.message); } } }, 'Leave it to go then');
+    const go = h('button', { type: 'button', class: 'btn primary wide', onclick: async () => { const v = x.value.trim(); if (!v) return x.focus(); go.disabled = true; try { await U.sendLater({ t: 't', x: v }, when); if (!editing) { R.input.value = ''; keepW(''); } grow(); closeSheet(); O.note('It will go by itself.'); } catch (e) { go.disabled = false; O.note(e.message); } } }, 'Leave it to go then');
     sheet('Send it later', [x, h('div', { class: 'ush-chips' }, bs), h('label', { class: 'ush-pick' }, h('span', {}, 'Or pick a time'), pick), say, go]);
   }
   function viewer(ps, i) {
@@ -264,10 +285,11 @@
   // ---------- the top ----------
   function status() {
     const them = U.role === 'host' ? 'guest' : 'host', p = O.place(), there = p ? p.clock + ' there' : '';
+    if (U.cut) return 'No connection';
     if (theyType) return theyType === 'voice' ? 'Recording a voice note' : 'Typing';
     if (U.here[them]) return 'Here now' + (there ? ', ' + there : ''); const l = U.last[them]; return (l ? 'Last here ' + ago(l) : p && p.late ? 'Asleep' : 'Not here yet') + (there ? ', ' + there : '');
   }
-  function head() { if (!R) return; R.name.textContent = first(); const s = status(); if (R.sub.textContent !== s) R.sub.textContent = s; R.root.classList.toggle('there', !!U.here[U.role === 'host' ? 'guest' : 'host']); R.lock.lastChild.textContent = U.locked ? (O.sealed() ? 'Only the two of you can read this.' : 'Only the two of you can read this. Lock Beside in setup too, and only your own devices get in.') : 'These lock themselves once ' + first() + ' has opened the new Beside too.'; }
+  function head() { if (!R) return; R.name.textContent = first(); const s = status(); if (R.sub.textContent !== s) R.sub.textContent = s; R.root.classList.toggle('there', !U.cut && !!U.here[U.role === 'host' ? 'guest' : 'host']); R.lock.lastChild.textContent = U.locked ? (O.sealed() ? 'Only the two of you can read this.' : 'Only the two of you can read this. Lock Beside in setup too, and only your own devices get in.') : 'These lock themselves once ' + first() + ' has opened the new Beside too.'; }
   function cards() { if (!R) return; const c = O.card(); R.card.hidden = !c; if (c) R.card.replaceChildren(pic(c.pic, 40), h('span', {}, h('b', {}, c.title), h('small', {}, c.words)), h('button', { type: 'button', class: 'btn sm', onclick: c.go }, c.label), btn('tk-x0', 'x', 'Not now', () => { c.no(); cards(); })); }
 
   function mount(root, o) {
@@ -284,13 +306,13 @@
     let mT = 0; R.list.addEventListener('scroll', () => { const L = R.list, d = L.scrollHeight - L.scrollTop - L.clientHeight; stuck = d < 60; if (stuck) R.down.hidden = true; else if (d > 500) R.down.hidden = false; if (L.scrollTop < 240 && U.older && !mT) mT = setTimeout(() => { mT = 0; older(); }, 60); }, { passive: true });
     if (window.ResizeObserver) new ResizeObserver(() => { if (stuck && shown) bottom(); }).observe(R.list);
     R.list.addEventListener('load', () => { if (stuck) bottom(); }, true); // a photo arrived and took its room
-    sendUi();
+    input.value = kept(); sendUi();
   }
   const older = () => { R.grew = !stuck; return U.more().then(() => draw()).catch(() => {}); };
-  U.on('rows', (ids, fresh) => { if (shown && fresh.some((r) => r.role !== U.role)) R && R.root.dispatchEvent(new CustomEvent('fresh')); if (fresh.some((r) => r.role !== U.role)) { theyType = ''; } draw(); }).on('state', draw).on('loaded', draw).on('locked', draw).on('later', draw).on('who', () => head()).on('hi', () => setTimeout(read, 300)).on('typing', (role, on, k) => { if (role === U.role) return; theyType = on ? k || 'text' : ''; clearTimeout(theyT); if (on) theyT = setTimeout(() => { theyType = ''; draw(); }, 6000); draw(); });
+  U.on('rows', (ids, fresh) => { if (shown && fresh.some((r) => r.role !== U.role)) R && R.root.dispatchEvent(new CustomEvent('fresh')); if (fresh.some((r) => r.role !== U.role)) { theyType = ''; } draw(); }).on('state', draw).on('loaded', draw).on('locked', draw).on('later', draw).on('live', () => { if (U.live) again(); }).on('who', () => head()).on('hi', () => setTimeout(read, 300)).on('typing', (role, on, k) => { if (role === U.role) return; theyType = on ? k || 'text' : ''; clearTimeout(theyT); if (on) theyT = setTimeout(() => { theyType = ''; draw(); }, 6000); draw(); });
   setInterval(() => { if (shown) head(); }, 20000);
   // Shown or not: read only counts while it is really on the screen.
-  function show(v) { if (!R || shown === v) return; shown = v; if (v) { R.newN = U.unread() ? U.seen[U.role] || 0 : 0; stuck = true; R.live = false; render(); cards(); requestAnimationFrame(() => { if (!R) return; bottom(); R.live = true; read(); }); } else { unpop(); R.newN = 0; if (O.busy()) { if (rec) rec.stop(false); sounds.forEach((a) => a.pause()); } } }
+  function show(v) { if (!R || shown === v) return; shown = v; if (v) { R.newN = U.unread() ? U.seen[U.role] || 0 : 0; stuck = true; R.live = false; render(); cards(); grow(); requestAnimationFrame(() => { if (!R) return; bottom(); R.live = true; read(); }); } else { unpop(); R.newN = 0; if (O.busy()) { if (rec) rec.stop(false); sounds.forEach((a) => a.pause()); } } }
   const read = () => { if (shown && document.visibilityState === 'visible' && document.hasFocus() !== false && !O.busy()) U.markSeen(); };
   U.on('rows', () => setTimeout(read, 400)); addEventListener('focus', () => setTimeout(read, 300)); document.addEventListener('visibilitychange', () => setTimeout(read, 300));
 

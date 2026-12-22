@@ -219,6 +219,7 @@
       S.fails = 0;
       S.loaded = true;
       if (accept(b) || S.offline) { S.offline = false; render(); }
+      if (S.pending.length) pump();
     } catch (e) {
       if (me !== S) return;
       S.fails++;
@@ -238,35 +239,54 @@
   }
   function onVisible() { if (S && document.visibilityState === 'visible') { poll(); schedule(); } }
 
-  // One change: shown at once, sent in order, and taken back with a plain note if it can't be saved.
-  // If the line drops or the server stumbles it is sent once more by itself: the change's own id (or its plain
-  // yes or no) makes a repeat harmless, so a heart sent on a patchy signal is neither lost nor saved twice.
+  // One change: shown at once and sent in order. With no connection it stays on this device and goes by itself later,
+  // even if Beside was closed in between; only a plain no from the server takes it back. The change's own id (or its
+  // plain yes or no) makes a repeat harmless, so nothing written on a patchy signal is lost or saved twice.
+  const outAt = (room) => 'bboard.out.' + room;
+  const keepOut = () => store.set(outAt(S.room), S.pending.length ? S.pending : null);
   function send(o, what) {
     o.by = S.name;
     S.pending.push(o);
+    S.words.set(o, what);
+    keepOut();
     render();
+    pump();
+  }
+  async function pump() {
     const me = S;
-    S.chain = S.chain.then(async () => {
-      let msg = '';
-      for (let tries = 0; tries < 2 && me === S; tries++) {
-        if (tries) await new Promise((r) => setTimeout(r, 1500));
-        try {
-          const r = await api('', { method: 'POST', headers: { 'content-type': 'text/plain;charset=UTF-8' }, body: JSON.stringify(o) }, 30000);
-          if (r.ok) { accept(await r.json()); msg = ''; break; }
-          msg = r.status === 400 || r.status === 403 ? (await r.text()).slice(0, 200) : 'The board isn’t answering. Please try again.';
-          if (r.status < 500) break; // the server said no: asking again won't change that
-        } catch (e) {
-          msg = 'The connection dropped. Please try again.';
-        }
+    if (!me || me.pumping || !me.pending.length) return;
+    me.pumping = true;
+    clearTimeout(me.pumpT);
+    for (let miss = 0; me === S && me.pending.length;) {
+      const o = me.pending[0];
+      let no = '', down = false;
+      try {
+        const r = await api('', { method: 'POST', headers: { 'content-type': 'text/plain;charset=UTF-8' }, body: JSON.stringify(o) }, 30000);
+        if (r.ok) { const b = await r.json(); if (me === S) accept(b); }
+        else if (r.status < 500 && r.status !== 429) no = (await r.text()).slice(0, 200) || 'Please try again.';
+        else if (++me.bad > 5) no = 'Beside isn’t answering. Please try again.'; // it answers, but never takes this one
+        else down = true;
+      } catch (e) { down = true; }
+      if (me !== S) break;
+      if (down && !miss++) { await new Promise((r) => setTimeout(r, 1500)); continue; }
+      if (down) {
+        if (!me.stuck) { me.stuck = true; note('No connection. It’s kept here and goes by itself when you’re back online.'); }
+        me.pumpT = setTimeout(pump, 8000);
+        break;
       }
-      if (me !== S) return;
-      S.pending = S.pending.filter((p) => p !== o);
-      if (msg) note('Couldn’t save ' + what + '. ' + msg);
+      miss = me.bad = 0;
+      me.stuck = false;
+      me.pending.shift();
+      keepOut();
+      if (no) note('Couldn’t save ' + (me.words.get(o) || 'that') + '. ' + no);
       render();
-    });
+    }
+    me.pumping = false;
+    if (me === S) render();
   }
 
   function note(text, action) {
+    if (S.opts.say) { S.opts.say(text, action); return; } // the page says it, in its own place
     const n = S.ui.note;
     n.replaceChildren(...[h('span', { text }), action ? h('button', { type: 'button', class: 'bb-note-act', onclick: () => { action.fn(); n.hidden = true; } }, action.label) : null,
       h('button', { type: 'button', class: 'bb-note-x', 'aria-label': 'Close', html: I.x, onclick: () => { n.hidden = true; } })].filter(Boolean));
@@ -344,7 +364,7 @@
       const w = read();
       const them = themName();
       if (!w) return '';
-      if (w.allDay) return 'No time means all day, on the same date for both of you.';
+      if (w.allDay) return 'No time means all day, for both of you.';
       const [mz, tz] = zones();
       const [a, b, an, bn] = zone === tz ? [tz, mz, 'for ' + them, 'for you'] : [mz, tz, 'for you', 'for ' + them];
       const pb = parts(w.at, b);
@@ -599,6 +619,7 @@
   const whoSent = (t) => (t.role === 'host' ? 'mo' : t.role === 'guest' ? 'semal' : whoOf(t.from));
   const mine = (t) => (t.role && S.role ? t.role === S.role : isMe(t.from));
   const placeholderName = (n) => !n || /^(host|guest|someone)$/i.test(n.trim());
+  const nameOf = (n) => (placeholderName(n) ? theirName(S.lastView) || 'them' : n); // never "Host" or "Guest" on the page
   // Their name: from the app, else the latest name on the board that isn't mine, else the figure's own name.
   function theirName(b) {
     if (S.them) return S.them;
@@ -910,17 +931,17 @@
         const who = whoSent(top), f = FIG();
         ui.thTop.append(h('div', { class: 'bb-latest bb-card' + (fresh ? ' bb-pulse' : '') },
           h('p', { class: 'bb-latest-who' }, h('span', { class: 'bb-head-fig bb-fig-' + who, html: f ? f.figure(who, { pose: 'head', label: '' }) : I.heart }),
-            h('span', { text: 'From ' + top.from + ', ' + ago(top.at) })),
-          h('p', { class: top.note ? 'bb-latest-note' : 'bb-latest-plain', text: top.note || top.from + ' is thinking of you' }),
-          top.photo ? h('button', { type: 'button', class: 'bb-th-photo', 'aria-label': 'Open photo', onclick: () => showPhoto(photoUrl(top)) }, h('img', { src: photoUrl(top), alt: 'Photo from ' + top.from, loading: 'lazy' })) : null));
-        sec.sum.textContent = top.from + ' · ' + ago(top.at);
+            h('span', { text: 'From ' + nameOf(top.from) + ', ' + ago(top.at) })),
+          h('p', { class: top.note ? 'bb-latest-note' : 'bb-latest-plain', text: top.note || nameOf(top.from) + ' is thinking of you' }),
+          top.photo ? h('button', { type: 'button', class: 'bb-th-photo', 'aria-label': 'Open photo', onclick: () => showPhoto(photoUrl(top)) }, h('img', { src: photoUrl(top), alt: 'Photo from ' + nameOf(top.from), loading: 'lazy' })) : null));
+        sec.sum.textContent = nameOf(top.from) + ' · ' + ago(top.at);
       } else if (top) {
         const fresh = S.seenThink && S.seenThink !== top.id;
         ui.thTop.append(h('div', { class: 'bb-th-card' + (fresh ? ' bb-pulse' : '') },
-          h('p', { class: 'bb-th-line' }, h('span', { html: I.heart, class: 'bb-th-heart' }), h('span', {}, h('b', { text: top.from }), ' is thinking of you'), h('span', { class: 'bb-ago', text: (S.split ? '' : ' · ') + ago(top.at) })),
+          h('p', { class: 'bb-th-line' }, h('span', { html: I.heart, class: 'bb-th-heart' }), h('span', {}, h('b', { text: nameOf(top.from) }), ' is thinking of you'), h('span', { class: 'bb-ago', text: (S.split ? '' : ' · ') + ago(top.at) })),
           top.note ? h('p', { class: 'bb-th-note', text: top.note }) : null,
-          top.photo ? h('button', { type: 'button', class: 'bb-th-photo', 'aria-label': 'Open photo', onclick: () => showPhoto(photoUrl(top)) }, h('img', { src: photoUrl(top), alt: 'Photo from ' + top.from, loading: 'lazy' })) : null));
-        sec.sum.textContent = top.from + ' · ' + ago(top.at);
+          top.photo ? h('button', { type: 'button', class: 'bb-th-photo', 'aria-label': 'Open photo', onclick: () => showPhoto(photoUrl(top)) }, h('img', { src: photoUrl(top), alt: 'Photo from ' + nameOf(top.from), loading: 'lazy' })) : null));
+        sec.sum.textContent = nameOf(top.from) + ' · ' + ago(top.at);
       } else sec.sum.textContent = '';
       if (top) S.seenThink = top.id; else if (!S.seenThink && S.loaded) S.seenThink = '-';
       const sent = b.thinks.find(mine);
@@ -931,7 +952,7 @@
       else if (rest.length) {
         const row = (t) => h('div', { class: 'bb-row bb-th-row' },
           t.photo ? h('button', { type: 'button', class: 'bb-thumb', 'aria-label': 'Open photo', onclick: () => showPhoto(photoUrl(t)) }, h('img', { src: photoUrl(t), alt: '', loading: 'lazy' })) : h('span', { class: 'bb-dot', html: I.heart }),
-          h('div', { class: 'bb-row-main' }, h('p', {}, h('b', { text: mine(t) ? 'You' : t.from }), h('span', { class: 'bb-ago', text: ' · ' + ago(t.at) })), t.note ? h('p', { class: 'bb-sub', text: t.note }) : null));
+          h('div', { class: 'bb-row-main' }, h('p', {}, h('b', { text: mine(t) ? 'You' : nameOf(t.from) }), h('span', { class: 'bb-ago', text: ' · ' + ago(t.at) })), t.note ? h('p', { class: 'bb-sub', text: t.note }) : null));
         ui.thList.append(fold('think', ['Earlier (' + rest.length + ')', 'Hide earlier'], S.folds.think ? thRows(rest, row) : []));
       }
     }
@@ -946,7 +967,7 @@
       else {
       const row = (t) => h('div', { class: 'bb-row bb-todo' + (t.done ? ' bb-done' : ''), 'data-id': t.id },
         h('button', { type: 'button', class: 'bb-tick', role: 'checkbox', 'aria-checked': String(!!t.done), 'aria-label': (t.done ? 'Not done: ' : 'Done: ') + t.text, html: I.tick, onclick: () => send({ op: 'todo.toggle', id: t.id, done: !t.done }, '“' + short(t.text) + '”') }),
-        h('div', { class: 'bb-row-main' }, h('p', { class: 'bb-todo-text', text: t.text }), t.by && !isMe(t.by) ? h('p', { class: 'bb-sub', text: S.split ? 'Added by ' + t.by : t.by }) : null),
+        h('div', { class: 'bb-row-main' }, h('p', { class: 'bb-todo-text', text: t.text }), t.by && !isMe(t.by) ? h('p', { class: 'bb-sub', text: S.split ? 'Added by ' + nameOf(t.by) : nameOf(t.by) }) : null),
         h('button', { type: 'button', class: 'bb-x', 'aria-label': 'Delete ' + t.text, html: I.x, onclick: () => {
           send({ op: 'todo.delete', id: t.id }, 'that');
           note('Deleted “' + short(t.text) + '”.', { label: 'Undo', fn: () => send({ op: 'todo.add', id: t.id, text: t.text }, '“' + short(t.text) + '”') });
@@ -1011,8 +1032,7 @@
       }
     }
 
-    ui.status.textContent = S.offline ? 'Can’t reach the board right now. It will keep trying.' : S.talking ? 'Reading that…' : S.pending.length ? 'Saving…' : '';
-    ui.status.classList.toggle('bb-off', !!S.offline);
+    ui.status.textContent = S.stuck && S.pending.length ? (S.pending.length === 1 ? 'One change is' : S.pending.length + ' changes are') + ' kept here until you’re back online.' : S.offline ? 'No connection. Beside keeps trying.' : S.talking ? 'Reading that…' : '';
     if (S.split) { homeSplit(b); plansTop(b, now); }
     if (SH && !SH.el.hidden && SH.kind === 'notes') notesFill();
     if (S.opts.onRender) { try { S.opts.onRender({ me: whoMe(), them: theirName(b), theirFigure: whoThem() }); } catch (e) { /* the app's own business */ } }
@@ -1141,7 +1161,7 @@
     const row = (t) => h('div', { class: 'bb-row bb-th-row' },
       t.photo ? h('button', { type: 'button', class: 'bb-thumb', 'aria-label': 'Open photo', onclick: () => showPhoto(photoUrl(t)) }, h('img', { src: photoUrl(t), alt: '', loading: 'lazy' }))
         : h('span', { class: 'bb-dot bb-dot-fig bb-fig-' + whoSent(t), html: f ? f.figure(whoSent(t), { pose: 'head', label: '' }) : I.heart }),
-      h('div', { class: 'bb-row-main' }, h('p', {}, h('b', { text: mine(t) ? 'You' : t.from }), h('span', { class: 'bb-ago', text: ', ' + ago(t.at) })), t.note ? h('p', { class: 'bb-th-note', text: t.note }) : null));
+      h('div', { class: 'bb-row-main' }, h('p', {}, h('b', { text: mine(t) ? 'You' : nameOf(t.from) }), h('span', { class: 'bb-ago', text: ', ' + ago(t.at) })), t.note ? h('p', { class: 'bb-th-note', text: t.note }) : null));
     const withWords = b.thinks.filter((t) => t.note || t.photo);
     const kids = [];
     if (withWords.length) kids.push(h('div', { class: 'bb-list' }, withWords.slice(0, 30).map(row)));
@@ -1253,7 +1273,7 @@
     const ui = S.ui;
     const row = (t) => swipeRow('bb-todo' + (t.done ? ' bb-done' : ''), t.text, [
       h('button', { type: 'button', class: 'bb-tick', role: 'checkbox', 'aria-checked': String(!!t.done), 'aria-label': (t.done ? 'Not done: ' : 'Done: ') + t.text, html: I.tick, onclick: () => send({ op: 'todo.toggle', id: t.id, done: !t.done }, '“' + short(t.text) + '”') }),
-      h('div', { class: 'bb-row-main' }, h('p', { class: 'bb-todo-text', text: t.text }), t.by && !isMe(t.by) ? h('p', { class: 'bb-sub', text: 'From ' + t.by }) : null)],
+      h('div', { class: 'bb-row-main' }, h('p', { class: 'bb-todo-text', text: t.text }), t.by && !isMe(t.by) ? h('p', { class: 'bb-sub', text: 'From ' + nameOf(t.by) }) : null)],
     () => delTodo(t), { 'data-id': t.id });
     const none = !open.length && S.loaded;
     ui.todoList.replaceChildren();
@@ -1463,10 +1483,9 @@
 .bboard .bb-note .bb-note-act{min-height:44px;padding:0 14px;border-radius:var(--round);font:var(--callout);font-weight:700;color:var(--bg);background:color-mix(in srgb,var(--bg) 16%,transparent)}
 .bboard .bb-note .bb-note-x{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;flex:none}
 .bboard .bb-note .bb-note-x svg{width:18px;height:18px}
-.bboard.dark .bb-note,.sheet.dark .bb-note,#bNote.dark .bb-note{background:var(--glass);color:var(--on-glass);box-shadow:var(--glass-edge),var(--e2);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur)}
+.bboard.dark .bb-note,.sheet.dark .bb-note{background:var(--glass);color:var(--on-glass);box-shadow:var(--glass-edge),var(--e2);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur)}
 @keyframes bb-fade{from{opacity:0}}
 .bboard .bb-status{min-height:1.4em;margin-top:10px;text-align:center;font:var(--caption);color:var(--ink-3)}
-.bboard .bb-status.bb-off{color:var(--end)}
 .bboard.bb-viewer{position:fixed;inset:0;z-index:80;display:grid;place-items:center;padding:16px;background:color-mix(in srgb,var(--bg) 94%,transparent);cursor:zoom-out;animation:bb-fade var(--move) var(--ease)}
 .bboard.bb-viewer img{max-width:100%;max-height:calc(100dvh - 32px);border-radius:var(--r1)}
 /* ---------- tabs: the parts the app spreads over Home, Plans and Hearts ---------- */
@@ -1721,10 +1740,6 @@
 }
 .bb-psheet .bb-both{text-align:center}
 /* notes sit above the tab bar */
-.bboard.bb-notewrap,.bb-notewrap{container-type:normal}
-.bb-notewrap .bb-note{position:fixed;z-index:62;left:50%;top:auto;bottom:max(calc(86px + env(safe-area-inset-bottom)),calc(var(--kb,0px) + 12px));transform:translateX(-50%);width:max-content;max-width:min(calc(100% - 32px),520px);margin:0;animation:bb-up var(--move) var(--ease)}
-.bb-notewrap .bb-note .bb-note-act{color:var(--bg)}
-@keyframes bb-up{from{opacity:0;transform:translate(-50%,10px)}to{opacity:1;transform:translate(-50%,0)}}
 @media (prefers-reduced-motion:reduce){.bboard *,.bboard *::before,.bboard *::after{animation:none !important;transition:none !important}}
 html.is-hidden .bboard *,html.is-hidden .bboard *::before,html.is-hidden .bboard *::after{animation-play-state:paused !important;transition:none !important}
 `;
@@ -1737,7 +1752,7 @@ html.is-hidden .bboard *,html.is-hidden .bboard *::before,html.is-hidden .bboard
     if (S && S.el === el && S.room === room) { S.name = name; if (o.them != null) S.them = String(o.them).trim().slice(0, 40); if (o.role) S.role = o.role; render(); return; }
     if (S) { clearTimeout(S.timer); S.el.classList.remove('bboard'); }
     if (!document.getElementById('bboard-css')) document.body.append(h('style', { id: 'bboard-css', text: CSS })); // after us.css and games.css, which are in the body too
-    S = { el, room, name, server: empty(), pending: [], chain: Promise.resolve(), folds: {}, fails: 0, loaded: false, offline: false, timer: 0,
+    S = { el, room, name, server: empty(), pending: store.get(outAt(room)) || [], words: new Map(), bad: 0, folds: {}, fails: 0, loaded: false, offline: false, timer: 0,
       split: !!o.targets, t: o.targets || {}, opts: o, them: String(o.them || '').trim().slice(0, 40), role: o.role === 'host' || o.role === 'guest' ? o.role : '' };
     if (!ROOM_RE.test(room)) {
       el.classList.add('bboard');
@@ -1749,10 +1764,12 @@ html.is-hidden .bboard *,html.is-hidden .bboard *::before,html.is-hidden .bboard
     render();
     poll();
     schedule();
+    pump();
   }
 
   document.addEventListener('visibilitychange', onVisible);
   window.addEventListener('pageshow', onVisible);
+  window.addEventListener('online', onVisible);
   setInterval(() => { if (S && document.visibilityState === 'visible') render(); }, 30000); // "2 h ago", the countdown
   // Nobody looking: every animation waits (html.is-hidden), and the words catch up the moment they look again.
   function seen() {
@@ -1859,6 +1876,7 @@ html.is-hidden .bboard *,html.is-hidden .bboard *::before,html.is-hidden .bboard
   const todoById = (id) => (S ? (S.lastView || view()).todos.find((t) => String(t.id) === String(id)) : null);
 
   window.BesideBoard = {
+    closeSheet: () => sheetClose(),
     mount,
     refresh() { if (S) { poll(); schedule(); } },
     // Which figure is this person's (Mo's home is London, Semal's is LA), and the other one's name if known.

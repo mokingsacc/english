@@ -560,7 +560,7 @@ button.chip{cursor:pointer}
 .note.dark{background:var(--glass);color:var(--on-glass);box-shadow:var(--glass-edge),var(--e2);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur)}
 .note[data-kind="stay"]{padding-left:10px}
 .note[data-kind="stay"]::before{content:"!";flex:none;width:24px;height:24px;margin-right:6px;border-radius:50%;background:var(--end-fill);color:var(--on-end);font:700 15px/24px var(--font-ui);text-align:center}
-:root:has(.sheet:not([hidden])) :is(.note,#bNote .bb-note){top:max(12px,calc(env(safe-area-inset-top) + 6px));bottom:auto!important}
+:root:has(.sheet:not([hidden])) .note{top:max(12px,calc(env(safe-area-inset-top) + 6px));bottom:auto!important}
 .note button{flex:none;width:44px;height:44px;margin:-4px 0;border-radius:50%;display:grid;place-items:center;color:inherit}
 .note button svg{width:18px;height:18px}
 @keyframes pillin{from{opacity:0;transform:translate(-50%,10px)}to{opacity:1;transform:translate(-50%,0)}}
@@ -972,8 +972,7 @@ button:disabled{opacity:.55;cursor:default}
   #homeSetupBtn{display:none}
   /* sheets and short messages sit over the page, clear of the sidebar */
   .sheet{padding-left:calc(16px + var(--side-w))}
-  .note,#bNote .bb-note{left:calc(50% + var(--side-w) / 2)}
-  :root:has(#boardZone:not([hidden])):not(:has(#joinStage:not([hidden]),.endsheet:not([hidden]))) :is(.note,#bNote .bb-note){bottom:max(24px,calc(env(safe-area-inset-bottom) + 12px),calc(var(--kb,0px) + 12px))}
+  .note{left:calc(50% + var(--side-w) / 2)}
 }
 @media (min-width:900px){
   :root{--side-size:calc(240px + env(safe-area-inset-left))}
@@ -1084,12 +1083,14 @@ button:disabled{opacity:.55;cursor:default}
 .hrow.done .hrow-words b{color:var(--ink-3);text-decoration:line-through}
 .hrow-del{position:absolute;z-index:0;right:0;top:0;bottom:0;width:96px;display:grid;place-items:center;background:var(--end-fill);color:var(--on-end);font:var(--callout);font-weight:600}
 .hrow-del svg{display:none}
-.hrow:not(.open):not(:has(:focus-visible)) .hrow-del{visibility:hidden}
-/* with a keyboard, Delete shows under the row instead */
-.hrow:has(:focus-visible):not(.open) .hrow-del{position:static;width:100%;min-height:44px;visibility:visible}
-/* with a mouse there is no swipe: a quiet cross at the row's end, on hover */
+.hrow:not(.open):not(:has(:focus-visible)) .hrow-del{opacity:0;pointer-events:none} /* unseen, yet Tab still reaches it */
+/* with a mouse or a keyboard there is no swipe: a quiet cross at the row's end */
+.hrow:not(.open):has(:focus-visible) .hrow-del{opacity:1;pointer-events:auto;left:auto;right:6px;top:50%;bottom:auto;z-index:2;width:44px;height:44px;margin-top:-22px;border-radius:50%;background:none;color:var(--ink-3)}
+.hrow:not(.open):has(:focus-visible) .hrow-del svg{display:block;width:20px;height:20px}
+.hrow:not(.open):has(:focus-visible) .hrow-del span{display:none}
+.hrow:has(:focus-visible) .hrow-go{padding-right:56px}
 @media (hover:hover) and (pointer:fine){
-  .hrow:not(.open):hover .hrow-del{visibility:visible;left:auto;right:6px;top:50%;bottom:auto;z-index:2;width:44px;height:44px;margin-top:-22px;border-radius:50%;background:none;color:var(--ink-3)}
+  .hrow:not(.open):hover .hrow-del{opacity:1;pointer-events:auto;left:auto;right:6px;top:50%;bottom:auto;z-index:2;width:44px;height:44px;margin-top:-22px;border-radius:50%;background:none;color:var(--ink-3)}
   .hrow:not(.open):hover .hrow-del:hover{background:var(--fill);color:var(--ink)}
   .hrow:not(.open):hover .hrow-del svg{display:block;width:20px;height:20px}
   .hrow:not(.open):hover .hrow-del span{display:none}
@@ -1255,7 +1256,6 @@ try {
     <button type="button" class="side-setup" id="sideSetupBtn" data-setup-open aria-haspopup="dialog"><i data-icon="sliders"></i><span>Setup</span></button>
   </nav>
 </main>
-<div class="bb-notewrap" id="bNote"></div>
 
 <!-- GUEST · WAITING -->
 <section role="main" class="stage prestage dark" data-state="waiting" hidden>

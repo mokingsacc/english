@@ -14,6 +14,10 @@
   const get = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* private mode */ } };
   const other = (r) => (r === 'host' ? 'guest' : 'host'), whoOf = (r) => (r === 'host' ? 'mo' : 'semal');
   let O = null, H = null, D = null, F = null, inn = false, E = {}, hs = null, on = false, flat = false, me = 'host', them = 'guest'; // D: the house on the front page. F: the flat. H: the one being looked at. inn: inside, in the game
+  // What is being written is kept on this device until it is sent, so closing a window or losing the page loses nothing.
+  const draft = (el, k) => { k = 'beside.draft.' + k; const v = get(k); if (v && !el.value) el.value = v; el.addEventListener('input', () => { if (el.value) set(k, el.value); else forget(k); }); return el; };
+  const forget = (k) => { try { localStorage.removeItem(k); } catch (e) { /* private mode */ } }, undraft = (k) => forget('beside.draft.' + k);
+  const waits = (what) => (r) => { if (r === 'wait') O.note('No connection. ' + what + ' when you’re back online.'); return r; };
   const their = () => O.them(), fail = (e) => O.note(e && e.name === 'TypeError' && /fetch|load|network/i.test(e.message) ? 'No connection. Try again in a moment.' : (e && e.message) || 'That didn’t work. Try again.');
   // One day for both of them, wherever they are: it turns at 4 in the morning in London, 8 in the evening in Los Angeles.
   const today = () => new Date(U.now() - 4 * 36e5).toISOString().slice(0, 10), dayNo = () => Math.floor((U.now() - 4 * 36e5) / 864e5);
@@ -43,7 +47,7 @@
     E.front.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (!D) return; if (inn && (H === D || lostD > 1)) { leave(true); O.place(); } try { D.stop(); } catch (q) { /* gone */ } if (H === D) H = null; D = null; if (++lostD > 2) return picture(); E.root.classList.remove('ready'); E.front = fresh(E.front); setTimeout(back, 900); });
     const d = D, back = () => (document.visibilityState === 'visible' ? front() : document.addEventListener('visibilitychange', back, { once: true })); setTimeout(() => { if (D === d) lostD = 0; }, 60000);
     H = H || D; size(true); D.front(!inn, inset); feed(D); if (H === D) { stand(); H.settle(); } runs(); requestAnimationFrame(() => requestAnimationFrame(() => E.root.classList.add('ready'))); if (wanted) { want(false); enter(); }
-    fonts().then(() => { if (D) { D.redo(); setTimeout(keepStill, 2500); } }); setTimeout(welcome, 1300); setTimeout(ahead, 1800);
+    fonts().then(() => { if (D) { D.redo(); setTimeout(keepStill, 2500); } }); setTimeout(welcome, 1300); setTimeout(ahead, 1800); pics();
   }
   const fresh = (old) => { const c = old.cloneNode(false); old.replaceWith(c); pointer(c); return c; };
   // The picture that stands in for it while it opens: how it looked last time, or the one that comes with the page.
@@ -57,6 +61,8 @@
   let making = null, warm = false;
   const idle = (ms) => new Promise((ok) => { const go = () => (window.requestIdleCallback ? requestIdleCallback(() => ok(), { timeout: 4000 }) : setTimeout(ok, 60)); setTimeout(go, ms); });
   const quietNow = () => on && !O.busy() && document.visibilityState === 'visible' && !(navigator.connection && navigator.connection.saveData);
+  // The pictures the windows open with, fetched once the house is up, so no window opens half drawn.
+  const pics = () => idle(2500).then(() => { if (quietNow()) ['cal', 'todo', 'chain', 'notes', 'ask', 'draw', 'music', 'plant', 'frames', 'gift', 'lamp', 'status', 'all', 'mugs', 'games', 'hug', 'wave', 'five', 'dance', 'sofa', 'bed'].forEach((n) => { new Image().src = 'things/' + n + '.webp?v=1'; }); });
   async function ahead() {
     if (ahead.on || F || flat || !fullOk()) return; ahead.on = true;
     try {
@@ -209,7 +215,8 @@
   // Before the board has come: what the clocks alone can say, so the title never waits for the server.
   const early = () => { try { return window.BesideBoard.house() || { rooms: [] }; } catch (e) { return { rooms: [] }; } };
   function top() {
-    if (!E.title) return; const r = (hs || early()).rooms.find((x) => x.who === whoOf(them)), nm = their(), here = U.here[them] > 0; if (!r) { E.title.textContent = nm; return; }
+    if (!E.title) return; const r = (hs || early()).rooms.find((x) => x.who === whoOf(them)), nm = their(), here = U.here[them] > 0 && !U.cut;
+    if (U.cut) { E.title.textContent = 'No connection'; E.sub.textContent = 'What you write is kept, and goes when it’s back.'; E.root.classList.remove('here'); return; } if (!r) { E.title.textContent = nm; return; }
     E.title.textContent = nm + (here ? ' is here' : r.late ? ' is asleep' : ' is awake'); const s = U.get('status:' + them), st = s && s.until > U.now() ? s.x : '';
     E.sub.replaceChildren(r.clock, h('span', { class: 'at' }, ' in ' + r.place), r.wx ? ', ' + r.wx : '', st && !here ? '. ' + st : ''); E.ring.lastChild.textContent = 'Ring'; E.ring.setAttribute('aria-label', 'Ring ' + nm); E.say.placeholder = 'Say something to ' + nm; E.root.classList.toggle('here', here);
   }
@@ -236,7 +243,7 @@
   const KEYS = ['light:', 'note:', 'frame:', 'gift:', 'plant', 'game:four', 'draw', 'q:'];
   function feed(h1) { boardOn(h1); KEYS.forEach((k) => into(h1, k)); } // everything there is, into a house that has just been made or come back to
   function all() { [...KEYS, 'music', 'status:'].forEach((k) => thing(k, true)); tags(); top(); waiting(); }
-  U.on('things', (ks, first) => { if (!O) return; [...new Set(ks.map((k) => (/^(light|note|frame|gift|status|q):/.exec(k) || [k])[0]))].forEach((k) => thing(k, first)); tags(); if (sheetFor) sheetFor(ks); }).on('loaded', () => { if (O) { stand(); all(); } });
+  U.on('things', (ks, first) => { if (!O) return; [...new Set(ks.map((k) => (/^(light|note|frame|gift|status|q):/.exec(k) || [k])[0]))].forEach((k) => thing(k, first)); tags(); if (sheetFor) sheetFor(ks); const m = U.things['q:' + me]; if (get('beside.qwait') && m && !m.wait) { const d = get('beside.qwait'); forget('beside.qwait'); if (d === today()) bothIn(); } }).on('loaded', () => { if (O) { stand(); all(); } });
   // The other one put a song on: say which, once.
   let heardAt = 0; function heard(first) { const m = tune(), t = U.things.music; if (!m || !t || first || t.by !== them || m.by !== them || m.at === heardAt || U.now() - m.at > 20000) return; if (heardAt !== m.at && m.t) { heardAt = m.at; toast('put on ' + m.t, null, () => records()); } }
   function thing(k, first) {
@@ -306,16 +313,16 @@
   async function nudge() { if (U.here[them]) return O.note(their() + ' is already here.'); try { const j = await U.nudge(); O.note(j.again ? 'You just asked. Give them a minute.' : 'Asked. ' + their() + ' will see it on their phone.'); } catch (e) { fail(e); } }
 
   function status() {
-    const now = U.get('status:' + me), x = h('input', { type: 'text', class: 'field-in', maxlength: 40, placeholder: 'Or your own words', 'aria-label': 'Your own words' }), go = (v) => { closeSheet(); U.thing('status:' + me, v ? { x: v, until: U.now() + 5 * 36e5 } : null).catch(fail); };
+    const now = U.get('status:' + me), x = h('input', { type: 'text', class: 'field-in', maxlength: 40, placeholder: 'Or your own words', 'aria-label': 'Your own words' }), go = (v) => { closeSheet(); U.thing('status:' + me, v ? { x: v, until: U.now() + 5 * 36e5 } : null, { keep: true }).then(waits(their() + ' will see it')).catch(fail); };
     put2('What are you up to?', [h('div', { class: 'ush-chips' }, ['Studying', 'At work', 'Free to talk', 'On my way home', 'Cooking', 'Out for a bit', 'Need a hug', 'Missing you'].map((v) => h('button', { type: 'button', class: 'ush-chip', 'aria-pressed': String(!!now && now.x === v && now.until > U.now()), onclick: () => go(v) }, v))), h('form', { class: 'ush-line', onsubmit: (e) => { e.preventDefault(); if (x.value.trim()) go(x.value.trim()); } }, x, h('button', { type: 'submit', class: 'btn' }, 'Show it')), now && now.until > U.now() ? h('button', { type: 'button', class: 'btn ghost', onclick: () => go(null) }, 'Take it down') : null], { pic: 'status', sub: 'It shows over your head for five hours.' });
   }
 
   // ---------- notes on the board ----------
   function notes() {
-    let c = Math.floor(Math.random() * 5); const x = h('textarea', { class: 'ush-area paper c' + c, rows: 3, maxlength: 280, placeholder: 'Leave ' + their() + ' a note', 'aria-label': 'Your note' }), list = h('div', { class: 'ush-notes' });
+    let c = Math.floor(Math.random() * 5); const x = draft(h('textarea', { class: 'ush-area paper c' + c, rows: 3, maxlength: 280, placeholder: 'Leave ' + their() + ' a note', 'aria-label': 'Your note' }), 'note'), list = h('div', { class: 'ush-notes' });
     const dots = [0, 1, 2, 3, 4].map((i) => h('button', { type: 'button', class: 'ush-dot c' + i, 'aria-label': ['Yellow', 'Pink', 'Blue', 'Green', 'Purple'][i] + ' paper', 'aria-pressed': String(i === c), onclick: () => { c = i; x.className = 'ush-area paper c' + c; dots.forEach((d, k) => d.setAttribute('aria-pressed', String(k === c))); } }));
-    const draw1 = () => { const l = U.list('note').reverse(); list.replaceChildren(...(l.length ? l.map((n) => h('div', { class: 'ush-note c' + (n.d.c || 0) % 5 }, h('p', {}, n.d.x), h('small', {}, (n.by === me ? 'You' : their()) + ', ' + ago(n.at)), btn('ush-off', 'x', 'Take it down', () => U.thing('note:' + n.id, null).catch(fail)))) : [h('p', { class: 'ush-none' }, 'Nothing on the board yet.')])); };
-    const add = h('button', { type: 'button', class: 'btn primary', onclick: () => { const v = x.value.trim(); if (!v) return x.focus(); U.thing('note:' + U.newId(), { x: v, c }, { tell: 'Left you a note on the wall' }).catch(fail); x.value = ''; if (H) H.act(whoOf(me), 'reach', 1100); } }, 'Pin it up');
+    const draw1 = () => { const l = U.list('note').reverse(); list.replaceChildren(...(l.length ? l.map((n) => h('div', { class: 'ush-note c' + (n.d.c || 0) % 5 }, h('p', {}, n.d.x), h('small', {}, n.wait ? 'Waiting for the internet' : (n.by === me ? 'You' : their()) + ', ' + ago(n.at)), btn('ush-off', 'x', 'Take it down', () => U.thing('note:' + n.id, null, { keep: true }).then(waits('It comes down in both homes')).catch(fail)))) : [h('p', { class: 'ush-none' }, 'Nothing on the board yet.')])); };
+    const add = h('button', { type: 'button', class: 'btn primary', onclick: () => { const v = x.value.trim(); if (!v) return x.focus(); U.thing('note:' + U.newId(), { x: v, c }, { keep: true, tell: 'Left you a note on the wall' }).then(waits('It goes up in both homes')).catch(fail); x.value = ''; undraft('note'); if (H) H.act(whoOf(me), 'reach', 1100); } }, 'Pin it up');
     draw1(); put2('Notes', [x, h('div', { class: 'ush-line' }, h('div', { class: 'ush-dots' }, dots), add), list], { end: () => sawIt('notes'), pic: 'notes', size: 'm', sub: 'Pinned to the wall in both homes.' }, draw1); setTimeout(() => sawIt('notes'), 1500);
   }
 
@@ -324,32 +331,47 @@
   const theQ = () => QS[(dayNo() * 37) % QS.length];
   function answers() { const d = today(), a = U.get('q:' + me), b = U.get('q:' + them); return { mine: a && a.d === d ? a.a : '', theirs: b && b.d === d ? b.a : '', at: Math.max((U.things['q:' + me] || {}).at || 0, (U.things['q:' + them] || {}).at || 0) }; }
   function ask() {
-    const box = h('div', { class: 'ush-q' }), x = h('textarea', { class: 'ush-area', rows: 3, maxlength: 500, placeholder: 'Your answer', 'aria-label': 'Your answer', 'data-first': true });
-    const save = h('button', { type: 'button', class: 'btn primary wide', onclick: async () => { const v = x.value.trim(); if (!v) return x.focus(); save.disabled = true; const t = answers().theirs; try { await U.thing('q:' + me, { d: today(), a: v }, { tell: t ? 'Answered too. Both answers are in' : 'Answered today’s question' }); const q = answers(); if (q.theirs) { U.send({ t: 'q', d: today(), q: theQ(), a: { [me]: q.mine, [them]: q.theirs } }, { tell: '' }); burst(); } draw1(); } catch (e) { fail(e); } save.disabled = false; } }, 'Answer');
-    const draw1 = () => { const a = answers(); box.replaceChildren(h('p', { class: 'ush-ask' }, theQ()), ...(a.mine && a.theirs ? [me, them].map((r) => h('div', { class: 'ush-ans ' + whoOf(r) }, h('b', {}, r === me ? 'You' : their()), h('p', {}, r === me ? a.mine : a.theirs))).concat(h('p', { class: 'hint' }, 'Kept in your messages.')) : a.mine ? [h('div', { class: 'ush-ans ' + whoOf(me) }, h('b', {}, 'You'), h('p', {}, a.mine)), h('p', { class: 'hint' }, their() + ' hasn’t answered yet. You’ll both see the answers when they have.')] : [h('p', { class: 'hint' }, a.theirs ? their() + ' has answered. Answer to see it.' : 'You see each other’s answer once you have both answered.'), x, save])); if (a.mine && a.theirs) setTimeout(() => sawIt('ask'), 600); };
+    const box = h('div', { class: 'ush-q' }), hint = h('p', { class: 'hint' }), x = draft(h('textarea', { class: 'ush-area', rows: 3, maxlength: 500, placeholder: 'Your answer', 'aria-label': 'Your answer', 'data-first': true }), 'q' + today());
+    const save = h('button', { type: 'button', class: 'btn primary wide', onclick: async () => {
+      const v = x.value.trim(); if (!v) return x.focus(); save.disabled = true; const t = answers().theirs;
+      try { const r = await U.thing('q:' + me, { d: today(), a: v }, { keep: true, tell: t ? 'Answered too. Both answers are in' : 'Answered today’s question' }); undraft('q' + today()); if (r === 'wait') set('beside.qwait', today()); else bothIn(); draw1(); } catch (e) { fail(e); }
+      save.disabled = false;
+    } }, 'Answer');
+    const said = (r, words) => h('div', { class: 'ush-ans ' + whoOf(r) }, h('b', {}, r === me ? 'You' : their()), h('p', {}, words));
+    const draw1 = () => {
+      const a = answers(), mine = U.things['q:' + me], wait = mine && mine.wait;
+      hint.textContent = a.mine ? (wait ? 'Waiting for the internet. It goes by itself when you’re back online.' : a.theirs ? 'Kept in your messages.' : their() + ' hasn’t answered yet. You’ll both see the answers when they have.') : a.theirs ? their() + ' has answered. Answer to see it.' : 'You see each other’s answer once you have both answered.';
+      if (!a.mine && x.isConnected) return; // someone is writing here: only the line above changes
+      box.replaceChildren(h('p', { class: 'ush-ask' }, theQ()), ...(a.mine ? [said(me, a.mine), a.theirs ? said(them, a.theirs) : null, hint] : [hint, x, save]).filter(Boolean));
+      if (a.mine && a.theirs) setTimeout(() => sawIt('ask'), 600);
+    };
     draw1(); put2('Today’s question', box, { pic: 'ask', sub: 'A new one every day.' }, (ks) => { if (ks.some((k) => k.startsWith('q:'))) draw1(); });
   }
+  // Both answers are in: they go into the messages together, from the device that answered last.
+  function bothIn() { const q = answers(); if (!q.theirs || !q.mine) return; U.send({ t: 'q', d: today(), q: theQ(), a: { [me]: q.mine, [them]: q.theirs } }, { tell: '' }); burst(); }
   const burst = () => { if (!H || !on) return; if (!H.flat) return H.burst([7.4, 3.6, 7.4], 12); const e = H.who[whoOf(me)].headAt, a = H.G.yaw; H.burst([e.x + Math.sin(a) * 1.2, e.y - .25, e.z + Math.cos(a) * 1.2], 12); };
 
   // ---------- the easel ----------
   function draw() {
     const W = 1000, HT = 720, c = h('canvas', { class: 'ush-ink', width: W, height: HT, 'aria-label': 'Drawing' }), g = c.getContext('2d'), D = () => U.get('draw') || { s: [], g: 0 }; let mine = [], cur = null, col = '#23262F', w = 8, saveT = 0;
-    const line = (s) => { g.lineCap = g.lineJoin = 'round'; g.strokeStyle = s.c; g.lineWidth = s.w; g.beginPath(); g.moveTo(s.p[0], s.p[1]); if (s.p.length === 2) g.lineTo(s.p[0] + .1, s.p[1]); for (let i = 2; i < s.p.length; i += 2) g.lineTo(s.p[i], s.p[i + 1]); g.stroke(); };
+    const line = (s) => { g.lineCap = g.lineJoin = 'round'; g.strokeStyle = s.c; g.lineWidth = s.w; g.beginPath(); g.moveTo(s.p[0], s.p[1]); if (s.p.length === 2) g.lineTo(s.p[0] + .1, s.p[1]); for (let i = 2; i < s.p.length; i += 2) { const x = s.p[i], y = s.p[i + 1]; if (i + 3 < s.p.length) g.quadraticCurveTo(x, y, (x + s.p[i + 2]) / 2, (y + s.p[i + 3]) / 2); else g.lineTo(x, y); } g.stroke(); };
+    // Only the points a line needs are kept (nothing moves by more than a hair), so a page holds five times as much.
+    const thin = (p) => { const keep = new Set([0, p.length / 2 - 1]), go = (a, b) => { let far = 0, at = -1; const ax = p[a * 2], ay = p[a * 2 + 1], dx = p[b * 2] - ax, dy = p[b * 2 + 1] - ay, L = Math.hypot(dx, dy); for (let i = a + 1; i < b; i++) { const ex = p[i * 2] - ax, ey = p[i * 2 + 1] - ay, d = L ? Math.abs(ex * dy - ey * dx) / L : Math.hypot(ex, ey); if (d > far) { far = d; at = i; } } if (far > 1.6) { keep.add(at); go(a, at); go(at, b); } }; if (p.length > 6) go(0, p.length / 2 - 1); else return p; return [...keep].sort((a, b) => a - b).flatMap((i) => [p[i * 2], p[i * 2 + 1]]); };
     const merged = () => { const d = D(), ids = new Set(d.s.map((s) => s.i)); mine = mine.filter((s) => !ids.has(s.i)); return d.s.concat(mine); };
     const redraw = () => { g.fillStyle = '#fff'; g.fillRect(0, 0, W, HT); merged().forEach(line); if (cur) line(cur); };
     // Both may be drawing at once: what is saved is built on the newest page, and tried again if theirs came first.
     const put1 = async (make, tell) => { for (let i = 0; i < 6; i++) { if (await U.thing('draw', make(), { was: (U.things.draw || { e: 0 }).e, tell })) return redraw(); await new Promise((r) => setTimeout(r, 60 + Math.random() * 160)); } };
     const save = () => { clearTimeout(saveT); saveT = setTimeout(async () => { try { await put1(() => ({ s: merged(), g: D().g || 0 }), U.now() - +(get('beside.drew') || 0) > 36e5 ? 'Is drawing on the easel' : ''); set('beside.drew', String(U.now())); } catch (e) { fail(e); } }, 500); };
     const at = (e) => { const r = c.getBoundingClientRect(); return [Math.round((e.clientX - r.left) / r.width * W), Math.round((e.clientY - r.top) / r.height * HT)]; };
-    c.onpointerdown = (e) => { e.preventDefault(); if (JSON.stringify(merged()).length > 26000) return O.note('The page is full. Keep it, then start a new one.'); c.setPointerCapture(e.pointerId); cur = { i: U.newId().slice(0, 6), c: col, w, p: at(e) }; line(cur); };
+    c.onpointerdown = (e) => { e.preventDefault(); if (JSON.stringify(merged()).length > 26000) return O.note('The page is full. Keep it, then start a new one.'); c.setPointerCapture(e.pointerId); cur = { i: U.newId().slice(0, 6), c: col, w, p: at(e), b: me }; line(cur); };
     c.onpointermove = (e) => { if (!cur) return; const [x, y] = at(e), n = cur.p.length; if (Math.hypot(x - cur.p[n - 2], y - cur.p[n - 1]) < 7) return; cur.p.push(x, y); line({ ...cur, p: cur.p.slice(-4) }); };
-    c.onpointerup = c.onpointercancel = () => { if (!cur) return; mine.push(cur); cur = null; save(); };
+    c.onpointerup = c.onpointercancel = () => { if (!cur) return; cur.p = thin(cur.p); mine.push(cur); cur = null; redraw(); save(); };
     const cols = ['#23262F', '#D6463A', '#F3B557', '#79A88F', '#3F6EA6', '#B07CC6', '#FFFFFF'].map((v, i) => h('button', { type: 'button', class: 'ush-dot', style: 'background-color:' + v, 'aria-label': ['Black', 'Red', 'Yellow', 'Green', 'Blue', 'Purple', 'Rubber'][i], 'aria-pressed': String(v === col), onclick: (e) => { col = v; w = v === '#FFFFFF' ? 40 : size1; cols.forEach((b) => b.setAttribute('aria-pressed', String(b === e.currentTarget))); } })); let size1 = 8;
     const thick = h('input', { type: 'range', min: 3, max: 30, value: 8, 'aria-label': 'How thick', oninput: () => { size1 = +thick.value; if (col !== '#FFFFFF') w = size1; } });
-    const undo = () => { const s = merged(), i = s.map((q) => !!q).length - 1; if (i < 0) return; const last = s[i]; mine = mine.filter((q) => q !== last); put1(() => ({ s: merged().filter((q) => q.i !== last.i), g: D().g || 0 }), '').catch(fail); };
-    const clear = () => { mine = []; put1(() => ({ s: [], g: (D().g || 0) + 1 }), '').catch(fail); };
+    const undo = () => { const last = merged().reverse().find((q) => q.b === me); if (!last) return O.note('Undo takes back your own lines. There are none left.'); mine = mine.filter((q) => q.i !== last.i); put1(() => ({ s: merged().filter((q) => q.i !== last.i), g: D().g || 0 }), '').catch(fail); };
+    const clear = () => { const was = merged(); if (!was.length) return; mine = []; put1(() => ({ s: [], g: (D().g || 0) + 1 }), '').then(() => O.note('A new page for both of you.', { label: 'Undo', fn: () => put1(() => ({ s: was.concat(merged()), g: (D().g || 0) + 1 }), '').catch(fail) })).catch(fail); };
     const keepIt = () => c.toBlob((b) => { if (!b) return; T.sendPhotos([new File([b], 'drawing.jpg', { type: 'image/jpeg' })], 'From the easel'); closeSheet(); O.note('Kept in your messages.'); }, 'image/jpeg', .9);
-    redraw(); put2('Draw together', [c, h('div', { class: 'ush-line' }, h('div', { class: 'ush-dots' }, cols), thick), h('div', { class: 'ush-line' }, h('button', { type: 'button', class: 'btn sm', onclick: undo }, 'Undo'), h('button', { type: 'button', class: 'btn sm', onclick: clear }, 'New page'), h('span', { class: 'gap' }), h('button', { type: 'button', class: 'btn sm primary', onclick: keepIt }, 'Keep it'))], { size: 'l', pic: 'draw', sub: 'One page, both of you.', end: () => sawIt('draw') }, (ks) => { if (ks.includes('draw')) redraw(); });
+    redraw(); put2('Draw together', [h('div', { class: 'ush-draw' }, c, h('div', { class: 'ush-tools' }, h('div', { class: 'ush-line' }, h('div', { class: 'ush-dots' }, cols), thick), h('div', { class: 'ush-line' }, h('button', { type: 'button', class: 'btn sm', onclick: undo }, 'Undo'), h('button', { type: 'button', class: 'btn sm', onclick: clear }, 'New page'), h('span', { class: 'gap' }), h('button', { type: 'button', class: 'btn sm primary', onclick: keepIt }, 'Keep it'))))], { size: 'l', pic: 'draw', sub: 'One page, both of you.', end: () => sawIt('draw') }, (ks) => { if (ks.includes('draw')) redraw(); });
   }
 
   // ---------- the plant ----------
@@ -375,10 +397,10 @@
     put2('Presents', [h('div', { class: 'ush-gifts' }, theirsG.map((g) => h('button', { type: 'button', class: 'tk-gift', onclick: () => { const r = U.rows.find((q) => q.id === g.id); closeSheet(); if (r) unwrap(r); else { U.thing('gift:' + g.id, null).catch(() => {}); O.talk(); } } }, giftPic(g.d.c, 104), h('b', {}, 'From ' + their()), h('small', {}, 'Tap to open it')))), h('button', { type: 'button', class: 'btn wide', onclick: wrap }, 'Wrap one for ' + their()), mineG ? h('p', { class: 'hint mid' }, 'Yours is still waiting for them.') : null], { sub: theirsG.length > 1 ? theirsG.length + ' waiting for you.' : 'One is waiting for you.' });
   }
   function wrap() {
-    let c = Math.floor(Math.random() * 5), f = null; const x = h('textarea', { class: 'ush-area', rows: 3, maxlength: 1000, placeholder: 'What’s inside? Write it here', 'aria-label': 'What’s inside', 'data-first': true }), pv = h('div', { class: 'ush-pv' });
+    let c = Math.floor(Math.random() * 5), f = null; const x = draft(h('textarea', { class: 'ush-area', rows: 3, maxlength: 1000, placeholder: 'What’s inside? Write it here', 'aria-label': 'What’s inside', 'data-first': true }), 'gift'), pv = h('div', { class: 'ush-pv' });
     const box = h('div', { class: 'ush-wrap', 'aria-hidden': 'true' }, giftPic(c, 132)), dots = [0, 1, 2, 3, 4].map((i) => h('button', { type: 'button', class: 'ush-dot p' + i, 'aria-label': ['Red', 'Blue', 'Gold', 'Green', 'Peach'][i] + ' paper', 'aria-pressed': String(i === c), onclick: () => { c = i; box.replaceChildren(giftPic(c, 132)); dots.forEach((d, k) => d.setAttribute('aria-pressed', String(k === c))); } }));
     const add = h('button', { type: 'button', class: 'btn sm', onclick: async () => { [f] = await T.ui.pickPhotos(false); pv.replaceChildren(...(f ? [h('img', { src: URL.createObjectURL(f), alt: 'Photo inside' })] : [])); } }, 'Put a photo in');
-    const go = h('button', { type: 'button', class: 'btn primary wide', onclick: () => { const v = x.value.trim(); if (!v && !f) return x.focus(); const m = { t: 'g', x: v || undefined, c }, one = f; const id = U.send(m, { tell: 'Left you a present', files: one ? [one] : undefined, keep: one ? { k: 'p', x: [one] } : undefined, prep: one ? () => U.preps.p(m, [one]) : undefined }); U.thing('gift:' + id, { c }).catch(() => {}); closeSheet(); O.note('Wrapped, and waiting at home for ' + their() + '.'); } }, 'Leave it for ' + their());
+    const go = h('button', { type: 'button', class: 'btn primary wide', onclick: () => { const v = x.value.trim(); if (!v && !f) return x.focus(); const m = { t: 'g', x: v || undefined, c }, one = f; const id = U.send(m, { tell: 'Left you a present', files: one ? [one] : undefined, keep: one ? { k: 'p', x: [one] } : undefined, prep: one ? () => U.preps.p(m, [one]) : undefined }); U.thing('gift:' + id, { c }, { keep: true }).then((r) => O.note(r === 'wait' ? 'No connection. Your present goes when you’re back online.' : 'Wrapped, and waiting at home for ' + their() + '.'), () => {}); undraft('gift'); closeSheet(); } }, 'Leave it for ' + their());
     put2('Wrap a present', [box, x, h('div', { class: 'ush-line' }, h('div', { class: 'ush-dots' }, dots), add), pv, go], { sub: 'It waits on the floor at home until it is opened.' });
   }
   function unwrap(r) {
