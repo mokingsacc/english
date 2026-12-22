@@ -1,0 +1,195 @@
+<!doctype html>
+<!-- Dev only, not linked from the app: the 3D view's parts (public/js/draw3d/) wired to a sample drawing
+     (public/dev/view3-fixture.js), so the page's builder sees the intended wiring. ?wire=1 forces the lines-only drawer.
+     Mouse: wheel zooms about the cursor, middle drag pans, Shift and middle drag orbits, left drag on empty space
+     orbits, click selects, a grip drag moves the point level with the ground, Alt and a grip drag changes its level,
+     Esc clears. tests/web/view3.test.mjs drives it. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>First Pass 3D view demo</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #1b2026; color: #dfe5ea; font: 13px system-ui, sans-serif; }
+  body { display: flex; flex-direction: column; }
+  .bar { display: flex; gap: 6px; align-items: center; padding: 6px 8px; background: #2b333d; border-bottom: 1px solid #11161b; flex-wrap: wrap; }
+  .bar button, .bar select { background: #3a4450; color: #e6ebf0; border: 1px solid #4b5866; border-radius: 3px; padding: 3px 10px; font: inherit; cursor: pointer; }
+  .bar a { color: #7fd4ff; margin-left: 8px; }
+  .stage { position: relative; flex: 1; min-height: 0; }
+  #view, #labels { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; }
+  #view { cursor: crosshair; touch-action: none; }
+  #labels { pointer-events: none; }
+  .status { padding: 4px 8px; background: #2b333d; border-top: 1px solid #11161b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+</style>
+</head>
+<body>
+<div class="bar">
+  <button data-view="top">Top</button><button data-view="front">Front</button><button data-view="side">Side</button><button data-view="corner">Corner</button>
+  <button id="fit">Fit</button>
+  <label>Vertical scale <select id="vscale"><option>1</option><option>2</option><option>5</option><option>10</option></select></label>
+  <a href="?wire=1">Lines only</a><a href="?">Shaded</a>
+</div>
+<div class="stage"><canvas id="view"></canvas><canvas id="labels"></canvas></div>
+<div class="status" id="status"></div>
+<script type="module">
+import { createView3, createCamera3, buildScene3, pick3, pointUnder, levelPoint, levelChange } from '../js/draw3d/index.js';
+import { wheelFactor } from '../js/draw/camera.js';
+import { createFrameMeter } from '../js/app/frame-meter.js';
+import { fixtureObjects, shapeOf, gripsOf, moveGrip, drapes } from './view3-fixture.js';
+
+const canvas = document.getElementById('view'), statusEl = document.getElementById('status');
+const force = new URLSearchParams(location.search).get('wire') ? 'wire' : null;
+let objects = fixtureObjects(), selected = new Set(), scene = null, buildMs = 0, drag = null;
+const camera = createCamera3();
+const meter = createFrameMeter({ target: canvas });
+const view = createView3(canvas, { force, overlay: document.getElementById('labels'), onFrame, onSwitch: showStatus });
+
+// The scene is built again only when the drawing or the selection changes; a camera move just asks for a frame.
+function rebuild() {
+  const t0 = performance.now();
+  const items = objects.map((o) => ({ id: o.id, kind: o.kind, shape: shapeOf(o), selected: selected.has(o.id), grips: selected.has(o.id) ? gripsOf(o) : null }));
+  const marks = scene ? scene.marks : { hover: -1, hot: -1 };
+  scene = buildScene3(items, { drapes: drapes() });
+  scene.marks = { hover: -1, hot: marks.hot };
+  buildMs = performance.now() - t0;
+  view.request();
+}
+function onFrame() {
+  const t0 = performance.now();
+  view.draw(scene, camera);
+  meter.work(buildMs, performance.now() - t0);
+  buildMs = 0;
+  if (performance.now() - shownAt > 250) showStatus();
+}
+let shownAt = 0;
+function showStatus() {
+  shownAt = performance.now();
+  const f = meter.summary().frames;
+  const how = view.kind === 'gl' ? 'Shaded on the graphics card.' : view.note;
+  statusEl.textContent = `${how} Selected: ${[...selected].join(', ') || 'nothing'}. Vertical scale ${camera.vscale} times.`
+    + (f ? ` Frames every ${f.p50} ms, slowest tenth ${f.p90} ms.` : '');
+}
+function select(id) { selected = id ? new Set([id]) : new Set(); rebuild(); }
+
+const at = (e) => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+
+canvas.addEventListener('pointerdown', (e) => {
+  const p = at(e);
+  canvas.setPointerCapture(e.pointerId);
+  if (e.button === 1) { e.preventDefault(); drag = { mode: e.shiftKey ? 'orbit' : 'pan', last: p }; return; }
+  if (e.button !== 0) return;
+  const g = pick3(scene, camera, p.x, p.y, { objects: false });
+  if (g) {
+    // A grip: remember where it was and where on its level the cursor caught it, so it does not jump.
+    const caught = levelPoint(camera, p.x, p.y, g.point.z, g.point);
+    drag = { mode: 'grip', id: g.id, path: g.path, keepNull: g.level === null, from: { ...g.point }, now: { ...g.point }, start: p, alt: e.altKey,
+      grab: { x: caught.x - g.point.x, y: caught.y - g.point.y }, last: p };
+    scene.marks.hot = g.grip;
+  } else drag = { mode: 'left', start: p, last: p };
+});
+canvas.addEventListener('pointermove', (e) => {
+  const p = at(e);
+  if (!drag) { hover(p); return; }
+  if (drag.mode === 'left' && Math.hypot(p.x - drag.start.x, p.y - drag.start.y) > 4) drag.mode = 'orbit';
+  if (drag.mode === 'orbit') camera.orbit(p.x - drag.last.x, p.y - drag.last.y);
+  else if (drag.mode === 'pan') camera.pan(p.x - drag.last.x, p.y - drag.last.y);
+  else if (drag.mode === 'grip') dragGrip(p, e.altKey);
+  drag.last = p;
+  view.request();
+});
+canvas.addEventListener('pointerup', (e) => {
+  const p = at(e);
+  if (drag && drag.mode === 'left') { const hit = pick3(scene, camera, p.x, p.y); select(hit ? hit.id : null); }
+  if (drag && drag.mode === 'grip') { scene.marks.hot = -1; rebuild(); }   // the page commits one change here
+  drag = null;
+  view.request();
+});
+canvas.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  const p = at(e);
+  camera.zoomAt(p.x, p.y, wheelFactor(e.deltaY, e.deltaMode), pointUnder(scene, camera, p.x, p.y));
+  view.request();
+}, { passive: false });
+canvas.addEventListener('auxclick', (e) => { if (e.button === 1 && e.detail === 2) { camera.fit(scene.bounds); view.request(); } });
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+window.addEventListener('keydown', (e) => { if (e.key === 'Escape') select(null); });
+
+/** A grip follows the cursor on its own level; with Alt it goes up and down instead. Changing Alt mid drag starts afresh from there. */
+function dragGrip(p, alt) {
+  if (alt !== drag.alt) {
+    const caught = levelPoint(camera, p.x, p.y, drag.now.z, drag.now);
+    Object.assign(drag, { alt, from: { ...drag.now }, start: p, grab: { x: caught.x - drag.now.x, y: caught.y - drag.now.y } });
+  }
+  let next;
+  if (alt) next = { x: drag.from.x, y: drag.from.y, z: drag.from.z + levelChange(camera, drag.from, drag.start, p) };
+  else {
+    const u = levelPoint(camera, p.x, p.y, drag.from.z, drag.from);
+    next = { x: u.x - drag.grab.x, y: u.y - drag.grab.y, z: drag.from.z };
+  }
+  drag.now = next;
+  if (!alt && drag.keepNull) next = { ...next, z: null };
+  else drag.keepNull = false;
+  objects = objects.map((o) => (o.id === drag.id ? moveGrip(o, drag.path, next) : o));
+  rebuild();
+  scene.marks.hot = scene.grips.list.findIndex((g) => g.id === drag.id && g.path === drag.path);
+}
+function hover(p) {
+  if (!scene.grips.n) return;
+  const g = pick3(scene, camera, p.x, p.y, { objects: false });
+  const i = g ? g.grip : -1;
+  if (i !== scene.marks.hover) { scene.marks.hover = i; view.request(); }
+}
+
+for (const b of document.querySelectorAll('[data-view]')) b.addEventListener('click', () => { camera.view(b.dataset.view, scene.bounds); view.request(); });
+document.getElementById('fit').addEventListener('click', () => { camera.fit(scene.bounds); view.request(); });
+document.getElementById('vscale').addEventListener('change', (e) => { camera.setVScale(Number(e.target.value)); view.request(); });
+
+rebuild();
+view.size(camera);
+camera.view('corner', scene.bounds);
+view.request();
+showStatus();
+
+// For tests/web/view3.test.mjs: the parts, and the picture read back in small numbers.
+window.view3 = {
+  view, camera, meter, rebuild, select,
+  get scene() { return scene; }, get objects() { return objects; }, get selected() { return [...selected]; },
+  /** How many pixels differ from the background. */
+  coverage() {
+    const c = view.capture();
+    let lit = 0;
+    for (let i = 0; i < c.data.length; i += 4) if (Math.abs(c.data[i] - 33) + Math.abs(c.data[i + 1] - 40) + Math.abs(c.data[i + 2] - 48) > 30) lit++;
+    return { lit, total: c.width * c.height };
+  },
+  /** The picture's brightness on a 48 by 30 grid, to tell two pictures apart. */
+  signature() {
+    const c = view.capture(), out = new Array(48 * 30).fill(0), n = new Array(48 * 30).fill(0);
+    for (let y = 0; y < c.height; y += 2) for (let x = 0; x < c.width; x += 2) {
+      const i = (y * c.width + x) * 4, k = Math.floor((y / c.height) * 30) * 48 + Math.floor((x / c.width) * 48);
+      out[k] += c.data[i] + c.data[i + 1] + c.data[i + 2]; n[k]++;
+    }
+    return out.map((v, k) => Math.round(v / Math.max(1, n[k]) / 3));
+  },
+  /** Orbits by `deg` each animation frame for n frames, drawing and waiting for the graphics card each time. */
+  orbitFrames(n = 120, deg = 1.5) {
+    return new Promise((done) => {
+      const gaps = [], work = [];
+      let last = 0, i = 0;
+      const tick = (t) => {
+        if (last) gaps.push(t - last);
+        last = t;
+        const t0 = performance.now();
+        camera.orbitTo(camera.yaw + deg, camera.pitch);
+        view.draw(scene, camera);
+        view.finish();
+        work.push(performance.now() - t0);
+        if (++i < n) requestAnimationFrame(tick); else done({ gaps, work });
+      };
+      requestAnimationFrame(tick);
+    });
+  },
+  ready: true,
+};
+</script>
+</body>
+</html>

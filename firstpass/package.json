@@ -1,0 +1,17 @@
+{
+  "name": "firstpass",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test \"tests/{engine,worker,page}/**/*.test.{mjs,js}\" && node --test \"tests/speed/*.test.mjs\"",
+    "test:web": "node --test --test-concurrency=1 \"tests/web/**/*.test.mjs\"",
+    "dev": "node --disable-warning=ExperimentalWarning scripts/dev-server.mjs",
+    "test:workerd": "node scripts/test-workerd.mjs",
+    "build": "node scripts/build.mjs",
+    "map": "node scripts/agent-map.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12",
+    "proj4": "2.15.0"
+  }
+}

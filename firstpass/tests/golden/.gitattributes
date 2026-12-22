@@ -1,0 +1,2 @@
+# The golden files are compared byte for byte (tests/engine/golden.test.mjs): git must not change their line endings.
+* -text
