@@ -312,10 +312,9 @@
     const heartKnown = new Set(), heartAt = new Map(); let heartsIn = false, landing = 0;
     const pose1 = (m, who, u, y, r, s) => { m.position.set(who === 'semal' ? u : .03, y, who === 'semal' ? .03 : u); m.rotation.set(0, who === 'mo' ? Math.PI / 2 : 0, 0); m.rotateZ(r); m.scale.setScalar(Math.max(.001, s)); };
     function setHearts(list) {
-      const L = list.slice(-60), ids = new Set(L.map((h) => h.id)); for (const [id, q] of heartAt) if (!ids.has(id)) { wallH.remove(q.m); heartAt.delete(id); }
+      const L = Object.keys(BARE).flatMap((w) => list.filter((h) => h.who === w).slice(-BARE[w].length)), ids = new Set(L.map((h) => h.id)); for (const [id, q] of heartAt) if (!ids.has(id)) { wallH.remove(q.m); heartAt.delete(id); }
       for (const h of L) {
-        if (heartAt.has(h.id)) continue; const P = BARE[h.who], used = new Set([...heartAt.values()].filter((q) => q.who === h.who).map((q) => q.i)), r = seeded(h.id); if (!P) continue;
-        if (used.size >= P.length) { const old = [...heartAt].find(([, q]) => q.who === h.who); wallH.remove(old[1].m); heartAt.delete(old[0]); used.delete(old[1].i); }
+        if (heartAt.has(h.id)) continue; const P = BARE[h.who], used = new Set([...heartAt.values()].filter((q) => q.who === h.who).map((q) => q.i)), r = seeded(h.id);
         let i = Math.floor(r() * P.length); while (used.has(i)) i = (i + 1) % P.length; const tilt = (r() - .5) * .5, s = 1.38 + r() * .2, m = add(heartG, heartM, 0, 0, 0, wallH), q = { m, i, who: h.who, tilt, s, t: 9, from: null }; m.castShadow = false; const [u, y] = [P[i][0] + (r() - .5) * .12, P[i][1] + (r() - .5) * .12]; q.u = u; q.y = y; heartAt.set(h.id, q); pose1(m, h.who, u, y, tilt, s);
         if (heartsIn && !heartKnown.has(h.id) && !calm) { const a = headAt(who[h.who === 'mo' ? 'semal' : 'mo']); q.t = 0; q.from = [a.x, a.y + .4, a.z]; m.scale.setScalar(.001); landing = clock; }
         heartKnown.add(h.id);
@@ -371,7 +370,7 @@
       if (P.a === 'phone' || (act === 'phone')) Object.assign(p, { aRx: -.62, fR: -1.45, aRz: .12, hx: .42, aLx: -.5, fL: -1.3, aLz: -.12 });
       if (bed) return p;
       if (act === 'wave') Object.assign(p, { aRz: -2.75 + Math.sin(t * 11) * .28, aRx: 0, fR: -.15, hz: -.1 });
-      if (act === 'hug' || act === 'kiss') { Object.assign(p, sit ? { hz: -s * .17, rz: -s * .07, bx: s * .1, aLx: -.8, aRx: -.8 } : { aLx: -1.32, aRx: -1.32, aLz: -.3, aRz: .3, fL: -.75, fR: -.75, rx: .1, hz: .2, bx: .09, rz: Math.sin(t * 1.6) * .035 }); if (act === 'kiss') { p.hx = .1; if (!sit) { p.hz = .26; p.bx = 0; } if (P.who === 'semal' && !sit) { p.kL = .9; p.y = .05; } } }
+      if (act === 'hug') { Object.assign(p, sit ? { hz: -s * .17, rz: -s * .07, bx: s * .1, aLx: -.8, aRx: -.8 } : { aLx: -1.32, aRx: -1.32, aLz: -.3, aRz: .3, fL: -.75, fR: -.75, rx: .1, hz: .2, bx: .09, rz: Math.sin(t * 1.6) * .035 }); }
       if (act === 'five') { const k = Math.min(1, (t - P.act.t) * 2.2); Object.assign(p, { aRx: -2.55 * k, aRz: 0, fR: -.1, y: k > .9 ? Math.max(0, Math.sin((t - P.act.t) * 7)) * .14 : 0 }); }
       if (act === 'dance' || P.a === 'dance') { const q = t * Math.PI * 2 * (P.bpm || 84) / 60, a = Math.sin(q), d = Math.sin(q / 2); Object.assign(p, { y: Math.abs(Math.sin(q)) * .1, rz: d * .1, ry: d * .42, hz: -d * .14, lL: Math.max(0, d) * -.35, kL: Math.max(0, d) * .7, lR: Math.max(0, -d) * -.35, kR: Math.max(0, -d) * .7, aLx: -.5 - .3 * a, aRx: -.5 + .3 * a, aLz: 1.1 + .85 * d, aRz: -1.1 + .85 * d, fL: -.7, fR: -.7 }); }
       if (act === 'water') Object.assign(p, { aRx: -1.05, fR: -.35, aRz: 0, rx: .1, hx: .22 });
@@ -421,12 +420,12 @@
     function sleep(P, quiet) { const settle = () => { P.path = null; P.a = 'bed'; P.x = 3.5; P.z = BED_Z[P.who]; P.y = 1.04; P.r = P.want = Math.PI / 2; if (P === me() && !quiet) tellPose(); }; if (quiet) return settle(); go(P, 5.35, BED_Z[P.who] - .5, settle); }
     const close = () => { const t = me().a === 'sofa' && them().a === 'sofa'; me().near = them().near = t; };
     function act(P, k, ms) { P.act = { k, t: clock, until: clock + (ms || 2200) / 1000 }; }
-    // A hug, a kiss or a high five: one walks up to the other, they turn to each other, and it happens.
+    // A hug or a high five: one walks up to the other, they turn to each other, and it happens.
     function together(from, k, done) {
-      const A = who[from], B = who[from === 'mo' ? 'semal' : 'mo'], ms = k === 'five' ? 1500 : 4200;
-      const both = () => { act(A, k, ms); act(B, k, ms); soon(k === 'five' ? .5 : .7, () => burst(mid2(A, B), k === 'five' ? 3 : 9)); if (done) done(); };
+      const A = who[from], B = who[from === 'mo' ? 'semal' : 'mo'], ms = k === 'five' ? 1500 : 4200; A.hold = B.hold = clock + 9; // where they say they are now waits until it is over
+      const both = () => { A.hold = B.hold = clock + ms / 1000; act(A, k, ms); act(B, k, ms); soon(k === 'five' ? .5 : .7, () => burst(mid2(A, B), k === 'five' ? 3 : 9)); if (done) done(); };
       if (B.a === 'sofa') { if (A.a === 'sofa') return both(); return sit2(A, both); }
-      if (B.a === 'bed') { if (A.a === 'bed') return both(); return go(A, 5.35, B.z, () => { A.want = -Math.PI / 2; act(A, k === 'five' ? 'wave' : 'kiss', ms); burst([B.x - 2, 2.2, B.z], 7); if (done) done(); }); }
+      if (B.a === 'bed') { if (A.a === 'bed') return both(); return go(A, 5.35, B.z, () => { A.want = -Math.PI / 2; A.hold = B.hold = clock + ms / 1000; act(A, k === 'five' ? 'wave' : 'hug', ms); burst([B.x - 2, 2.2, B.z], 7); if (done) done(); }); }
       if (B.path) { const q = B.path[B.path.length - 1]; B.x = q[0]; B.z = q[1]; B.path = null; }
       const gap = k === 'five' ? 1.3 : .92; let dx = A.x - B.x, dz = A.z - B.z, d = Math.hypot(dx, dz); up(A); if (d < .2) { dx = 1; dz = 0; d = 1; }
       let x = B.x + dx / d * gap, z = B.z + dz / d * gap; map(); if (solid[cellOf(x, z)]) for (let i = 0; i < 12; i++) { const a = i * .5236; if (!solid[cellOf(B.x + Math.cos(a) * gap, B.z + Math.sin(a) * gap)]) { x = B.x + Math.cos(a) * gap; z = B.z + Math.sin(a) * gap; break; } }
@@ -552,7 +551,7 @@
       stand() { up(me()); close(); tellPose(); },
       keys(k) { const P = me(); if (k && !P.key) { up(P); P.path = null; close(); } const had = !!P.key; P.key = k ? turn(k) : null; if (had !== !!k || k) tellPose(); },
       // the other one moved: on their own screen, or before this page opened (now)
-      put(w, p, now) { const P = who[w]; if (!p) return; const x = clamp(+p.x || 7, .8, 13.4), z = clamp(+p.z || 10, .8, 13.4); if (p.a === 'sofa') { if (P.a !== 'sofa') now ? sit(P, true) : sit(P); } else if (p.a === 'bed') { if (P.a !== 'bed') now ? sleep(P, true) : sleep(P); } else if (now) { P.path = null; P.a = 'stand'; P.y = 0; P.x = x; P.z = z; P.r = P.want = +p.r || 0; } else if (P.a !== 'stand' || Math.hypot(P.x - x, P.z - z) > .15) go(P, x, z, null, +p.r || 0); else P.want = +p.r || 0; if (p.a === 'dance' || p.a === 'phone') P.then = P.path ? () => { P.a = p.a; } : (P.a = p.a, null); close(); dirty = 2; },
+      put(w, p, now) { const P = who[w]; if (!p) return; if (now) { P.hold = 0; P.late = null; } else if (P.hold > clock) { if (!P.late) soon(P.hold - clock + .05, () => { const q = P.late; P.late = null; if (q) api.put(w, q); }); P.late = p; return; } const x = clamp(+p.x || 7, .8, 13.4), z = clamp(+p.z || 10, .8, 13.4); if (p.a === 'sofa') { if (P.a !== 'sofa') now ? sit(P, true) : sit(P); } else if (p.a === 'bed') { if (P.a !== 'bed') now ? sleep(P, true) : sleep(P); } else if (now) { P.path = null; P.a = 'stand'; P.y = 0; P.x = x; P.z = z; P.r = P.want = +p.r || 0; } else if (P.a !== 'stand' || Math.hypot(P.x - x, P.z - z) > .15) go(P, x, z, null, +p.r || 0); else P.want = +p.r || 0; if (p.a === 'dance' || p.a === 'phone') P.then = P.path ? () => { P.a = p.a; } : (P.a = p.a, null); close(); dirty = 2; },
       act(w, k, ms) { act(who[w], k, ms); }, state(w, a) { const P = who[w]; if (P.a === 'stand' || P.a === 'dance' || P.a === 'phone') P.a = a; if (w === o.me) tellPose(); }, together, pose: () => poseNow(),
       at: (w) => { const v = headAt(who[w]); return spot(v.x, v.y + .75, v.z); }, spot: (id) => spot(...SPOTS[id].tag), near: (id) => { const P = me(), s = SPOTS[id].at; return Math.hypot(P.x - s[0], P.z - s[1]); },
       apart: () => Math.hypot(who.mo.x - who.semal.x, who.mo.z - who.semal.z),
@@ -564,7 +563,7 @@
       shift(x, y) { eye.ox += x; eye.oy += y; dirty = 2; }, // the page moved under it: it stays where it was, and glides on from there
       point: (x, y, z) => spot(x, y, z), top: HT,
       // A picture of the house alone, cut to its edges, for the moment before the next time it opens.
-      still() { place(); let b = [1e9, -1e9, 1e9, -1e9]; for (const e of EDGE) { const [x, y] = spot(...e); b = [Math.min(b[0], x), Math.max(b[1], x), Math.min(b[2], y), Math.max(b[3], y)]; } const w = b[1] - b[0], h = b[3] - b[2], c = document.createElement('canvas'), k = Math.min(canvas.width / W0, 900 / w), q = canvas.width / W0; c.width = Math.round(w * k); c.height = Math.round(h * k); under.visible = false; R.render(S, cam); under.visible = true; dirty = 2; c.getContext('2d').drawImage(canvas, b[0] * q, b[2] * q, w * q, h * q, 0, 0, c.width, c.height); const u = c.toDataURL('image/webp', .82); return { u: u.startsWith('data:image/webp') ? u : '', at: [b[0], b[2], w, h].map(Math.round) }; },
+      still() { place(); let b = [1e9, -1e9, 1e9, -1e9]; for (const e of EDGE) { const [x, y] = spot(...e); b = [Math.min(b[0], x), Math.max(b[1], x), Math.min(b[2], y), Math.max(b[3], y)]; } const w = b[1] - b[0], h = b[3] - b[2], c = document.createElement('canvas'), q = canvas.width / W0, shot = (type, most) => { const k = Math.min(q, most / w); c.width = Math.round(w * k); c.height = Math.round(h * k); c.getContext('2d').drawImage(canvas, b[0] * q, b[2] * q, w * q, h * q, 0, 0, c.width, c.height); const u = c.toDataURL(type, .82); return u.startsWith('data:' + type) && u.length < 1.1e6 ? u : ''; }; under.visible = false; R.render(S, cam); under.visible = true; dirty = 2; return { u: shot('image/webp', 900) || shot('image/png', 640) /* an iPhone can't write the first kind */, at: [b[0], b[2], w, h].map(Math.round) }; },
       setMe(w) { o.me = w; },
     };
     const turn = ([x, y]) => { const a = eye.az, n = Math.hypot(x, y) || 1; const fx = -Math.sin(a), fz = -Math.cos(a), rx = Math.cos(a), rz = -Math.sin(a); return [(fx * y + rx * x) / n, (fz * y + rz * x) / n]; };
