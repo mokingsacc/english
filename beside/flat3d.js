@@ -9,7 +9,7 @@
   if (window.BesideFlat) return;
   const T = window.THREE3, F = window.BesideFlat = {}, mix = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), step = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
   Object.assign(F, { mix, clamp, step });
-  const V = '1', HERE = 'flat/';
+  const V = '1', NEWER = { 'flat.bin': '2', 'flat.json': '2' }, HERE = 'flat/';
   // London is behind the west wall (x 0), Los Angeles behind the east one (x 9); the fire is on the north wall (z 0).
   const ROOM = F.ROOM = { x: 9, y: 3.1, z: 7.5 };
   const GROUPS = ['laSky', 'laSun', 'ldnSky', 'ldnSun', 'lamps', 'fairy', 'fire', 'night'];
@@ -158,7 +158,7 @@ void main(){ vec3 v = normalize(cameraPosition - vP), n = vec3(sign(v.x), 0., 0.
   // ---------- loading ----------
   const unzip = async (b) => new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
   function get(url, tick, size) { // with how far along it is
-    return fetch(HERE + url + '?v=' + V).then(async (r) => { if (!r.ok) throw new Error(url + ' ' + r.status); if (!r.body || !tick) return r.arrayBuffer(); const g = r.body.getReader(), all = []; let n = 0; for (;;) { const { done, value } = await g.read(); if (done) break; all.push(value); n += value.length; tick(Math.min(1, n / size) * size); } tick(size); const o = new Uint8Array(n); let k = 0; for (const c of all) { o.set(c, k); k += c.length; } return o.buffer; });
+    return fetch(HERE + url + '?v=' + (NEWER[url] || V)).then(async (r) => { if (!r.ok) throw new Error(url + ' ' + r.status); if (!r.body || !tick) return r.arrayBuffer(); const g = r.body.getReader(), all = []; let n = 0; for (;;) { const { done, value } = await g.read(); if (done) break; all.push(value); n += value.length; tick(Math.min(1, n / size) * size); } tick(size); const o = new Uint8Array(n); let k = 0; for (const c of all) { o.set(c, k); k += c.length; } return o.buffer; });
   }
   async function picture(url, o, tick, size) {
     const b = await get(url, tick, size), type = url.endsWith('webp') ? 'image/webp' : url.endsWith('avif') ? 'image/avif' : 'image/jpeg', blob = new Blob([b], { type }); let im;
@@ -184,11 +184,18 @@ void main(){ vec3 v = normalize(cameraPosition - vP), n = vec3(sign(v.x), 0., 0.
     names.forEach((n) => { jobs.push(P(n + '.webp', { ...wrap, srgb: true }).then((x) => { (tex[n] = tex[n] || {}).d = x; }), P(n + '_n.avif', wrap).then((x) => { (tex[n] = tex[n] || {}).n = x; })); });
     const [g, light, tint, sheet, sheetN] = await Promise.all(jobs); tex.things = { d: sheet, n: sheetN }; return { info, ...g, light, tint, tex, tier };
   };
+  // The files alone, one after another and at the back of the queue, so that opening it later finds them on the device.
+  F.tierFor = () => (Math.min(screen.width, screen.height) < 600 || /iPhone|iPad|Android/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) || navigator.deviceMemory < 8 ? 's' : 'l');
+  F.ahead = async (wait) => {
+    const d = F.tierFor() + '/', take = async (u) => { if (wait) await wait(); const r = await fetch(HERE + u + '?v=' + (NEWER[u] || V), { priority: 'low' }); if (!r.ok) throw new Error(u + ' ' + r.status); return r.arrayBuffer(); }, info = JSON.parse(new TextDecoder().decode(await take('flat.json')));
+    const L = ['flat.bin', 'folk.json', 'folk.bin', 'way.bin', ...GROUPS.map((g, i) => d + 'light' + i + '.avif'), d + 'tint.avif', d + 'things.webp', d + 'things_n.avif', ...Object.keys(info.cloth).flatMap((n) => [d + n + '.webp', d + n + '_n.avif']), ...['ldn', 'la'].flatMap((c) => ['d', 's', 'n'].map((k) => d + c + '_' + k + '.avif'))];
+    await Promise.all([0, 1, 2].map(async (k) => { for (let i = k; i < L.length; i += 3) await take(L[i]); }));
+  };
   F.view = (tier, city, k) => picture(tier + '/' + city + '_' + k + '.avif', { srgb: true, wx: T.MirroredRepeatWrapping, wy: T.ClampToEdgeWrapping, an: 4 });
 
   // ---------- the stage ----------
   F.stage = (canvas, data, opt) => {
-    const phone = data.tier === 's', info = data.info, R = new T.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance', stencil: false, depth: false, preserveDrawingBuffer: !!opt.keep }), S = new T.Scene(), cam = new T.PerspectiveCamera(62, 1, .06, 140), st = { phone, R, S, cam, time: 0, W: 0, H: 0 };
+    const phone = data.tier === 's', info = data.info, R = new T.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance', stencil: false, depth: false, preserveDrawingBuffer: !!opt.keep }), S = new T.Scene(), cam = new T.PerspectiveCamera(62, 1, .06, 140), st = { phone, R, S, cam, time: 0, W: 0, H: 0 }; R.debug.checkShaderErrors = false; // asking for errors makes the page wait for every shader
     R.autoClear = false; R.outputColorSpace = T.LinearSRGBColorSpace; R.toneMapping = T.NoToneMapping; R.info.autoReset = false; S.matrixWorldAutoUpdate = true;
     const TAPS = phone ? 6 : 12, half = { type: T.HalfFloatType, depthBuffer: false, magFilter: T.LinearFilter, minFilter: T.LinearFilter };
     const env = new T.WebGLCubeRenderTarget(phone ? 128 : 256, { type: T.HalfFloatType, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter }), envCam = new T.Object3D(), AT = new T.Vector3(4.5, 1.5, 3.6);

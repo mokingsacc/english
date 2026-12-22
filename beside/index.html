@@ -21,7 +21,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..700;1,9..144,400&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..700;1,9..144,400&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <style>
 /* ───────────────────────── the one system: every colour, type style, corner, speed and shadow ───────────────────────── */
 /* system:start */
@@ -1393,10 +1393,16 @@ body[data-role=host] [data-role=guest],body[data-role=guest] [data-role=host]{di
 /* nobody is looking (window minimised, another tab, phone locked): every animation waits, to save battery */
 html.is-hidden *,html.is-hidden *::before,html.is-hidden *::after{animation-play-state:paused !important;transition:none !important}
 </style>
-<link rel="stylesheet" href="us.css?v=2">
-<link rel="stylesheet" href="games.css?v=1">
+<link rel="stylesheet" href="us.css?v=3">
+<style>#pre{display:none}#pre.on{display:block;position:fixed;inset:0;z-index:90;background:#0B0E2A}#pre i{position:absolute;inset:0}#pre i:nth-of-type(2){-webkit-mask-image:linear-gradient(97deg,transparent 34%,#000 70%);mask-image:linear-gradient(97deg,transparent 34%,#000 70%)}</style>
+<!-- the house on the front page (home.js draws it): fetched at once, beside the page's own code -->
+<link rel="preload" href="vendor/three.r128.min.js" as="script">
+<link rel="preload" href="house3d.js?v=2" as="script">
+<link rel="stylesheet" href="games.css?v=2">
 </head>
 <body>
+<!-- The house as it looked last time, at once, while the page's own code is on its way (home.js keeps the picture and takes this over). -->
+<div id="pre" aria-hidden="true"><script>try{const q=JSON.parse(localStorage.getItem('beside.still')),p=document.getElementById('pre');if(q&&q.u&&q.s){p.className='on';for(const s of q.s.slice(0,2)){const i=document.createElement('i');i.style.background=s;p.append(i)}if(q.v[0]===innerWidth&&q.v[1]===innerHeight){const m=new Image();m.src=q.u;m.alt='';m.style.cssText='position:absolute;left:'+q.at[0]+'px;top:'+q.at[1]+'px;width:'+q.at[2]+'px;height:'+q.at[3]+'px';p.append(m)}addEventListener('load',()=>setTimeout(()=>p.remove(),5000))}}catch(e){}</script></div>
 <!-- paint:start (the house's weather and paper chain patterns) -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
         <pattern id="ndRain" width="22" height="24" patternUnits="userSpaceOnUse"><path d="M6 2l-2 7M17 14l-2 7" stroke="#EEF3F5" stroke-opacity=".85" stroke-width="1.4" stroke-linecap="round"/></pattern>
@@ -1954,9 +1960,9 @@ html.is-hidden *,html.is-hidden *::before,html.is-hidden *::after{animation-play
 <script src="us.js?v=1"></script>
 <script src="talk.js?v=2"></script>
 <script src="tunes.js?v=1"></script>
-<script src="home.js?v=2"></script>
-<script src="games.js?v=1"></script>
+<script src="home.js?v=3"></script>
+<script src="games.js?v=2"></script>
 <script src="voiceiso.js?v=2"></script>
-<script src="app.js?v=59"></script>
+<script src="app.js?v=60"></script>
 </body>
 </html>
