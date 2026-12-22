@@ -7,7 +7,9 @@
 //     ground    null, or { at(x, y) -> elevation or null } in the roundabout's own coordinates, as everything here
 //     parts     what each triangle is, an index into PARTS
 //     lines     [{ what, leg, closed, pts: [{ x, y, z }] }]: the lines the surface is built along, by name (LINES)
-//     catches   [{ x, y, z, leg, cut (or fill), reach }]: where the side slopes meet the ground; reach is from the curb
+//     catches   [{ x, y, z, leg, cut (or fill), reach, from: { x, y, z } }]: where the side slopes meet the ground, and where
+//               each one starts, at the back of the strip; reach is from the curb
+//     outline   [{ x, y, z }]: the outside of the surface, counterclockwise
 //     open      how many places a slope found no ground within reach
 //     cut, fill cubic feet between the surface and the ground; area the surface's, sq ft; deepest and highest the most
 //               cut and the most fill at one place, { depth, x, y }
@@ -210,10 +212,11 @@ export function designSurface(G, round, rr, ground) {
         else {
           const by = from.out + g.t, x3 = q.x + q.nx * by, y3 = q.y + q.ny * by;
           if ((g.t < 0.3 || own(x3, y3, by)) && onward(q, x3, y3, lastCatch)) {
-            met = g.t < 0.3 ? last : P.add(x3, y3, from.z + (g.cut ? g.t : -g.t) / slope);
-            if (met !== last) end.push(met);
+            // A slope too short to draw: the back of the strip itself goes onto the ground, a few hundredths of a foot off.
+            if (g.t < 0.3) { met = last; if (there !== null) P.pts[last].z = at(P.pts[last].x, P.pts[last].y) ?? P.pts[last].z; }
+            else { met = P.add(x3, y3, from.z + (g.cut ? g.t : -g.t) / slope); end.push(met); }
             lastCatch = P.pts[met];
-            catches.push({ x: x3, y: y3, z: P.pts[met].z, leg: leg === null ? null : G.legs[leg].id, cut: g.cut, reach: by });
+            catches.push({ x: x3, y: y3, z: P.pts[met].z, leg: leg === null ? null : G.legs[leg].id, cut: g.cut, reach: by, from: { x: q.x + q.nx * from.out, y: q.y + q.ny * from.out, z: from.z } });
           } else held = false;
         }
       } else if (there === null && wide > 0.5) held = false;
@@ -343,7 +346,7 @@ export function designSurface(G, round, rr, ground) {
   return {
     used: H.used, known: H.known, legs: H.legs, top: H.top,
     circle: { high: ringZ.reduce((p, q) => (q.z > p.z ? q : p)), low: ringZ.reduce((p, q) => (q.z < p.z ? q : p)), outward: rr.get('grade.circ') + H.used.tilt },
-    mesh, parts, lines, catches, open, cut, fill, area, unknown, deepest, highest, missing: held.missing.length,
+    mesh, parts, lines, catches, outline: rim, open, cut, fill, area, unknown, deepest, highest, missing: held.missing.length,
   };
 }
 

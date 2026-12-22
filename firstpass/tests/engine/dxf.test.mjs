@@ -19,7 +19,7 @@ import { execFileSync } from 'node:child_process';
 import { evaluate } from '../../public/js/engine/evaluate.js';
 
 import { toDxf, checkDxf, DXF_LAYERS, DXF_UNITS, num, dxfText } from '../../public/js/engine/export/dxf.js';
-import { EXPORTS, exportById, exportForFile, exportFileName, fileNameFor } from '../../public/js/engine/export/index.js';
+import { EXPORTS, exportById, exportFileName, fileNameFor } from '../../public/js/engine/export/index.js';
 import { sampleDrawing, GOLDEN_OPTS } from '../golden/sample-drawing.mjs';
 import { validateObject } from '../../public/js/engine/objects.js';
 
@@ -364,7 +364,7 @@ test('the well-formedness check finds a broken file', () => {
   assert.match(checkDxf('').problems.join(' '), /sections/);
 });
 
-test('the exports registry: DXF and LandXML by id and by file name, and one file name for page and server', () => {
+test('the exports registry: DXF and LandXML, each with its check, its refusal and its file name', () => {
   assert.deepEqual(EXPORTS.map((e) => e.id), ['dxf', 'landxml']);
   for (const e of EXPORTS) {
     assert.equal(typeof e.build, 'function');
@@ -373,19 +373,15 @@ test('the exports registry: DXF and LandXML by id and by file name, and one file
     assert.match(e.mime, /^[a-z]+\/[\w.+-]+$/);
     assert.ok(e.label && !/autodesk|civil 3d|autocad/i.test(e.label));
     assert.match(e.how, /^[A-Z][^.]*\.$/, `${e.id} says how to bring the file in, in one sentence`);
-    assert.ok(['option', 'project'].includes(e.scope));
+    assert.equal(e.refusal(built.sample, []), null, `${e.id} can be made from a design that builds`);
+    assert.match(e.refusal(evaluate({ ...sampleShape(), icd: 5000 }, {}), []), /^This option cannot be built, so there is no .+\.$/);
   }
   assert.equal(new Set(EXPORTS.map((e) => e.ext)).size, EXPORTS.length, 'one export per file ending');
   assert.equal(exportById('dxf').ext, 'dxf');
   assert.equal(exportById('landxml').ext, 'xml');
   assert.equal(exportById('pdf'), null);
-  assert.deepEqual(exportForFile('A.xml'), { format: exportById('landxml'), option: 'A' });
   assert.equal(fileNameFor(exportById('dxf'), 'Sample roundabout', 'B'), 'Sample-roundabout-B.dxf');
-  assert.equal(fileNameFor(exportById('landxml'), 'Sample roundabout', 'B'), 'Sample-roundabout-surfaces.xml', 'the surfaces are the same for every option');
-  assert.deepEqual(exportForFile('A.dxf'), { format: exportById('dxf'), option: 'A' });
-  assert.deepEqual(exportForFile('B.DXF').option, 'B');
-  assert.equal(exportForFile('A.dwg'), null);
-  assert.equal(exportForFile('../A.dxf'), null);
+  assert.equal(fileNameFor(exportById('landxml'), 'Sample roundabout', 'B'), 'Sample-roundabout-B.xml', 'each option has its own finished surface');
   assert.equal(exportFileName('Sample roundabout', 'A', 'dxf'), 'Sample-roundabout-A.dxf');
   assert.equal(exportFileName('Elm & 5th / Señora', 'B', 'dxf'), 'Elm-5th-Senora-B.dxf');
   assert.equal(exportFileName('', 'A', 'dxf'), 'First-Pass-A.dxf');

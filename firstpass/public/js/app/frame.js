@@ -17,8 +17,8 @@ import { shownTurns, turnKey } from '../engine/index.js';
 const QUIET = new Set(['cursor', 'view', 'objdraft']);
 
 export function createFrames(app) {
-  const lastGood = new Map();
-  let F = null, modelVersion = 0, modelKey = '', panelsDirty = true, lastEvalTotal = 0;
+  const lastGood = new Map(), lastGrading = new Map();
+  let F = null, modelVersion = 0, modelKey = '', panelsDirty = true, lastEvalTotal = 0, lastDrawn = null;
   const objectScene = createObjectScene(app.shapes);
 
   function compute() {
@@ -39,12 +39,15 @@ export function createFrames(app) {
     } else result = st.draft || (st.preview && st.preview.quick) ? app.evaluator.run(round, rules, lines) : app.evaluator.full(round, rules, lines);
     if (result.ok) lastGood.set(option.id, result);
     const shown = result.ok ? result : lastGood.get(option.id) || null;
+    // The surface takes longer than the rest: until the new one is there, the last one stands, marked as out of date.
+    if (shown && shown.grading) lastGrading.set(option.id, shown.grading);
+    const D = (shown && shown.grading) || lastGrading.get(option.id) || null, grading = D ? { D, stale: !(shown && shown.grading) } : null;
     // Grips show while nothing else is going on: a running command takes the clicks, as in the CAD original.
     const withGrips = !(app.runner && app.runner.running()) && !st.preview;
     const layers = app.layerView();
     const objects = objectScene.build(st, app.camera, app.viewport ? app.viewport.state().hover : null, layers, withGrips);
     const grips = (withGrips || st.draft ? gripPoints(round, result.ok ? result : shown, st.selection) : []).concat(objects.grips);
-    return { st, option, round, result, fresh, shown, dim: !result.ok, grips, objects, layers, index: indexOf(shown), problem: result.ok ? null : result.problems[0] };
+    return { st, option, round, result, fresh, shown, grading, dim: !result.ok, grips, objects, layers, index: indexOf(shown), problem: result.ok ? null : result.problems[0] };
   }
 
   function focusOf(st, shown) {
@@ -70,11 +73,11 @@ export function createFrames(app) {
     const key = [turns.map(turnKey).join(','), st.display.photo, F.layers.key, st.toggles.grid, st.focusCheck && st.focusCheck.id, F.dim,
       st.selection.join(','),   // the selection's grips are kept clear of the speed labels
       // The objects: a changed one, and the one being dragged (drawn over the model each frame instead).
-      st.display.contours, st.display.mesh, app.shapes.version, F.objects.dragId || ''].join('|');
-    if (key !== modelKey || F.shown !== app._lastShown) { modelVersion++; modelKey = key; app._lastShown = F.shown; }
+      st.display.contours, st.display.mesh, app.shapes.version, F.objects.dragId || '', !!(F.grading && F.grading.stale)].join('|');
+    if (key !== modelKey || F.shown !== app._lastShown || lastDrawn !== (F.grading && F.grading.D)) { modelVersion++; modelKey = key; app._lastShown = F.shown; lastDrawn = F.grading && F.grading.D; }
     const cursor = vs.cursor ? { ...vs.cursor, mode: app.viewport.cursorMode() } : null;
     const scene = {
-      modelVersion, shown: F.shown, dim: F.dim, display: st.display, layers: F.layers, toggles: st.toggles, index: F.index,
+      modelVersion, shown: F.shown, grading: F.grading, dim: F.dim, display: st.display, layers: F.layers, toggles: st.toggles, index: F.index,
       turns, limits,
       selection: st.selection, hover: vs.hover, grips: F.grips, hotGrip: vs.hotGrip, hoverGrip: vs.hoverGrip,
       band: vs.band, cursor, problem: F.dim && cursor && cursor.visible ? F.problem : null, focus,
@@ -105,7 +108,9 @@ export function createFrames(app) {
         if (app.ui.toolspace.tab() === 'prospector') app.ui.prospector.update(st, F.option);
         else app.ui.settings.update(st);
       }
-      if (app.ui.properties.state() === 'open') app.ui.propertiesView.update(st, st.preview ? { ...F.option, round: F.round } : F.option, legs, F.result);
+      // The palette keeps the last elevations and volumes until the new ones are there, so they do not blink on every change.
+      const told = F.result.grading || !F.grading ? F.result : { ...F.result, grading: F.grading.D };
+      if (app.ui.properties.state() === 'open') app.ui.propertiesView.update(st, st.preview ? { ...F.option, round: F.round } : F.option, legs, told);
       app.ui.panorama.update(st, F.option, F.result);
       app.ui.layers.update();
     }
@@ -165,6 +170,6 @@ export function createFrames(app) {
     },
     /** The facts of the drawing as the store now stands (worked out again when it changed since the last frame). */
     info() { if (!F || F.st !== app.store.get()) F = compute() || F; return F || {}; },
-    forget(optionId) { if (optionId) lastGood.delete(optionId); else lastGood.clear(); },
+    forget(optionId) { for (const kept of [lastGood, lastGrading]) if (optionId) kept.delete(optionId); else kept.clear(); },
   };
 }

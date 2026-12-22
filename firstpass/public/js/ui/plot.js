@@ -114,8 +114,11 @@ function textSheet(o, d) {
   if (o.figures) {
     const legs = option.round.legs, list = designMeasures(result, project.rules);
     const n = (v) => (typeof v === 'number' ? String(Math.round(v * 100) / 100) : '');
-    kids.push(part('Dimensions', table(['', ...legs.map((L) => L.name)], LEG_PARAMS.map((p) => [`${p.label}, ${p.unit}`, ...legs.map((L) => n(L[legField(p)]))]), 'nums'),
-      table(['Circle', ''], ROUND_PARAMS.map((p) => [`${p.label}, ${p.unit}`, n(p.path.startsWith('center.') ? option.round.center[p.path.slice(7)] : option.round[p.path])]), 'nums narrow')));
+    // A number left to the ground is printed with what the ground gave.
+    const used = result.grading && result.grading.ground ? result.grading.used : null;
+    const dim = (p, v, u) => (p.auto && (v === null || v === undefined) ? (typeof u === 'number' ? `${n(u)} (${p.auto.toLowerCase()})` : p.auto.toLowerCase()) : n(v));
+    kids.push(part('Dimensions', table(['', ...legs.map((L) => L.name)], LEG_PARAMS.map((p) => [`${p.label}, ${p.unit}`, ...legs.map((L) => dim(p, L[legField(p)], used && used.legs[L.id][legField(p)]))]), 'nums'),
+      table(['Circle', ''], ROUND_PARAMS.map((p) => [`${p.label}, ${p.unit}`, p.path.startsWith('center.') ? n(option.round.center[p.path.slice(7)]) : dim(p, option.round[p.path], used && used[p.path])]), 'nums narrow')));
     const at = (id, leg) => { const m = list.find((x) => x.id === id && x.leg === leg); return m ? measureText(m) : ''; };
     kids.push(part('Results', table(['', ...legs.map((L) => L.name)], MEASURES.filter((m) => m.leg && list.some((x) => x.id === m.id && x.value !== null)).map((m) => [m.label, ...legs.map((L) => at(m.id, L.id))]), 'nums'),
       table(['The whole design', ''], list.filter((m) => m.of !== 'leg' && m.value !== null).map((m) => [m.of === 'truck' ? `${m.name}, ${m.label.charAt(0).toLowerCase()}${m.label.slice(1)}` : m.label, measureText(m)]), 'nums narrow')));

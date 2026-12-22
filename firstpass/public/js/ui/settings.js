@@ -18,7 +18,7 @@ export const CHOICES = [
 ];
 
 const GROUPS = [['speed.', 'Speeds'], ['angle.', 'Entry and view angles'], ['truck.', 'Truck turns'], ['cross.', 'Crosswalks'],
-  ['splitter.', 'Splitter islands'], ['row.', 'Right of way'], ['fp.', 'Fastest paths'], ['sight.ssd.', 'Stopping sight distance'],
+  ['splitter.', 'Splitter islands'], ['row.', 'Right of way'], ['grade.', 'Grading'], ['fp.', 'Fastest paths'], ['sight.ssd.', 'Stopping sight distance'],
   ['sight.isd.', 'Intersection sight distance'], ['units.', 'Units']];
 const OTHER = 'Other', HOW = 'How First Pass works things out';
 const groupOf = (r) => (r.source === METHOD ? HOW : (GROUPS.find(([p]) => r.id.startsWith(p)) || [null, OTHER])[1]);

@@ -7,7 +7,7 @@
 //     labels: the path labels to print, [{ movement, arc }], or null for all of them
 //   planBox(result, objects, trucks) -> { x0, y0, x1, y1 }     what a plot of the extents takes in
 import { dxfEntities, extentsOf, bulgeArc } from './dxf.js';
-import { layersOf, colorHex, LINETYPE_PATTERN, OBJECT_LAYERS, DESIGN_LAYERS, NO_LEVEL_LAYERS } from '../layers.js';
+import { layersOf, colorHex, LINETYPE_PATTERN, OBJECT_LAYERS, DESIGN_LAYERS, NO_LEVEL_LAYERS, START_OFF } from '../layers.js';
 import { shapeOf } from '../objects.js';
 
 const U = 100;                    // SVG units to an inch: line widths and dashes are given in hundredths of an inch
@@ -15,9 +15,9 @@ const LABEL = 0.075;              // inches: the height of a label on paper
 const POINT = 0.035;              // inches: half the size of a point's cross
 const MM = U / 25.4;
 // Line weights in mm, as a plot style table gives them; every other layer 0.25.
-const WEIGHT = { curb: 0.5, splitter: 0.35, island: 0.35, apron: 0.3, entrance: 0.35, path: 0.35, edge: 0.18, centerline: 0.18, inscribed: 0.13, landtake: 0.2, sight: 0.13, crossing: 0.18, truck: 0.18, truckBody: 0.25 };
+const WEIGHT = { curb: 0.5, splitter: 0.35, island: 0.35, apron: 0.3, entrance: 0.35, path: 0.35, edge: 0.18, centerline: 0.18, inscribed: 0.13, landtake: 0.2, sight: 0.13, crossing: 0.18, truck: 0.18, truckBody: 0.25, fgContour: 0.13, daylight: 0.2, cutSlope: 0.1, fillSlope: 0.1, fgText: 0.13, fgLine: 0.1 };
 // The parts whose line is broken on screen too (draw/colors.js), in inches of paper drawn and not drawn.
-const DASH = { edge: [0.1, 0.04], centerline: [0.2, 0.04, 0.04, 0.04], inscribed: [0.06, 0.05], entrance: [0.05, 0.03], exit: [0.02, 0.04], landtake: [0.14, 0.07], truckBody: [0.08, 0.04] };
+const DASH = { edge: [0.1, 0.04], centerline: [0.2, 0.04, 0.04, 0.04], inscribed: [0.06, 0.05], entrance: [0.05, 0.03], exit: [0.02, 0.04], landtake: [0.14, 0.07], truckBody: [0.08, 0.04], daylight: [0.09, 0.05] };
 const TONE = { splitter: '#dfe9df', island: '#dfeaea', apron: '#f4e9dc' };
 const ID = new Map([...DESIGN_LAYERS, ...OBJECT_LAYERS, ...NO_LEVEL_LAYERS].map((l) => [l.name, l.id]));
 
@@ -41,7 +41,7 @@ export function planBox(result, objects = [], trucks = null) {
   return { x0: e.x0, y0: e.y0, x1: e.x1, y1: e.y1 };
 }
 
-export function planSvg(result, { width, height, center, scale, objects = [], layers = [], trucks = null, off = [], mono = false, labels = null, contours = true } = {}) {
+export function planSvg(result, { width, height, center, scale, objects = [], layers = [], trucks = null, off = START_OFF, mono = false, labels = null, contours = true } = {}) {
   const k = U / scale, W = width * U, H = height * U;
   const X = (x) => (x - center.x) * k + W / 2, Y = (y) => H / 2 - (y - center.y) * k;
   const P = (p) => `${f2(X(p.x))} ${f2(Y(p.y))}`;
@@ -85,7 +85,7 @@ export function planSvg(result, { width, height, center, scale, objects = [], la
     else if (e.kind !== '3DFACE') {
       const d = path(e);
       if (TONE[e.from]) tones.push(`<path d="${d}" fill="${mono ? '#ececec' : TONE[e.from]}"/>`);
-      add(e.layer, `<path d="${d}"${e.from === 'bar' ? ` fill="${s.stroke}"` : ''}/>`);
+      add(e.layer, `<path d="${d}"${e.from === 'bar' ? ` fill="${s.stroke}"` : ''}${e.major ? ` stroke-width="${f2(s.width * 2.2)}"` : ''}/>`);
     }
   }
   const ground = [];

@@ -1,17 +1,18 @@
-// EXPORT: saves a file from the drawing, built here in the browser by the exports registry (public/js/engine/export/),
-// so it works with no server and nothing of hers leaves the page. It asks which file: DXF, the option on screen with
-// every object (points, lines, surfaces), in state plane feet, named <project>-<option>.dxf; or XML, the project's
-// surfaces as LandXML, named <project>-surfaces.xml. Enter takes DXF. Each format's option is its keyword (its ending in
-// capitals unless the part names one): "landXML" for LandXML, so XML (its capitals, the CAD way) and LANDXML, the ribbon
-// button's name, both answer, in any case. The ribbon's DXF and LandXML buttons answer the question for her. Every
-// file goes through its export's check before it is handed to the browser: a file that fails it is not saved, and she
-// reads one plain line instead. The file is marked in US survey feet unless Settings, DXF units, says international
-// feet (kept on this computer); the line it echoes says which, the zone, and how to bring it in, and any note the writer
-// gave (a line drawn without its levels) follows it on its own line. The drawing goes out as it is on screen: her layers
-// that are off arrive turned off, and while the truck layers are on the turns on show go with it (EXPORT waits for them
-// to be worked out).
+// EXPORT: saves the option on screen as a file, built here in the browser by the exports registry (public/js/engine/export/),
+// so it works with no server and nothing of hers leaves the page. It asks which file: DXF, the roundabout with every
+// object (points, lines, surfaces) and its finished surface, in state plane feet; or XML, the finished surface and her own
+// surfaces, points and the legs' center lines with their profiles, as LandXML. Both are named <project>-<option>. Enter
+// takes DXF. Each format's option is its keyword (its ending in capitals unless the part names one): "landXML" for
+// LandXML, so XML (its capitals, the CAD way) and LANDXML, the ribbon button's name, both answer, in any case. The
+// ribbon's DXF and LandXML buttons answer the question for her. Every file goes through its export's check before it is
+// handed to the browser: a file that fails it is not saved, and she reads one plain line instead. The file is marked in US
+// survey feet unless Settings, DXF units, says international feet (kept on this computer); the line it echoes says which,
+// the zone, and how to bring it in, and any note the writer gave (a line drawn without its levels) follows it on its own
+// line. EXPORT waits for the whole answer, its finished surface and truck turns too. The drawing goes out as it is on
+// screen: her layers that are off arrive turned off, and while the truck layers are on the turns on show go with it.
 // The link #p=<project>&o=<option>&do=export-<format> (the format's id or ending: export-dxf, export-landxml or
 // export-xml) runs it once the option is open, with the file type answered (exportLinkAnswers, used by app/main.js).
+import { evaluate } from '../engine/evaluate.js';
 import { EXPORTS, exportById, fileNameFor } from '../engine/export/index.js';
 import { shownTurns } from '../engine/roundabout/turn-shapes.js';
 import { objectsOf } from '../engine/objects.js';
@@ -51,18 +52,26 @@ export const formatPromptText = () => `Enter a file type, ${EXPORTS.map((e) => `
 /** Whether the truck turns are on the drawing. */
 const trucksShown = (app) => { const lv = app.layerView(); return TRUCK_LAYERS.some((n) => lv.on(n)); };
 
+/** An option worked out whole, its finished surface and truck turns too, on the page itself. */
+export function wholeAnswer(app, opt) {
+  const result = app.evaluateOption(opt), project = app.project();
+  if (!result.ok || (result.grading && result.trucks)) return result;
+  return evaluate(opt.round, project.rules || {}, { objects: linesOf(project), trucks: true, grading: true });
+}
+
 /**
  * The file for the option on screen in one export's format: { ok, file, text, mime, units, counts, notes } or
  * { ok: false, error } in plain words. The file is checked with its export's own check, and refused when it fails.
- * notes are the writer's plain sentences about the file (a line drawn without its levels), most often none.
+ * notes are the writer's plain sentences about the file (a line drawn without its levels), most often none. answer: the
+ * option worked out whole, when it is known; what it lacks is worked out here.
  */
-export function buildExport(app, format = exportById('dxf'), { units = exportUnits(), now = new Date() } = {}) {
+export function buildExport(app, format = exportById('dxf'), { units = exportUnits(), now = new Date(), answer = null } = {}) {
   const project = app.project(), opt = app.option();
   if (!project || !opt) return { ok: false, error: 'There is no option on screen to export.' };
   let text;
   const notes = [];
   try {
-    const result = format.scope === 'project' ? null : app.evaluateOption(opt);
+    const result = answer && (!answer.ok || (answer.grading && answer.trucks)) ? answer : wholeAnswer(app, opt);
     text = format.build(result, {
       name: project.name, epsg: project.epsg, option: { id: opt.id, name: opt.name },
       date: localDate(now), time: localTime(now), units, objects: objectsOf(project), layers: project.layers, notes,
@@ -113,7 +122,7 @@ export function download(text, file, mime) {
 export default {
   name: 'EXPORT',
   aliases: ['EXP', 'DXFOUT'],
-  description: 'Saves the option on screen as a DXF drawing, or the surfaces as a LandXML file, in state plane feet, to open in your CAD program.',
+  description: 'Saves the option on screen as a DXF drawing, or as a LandXML file with its finished surface and profiles, in state plane feet, to open in your CAD program.',
   ribbon: [
     { tab: 'output', panel: 'Export', label: 'DXF', icon: 'export', size: 'large', args: ['DXF'] },
     { tab: 'output', panel: 'Export', label: 'LandXML', icon: 'export', size: 'large', args: ['XML'] },
@@ -127,11 +136,14 @@ export default {
       if (!kw) return;
       format = exportByWord(kw) || EXPORTS[0];
     }
-    if (format.scope !== 'project' && trucksShown(ctx.app)) {
-      ctx.echo('Working out the truck turns on the drawing...');
-      await ctx.app.evaluator.whole(ctx.option().round, ctx.project().rules, linesOf(ctx.project()));
+    const project = ctx.project(), option = ctx.option();
+    let answer = null;
+    if (project && option) {
+      const design = [option.round, project.rules, linesOf(project)], quick = ctx.app.evaluator.full(...design);
+      if (quick.ok && !quick.grading) ctx.echo('Working out the finished surface and the truck turns...', 'note');
+      answer = await ctx.app.evaluator.whole(...design);
     }
-    const r = buildExport(ctx.app, format);
+    const r = buildExport(ctx.app, format, { answer });
     if (!r.ok) { ctx.echo(`Not exported: ${r.error}`, 'error'); return; }
     download(r.text, r.file, r.mime);
     ctx.echo(savedLine(r.file, ctx.project().epsg, r.units, format.how || 'Insert it at 0,0 with scale 1.'), 'done');

@@ -1,5 +1,5 @@
-// The LandXML export (public/js/engine/export/landxml.js) beyond the golden drawing: a project with no surface refused in
-// a plain sentence; names made safe, unique and escaped, the file plain ASCII; the units and zone words; points the
+// The LandXML export (public/js/engine/export/landxml.js) beyond the golden drawing, for her own surfaces and points (the
+// finished surface and the legs' alignments are in graded-export.test.mjs): nothing to write refused in a plain sentence; names made safe, unique and escaped, the file plain ASCII; the units and zone words; points the
 // triangulation leaves out not listed; the date and time; two surfaces; and checkLandXml finding each kind of broken file
 // (not well formed, the wrong namespace or version, a face whose point is missing, a number that is not one, northing
 // and easting swapped, ids repeated, a point no face uses, no surface, two surfaces with one name). Outside checks: when
@@ -26,12 +26,24 @@ const tri = (id, name, dz = 0) => obj({ id, kind: 'surface', name, points: [{ x:
 const OPTS = { name: 'Elm & 5th', epsg: 2226, date: '2026-12-02', time: '09:30:00' };
 const GOLDEN = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'golden', 'sample.xml');
 
-test('a project with no surface is refused in a plain sentence, and nothing is written', () => {
-  for (const objects of [[], null, [obj({ id: 'P1', kind: 'point', name: 'Spot', at: { x: X, y: Y, z: 1 } })]]) {
+test('with no surface, no point and no roundabout it is refused in a plain sentence, and nothing is written', () => {
+  for (const objects of [[], null, [obj({ id: 'L1', kind: 'line', name: 'Edge', points: [{ x: X, y: Y }, { x: X + 1, y: Y }] })]]) {
     assert.throws(() => toLandXml(null, { ...OPTS, objects }), (e) => e.refused === true
-      && e.message === 'This project has no surface, so there is nothing to put in a LandXML file. Make a surface first, or save a DXF drawing instead.');
+      && e.message === 'There is no surface, point or center line to put in a LandXML file. Save a DXF drawing instead.');
   }
   assert.throws(() => toLandXml(null, { ...OPTS, objects: [{ id: 'Q1', kind: 'cloud', name: 'Mist' }] }), (e) => e.refused === true && /does not know/.test(e.message));
+});
+
+test('her points: each with its number, its description and its elevation, or none when she gave none', () => {
+  const pt = (id, z, more = {}) => obj({ id, kind: 'point', name: 'Spot', at: { x: X + 1, y: Y + 2, z }, ...more });
+  const text = toLandXml(null, { ...OPTS, objects: [pt('P1', 101.25), pt('P12', null, { description: 'EP <edge> & "curb"' })] });
+  assert.deepEqual(checkLandXml(text).problems, []);
+  assert.deepEqual(checkLandXml(text).counts, { surfaces: 0, points: 0, faces: 0, cogo: 2, alignments: 0 });
+  const [list] = readLandXml(text).root.children.filter((c) => c.name === 'CgPoints');
+  assert.deepEqual(list.children.map((c) => [c.attrs.name, c.attrs.code, c.attrs.desc, c.text]), [
+    ['1', undefined, undefined, `${Y + 2} ${X + 1} 101.25`],
+    ['12', 'EP <edge> & "curb"', 'EP <edge> & "curb"', `${Y + 2} ${X + 1}`],
+  ]);
 });
 
 test('names: safe for a CAD object name, unique in the file, escaped, and the whole file plain ASCII', () => {
@@ -93,7 +105,7 @@ test('two surfaces: each its own points from 1 and its own faces', () => {
   const text = toLandXml(null, { ...OPTS, objects: [tri('S1', 'Existing'), obj({ id: 'L1', kind: 'line', name: 'Edge', points: [{ x: X, y: Y }, { x: X + 1, y: Y }] }), tri('S2', 'Proposed', 2)] });
   const c = checkLandXml(text);
   assert.deepEqual(c.problems, []);
-  assert.deepEqual(c.counts, { surfaces: 2, points: 6, faces: 2 });
+  assert.deepEqual(c.counts, { surfaces: 2, points: 6, faces: 2, cogo: 0, alignments: 0 });
   const r = readLandXml(text);
   assert.deepEqual(r.surfaces.map((s) => [s.name, [...s.points.keys()].join(' '), s.faces.length]), [['Existing', '1 2 3', 1], ['Proposed', '1 2 3', 1]]);
   assert.equal(r.surfaces[1].points.get(1).elevation, 3);
@@ -109,7 +121,7 @@ const broken = (a, b) => { assert.ok(good.includes(a), `the file holds ${a}`); r
 test('checkLandXml: the good file is clean and counted', () => {
   const c = checkLandXml(good);
   assert.deepEqual(c.problems, []);
-  assert.deepEqual(c.counts, { surfaces: 1, points: 5, faces: 4 });
+  assert.deepEqual(c.counts, { surfaces: 1, points: 5, faces: 4, cogo: 0, alignments: 0 });
 });
 
 test('checkLandXml finds a file that is not well formed', () => {
@@ -139,7 +151,7 @@ test('checkLandXml finds the wrong namespace or version, a missing face point, n
 test('checkLandXml finds repeated ids, a point no face uses, no surface, and two surfaces with one name', () => {
   assert.match(broken('<P id="2">', '<P id="1">'), /Two points of Ground have the id 1/);
   assert.match(broken('</Pnts>', `<P id="9">${Y} ${X} 7</P></Pnts>`), /lists 1 points that no face uses/);
-  assert.match(checkLandXml(good.replace(/<Surfaces>[\s\S]*<\/Surfaces>/, '')).problems.join(' '), /no surface/);
+  assert.match(checkLandXml(good.replace(/<Surfaces>[\s\S]*<\/Surfaces>/, '')).problems.join(' '), /The file has no surface, point or alignment\./);
   const twice = good.replace('</Surfaces>', `${/<Surface [\s\S]*<\/Surface>/.exec(good)[0]}</Surfaces>`);
   assert.match(checkLandXml(twice).problems.join(' '), /Two surfaces are called Ground/);
   assert.deepEqual(checkLandXml(good.replace('<F>', '<F i="0">')).problems, [], 'the schema\'s attributes on F are allowed');

@@ -70,7 +70,7 @@ export function showValue(v, unit, places = 2) {
   if (v === Infinity) return 'straight';
   if (typeof v !== 'number') return String(v);
   const s = Math.abs(v) >= 100000 ? v.toFixed(2) : v.toFixed(places);
-  return unit ? `${s} ${unit}` : s;
+  return unit === 'percent' ? `${s}%` : unit === 'degrees' ? `${s}\u00b0` : unit ? `${s} ${unit}` : s;
 }
 
 /** Whole numbers with thousands separators ("26,356"). */

@@ -299,7 +299,7 @@ test('LandXML read back: the namespace, version, date and time, units, zone, pro
   assert.equal(xml.coordinateSystem.horizontalDatum, 'NAD83');
   assert.equal(xml.project.name, GOLDEN_OPTS.name);
   assert.equal(xml.application.name, 'First Pass');
-  assert.equal(xml.root.children.map((c) => c.name).join(), 'Units,CoordinateSystem,Project,Application,Surfaces');
+  assert.equal(xml.root.children.map((c) => c.name).join(), 'Units,CoordinateSystem,Project,Application,CgPoints,Surfaces');
 });
 
 test('LandXML read back: the surface\'s points are northing, easting and level, ids from 1, and its faces a triangulation', () => {

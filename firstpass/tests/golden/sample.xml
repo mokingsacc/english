@@ -6,6 +6,9 @@
   <CoordinateSystem name="NAD83 / California zone 2 (ftUS)" epsgCode="2226" horizontalDatum="NAD83" horizontalCoordinateSystemName="CA83-IIF" desc="California state plane, CCS83 zone 2 (EPSG 2226), US survey feet"/>
   <Project name="Sample roundabout" desc="First Pass sketch, made 2026-12-02. A first look for testing ideas: check it before you build on it."/>
   <Application name="First Pass" desc="Roundabout and ground sketches" manufacturer="First Pass"/>
+  <CgPoints name="Points">
+    <CgPoint name="1" oID="1">1987395.75 6638960.125 101.25</CgPoint>
+  </CgPoints>
   <Surfaces>
     <Surface name="Existing ground" desc="S1: Existing ground">
       <Definition surfType="TIN" area2DSurf="8176.63" area3DSurf="8186.99" elevMax="102.75" elevMin="99.4">

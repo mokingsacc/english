@@ -70,19 +70,19 @@ test('EXPORT DXF saves the drawing, which passes its check, and a line with an e
   } finally { await close(); }
 });
 
-test('the Output tab\'s LandXML button and a typed EXPORT LANDXML each save the surfaces, which pass their check', { skip }, async () => {
+test('the Output tab\'s LandXML button and a typed EXPORT LANDXML each save the finished surface and hers, which pass their check', { skip }, async () => {
   const project = await projectWithObjects();
   const { page, close, errors } = await openPage(server, project, { browser });
   try {
     await page.locator('.rb-tab[data-tab="output"]').click();
     const button = await downloadOf(page, () => page.locator('.rb-pane[data-tab="output"] .rb-btn[aria-label="LandXML"]').click());
-    assert.equal(button.name, 'Elm-5th-surfaces.xml');
+    assert.equal(button.name, 'Elm-5th-A.xml');
     const c = checkLandXml(button.text);
     assert.deepEqual(c.problems, []);
-    assert.deepEqual(c.counts, { surfaces: 1, points: 25, faces: 32 });
-    await until(page, async (p) => /^Saved Elm-5th-surfaces\.xml in US survey feet, California zone 2 \(EPSG 2226\)\. Import it as a LandXML file\.$/.test((await history(p, 1))[0]), 'the saved line');
+    assert.deepEqual([c.counts.surfaces, c.counts.alignments, c.surfaces[0].points, c.surfaces[0].faces], [2, 4, 25, 32]);
+    await until(page, async (p) => (await history(p, 3)).some((l) => l === 'Saved Elm-5th-A.xml in US survey feet, California zone 2 (EPSG 2226). Import it as a LandXML file: its surfaces, points and alignments come in as such.'), 'the saved line');
     const word = await downloadOf(page, typed(page, 'EXPORT LANDXML'));
-    assert.equal(word.name, 'Elm-5th-surfaces.xml');
+    assert.equal(word.name, 'Elm-5th-A.xml');
     assert.deepEqual(checkLandXml(word.text).problems, []);
     assert.equal(word.text.replace(/time="[^"]*"/, ''), button.text.replace(/time="[^"]*"/, ''), 'the same file either way');
     assert.deepEqual(errors, []);
@@ -91,7 +91,7 @@ test('the Output tab\'s LandXML button and a typed EXPORT LANDXML each save the 
 
 test('a page opened from a link with do=export-dxf or do=export-landxml saves that file at once', { skip }, async () => {
   const project = await projectWithObjects();
-  for (const [word, name, check] of [['export-dxf', 'Elm-5th-A.dxf', checkDxf], ['export-landxml', 'Elm-5th-surfaces.xml', checkLandXml]]) {
+  for (const [word, name, check] of [['export-dxf', 'Elm-5th-A.dxf', checkDxf], ['export-landxml', 'Elm-5th-A.xml', checkLandXml]]) {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const page = await context.newPage();
     try {

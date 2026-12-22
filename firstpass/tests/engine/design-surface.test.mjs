@@ -142,7 +142,7 @@ test('without a surface nothing is judged; without asking for it nothing is work
 
 test('on level ground it passes, in the drawing\'s own coordinates, with cut and fill in cubic yards', () => {
   const r = run([grid(() => 50)]), g = r.grading, c = defaultRoundabout().center;
-  assert.deepEqual(g.ground, { id: 'o_9', name: 'Existing Ground', covers: true });
+  assert.deepEqual(g.ground, { id: 'o_9', name: 'Existing Ground', interval: 1, covers: true });
   assert.deepEqual([g.used.elevation, g.used.tilt, g.used.legs.N.tieIn], [50, 0, 50]);
   assert.equal(check(r).status, 'pass');
   assert.ok(g.mesh.pts.every((p) => Math.hypot(p.x - c.x, p.y - c.y) < 450));

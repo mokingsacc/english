@@ -21,7 +21,6 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - `GET /api/projects/:id` src/worker/api/projects.js (get) [key]
 - `GET /api/projects/:id/changes` src/worker/api/changes.js (poll) [key]
 - `POST /api/projects/:id/changes` src/worker/api/changes.js (post) [key]
-- `GET /api/projects/:id/export/:file` src/worker/api/export.js (exportFile) [key]
 - `POST /api/projects/:id/undo` src/worker/api/changes.js (undo) [key]
 - `GET /api/selfcheck` src/worker/api/selfcheck.js (selfcheck) [key]
 - `GET /api/settings` src/worker/api/account.js (getSettings) [key]
@@ -53,7 +52,6 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 
 - src/worker/api/account.js: Small routes about the server and the person using it: health (no key), who am I, and the server settings (only
 - src/worker/api/changes.js: Change routes: the page's changes, the 1.5 s poll, and undo. Every write goes through store/change.js.
-- src/worker/api/export.js: GET /api/projects/:id/export/:file: a project as a file to save, built from the stored project by the same export part
 - src/worker/api/projects.js: Project routes: list and create her projects, and read one with its recent history (the export is api/export.js).
 - src/worker/api/selfcheck.js: GET /api/selfcheck: the server checks itself and answers in her words, one line each: the database answers, people
 - src/worker/api/tiles.js: Aerial photo tiles: standard XYZ tiles at /tiles/naip/:z/:x/:y, kept in the Cache API for 30 days, zoom 10 to 20
@@ -144,7 +142,7 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/commands/drawing.js: Small parts the Draw commands share (draw-lines.js, draw-curves.js, text.js, point.js): a picked place as an object's
 - public/js/commands/edit-lines.js: The Modify commands that work on lines, arcs and circles one pick at a time, with the CAD original's prompts:
 - public/js/commands/elevation.js: The commands that set elevations on drawn objects:
-- public/js/commands/export.js: EXPORT: saves a file from the drawing, built here in the browser by the exports registry (public/js/engine/export/),
+- public/js/commands/export.js: EXPORT: saves the option on screen as a file, built here in the browser by the exports registry (public/js/engine/export/),
 - public/js/commands/grips.js: What a click on an object's grip starts, as the CAD original's hot grips: STRETCH that grip, or, with Enter (or their
 - public/js/commands/help.js: HELP (F1): lists every command with its short names and what it does, in the command history.
 - public/js/commands/icd.js: ICD: sets the inscribed circle diameter of the roundabout on screen ("ICD 110" in one go).
@@ -190,6 +188,7 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/draw/layers.js: The drawing's one face: createLayers(canvas, { onFrame }) -> { resize, request, draw(scene, camera), stats, destroy }.
 - public/js/draw/object-hit.js: Picking objects in the plan view (docs/design.md Phase 2): what is under the cursor and what a selection window takes,
 - public/js/draw/object-paint.js: What the plan view draws for the objects (docs/design.md Phase 2, The page), as plain lists with no canvas: made once
+- public/js/draw/paint-grading.js: Paints the finished surface in the plan view (engine/roundabout/grade-marks.js): its contours over the ground's, the
 - public/js/draw/paint-model.js: Paints the roundabout itself from an evaluate result: land take, what of it lies beyond a right of way line, sight
 - public/js/draw/paint-objects.js: Paints the objects in the plan view (docs/design.md Phase 2, The page): surfaces as faint triangle edges with their
 - public/js/draw/paint-overlay.js: Paints what sits over the model and changes with every mouse move: the grid, selection and rollover highlights, grips
@@ -224,8 +223,10 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/engine/edit.js: The geometry behind the editing commands and the object snaps: where lines and arcs cross, the nearest and the
 - public/js/engine/evaluate.js: evaluate(roundabout, rules, { objects, trucks, grading }) -> { ok, problems, geometry, movements, legs, rightOfWay, trucks, grading,
 - public/js/engine/export/dxf.js: DXF export: an evaluate() result as an ASCII DXF drawing, version R2000 (AC1015), to open in her CAD program.
+- public/js/engine/export/grade-entities.js: The finished surface (roundabout/graded.js) as entities of the DXF drawing and of the printed plan, from the same marks
 - public/js/engine/export/index.js: The exports registry (docs/design.md, Modular rule). Each export is one file in this folder that default-exports
-- public/js/engine/export/landxml.js: LandXML export: the project's surfaces as a LandXML 1.2 file, to bring them into her CAD program as TIN surfaces.
+- public/js/engine/export/landxml-check.js: Reads a LandXML file's text back and says what is wrong with it, for Check myself, the EXPORT command and the tests: the
+- public/js/engine/export/landxml.js: LandXML export: what the drawing holds in 3D as a LandXML 1.2 file, which her CAD program imports as its own objects:
 - public/js/engine/export/mesh.js: What the DXF and LandXML writers share about a surface's triangles: the points to write (her own, as she stored them)
 - public/js/engine/export/svg.js: The plan as an SVG picture on white paper at a true scale, for the printed sheet (ui/plot.js). It is drawn from the same
 - public/js/engine/fillet.js: The rounding of corners: the geometry of FILLET, and of a circle that touches two things (CIRCLE Ttr). Pure, like
@@ -254,6 +255,7 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/engine/roundabout/derive.js: Derived geometry of a single-lane roundabout, from the parameters to true lines and arcs.
 - public/js/engine/roundabout/design-surface.js: The roundabout as a surface: pavement, curbs, truck apron, central island, splitter islands, the strip behind the curb
 - public/js/engine/roundabout/fastest-path.js: Fastest paths (NCHRP Report 672 section 6.7.1): the smoothest, flattest path of one car through the
+- public/js/engine/roundabout/grade-marks.js: What the finished surface (graded.js) shows on a plan, the same on screen, on the printed sheet and in the DXF: its
 - public/js/engine/roundabout/graded.js: The design surface (design-surface.js) as evaluate() hands it out: in the drawing's own coordinates, volumes in cubic
 - public/js/engine/roundabout/grading.js: How high the roundabout lies: the elevation of every place on it, from the numbers in Properties and the ground.
 - public/js/engine/roundabout/model.js: Roundabout data: defaults, validation and clamping against the parameters table, and path access.

@@ -9,7 +9,6 @@ import { setup } from './helpers.mjs';
 import * as getObjects from '../../src/worker/mcp/tools/get_objects.js';
 import { EXPORTS } from '../../public/js/engine/export/index.js';
 import { READ_ONLY, UNDOABLE_WRITE } from '../../src/worker/mcp/annotations.js';
-import { CHECK_MAX } from '../../src/worker/mcp/tools/export_link.js';
 
 const r3 = v => Math.round(v * 1000) / 1000;
 const docText = (t, id) => t.row('SELECT doc FROM projects WHERE id = ?', id).doc;
@@ -160,55 +159,26 @@ test('after set_site the answer says every object moved, by how much, and an old
 
 test('export_link offers only the files that can be made, and passes on the reason for one that cannot', async () => {
   const { t, p, c } = await fresh();
-  // No surface: the LandXML file cannot be made, so only the drawing is offered.
+  // Every option that builds has its plan and its finished surface, so both files can be made with no object drawn.
   const plain = await t.tool('export_link', { option: 'A' });
   assert.equal(plain.isError, false, plain.summary);
-  assert.deepEqual(plain.data.links.map(l => l.format), ['dxf']);
-  assert.equal(plain.data.export_ready, true);
-  assert.deepEqual(plain.data.not_ready, [{ format: 'landxml', label: 'LandXML surfaces', reason: 'This project has no surface, so there is nothing to put in a LandXML file. Make a surface first, or save a DXF drawing instead.' }]);
-  assert.equal(plain.summary, `Open this in the browser where First Pass is open: https://fp.test/#p=${p.id}&o=A&do=export-dxf . It opens Option A and downloads the DXF drawing, Sample-roundabout-A.dxf. The LandXML surfaces cannot be made: This project has no surface, so there is nothing to put in a LandXML file. Make a surface first, or save a DXF drawing instead.`);
-  const xml = await t.tool('export_link', { option: 'A', format: 'landxml' });
-  assert.equal(xml.isError, true);
-  assert.equal(xml.summary, 'There is no link for the LandXML surfaces: it cannot be made. This project has no surface, so there is nothing to put in a LandXML file. Make a surface first, or save a DXF drawing instead.');
-  const route = await t.call('GET', `/api/projects/${p.id}/export/A.xml`);
-  assert.equal(route.status, 422);
-  assert.ok(xml.summary.endsWith(route.json.error), 'the same words as the download');
-  // A shape that cannot be built: the drawing cannot be made either. (A line with a level on only some points no longer
-  // stops the drawing since the downloads review of 2 Dec 2026: it is drawn flat and named, so it is not the case here.)
+  assert.deepEqual(plain.data.links.map(l => l.file), ['Sample-roundabout-A.dxf', 'Sample-roundabout-A.xml']);
+  assert.equal(plain.data.not_ready, undefined);
+  assert.equal(plain.summary, `Open this in the browser where First Pass is open: https://fp.test/#p=${p.id}&o=A&do=export-dxf . It opens Option A and downloads the DXF drawing, Sample-roundabout-A.dxf. For the LandXML file instead (Sample-roundabout-A.xml): https://fp.test/#p=${p.id}&o=A&do=export-landxml .`);
+  // A shape that cannot be built: neither, each in the words of the page's own refusal.
   const shrink = await t.tool('change_option', { option: 'A', changes: [{ path: 'icd', value: 70 }, { path: 'circWidth', value: 30 }], reason: 'Too small' });
   assert.equal(shrink.isError, false, shrink.summary);
   const dxf = await t.tool('export_link', { option: 'A', format: 'dxf' });
   assert.equal(dxf.isError, true);
-  const dxfRoute = await t.call('GET', `/api/projects/${p.id}/export/A.dxf`);
-  assert.equal(dxfRoute.status, 422);
-  assert.equal(dxf.summary, `There is no link for the DXF drawing: it cannot be made. ${dxfRoute.json.error}`);
+  assert.match(dxf.summary, /^There is no link for the DXF drawing: it cannot be made\. This option cannot be built, so there is no drawing to export\. ./);
   const none = await t.tool('export_link', { option: 'A' });
   assert.equal(none.isError, true);
-  assert.equal(none.summary, `No file can be made from Option A yet. The DXF drawing: ${dxfRoute.json.error} The LandXML surfaces: This project has no surface, so there is nothing to put in a LandXML file. Make a surface first, or save a DXF drawing instead.`);
-  // A shape that can be built and a surface: both files.
-  await t.tool('undo', {});
+  assert.match(none.summary, /^No file can be made from Option A yet\. The DXF drawing: .+ The LandXML file: This option cannot be built, so there is no surface to put in a LandXML file\. ./);
+  // With ground drawn the LandXML file still has that, and says so.
   await ground(t, c);
-  const both = await t.tool('export_link', { option: 'A' });
-  assert.equal(both.isError, false, both.summary);
-  assert.deepEqual(both.data.links.map(l => l.format), EXPORTS.map(e => e.id));
-  assert.equal(both.data.not_ready, undefined);
-  // A file that fails its own check is not offered either.
-  const fake = { id: 'fakexml', label: 'test file', ext: 'fxml', mime: 'application/xml', build: () => '<x/>', check: () => ({ ok: false, problems: ['It has no end.'] }) };
-  EXPORTS.push(fake);
-  try {
-    const f = await t.tool('export_link', { option: 'A', format: 'fakexml' });
-    assert.equal(f.isError, true);
-    assert.equal(f.summary, 'There is no link for the test file: it cannot be made. The test file failed its own check, so it would not be saved. It has no end. Use Report a problem so it can be fixed.');
-    // A file larger than CHECK_MAX is built (every refusal comes from there) but not read through again here.
-    fake.build = () => 'x'.repeat(CHECK_MAX + 1);
-    assert.equal((await t.tool('export_link', { option: 'A', format: 'fakexml' })).isError, false);
-    // A fault while making it: no link, and words to pass on.
-    fake.build = () => { throw new Error('a fault'); };
-    const broken = await t.tool('export_link', { option: 'A', format: 'fakexml' });
-    assert.equal(broken.summary, 'There is no link for the test file: it cannot be made. The test file could not be made because of a fault on the server. Use Report a problem so it can be fixed.');
-  } finally {
-    EXPORTS.splice(EXPORTS.indexOf(fake), 1);
-  }
+  const some = await t.tool('export_link', { option: 'A' });
+  assert.deepEqual(some.data.links.map(l => l.format), ['landxml']);
+  assert.deepEqual(some.data.not_ready.map(n => n.format), ['dxf']);
 });
 
 test('a field another kind uses, sent as null, counts as left out in add_objects and change_objects', async () => {

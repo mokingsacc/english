@@ -1,6 +1,7 @@
 // Check myself: one plain line each, green or red with what to do when red, for the data service, the Claude connector,
-// the maths engine (a self-test on the page), the exports (a test drawing with a point, a 3D line, a flat shape and a
-// small surface written as DXF and as LandXML here and read back by each export's own check), the aerial photos, the
+// the maths engine (a self-test on the page), the exports (a test drawing with a point, a 3D line, a flat shape and the
+// ground under the roundabout, written as DXF and as LandXML here with its finished surface, and read back by each
+// export's own check), the aerial photos, the
 // 3D view (shaded, or lines only and why), and the speed measured on this machine (the 3D view's frames when it is on). Every line is in her words: no commands, file names or codes. Speed is judged on
 // the frames she sees (90
 // percent within about 34 ms), not on how long the maths takes, since that runs beside the page. The server's lines
@@ -8,8 +9,8 @@
 // runSelfCheck.
 import { evaluate, defaultRoundabout, CHECKS, speedFromRadius, stoppingSightDistance, resolveRules } from '../engine/index.js';
 import { exportById } from '../engine/export/index.js';
-import { validateObject, objectsOf } from '../engine/objects.js';
-import { buildExport } from '../commands/export.js';
+import { validateObject } from '../engine/objects.js';
+import { buildExport, wholeAnswer } from '../commands/export.js';
 import { percentiles } from './evaluator.js';
 
 const NO_KEY = 'This page has no key, so it works on its own and saves nothing. Open First Pass from the link you were given.';
@@ -80,14 +81,14 @@ export async function runSelfCheck(app) {
 }
 
 /** The objects of the exports' self-test, about the default roundabout's center: a point, a 3D line, a flat closed shape
- * and a small surface, one of each way the DXF writes an object. */
+ * and the ground, one of each way the DXF writes an object. */
 export function selfTestObjects(c = defaultRoundabout().center) {
   const at = (dx, dy, z) => ({ x: c.x + dx, y: c.y + dy, z });
   const raw = [
     { id: 'P1', kind: 'point', name: 'Test point', at: at(150, 150, 101.5) },
     { id: 'L1', kind: 'line', name: 'Test 3D line', points: [at(-200, -150, 98), at(-150, -140, 99), at(-100, -150, 100.5)] },
     { id: 'L2', kind: 'line', name: 'Test flat shape', closed: true, points: [at(160, 100, 102), at(200, 100, 102), at(200, 130, 102), at(160, 130, 102)] },
-    { id: 'S1', kind: 'surface', name: 'Test surface', points: [at(150, -200, 100), at(200, -200, 101), at(250, -195, 100.5), at(150, -150, 102), at(205, -148, 103), at(250, -150, 101.5), at(152, -100, 101), at(200, -102, 102.5), at(248, -100, 100)] },
+    { id: 'S1', kind: 'surface', name: 'Test ground', points: Array.from({ length: 49 }, (_, k) => { const i = (k % 7) - 3, j = Math.floor(k / 7) - 3; return at(130 * i, 130 * j, 100 + 2 * i - j + (i * j) / 4); }) },
   ];
   return raw.map((o) => {
     const v = validateObject(o);
@@ -96,21 +97,21 @@ export function selfTestObjects(c = defaultRoundabout().center) {
   });
 }
 
-/** The exports' self-test: the default roundabout and the test objects written as DXF and as LandXML here, each read
- * back by its export's own check, with the counts it found. */
+/** The exports' self-test: the default roundabout on the test ground, with its finished surface, and the test objects
+ * written as DXF and as LandXML here, each read back by its export's own check, with the counts it found. */
 export function exportSelfTest() {
   const t0 = performance.now();
   try {
-    const r = evaluate(defaultRoundabout(), {});
+    const objects = selfTestObjects(), r = evaluate(defaultRoundabout(), {}, { objects, grading: true });
     if (!r.ok) return { ok: false, problems: ['the default roundabout could not be built, so there was nothing to draw'], ms: 0 };
-    const opts = { name: 'Check myself', epsg: 2226, option: { id: 'A', name: 'Option A' }, date: '2026-12-02', time: '12:00:00', objects: selfTestObjects() };
+    const opts = { name: 'Check myself', epsg: 2226, option: { id: 'A', name: 'Option A' }, date: '2026-12-02', time: '12:00:00', objects }, finished = r.grading.mesh.tris.length / 3;
     const dxf = exportById('dxf'), landxml = exportById('landxml');
     const d = dxf.check(dxf.build(r, opts));
-    const x = landxml.check(landxml.build(null, opts));
+    const x = landxml.check(landxml.build(r, opts));
     const problems = [...d.problems, ...x.problems].map((p) => p.replace(/\.$/, '').toLowerCase());
     if (!d.counts.ARC || !d.counts.LWPOLYLINE) problems.push('the drawing came out without its arcs or outlines');
-    if (d.counts.POINT !== 1 || d.counts.POLYLINE !== 2 || !d.counts['3DFACE']) problems.push('the drawing came out without its point, 3D lines or surface');
-    if (x.counts.surfaces !== 1 || x.counts.points !== 9) problems.push('the LandXML file came out without its surface');
+    if (d.counts.POINT !== 1 || !(d.counts.POLYLINE > 2) || d.counts['3DFACE'] !== 72 + finished) problems.push('the drawing came out without its point, 3D lines or surfaces');
+    if (x.counts.surfaces !== 2 || x.counts.faces !== 72 + finished || x.counts.cogo !== 1 || x.counts.alignments !== 4) problems.push('the LandXML file came out without its surfaces, its point or the center lines of the legs');
     return { ok: !problems.length, problems, counts: d.counts, landxml: x.counts, ms: performance.now() - t0 };
   } catch (e) {
     return { ok: false, problems: [`writing it failed (${(e && e.message) || e})`], ms: performance.now() - t0 };
@@ -124,16 +125,13 @@ function exportLine(app) {
   const t = exportSelfTest();
   if (!t.ok) return { id: 'export', ok: false, title, text: `The exports failed their self-test: ${t.problems.join('; ')}. Use Report a problem so it can be fixed.` };
   const n = t.counts, x = t.landxml;
-  const opt = app.option();
-  const here = opt ? buildExport(app) : { ok: false, error: 'There is no option on screen.' };
-  const project = typeof app.project === 'function' ? app.project() : null;
-  const hasSurface = objectsOf(project).some((o) => o && o.kind === 'surface');
-  const xml = opt && hasSurface ? buildExport(app, exportById('landxml')) : null;
+  const opt = app.option(), answer = opt ? wholeAnswer(app, opt) : null;
+  const [here, xml] = ['dxf', 'landxml'].map((f) => (opt ? buildExport(app, exportById(f), { answer }) : { ok: false, error: 'There is no option on screen.' }));
+  const both = here.ok && xml.ok, name = opt ? opt.name : 'The option on screen';
   return {
     id: 'export', ok: true, title,
-    text: `The exports work on this page: a test drawing made a well formed DXF drawing (${plural(n.LINE, 'line')}, ${plural(n.ARC, 'arc')}, ${plural(n.LWPOLYLINE, 'outline')} and paths, ${plural(n.POINT, 'point')}, ${plural(n.POLYLINE, '3D line')}, ${plural(n['3DFACE'], 'triangle')}) and a well formed LandXML file (${plural(x.surfaces, 'surface')}, ${plural(x.points, 'point')}, ${plural(x.faces, 'triangle')}) in ${t.ms.toFixed(1)} ms.`
-      + (here.ok ? ` ${opt.name} can be saved as a drawing too.` : ` ${opt ? opt.name : 'The option on screen'} cannot be saved yet: ${here.error}`)
-      + (xml ? (xml.ok ? ' Its surfaces can be saved as LandXML too.' : ` Its surfaces cannot be saved as LandXML yet: ${xml.error}`) : ''),
+    text: `The exports work on this page: a test drawing made a well formed DXF drawing (${plural(n.LINE, 'line')}, ${plural(n.ARC, 'arc')}, ${plural(n.LWPOLYLINE, 'outline')} and paths, ${plural(n.POINT, 'point')}, ${plural(n.POLYLINE, '3D line')}, ${plural(n['3DFACE'], 'triangle')}) and a well formed LandXML file (${plural(x.surfaces, 'surface')}, ${plural(x.cogo, 'point')}, ${plural(x.alignments, 'center line')} with a profile) in ${t.ms.toFixed(1)} ms.`
+      + (both ? ` ${name} can be saved as either too.` : [[here, 'a DXF drawing'], [xml, 'LandXML']].map(([r, what]) => (r.ok ? ` ${name} can be saved as ${what}.` : ` ${name} cannot be saved as ${what} yet: ${r.error}`)).join('')),
   };
 }
 

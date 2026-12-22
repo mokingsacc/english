@@ -54,13 +54,17 @@
 // hold things with no elevation). opts.notes, when it is a list, gets a plain sentence for anything she should know (the
 // page echoes them): a line drawn without its elevations, a surface whose points had to stay on the triangulation's grid.
 // opts.off names the layers she has turned off: everything is still drawn, and those layers arrive turned off (a layer's
-// color below 0), so the file opens looking as her screen did.
+// color below 0), so the file opens looking as her screen did. Without it, only the finished surface's own lines and
+// triangles are off.
+// When the finished surface lies at a real elevation (result.grading, roundabout/graded.js) it is drawn too, at its own
+// elevations: grade-entities.js says how.
 
 import { kindOf, shapeOf } from '../objects.js';
-import { DESIGN_LAYERS, OBJECT_LAYERS, NO_LEVEL_LAYERS, LINETYPE_PATTERN, layersOf, layerOf } from '../layers.js';
+import { DESIGN_LAYERS, OBJECT_LAYERS, NO_LEVEL_LAYERS, LINETYPE_PATTERN, START_OFF, layersOf, layerOf } from '../layers.js';
 import { LINE_SPACING } from '../kinds/text.js';
 import { exportMesh, shiftNote } from './mesh.js';
 import { turnShape } from '../roundabout/turn-shapes.js';
+import { gradeEntities } from './grade-entities.js';
 
 /** The drawing's layers (engine/layers.js). */
 export { DESIGN_LAYERS as DXF_LAYERS, OBJECT_LAYERS, NO_LEVEL_LAYERS };
@@ -83,6 +87,12 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 const TAU = 2 * Math.PI;
 
 const refuse = (message) => Object.assign(new Error(message), { refused: true });
+
+/** Why there is no drawing to write, in a plain sentence, or null. */
+export function dxfRefusal(result) {
+  if (!result || typeof result !== 'object') return 'There is no worked-out roundabout to export.';
+  return result.ok ? null : `This option cannot be built, so there is no drawing to export. ${(result.problems && result.problems[0]) || 'The shape cannot be built.'}`;
+}
 
 /** A number as DXF text: the shortest form that reads back to the same double, never with an exponent. */
 export function num(v) {
@@ -293,13 +303,14 @@ export function truckEntities(turns, names = new Map(), height = LABEL_HEIGHT) {
  * 'POLYLINE'|'3DFACE', layer, ... }]: the roundabout, then the objects (opts.objects), then the note. The printed plan
  * (export/svg.js) asks for them with labels of its own height and no note. */
 export function dxfEntities(result, { name = 'First Pass project', epsg = 2226, option = null, date, units = 'survey', objects = [], notes = null, trucks = null, labelHeight = LABEL_HEIGHT, labels = null, note = true } = {}) {
-  if (!result || typeof result !== 'object') throw refuse('There is no worked-out roundabout to export.');
-  if (!result.ok || !result.geometry) {
-    const why = (result.problems && result.problems[0]) || 'the shape cannot be built';
-    throw refuse(`This option cannot be built, so there is no drawing to export. ${why}`);
-  }
+  const nothing = dxfRefusal(result);
+  if (nothing) throw refuse(nothing);
   const G = result.geometry;
   const ents = [];
+  // The finished surface lies under the roundabout; its elevations and grades go over it, clear of the other words.
+  const placed = !!(result.grading && result.grading.placed), words = placed ? pathLabels(result, labelHeight, labels).map((l) => ({ ...l, height: labelHeight })) : [];
+  const finished = gradeEntities(result.grading, labelHeight, words);
+  ents.push(...finished.under);
   const chainEnts = (id) => {
     for (const run of runsOf((G.layers || {})[id])) {
       if (CLOSED.has(id) && run.closed) {
@@ -329,6 +340,7 @@ export function dxfEntities(result, { name = 'First Pass project', epsg = 2226, 
     ents.push({ kind: 'LWPOLYLINE', layer: LAYER.path, closed: false, from: 'path', verts, movement: m.id });
   }
   for (const l of pathLabels(result, labelHeight, labels)) ents.push({ kind: 'TEXT', layer: LAYER.pathText, x: l.x, y: l.y, height: labelHeight, text: l.text, movement: l.movement, arc: l.arc });
+  ents.push(...finished.labels);
   ents.push(...truckEntities(trucks, new Map((result.legs || []).map((L) => [L.id, L.name])), labelHeight));
   const said = [];
   const objEnts = objectEntities(objects, said);
@@ -345,7 +357,8 @@ export function dxfEntities(result, { name = 'First Pass project', epsg = 2226, 
     `Coordinates: ${zoneWords(epsg)}, exactly as First Pass gives them, with no shift or scale.${units === 'international' ? ' The drawing units are set to international feet, for a drawing set to feet.' : ''}`,
     `Made ${dateText(date)}. Layers start with FP. A first look for testing ideas: check it before you build on it.`,
   ];
-  if (objEnts.length) lines.push('The roundabout is drawn flat at elevation 0. Points, lines and surfaces are drawn at their own elevations in feet, on the layers FP-POINT, FP-LINE and FP-SURFACE unless a layer was chosen for them.');
+  if (placed) lines.push(`The curbs, islands and paths are drawn flat at elevation 0. The finished surface is drawn at its own elevations: its contours on ${LAYER.fgContour}, the foot of its side slopes on ${LAYER.daylight}, and, on two layers that are turned off, its lines in 3D on ${LAYER.fgLine} and its triangles on ${LAYER.fgFace}. The LandXML file has it as a TIN surface.`);
+  if (objEnts.length) lines.push(`${placed ? '' : 'The roundabout is drawn flat at elevation 0. '}Points, lines and surfaces are drawn at their own elevations in feet, on the layers FP-POINT, FP-LINE and FP-SURFACE unless a layer was chosen for them.`);
   const noLevel = NO_LEVEL_LAYERS.filter((l) => objEnts.some((e) => e.layer === l.name));
   if (noLevel.length) {
     const what = noLevel.length === 2 ? 'Points and lines' : noLevel[0].id === 'pointNoLevel' ? 'Points' : 'Lines';
@@ -374,7 +387,7 @@ export function extentsOf(ents) {
     for (let q = Math.ceil(s / 90) * 90; q < s + sw; q += 90) at(q);
   };
   for (const e of ents) {
-    if (e.kind === 'LINE') { grow(e.a.x, e.a.y); grow(e.b.x, e.b.y); }
+    if (e.kind === 'LINE') { grow(e.a.x, e.a.y, e.a.z || 0); grow(e.b.x, e.b.y, e.b.z || 0); }
     else if (e.kind === 'ARC') arcBox(e.c, e.r, e.start, e.end, e.z || 0);
     else if (e.kind === 'CIRCLE') arcBox(e.c, e.r, 0, 360, e.z || 0);
     else if (e.kind === 'LWPOLYLINE') {
@@ -439,7 +452,7 @@ export function toDxf(result, opts = {}) {
   const T = { VPORT: h(), LTYPE: h(), LAYER: h(), STYLE: h(), VIEW: h(), UCS: h(), APPID: h(), DIMSTYLE: h(), BLOCK_RECORD: h() };
   const O = { root: h(), groups: h(), layouts: h(), mlstyles: h(), plotsettings: h(), plotstyles: h(), normal: h(), mlStandard: h(), model: h(), layout1: h() };
   const R = { vport: h(), byBlock: h(), byLayer: h(), continuous: h(), style: h(), acad: h(), dim: h(), msRec: h(), psRec: h(), msBlock: h(), msEnd: h(), psBlock: h(), psEnd: h() };
-  const off = new Set((opts.off || []).map((n) => String(n).toLowerCase()));
+  const off = new Set((opts.off || START_OFF).map((n) => String(n).toLowerCase()));
   const layerH = layers.map((l) => [l.name, off.has(l.name.toLowerCase()) ? -l.color : l.color, h(), l.linetype]);
   const ltypeH = linetypes.map((t) => [t, h()]);
   const entH = ents.map((e) => (e.kind === 'POLYLINE' ? { h: h(), verts: e.verts.map(() => h()), seqend: h() } : { h: h() }));
@@ -555,7 +568,7 @@ export function toDxf(result, opts = {}) {
     const eh = entH[i];
     put(0, e.kind); put(5, eh.h); put(330, R.msRec); put(100, 'AcDbEntity'); put(8, dxfName(e.layer));
     if (e.kind === 'LINE') {
-      put(100, 'AcDbLine'); xy(10, 20, e.a); xy(11, 21, e.b);
+      put(100, 'AcDbLine'); for (const [c, p] of [[10, e.a], [11, e.b]]) xyz(c, { x: p.x, y: p.y, z: p.z || 0 });
     } else if (e.kind === 'ARC') {
       put(100, 'AcDbCircle'); xyz(10, { ...e.c, z: e.z || 0 }); put(40, num(e.r)); put(100, 'AcDbArc'); put(50, num(e.start)); put(51, num(e.end));
     } else if (e.kind === 'CIRCLE') {
@@ -776,8 +789,8 @@ export default {
   label: 'DXF drawing',
   ext: 'dxf',
   mime: 'application/dxf',
-  scope: 'option',
   how: 'Insert it at 0,0 with scale 1.',
   build: toDxf,
   check: checkDxf,
+  refusal: dxfRefusal,
 };

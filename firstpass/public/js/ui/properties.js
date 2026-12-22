@@ -19,10 +19,12 @@ import { layersOf } from '../engine/layers.js';
 import { objectRows } from './object-rows.js';
 
 export const CATEGORY = { Location: 'Geometry', Circle: 'Geometry', 'Leg position': 'Geometry', 'Leg approach': 'Approach', 'Leg entry': 'Entry', 'Leg exit': 'Exit', 'Leg splitter island': 'Splitter island' };
-const ORDER = ['General', 'Information', 'Text', 'Surface style', 'Statistics', 'Geometry', 'Approach', 'Entry', 'Exit', 'Splitter island', 'Misc', 'Design', 'Results'];
+const ORDER = ['General', 'Information', 'Text', 'Surface style', 'Statistics', 'Geometry', 'Elevation', 'Approach', 'Entry', 'Exit', 'Splitter island', 'Crosswalk', 'Profile', 'Misc', 'Design', 'Results'];
 const categoryOf = (p) => CATEGORY[p.group] || p.group.replace(/^Leg /, '').replace(/^./, (c) => c.toUpperCase());
 const VARIES = '*VARIES*';
 const placesOf = (p) => (p.step && p.step < 1 ? 2 : 2);
+/** The value the surface is built with where a row is left to the ground, or null while it is not known. */
+const usedOf = (result, field, legId = null) => { const u = result && result.grading && result.grading.ground ? result.grading.used : null, at = u && (legId === null ? u : u.legs[legId]); return at && typeof at[field] === 'number' ? at[field] : null; };
 
 export function createProperties(app, body) {
   const pick = h('select', { class: 'pr-pick', 'aria-label': 'Selection' });
@@ -83,6 +85,10 @@ export function createProperties(app, body) {
       out.push({ cat: 'Results', key: 'r-entry', label: 'Fastest entry', res: (r) => headlineValue(r, 'entry') });
       out.push({ cat: 'Results', key: 'r-drop', label: 'Largest speed difference', res: (r) => headlineValue(r, 'drop') });
       out.push({ cat: 'Results', key: 'r-land', label: 'Land take', res: (r) => (r.ok ? `${whole(r.headline.landTake.sqft)} sq ft (${r.headline.landTake.acres.toFixed(2)} acres)` : '-') });
+      const earth = (read) => (r) => (r.grading && r.grading.ground && r.grading.cut !== null ? read(r.grading) : '-');
+      out.push({ cat: 'Results', key: 'r-cut', label: 'Cut', res: earth((g) => `${whole(g.cut)} cu yd`) });
+      out.push({ cat: 'Results', key: 'r-fill', label: 'Fill', res: earth((g) => `${whole(g.fill)} cu yd`) });
+      out.push({ cat: 'Results', key: 'r-net', label: 'Net', res: earth((g) => `${whole(Math.abs(g.net))} cu yd ${g.net >= 0 ? 'to bring in' : 'to take away'}`) });
       out.push({ cat: 'Results', key: 'r-checks', label: 'Checks', res: (r) => countWords(r) });
       return { kind, rows: out };
     }
@@ -103,10 +109,15 @@ export function createProperties(app, body) {
     }
     for (const k of ['R1', 'R2', 'R3', 'R4', 'R5']) out.push({ cat: 'Results', key: `r-${k}`, label: `${k}, ${RADIUS_WORDS[k]}`, res: (r) => legResult(r, ids, (L) => L.R[k], 'ft') });
     for (const k of ['V1', 'V2', 'V3', 'V4', 'V5']) out.push({ cat: 'Results', key: `r-${k}`, label: `${k}, ${SPEED_WORDS[k]}`, res: (r) => legResult(r, ids, (L) => L.V[k], 'mph') });
+    const road = (read, unit) => (r) => { const g = r.grading; if (!g || !g.placed) return '-'; return legResult({ ok: true, legs: g.legs.map((L) => ({ id: L.leg, L })) }, ids, (x) => read(x.L), unit, 2); };
+    out.push({ cat: 'Profile', key: 'r-z-circle', label: 'Elevation at the circle', res: road((L) => L.start.z, 'ft') });
+    out.push({ cat: 'Profile', key: 'r-z-tie', label: 'Elevation at the tie-in', res: road((L) => (L.met ? L.tie.z : null), 'ft') });
+    out.push({ cat: 'Profile', key: 'r-steepest', label: 'Steepest grade', res: road((L) => L.steepest, 'percent') });
     return { kind, rows: out };
   }
 
   function paramRow(p, paths, field) {
+    if (p.auto) return groundRow(p, paths, field);
     return {
       cat: categoryOf(p), key: `p-${p.path}`, label: p.label, param: p, help: p.help,
       get: () => {
@@ -119,6 +130,28 @@ export function createProperties(app, body) {
         const round = app.round();
         const vals = field ? app.selectedLegs().map((l) => l[field]) : [p.path.startsWith('center.') ? round.center[p.path.slice(7)] : round[p.path]];
         return same(vals);
+      },
+      set: (v) => app.change(paths().map((path) => app.op.set(app.option().id, path, v))),
+    };
+  }
+
+  /** A row that may be left to the ground: it then shows the value the ground gives, and clearing it goes back to that. */
+  function groundRow(p, paths, field) {
+    const vals = () => (field ? app.selectedLegs().map((l) => l[field] ?? null) : [app.round()[p.path] ?? null]), low = p.auto.toLowerCase();
+    return {
+      cat: categoryOf(p), key: `p-${p.path}`, label: p.label, param: p, help: p.help, more: `Clear it for ${low}.`,
+      get: (st, result) => {
+        const v = same(vals());
+        if (v === VARIES) return VARIES;
+        if (v !== null) return showValue(v, p.unit, placesOf(p));
+        const used = same(field ? app.selectedLegs().map((l) => usedOf(result, field, l.id)) : [usedOf(result, p.path)]);
+        return used === null ? p.auto : used === VARIES ? VARIES : `${showValue(used, p.unit, placesOf(p))}, ${low}`;
+      },
+      raw: () => same(vals()),
+      parse: (text) => {
+        if (text === '' || new RegExp(`^(${low}|ground|auto)$`, 'i').test(text)) return { ok: true, value: null };
+        const v = Number(text.replace(/\s*(ft|percent|%|degrees?|deg|\u00b0|')\s*$/i, ''));
+        return Number.isFinite(v) ? { ok: true, value: v } : { ok: false, error: `${p.label} must be a number in ${p.unit}, or empty for ${low}.` };
       },
       set: (v) => app.change(paths().map((path) => app.op.set(app.option().id, path, v))),
     };
@@ -147,7 +180,7 @@ export function createProperties(app, body) {
           val.classList.add('step');
           val.append(h('span', { class: 'pr-step-n' }), h('button', { type: 'button', class: 'pr-step', 'aria-label': 'Previous vertex', onclick: () => go(-1) }, ico('caretLeft', 16)), h('button', { type: 'button', class: 'pr-step', 'aria-label': 'Next vertex', onclick: () => go(1) }, ico('caretRight', 16)));
         }
-        if (r.help) { el.dataset.tip = r.label; el.dataset.tipText = r.help; if (r.param) el.dataset.tipMore = `From ${r.param.min} to ${r.param.max} ${r.param.unit}.`; }
+        if (r.help) { el.dataset.tip = r.label; el.dataset.tipText = r.help; if (r.param) el.dataset.tipMore = `From ${r.param.min} to ${r.param.max} ${r.param.unit}.${r.more ? ` ${r.more}` : ''}`; }
         if (r.set) {
           const start = () => edit(r, val);
           val.addEventListener('click', start);
@@ -268,7 +301,7 @@ export function createProperties(app, body) {
         if (editing(val)) continue;
         let text;
         if (r.res) text = result ? r.res(result) : '-';
-        else text = r.get(st);
+        else text = r.get(st, result);
         if (r.type === 'vertex') { setText(val.firstChild, text); if (stepped) mark = r.at; } else setText(val, text);
         setClass(el, 'varies', text === VARIES);
         if (r.built) setAttr(el, 'hidden', text === null || text === '' ? true : null);
@@ -287,11 +320,11 @@ function same(vals) {
   return vals.every((v) => v === vals[0]) ? vals[0] : VARIES;
 }
 
-function legResult(r, ids, read, unit) {
+function legResult(r, ids, read, unit, places = 1) {
   if (!r || !r.ok) return '-';
   const vals = ids.map((id) => r.legs.find((L) => L.id === id)).filter(Boolean).map(read);
   if (!vals.length) return '-';
-  const rounded = vals.map((v) => (v === null || v === undefined ? '-' : v === Infinity ? 'straight' : showValue(v, unit, 1)));
+  const rounded = vals.map((v) => (v === null || v === undefined ? '-' : v === Infinity ? 'straight' : showValue(v, unit, places)));
   return rounded.every((v) => v === rounded[0]) ? rounded[0] : VARIES;
 }
 

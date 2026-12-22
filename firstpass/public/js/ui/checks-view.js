@@ -17,6 +17,7 @@ export function fmtCheckValue(v, unit, isLimit = false, places = 1) {
   // Room beside a curb or a right of way line is a matter of inches; a sight distance is not.
   if (unit === 'ft') return Math.abs(v) < 10 && !Number.isInteger(v) ? `${v.toFixed(places)} ft` : `${whole(v)} ft`;
   if (unit === 'degrees') return `${v.toFixed(places)}\u00b0`;
+  if (unit === 'percent') return `${v.toFixed(places)}%`;
   return `${v.toFixed(places)}${unit ? ` ${unit}` : ''}`;
 }
 

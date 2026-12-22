@@ -143,9 +143,6 @@ test('projects: create (sample, given round, refused round), list, read', async 
   const one = await t.call('GET', `/api/projects/${sample.id}`);
   assert.equal(one.json.project.id, sample.id);
   assert.deepEqual(one.json.history, []);
-  const dxf = await t.call('GET', `/api/projects/${sample.id}/export/A.dxf`);
-  assert.equal(dxf.status, 200);
-  assert.match(dxf.text, /^  0\r\nSECTION\r\n/);
   assert.equal((await t.call('DELETE', `/api/projects/${sample.id}`)).status, 405);
   assert.equal((await t.call('GET', '/api/nothing')).status, 404);
 });

@@ -1,7 +1,8 @@
 // The page's EXPORT (public/js/commands/export.js) without a browser: the file it builds for the option on screen is
 // the DXF writer's text for that option's result and the project's objects with her local date, named
-// <project>-<option>.dxf, or the LandXML writer's text for the project's surfaces, named <project>-surfaces.xml; a shape
-// that cannot be built, an empty screen and a project with no surface answer in plain words; a line with levels on only
+// <project>-<option>.dxf, or the LandXML writer's text for the same design with its finished surface, the project's
+// surfaces and points, named <project>-<option>.xml; EXPORT waits for the whole answer and says so when it is not there
+// yet; a shape that cannot be built and an empty screen answer in plain words; a line with levels on only
 // some points is saved flat and named on its own line after the saved line; a file that fails its own check is never
 // handed to the browser; the command asks which file (Enter takes DXF; XML, and LANDXML as the ribbon names it, take the
 // LandXML file; a word that names neither is refused by the command line as any option is), echoes what it saved and
@@ -18,12 +19,18 @@ import { toLandXml, checkLandXml } from '../../public/js/engine/export/landxml.j
 import { EXPORTS, exportById } from '../../public/js/engine/export/index.js';
 import { sampleDrawing } from '../golden/sample-drawing.mjs';
 import { layerView, OFF_AT_FIRST } from '../../public/js/draw/layer-view.js';
+import { linesOf } from '../../public/js/app/evaluator.js';
+
+const whole = (project, opt) => evaluate(opt.round, project.rules || {}, { objects: linesOf(project), trucks: true, grading: true });
+const AT_ZERO = 'There is no ground under the roundabout, so its finished surface is at elevation 0. To set it at its real height, draw or import the ground, or give the roundabout an elevation in Properties.';
+const WORKING = ['Working out the finished surface and the truck turns...', 'note'];
 
 function fakeApp(project, optionId = 'A') {
   return {
     project: () => project,
     option: () => (project ? project.options.find((o) => o.id === optionId) : null),
     evaluateOption: (o) => evaluate(o.round, project.rules || {}),
+    evaluator: { full: (r, rules, objects) => evaluate(r, rules, { objects }), whole: async (r, rules, objects) => evaluate(r, rules, { objects, trucks: true, grading: true }) },
     layerView: () => layerView(project),
     store: { get: () => ({ layersOff: OFF_AT_FIRST, turns: null }) },
   };
@@ -98,20 +105,23 @@ test('EXPORT asks which file, Enter takes DXF, and echoes the file it saved with
   assert.equal(asked.length, 1);
   assert.deepEqual(asked[0].keywords, ['DXF', 'landXML'], 'the capitals are what she types, the CAD way: XML, or the whole word');
   assert.equal(asked[0].def, 'DXF');
-  assert.equal(asked[0].text, 'Enter a file type, DXF for the DXF drawing or XML for the LandXML surfaces');
+  assert.equal(asked[0].text, 'Enter a file type, DXF for the DXF drawing or XML for the LandXML file');
   assert.equal(formatPromptText(), asked[0].text);
   assert.deepEqual(saved, ['Sample-roundabout-A.dxf']);
-  assert.deepEqual(echoes, [['Saved Sample-roundabout-A.dxf in US survey feet, California zone 2 (EPSG 2226). Insert it at 0,0 with scale 1.', 'done']]);
+  assert.deepEqual(echoes, [WORKING, ['Saved Sample-roundabout-A.dxf in US survey feet, California zone 2 (EPSG 2226). Insert it at 0,0 with scale 1.', 'done']]);
 });
 
-test('EXPORT, XML: the surfaces as LandXML when there are some, and one plain line when there are none', async () => {
-  const none = await runExport(sampleProject(), 'XML');
+test('EXPORT, XML: the finished surface as LandXML, with one plain line when there is no ground to set it on', async () => {
+  const r = await runExport(sampleProject(), 'XML');
+  assert.deepEqual(r.saved, ['Sample-roundabout-A.xml']);
+  assert.deepEqual(r.echoes, [WORKING, ['Saved Sample-roundabout-A.xml in US survey feet, California zone 2 (EPSG 2226). Import it as a LandXML file: its surfaces, points and alignments come in as such.', 'done'], [AT_ZERO, 'note']]);
+  // An option that cannot be built, in a project with no surface and no point: nothing to save, in one plain line.
+  const p = sampleProject();
+  p.options[0].round.icd = 5000;
+  const none = await runExport(p, 'XML');
   assert.deepEqual(none.saved, [], 'nothing is downloaded');
-  assert.deepEqual(none.echoes, [['Not exported: This project has no surface, so there is nothing to put in a LandXML file. Make a surface first, or save a DXF drawing instead.', 'error']]);
-  const { project } = sampleDrawing();
-  const some = await runExport(project, 'XML');
-  assert.deepEqual(some.saved, ['Sample-roundabout-surfaces.xml']);
-  assert.deepEqual(some.echoes, [['Saved Sample-roundabout-surfaces.xml in US survey feet, California zone 2 (EPSG 2226). Import it as a LandXML file.', 'done']]);
+  assert.equal(none.echoes.length, 1);
+  assert.match(none.echoes[0][0], /^Not exported: This option cannot be built, so there is no surface to put in a LandXML file\. /);
 });
 
 test('buildExport: the objects go into the DXF, and the LandXML is the writer\'s text with her local date and time', () => {
@@ -125,14 +135,17 @@ test('buildExport: the objects go into the DXF, and the LandXML is the writer\'s
   assert.equal(d.counts['3DFACE'], 10);
   const x = buildExport(fakeApp(project), exportById('landxml'), { units: 'survey', now });
   assert.equal(x.ok, true, x.error);
-  assert.equal(x.file, 'Sample-roundabout-surfaces.xml');
+  assert.equal(x.file, 'Sample-roundabout-A.xml');
   assert.equal(x.mime, 'application/xml');
-  assert.equal(x.text, toLandXml(null, { name: project.name, epsg: project.epsg, date: '2026-12-02', time: '09:30:00', objects: project.objects }));
+  assert.equal(x.text, toLandXml(whole(project, opt), { name: project.name, epsg: project.epsg, option: { id: 'A', name: opt.name }, date: '2026-12-02', time: '09:30:00', objects: project.objects }));
   assert.deepEqual(checkLandXml(x.text).problems, []);
+  assert.equal(x.text, buildExport(fakeApp(project), exportById('landxml'), { units: 'survey', now, answer: whole(project, opt) }).text, 'the same from an answer worked out beside the page');
   assert.equal(localTime(now), '09:30:00');
-  // The surfaces do not need the roundabout: an option that cannot be built still gives its LandXML.
+  // Her surfaces and points do not need the roundabout: an option that cannot be built still gives them as LandXML.
   project.options[0].round.icd = 5000;
-  assert.equal(buildExport(fakeApp(project), exportById('landxml'), { now }).ok, true);
+  const hers = buildExport(fakeApp(project), exportById('landxml'), { now });
+  assert.equal(hers.ok, true);
+  assert.match(hers.notes.join(' '), /^Option A cannot be built, so its finished surface is not in the file\. /);
   assert.equal(buildExport(fakeApp(project), exportById('dxf'), { now }).ok, false);
 });
 
@@ -147,7 +160,7 @@ test('a line with levels on only some points is saved flat on its own layer, and
   assert.deepEqual(checkDxf(r.text).problems, []);
   const { saved, echoes } = await runExport(project, 'DXF');
   assert.deepEqual(saved, ['Sample-roundabout-A.dxf']);
-  assert.deepEqual(echoes, [['Saved Sample-roundabout-A.dxf in US survey feet, California zone 2 (EPSG 2226). Insert it at 0,0 with scale 1.', 'done'], [said, 'note']]);
+  assert.deepEqual(echoes, [WORKING, ['Saved Sample-roundabout-A.dxf in US survey feet, California zone 2 (EPSG 2226). Insert it at 0,0 with scale 1.', 'done'], [said, 'note']]);
   assert.deepEqual(buildExport(fakeApp(sampleDrawing().project), exportById('dxf')).notes, [], 'a drawing with every level given has nothing to add');
 });
 
@@ -161,7 +174,7 @@ test('the file type: DXF, or XML and the whole word LANDXML (the ribbon button\'
   const { project } = sampleDrawing();
   for (const w of ['LANDXML', 'landxml', 'LandXML', 'XML', 'xml']) {
     const r = await runExport(project, w);
-    assert.deepEqual(r.saved, ['Sample-roundabout-surfaces.xml'], w);
+    assert.deepEqual(r.saved, ['Sample-roundabout-A.xml'], w);
   }
   assert.deepEqual((await runExport(project, 'dxf')).saved, ['Sample-roundabout-A.dxf']);
   assert.deepEqual((await runExport(project, 'PDF')).saved, [], 'a word that names no file saves nothing');
@@ -177,7 +190,7 @@ test('a file that fails its own check is never handed to the browser: one plain 
   try {
     const { saved, echoes } = await runExport(sampleProject(), 'DXF');
     assert.deepEqual(saved, [], 'nothing is downloaded');
-    assert.deepEqual(echoes, [['Not exported: The DXF drawing failed its own check, so it was not saved. The handle 1A is used twice. Use Report a problem so it can be fixed.', 'error']]);
+    assert.deepEqual(echoes, [WORKING, ['Not exported: The DXF drawing failed its own check, so it was not saved. The handle 1A is used twice. Use Report a problem so it can be fixed.', 'error']]);
   } finally {
     dxf.check = real;
   }

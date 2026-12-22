@@ -29,8 +29,18 @@ export const DESIGN_LAYERS = [
   { id: 'pathText', name: 'FP-PATH-TEXT', color: 7, what: 'Fastest path radii and speeds' },
   { id: 'truck', name: 'FP-TRUCK', color: 40, what: 'Trucks and the paths of their tires', optional: true },
   { id: 'truckBody', name: 'FP-TRUCK-BODY', color: 42, what: 'Ground the truck bodies sweep over', optional: true },
+  // The finished surface (roundabout/graded.js), when it lies at a real elevation.
+  { id: 'fgContour', name: 'FP-FG-CONTOUR', color: 151, what: 'Contours of the finished surface', optional: true },
+  { id: 'daylight', name: 'FP-DAYLIGHT', color: 52, what: 'Where the side slopes meet the ground', optional: true },
+  { id: 'cutSlope', name: 'FP-SLOPE-CUT', color: 12, what: 'Side slopes in cut', optional: true },
+  { id: 'fillSlope', name: 'FP-SLOPE-FILL', color: 92, what: 'Side slopes in fill', optional: true },
+  { id: 'fgText', name: 'FP-FG-ELEV', color: 131, what: 'Finished elevations and grades', optional: true },
+  { id: 'fgLine', name: 'FP-FG-LINE', color: 171, what: 'Lines of the finished surface in 3D: curbs, islands, tops of slopes', optional: true },
+  { id: 'fgFace', name: 'FP-FG-SURFACE', color: 8, what: 'Triangles of the finished surface', optional: true },
   { id: 'note', name: 'FP-NOTE', color: 7, what: 'Note' },
 ];
+/** The layers that are off in a new drawing, on screen and in the files: what would cover the design until it is asked for. */
+export const START_OFF = ['FP-FG-LINE', 'FP-FG-SURFACE'];
 /** Where each kind of object goes unless a layer is named. */
 export const OBJECT_LAYERS = [
   { id: 'point', name: 'FP-POINT', color: 40, what: 'Points' },

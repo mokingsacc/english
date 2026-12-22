@@ -467,8 +467,6 @@ test('get_project lists the objects with their measures, and each option\'s cent
 
 test('export_link offers every format in the exports registry, read when listed and when called', async () => {
   const { t, p, c } = await fresh();
-  // A LandXML file needs a surface (without one only the drawing is offered: tests/worker/mcp-review.test.mjs).
-  await t.tool('add_objects', { objects: [{ kind: 'surface', points: grid(c.x, c.y, 3, 10, () => 100) }], reason: 'Ground' });
   const tool = await listed(t, 'export_link');
   assert.deepEqual(tool.inputSchema.properties.format.enum, EXPORTS.map(e => e.id));
   for (const e of EXPORTS) assert.ok(tool.description.includes(`(${e.id})`), e.id);
@@ -479,7 +477,7 @@ test('export_link offers every format in the exports registry, read when listed 
   assert.equal(all.data.links[0].file, 'Sample-roundabout-A.dxf');
   assert.match(all.summary, /^Open this in the browser where First Pass is open: https:\/\/fp\.test\/#p=\w+&o=A&do=export-dxf \. It opens Option A and downloads the DXF drawing, Sample-roundabout-A\.dxf\./);
   // A format added to the registry is offered with no edit to the connector.
-  const fake = { id: 'fakexml', label: 'test file', ext: 'fxml', mime: 'application/xml', build: () => '<x/>', check: () => ({ ok: true, problems: [] }) };
+  const fake = { id: 'fakexml', label: 'test file', ext: 'fxml', mime: 'application/xml', refusal: () => null };
   EXPORTS.push(fake);
   try {
     assert.ok((await listed(t, 'export_link')).inputSchema.properties.format.enum.includes('fakexml'));

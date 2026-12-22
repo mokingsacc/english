@@ -219,7 +219,7 @@ export function paintObjectsOver(ctx, cam, scene) {
     if (e.shape.texts && e.shape.texts.length) paintTexts(ctx, cam, e.shape.texts, styleOf(scene, e.obj).color);
   }
   paintPoints(ctx, cam, pts);
-  const taken = [];
+  const taken = scene.taken || [];   // the roundabout's own labels (paint-model.js)
   const labels = { contours: [], points: [] };
   if ((scene.display || {}).contours !== false) {
     for (const e of O.list) {

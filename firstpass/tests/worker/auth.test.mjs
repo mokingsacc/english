@@ -45,7 +45,7 @@ test('only hashes are stored', async () => {
   assert.ok(sameText('abc', 'abc') && !sameText('abc', 'abd') && !sameText('abc', 'abcd'));
 });
 
-test("one user cannot read, change, poll, undo or export another's project", async () => {
+test("one user cannot read, change, poll or undo another's project", async () => {
   const t = await setup();
   const p = await t.newProject();
   const bob = { key: t.bob.key };
@@ -53,7 +53,6 @@ test("one user cannot read, change, poll, undo or export another's project", asy
   assert.equal((await t.call('POST', `/api/projects/${p.id}/changes`, { ...bob, body: { ops: [{ op: 'set', option: 'A', path: 'icd', value: 140 }] } })).status, 404);
   assert.equal((await t.call('GET', `/api/projects/${p.id}/changes?since=0`, bob)).status, 404);
   assert.equal((await t.call('POST', `/api/projects/${p.id}/undo`, { ...bob, body: {} })).status, 404);
-  assert.equal((await t.call('GET', `/api/projects/${p.id}/export/A.dxf`, bob)).status, 404);
   assert.deepEqual((await t.call('GET', '/api/projects', bob)).json.projects, []);
   // Nothing changed for Alice.
   assert.equal((await t.call('GET', `/api/projects/${p.id}`)).json.project.seq, 0);

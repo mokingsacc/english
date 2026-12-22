@@ -76,17 +76,21 @@ test('speed is judged on the frames she sees, not on the maths beside the page',
 test('the export line covers both files: a test drawing made as DXF and as LandXML, each passing its own check', async () => {
   const t = exportSelfTest();
   assert.equal(t.ok, true, t.problems.join('; '));
-  assert.deepEqual([t.counts.POINT, t.counts.POLYLINE, t.counts['3DFACE'] > 0, t.landxml.surfaces, t.landxml.points], [1, 2, true, 1, 9]);
+  assert.equal(t.counts.POINT, 1);
+  assert.ok(t.counts['3DFACE'] > 1000 && t.counts['3DFACE'] === t.landxml.faces, 'the ground and the finished surface, in both files');
+  assert.deepEqual([t.landxml.surfaces, t.landxml.cogo, t.landxml.alignments], [2, 1, 4]);
   const plain = (await runSelfCheck(fakeApp())).find((l) => l.id === 'export');
   assert.equal(plain.ok, true);
   assert.equal(plain.title, 'DXF and LandXML export');
-  assert.match(plain.text, /^The exports work on this page: a test drawing made a well formed DXF drawing \(.+\) and a well formed LandXML file \(1 surface, 9 points, \d+ triangles\) in [\d.]+ ms\. Option A can be saved as a drawing too\.$/);
+  assert.match(plain.text, /^The exports work on this page: a test drawing made a well formed DXF drawing \(.+\) and a well formed LandXML file \(2 surfaces, 1 point, 4 center lines with a profile\) in [\d.]+ ms\. Option A can be saved as either too\.$/);
   const { project } = sampleDrawing();
-  const withSurface = (await runSelfCheck(fakeApp({ project }))).find((l) => l.id === 'export');
-  assert.match(withSurface.text, /Option A can be saved as a drawing too\. Its surfaces can be saved as LandXML too\.$/);
   // A line with levels on only some points no longer stops the drawing (it is drawn flat and named in the file).
   project.objects[1].points[0].z = null;
   const half = (await runSelfCheck(fakeApp({ project }))).find((l) => l.id === 'export');
-  assert.match(half.text, /Option A can be saved as a drawing too\. Its surfaces can be saved as LandXML too\.$/);
+  assert.match(half.text, /Option A can be saved as either too\.$/);
   assert.doesNotMatch(half.text, DEV_WORDS);
+  // An option that can't be built: the drawing waits, and her surfaces and points still go into LandXML.
+  project.options[0].round.icd = 5000;
+  const broken = (await runSelfCheck(fakeApp({ project }))).find((l) => l.id === 'export');
+  assert.match(broken.text, /Option A cannot be saved as a DXF drawing yet: This option cannot be built, .*Option A can be saved as LandXML\.$/);
 });

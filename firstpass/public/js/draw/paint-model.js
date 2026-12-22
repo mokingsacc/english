@@ -9,6 +9,7 @@
 import { LAYERS, BUCKET_COLORS, SPEED_BUCKETS, speedBucket, speedColor, SPEED_STOPS, STATUS_COLOR } from './colors.js';
 import { traceChain, tracePolygon, closedRuns, hatchPattern, haloText, tracePrim } from './prims.js';
 import { paintTrucks } from './paint-trucks.js';
+import { paintGrading, paintGradingLabels } from './paint-grading.js';
 import { beyondRings } from '../engine/index.js';
 
 const FONT = '11px "Segoe UI", system-ui, sans-serif';
@@ -26,6 +27,7 @@ export function paintModel(ctx, cam, scene) {
   if (!res || !res.ok) return;
   const G = res.geometry, V = scene.layers, L = G.layers;
   const on = V.partOn, part = (id) => V.part(id, LAYERS[id]);
+  paintGrading(ctx, cam, scene);
   ctx.save();
   ctx.globalAlpha = scene.dim ? 0.32 : 1;
   ctx.lineJoin = 'round';
@@ -61,9 +63,11 @@ export function paintModel(ctx, cam, scene) {
   const taken = names.map((p) => p.box);
   for (const g of scene.grips || []) if (!g.obj) taken.push([cam.sx(g.x) - 7, cam.sy(g.y) - 7, 14, 14]);   // the roundabout's own grips
   if (on('path')) taken.push(legendBox(cam));
+  paintGradingLabels(ctx, cam, scene, taken);
   if (on('pathText') && on('path')) paintSpeedLabels(ctx, cam, res, taken);
   paintLegNames(ctx, names);
   ctx.restore();
+  scene.taken = taken;   // what the labels of the objects keep clear of (paint-objects.js)
 }
 
 /** The ground of the design that lies beyond a right of way line, tinted red. limits: the lines whose layer is on. */
