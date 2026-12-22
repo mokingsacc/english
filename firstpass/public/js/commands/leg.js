@@ -10,7 +10,7 @@ export default {
     { tab: 'roundabout', panel: 'Legs', label: 'Add Leg', icon: 'leg', size: 'large' },
     { tab: 'ctx-round', panel: 'Modify', label: 'Add Leg', icon: 'leg' },
   ],
-  menu: { when: 'any', label: 'Add leg' },
+  menu: { when: 'any', label: 'Add Leg' },
   async run(ctx) {
     const round = ctx.round();
     const v = await ctx.point({ text: 'Specify bearing of the new leg or pick a point', def: freeBearing(round.legs), decimals: 'trim', allowNumber: true, base: round.center, band: 'bearing' });

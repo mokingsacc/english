@@ -8,7 +8,7 @@ export default {
     { tab: 'ctx-leg', panel: 'Modify', label: 'Rename', icon: 'rename' },
     { tab: 'ctx-obj', panel: 'Modify', label: 'Rename', icon: 'rename' },
   ],
-  menu: [{ when: 'leg', label: 'Rename leg' }, { when: 'object', label: 'Rename' }],
+  menu: [{ when: 'leg', label: 'Rename Leg' }, { when: 'object', label: 'Rename' }],
   async run(ctx) {
     const objects = ctx.selectedObjects ? ctx.selectedObjects() : [];
     if (objects.length === 1 && !ctx.selectedLegs().length) {

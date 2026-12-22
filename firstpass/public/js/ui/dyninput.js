@@ -49,7 +49,8 @@ export function createDynInput(app, host) {
     const key = `${s.text}|${two[0].length}|${two[1].length}|${more}`;
     if (key !== pKey) { pKey = key; pw = pbox.offsetWidth; ph = pbox.offsetHeight; }
     const W = app.camera.w, H = app.camera.h;
-    let x = c.sx + 20, y = c.sy + 24;
+    // Under the words of a caught snap or a tracking line, which stand by the cursor themselves.
+    let x = c.sx + 20, y = c.sy + (c.snap || c.track ? 46 : 24);
     if (x + pw > W - EDGE) x = c.sx - 20 - pw;
     if (y + ph > H - EDGE) y = c.sy - 24 - ph;
     pbox.style.transform = `translate(${Math.round(Math.max(EDGE, x))}px, ${Math.round(Math.max(EDGE, y))}px)`;

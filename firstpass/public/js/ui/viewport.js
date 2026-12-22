@@ -122,10 +122,13 @@ export function createViewport(app, canvas) {
     const base = asks ? spec.base || null : drag.g0;
     const free = asks && (spec.free || spec.band === 'window' || spec.band === 'crossing');   // a window's far corner is held to no line
     const modes = once ? (once === 'none' ? [] : [once]) : t.osnap ? app.snapModes() : [];
-    const snap = modes.length ? findSnap({ x: w.x, y: w.y, R: SNAP_PX / cam.k, modes, base, items: snapItems(drag && drag.kind === 'objgrip' ? drag.obj : null) }) : null;
+    const snap = modes.length ? findSnap({ x: w.x, y: w.y, R: SNAP_PX / cam.k, modes, base, items: snapItems(drag && drag.kind === 'objgrip' ? drag.obj : null), view: onScreen() }) : null;
     const got = aim({ w, k: cam.k, base: free ? null : base, toggles: t, polarStep: polarStep(), spacing: snapSpacing(), snap });
     return { p: got.p, snap, track: got.track, exact: !!snap || !!got.track || t.snap };
   }
+
+  /** What the drawing shows now, in feet. */
+  const onScreen = () => { const a = cam.toWorld(0, 0), b = cam.toWorld(cam.w, cam.h); return { minX: Math.min(a.x, b.x), minY: Math.min(a.y, b.y), maxX: Math.max(a.x, b.x), maxY: Math.max(a.y, b.y) }; };
 
   function gripAt(sx, sy) {
     const grips = app.frameInfo().grips || [];

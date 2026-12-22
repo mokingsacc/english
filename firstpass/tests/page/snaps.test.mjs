@@ -26,8 +26,15 @@ test('object snap: the end, middle, center, quadrant and node near the cursor, w
   assert.deepEqual(place(at(list, 50.3, 9.6, SNAPS_AT_FIRST)), [50, 10, 'quadrant']);
   assert.deepEqual(place(at(list, 50.2, 0.2, SNAPS_AT_FIRST)), [50, 0, 'center'], 'the center, though nothing is drawn there');
   assert.deepEqual(place(at(list, 20.45, 0.3, SNAPS_AT_FIRST)), [20.5, 0.3, 'node'], 'nearer than the end of the line');
-  assert.equal(at(list, 5, 0.2, SNAPS_AT_FIRST), null, 'nothing named in reach');
-  assert.equal(at(list, 0.4, 0.3, ['mid']), null, 'a mode that is off');
+  assert.equal(at(list, 5, 3, SNAPS_AT_FIRST), null, 'nothing in reach');
+  // Pointing anywhere at a line is enough: its nearer end or its middle, though out of reach themselves.
+  assert.deepEqual(place(at(list, 4, 0.2, SNAPS_AT_FIRST)), [0, 0, 'end']);
+  assert.deepEqual(place(at(list, 6, 0.2, SNAPS_AT_FIRST)), [10, 0, 'mid']);
+  assert.deepEqual(place(at(list, 4, 0.2, ['mid'])), [10, 0, 'mid']);
+  assert.deepEqual(place(at(list, 54, 9.2, ['quadrant'])), [50, 10, 'quadrant']);
+  assert.equal(at(list, 0.4, 0.3, ['center']), null, 'a mode that is off');
+  // An end off the screen is not taken.
+  assert.equal(at(list, 4, 0.2, ['end'], { view: { minX: 2, minY: -5, maxX: 9, maxY: 5 } }), null);
 });
 
 test('object snap: a crossing of two lines, a foot from the last point, a tangent, the nearest place on a line', () => {

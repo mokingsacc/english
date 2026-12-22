@@ -386,7 +386,7 @@ export function boot() {
   window.fpPage = {
     state: () => store.get(), info: () => frames.info(), meter, layers: layers.stats, camera, evaluator, ready: null,
     shapes: app.shapes.stats, checkNewer: () => newer.check(), offer: () => offer.shown(), labels: drawnLabels, stats: app.stats,
-    view3: app.view3,
+    view3: app.view3, cursor: () => app.viewport.state().cursor, currentLayer: () => app.currentLayer(), layersOff: () => app.store.get().layersOff.slice(),
   };
 
   // A project that appears while the page is open, such as one Claude made with new_project: offered once (app/newer.js).

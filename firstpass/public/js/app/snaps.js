@@ -3,9 +3,10 @@
 // tests/page/snaps.test.mjs. The viewport hands it what is near the cursor and paints what it answers.
 //
 //   SNAP_MODES   the object snaps: { id, label, word, on } where word is what she types for one pick, on its first state
-//   findSnap({ x, y, R, modes, base, items }) -> { x, y, z, kind, key } | null
+//   findSnap({ x, y, R, modes, base, items, view }) -> { x, y, z, kind, key } | null
 //     R: how near the cursor must be, in ft; modes: the ids that are on; base: the last point (for Perpendicular and
-//     Tangent); items: [{ key, snaps: [{ x, y, z, kind }], segs: [curves.js pieces], box?, round? }]
+//     Tangent); items: [{ key, snaps: [{ x, y, z, kind }], segs: [curves.js pieces], box?, round? }]; view: what is on
+//     screen ({ minX, minY, maxX, maxY }), so a line's end out of sight is never taken
 //   aim({ w, k, base, toggles, polarStep, spacing, snap }) -> { p, track }
 //     k: screen px per ft; track: { angle, d } while Ortho or Polar holds the way from base
 import { crossings, footOf, nearestOn } from '../engine/edit.js';
@@ -30,9 +31,11 @@ export const SNAPS_AT_FIRST = SNAP_MODES.filter((m) => m.on).map((m) => m.id);
 export const snapLabel = (id) => (SNAP_MODES.find((m) => m.id === id) || {}).label || id;
 
 const CROSS_MOST = 40;   // pieces near the cursor looked at for crossings, at most
-// A place on a line she only points at (a foot, a tangent, the center of the arc under the cursor, the nearest place)
-// is taken when no named point is in reach.
-const LATER = { perpendicular: 1, tangent: 1.1, arcCenter: 1.5, nearest: 2 };
+const POINTED_MOST = 8;  // of those, how many have their own ends and middles looked at
+// Pointing anywhere at a line, an arc or some words is enough, as in the CAD original: when no named point is in reach,
+// the nearest of its ends, its middle, a foot, a tangent or a quadrant is taken, then its center, then the nearest place.
+const LATER = { own: 1, arcCenter: 1.5, nearest: 2 };
+const OWN = new Set(['end', 'mid', 'quadrant']);
 
 /** The places on an arc where a line from p touches it. */
 function tangents(s, p) {
@@ -43,8 +46,9 @@ function tangents(s, p) {
 }
 const along = (s, t) => (fin(s.a.z) && fin(s.b.z) ? s.a.z + (s.b.z - s.a.z) * t : null);
 
-export function findSnap({ x, y, R, modes, base = null, items }) {
+export function findSnap({ x, y, R, modes, base = null, items, view = null }) {
   const on = new Set(modes);
+  const seen = (q) => !view || (q.x >= view.minX && q.x <= view.maxX && q.y >= view.minY && q.y <= view.maxY);
   let best = null;
   const offer = (q, kind, key, later = 0) => {
     const d = hyp(q.x - x, q.y - y);
@@ -60,10 +64,11 @@ export function findSnap({ x, y, R, modes, base = null, items }) {
     // The box is of the drawn lines; an arc's center can lie outside it, so snaps have their own look.
     for (const s of it.snaps) if (on.has(s.kind) && Math.abs(s.x - x) <= R && Math.abs(s.y - y) <= R) offer(s, s.kind, it.key);
     if (b && (x < b.minX - R || x > b.maxX + R || y < b.minY - R || y > b.maxY + R)) continue;
+    if (b && !it.segs.length && on.has('insert')) for (const s of it.snaps) if (s.kind === 'insert' && seen(s)) offer(s, 'insert', it.key, LATER.own);
     for (const seg of it.segs) {
       if (seg.type === 'line' && (Math.max(seg.a.x, seg.b.x) < x - R || Math.min(seg.a.x, seg.b.x) > x + R || Math.max(seg.a.y, seg.b.y) < y - R || Math.min(seg.a.y, seg.b.y) > y + R)) continue;
       const n = nearestOn(seg, { x, y });
-      if (n.d <= R) near.push({ seg, key: it.key, round: it.round, n });
+      if (n.d <= R) near.push({ seg, key: it.key, round: it.round, n, snaps: it.snaps });
     }
   }
   near.sort((a, b) => a.n.d - b.n.d);
@@ -71,9 +76,13 @@ export function findSnap({ x, y, R, modes, base = null, items }) {
     const list = near.slice(0, CROSS_MOST);
     for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) for (const q of crossings(list[i].seg, list[j].seg)) offer({ ...q, z: null }, 'intersection', list[i].key);
   }
+  // The piece's own ends, middle and quadrants: those of the object's named points that lie on it.
+  if (!best && (on.has('end') || on.has('mid') || on.has('quadrant'))) {
+    for (const { seg, key, snaps } of near.slice(0, POINTED_MOST)) for (const s of snaps) if (OWN.has(s.kind) && on.has(s.kind) && seen(s) && nearestOn(seg, s).d < 1e-6) offer(s, s.kind, key, LATER.own);
+  }
   for (const { seg, key, round, n } of near.slice(0, CROSS_MOST)) {
-    if (on.has('perpendicular') && base) for (const q of footOf(seg, base)) if (hyp(q.x - base.x, q.y - base.y) > 1e-6) offer({ ...q, z: along(seg, q.t) }, 'perpendicular', key, LATER.perpendicular + hyp(q.x - x, q.y - y) * 1e-6);
-    if (on.has('tangent') && base && seg.type === 'arc') for (const q of tangents(seg, base)) offer(q, 'tangent', key, LATER.tangent + hyp(q.x - x, q.y - y) * 1e-6);
+    if (on.has('perpendicular') && base) for (const q of footOf(seg, base)) if (hyp(q.x - base.x, q.y - base.y) > 1e-6) offer({ ...q, z: along(seg, q.t) }, 'perpendicular', key, LATER.own);
+    if (on.has('tangent') && base && seg.type === 'arc') for (const q of tangents(seg, base)) offer(q, 'tangent', key, LATER.own);
     if (on.has('center') && seg.type === 'arc' && !round) offer({ ...seg.c, z: seg.a.z }, 'center', key, LATER.arcCenter);
     if (on.has('nearest')) offer({ ...n, z: along(seg, n.t) }, 'nearest', key, LATER.nearest);
   }

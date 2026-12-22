@@ -173,7 +173,7 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/commands/surface.js: CREATESURFACE (SURF): makes a TIN surface (ground from points with elevations) in one of two ways:
 - public/js/commands/text.js: Words in the drawing, with the CAD original's prompts:
 - public/js/commands/toolspace.js: TOOLSPACE (TS): shows or hides the Toolspace palette (Prospector and Settings) on the left.
-- public/js/commands/u.js: U: undoes the newest change (hers or Claude's), as one step. Ctrl+Z does the same.
+- public/js/commands/u.js: U: undoes the last command (hers or Claude's), as one step. Ctrl+Z does the same.
 - public/js/commands/view3d.js: 3D (3DO, 3DORBIT): shows the drawing in three dimensions in the drawing area (ui/view3.js), the choice remembered on
 - public/js/commands/zoom.js: ZOOM (Z): real time (the cursor becomes a glass, and dragging it up or down zooms), a window picked in the drawing, a
 - public/js/draw/camera.js: The drawing's camera: world (state plane feet, y north) to screen (CSS px, y down) and back, zoom about a point, pan,

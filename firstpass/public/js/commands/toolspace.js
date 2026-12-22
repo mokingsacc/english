@@ -1,7 +1,7 @@
 // TOOLSPACE (TS): shows or hides the Toolspace palette (Prospector and Settings) on the left.
 export default {
   name: 'TOOLSPACE',
-  aliases: ['TS', 'PROSPECTOR'],
+  aliases: ['PROSPECTOR', 'SHOWTS'],
   description: 'Shows or hides the Toolspace palette.',
   ribbon: [
     { tab: 'home', panel: 'Palettes', label: 'Toolspace', icon: 'toolspace', size: 'large' },

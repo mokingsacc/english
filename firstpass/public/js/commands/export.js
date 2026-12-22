@@ -103,7 +103,7 @@ export function download(text, file, mime) {
 
 export default {
   name: 'EXPORT',
-  aliases: ['EXP', 'DXFOUT', 'PLOT'],
+  aliases: ['EXP', 'DXFOUT'],
   description: 'Saves the option on screen as a DXF drawing, or the surfaces as a LandXML file, in state plane feet, to open in your CAD program.',
   ribbon: [
     { tab: 'output', panel: 'Export', label: 'DXF', icon: 'export', size: 'large', args: ['DXF'] },
