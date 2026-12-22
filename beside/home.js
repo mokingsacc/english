@@ -22,33 +22,33 @@
   const script = (src) => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error(src)); document.head.append(s); });
   function can3d() { try { const c = document.createElement('canvas'), g = c.getContext('webgl2') || c.getContext('webgl'); if (!g) return false; const x = g.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); return true; } catch (e) { return false; } }
   function boot(root, o) {
-    O = o; me = o.role; them = other(me); E.root = root; if (N) N.boot({ role: me, them: their, busy: () => O.busy(), fail, note: (x) => O.note(x), volume: loud, sheet: () => records(), music, changed: () => tags() }); if (!can3d()) return flatNow(); build(); front();
+    O = o; me = o.role; them = other(me); E.root = root; if (N) N.boot({ role: me, them: their, busy: () => O.busy(), fail, note: (x) => O.note(x), volume: loud, sheet: () => records(), music, changed: () => tags() }); build(); T.face(faceOf()); if (can3d()) front(); else picture();
   }
-  function flatNow() { flat = true; H = D = null; E.root.classList.add('flat'); O.flat(); }
+  // No 3D on this device: the picture of the house stays up in its place, and More has everything that is in it.
+  function picture() { flat = true; H = D = null; still(); E.root.classList.remove('ready'); E.root.classList.add('plain'); E.front.hidden = E.canvas.hidden = E.step.hidden = true; E.still.alt = 'Your home. Everything in it is under More.'; E.stage.addEventListener('click', (e) => { if (e.target === E.stage) around(); }); size(true); tags(true); }
   // The flat wants WebGL 2 and a fair graphics chip. On a device that stopped twice while opening it, or that asked for
-  // the simpler house, Step inside walks about in the front page's own house; with no 3D at all it is the drawn house.
+  // the simpler house, Step inside walks about in the front page's own house; with no 3D at all there is only the picture.
   const MODE = 'beside.flat.mode', TRY = 'beside.flat.try', phone = Math.min(screen.width, screen.height) < 600 || /iPhone|iPad|Android/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) /* an iPad says it is a Mac */, mouse = !!window.matchMedia && matchMedia('(hover:hover) and (pointer:fine)').matches; let lost = 0, lostD = 0, okT = 0, gl2 = null;
   const strong = () => { if (gl2 == null) try { const g = document.createElement('canvas').getContext('webgl2'); gl2 = !!g && !!(g.getExtension('EXT_color_buffer_float') || g.getExtension('EXT_color_buffer_half_float')) && g.getParameter(g.MAX_TEXTURE_SIZE) >= 4096; const x = g && g.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); } catch (e) { gl2 = false; } return gl2; };
   const fullOk = () => get(MODE) !== 'lite' && +(get(TRY) || 0) < 2 && lost < 2 && !!window.DecompressionStream && strong();
   const fonts = () => (document.fonts && document.fonts.load ? Promise.race([Promise.all(['700 40px Figtree', '500 30px Fraunces'].map((f) => document.fonts.load(f))), new Promise((r) => setTimeout(r, 1500))]).catch(() => {}) : Promise.resolve());
   const pause = (ms) => new Promise((r) => setTimeout(r, ms)), once = {}, js = (src) => once[src] || (once[src] = script(src).catch((e) => { delete once[src]; throw e; }));
   const eyes = (is, o) => ({ me: whoOf(me), onPose: (p) => { if (is() === H) posed(p); }, onFrame: (c) => { if (is() === H) frame(c); }, onDraw: () => { if (is() === H) labels(); }, slow: () => (window.BesideGames && window.BesideGames.isOpen() ? 500 : T.ui.sheetOpen() || O.sheetOpen() ? 100 : 0), ...o });
-  const FACE = 'beside.face', faceOf = () => get(FACE + '4.' + whoOf(them)) || get(FACE + '3.' + whoOf(them)); // round pictures of them for the messages, from whichever house drew one
-  const face = (h1, n) => { const k = FACE + n + '.' + whoOf(them); if (get(k) || !h1) return; const p = h1.portrait(whoOf(them), 176); if (p.length > 500) { set(k, p); T.face(p); O.face(p); } };
+  const faceOf = () => 'things/' + whoOf(them) + '.webp'; // the round picture of them, the same one everywhere
 
   // The front page's house: small, so it is there almost at once; until then, the picture of it from last time.
   async function front() {
-    const f = faceOf(); if (f) T.face(f); still();
-    try { await Promise.all([js('vendor/three.r128.min.js'), js('house3d.js?v=3')]); D = window.BesideHouse.make(E.front, eyes(() => D, { onHeart: landed })); } catch (e) { console.warn('Beside: the house stays flat.', e); return flatNow(); }
-    E.front.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (!D) return; if (inn && (H === D || lostD > 1)) { leave(true); O.place(); } try { D.stop(); } catch (q) { /* gone */ } if (H === D) H = null; D = null; if (++lostD > 2) return flatNow(); E.root.classList.remove('ready'); E.front = fresh(E.front); setTimeout(back, 900); });
+    still();
+    try { await Promise.all([js('vendor/three.r128.min.js'), js('house3d.js?v=3')]); D = window.BesideHouse.make(E.front, eyes(() => D, { onHeart: landed })); } catch (e) { console.warn('Beside: the house stays flat.', e); return picture(); }
+    E.front.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (!D) return; if (inn && (H === D || lostD > 1)) { leave(true); O.place(); } try { D.stop(); } catch (q) { /* gone */ } if (H === D) H = null; D = null; if (++lostD > 2) return picture(); E.root.classList.remove('ready'); E.front = fresh(E.front); setTimeout(back, 900); });
     const d = D, back = () => (document.visibilityState === 'visible' ? front() : document.addEventListener('visibilitychange', back, { once: true })); setTimeout(() => { if (D === d) lostD = 0; }, 60000);
     H = H || D; size(true); D.front(!inn, inset); feed(D); if (H === D) { stand(); H.settle(); } runs(); requestAnimationFrame(() => requestAnimationFrame(() => E.root.classList.add('ready'))); if (wanted) { want(false); enter(); }
-    fonts().then(() => { if (D) { D.redo(); setTimeout(keepStill, 2500); } }); setTimeout(() => { if (D && !inn) face(D, 3); }, 1200); setTimeout(welcome, 1300); setTimeout(ahead, 1800);
+    fonts().then(() => { if (D) { D.redo(); setTimeout(keepStill, 2500); } }); setTimeout(welcome, 1300); setTimeout(ahead, 1800);
   }
   const fresh = (old) => { const c = old.cloneNode(false); old.replaceWith(c); pointer(c); return c; };
   // The picture that stands in for it while it opens: how it looked last time, or the one that comes with the page.
   const STILL = 'beside.still';
-  function still() { let q = null; try { q = JSON.parse(get(STILL) || 'null'); } catch (e) { /* not kept */ } const h1 = new Date().getUTCHours(); if (!E.still.src) E.still.src = (q && q.u) || 'house-' + (h1 > 7 && h1 < 16 ? 'd' : 'n') + '.webp?v=1'; E.at = q && q.u && q.v[0] === innerWidth && q.v[1] === innerHeight ? q.at : null; skyUi(); }
+  function still() { let q = null; try { q = JSON.parse(get(STILL) || 'null'); } catch (e) { /* not kept */ } const h1 = new Date().getUTCHours(); if (!E.still.src) E.still.src = (q && q.u) || 'house-' + (h1 > 7 && h1 < 16 ? 'd' : 'n') + '.webp?v=2'; E.at = q && q.u && q.v[0] === innerWidth && q.v[1] === innerHeight ? q.at : null; skyUi(); }
   function keepStill() { if (!D || H !== D || inn || !on || document.visibilityState !== 'visible' || O.busy()) return; try { const p = D.still(), r = E.stage.getBoundingClientRect(); if (p.u) set(STILL, JSON.stringify({ u: p.u, at: [p.at[0] + r.left, p.at[1] + r.top, p.at[2], p.at[3]], v: [innerWidth, innerHeight] })); } catch (e) { /* no room for it */ } }
 
   // Behind the front page: once it is up and nobody is busy, the flat's files are fetched one after another, and on a
@@ -73,7 +73,7 @@
     try { await Promise.all([scripts(), fonts()]); f = await window.BesideFlat.make(E.canvas, eyes(() => F, { onLoad: (k) => { E.bar.style.transform = 'scaleX(' + Math.max(.04, k * .9) + ')'; }, onView: viewUi })); } catch (e) { if (/fetch|load|network|\.(bin|json|avif|webp|js)\b/i.test(String(e && e.message))) set(TRY, String(n)); /* a download cut short says nothing about the device */ E.canvas = fresh(E.canvas); throw e; }
     okT = setTimeout(settled, 12000); F = f; F.wrapHere = true; F.size(innerWidth, innerHeight); feed(F);
     E.canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (F !== f) return; lost++; if (inn && H === F) { leave(); O.note('The flat had to close. Step in again in a moment.'); } drop(); });
-    warm = true; runs(); await pause(500); warm = false; runs(); setTimeout(() => { if (F === f && H !== F) face(F, 4); }, 400); if (!inn && F === f && F.tier === 's') { if (O.busy()) drop(); else later(); } return F; // drawn a few times unseen, so the first look has nothing left to prepare
+    warm = true; runs(); await pause(500); warm = false; runs(); if (!inn && F === f && F.tier === 's') { if (O.busy()) drop(); else later(); } return F; // drawn a few times unseen, so the first look has nothing left to prepare
   }
   function drop() { clearTimeout(okT); set(TRY, '0'); if (!F) return; const f = F; F = null; try { f.stop(); } catch (e) { /* gone */ } E.canvas = fresh(E.canvas); }
 
@@ -128,7 +128,8 @@
   let inset = { t: 0, r: 0, b: 0, l: 0 }, sized = '';
   function size(force) {
     if (!E.stage) return; const r = E.stage.getBoundingClientRect(); if (r.width < 40) return; const w = Math.round(r.width), h1 = Math.round(r.height), hd = E.head.getBoundingClientRect(), dk = E.dock.getBoundingClientRect(), typing = document.documentElement.classList.contains('kb-up');
-    if (!inn && !typing && hd.height) { inset = { t: Math.round(E.head.firstChild.getBoundingClientRect().bottom - r.top + 42), b: Math.round(r.bottom - dk.top + 6), l: 6, r: 6 }; const fw = w - 12, fh = h1 - inset.t - inset.b, at = E.at ? [E.at[0] - r.left, E.at[1] - r.top, E.at[2], E.at[3]] : [6 + fw * .0175, inset.t + fh * .015, fw * .965, fh * .97]; ['left', 'top', 'width', 'height'].forEach((k, i) => { E.still.style[k] = at[i] + 'px'; }); }
+    if (!inn && !typing && hd.height) { inset = { t: Math.round(E.head.firstChild.getBoundingClientRect().bottom - r.top + 42), b: Math.round(r.bottom - dk.top + 6), l: 6, r: 6 }; const fw = w - 12, fh = h1 - inset.t - inset.b, at = E.at ? [E.at[0] - r.left, E.at[1] - r.top, E.at[2], E.at[3]] : [6 + fw * .0175, inset.t + fh * .015, fw * .965, fh * .97]; ['left', 'top', 'width', 'height'].forEach((k, i) => { E.still.style[k] = at[i] + 'px'; });
+      if (flat) { const k = Math.min(at[2] / 900, at[3] / 710); for (const [w, x] of [['mo', -225], ['semal', 225]]) { const e = E.wall[w].el, y = 8 + .35 * (225 - e.offsetWidth / 2 / k) - 355; e.style.transform = 'translate(' + Math.round(at[0] + at[2] / 2 + x * k) + 'px,' + Math.round(at[1] + at[3] / 2 + y * k - 6) + 'px) translate(-50%,-100%)'; } } }
     const s1 = [w, h1, inn, JSON.stringify(inset)].join(); if (!force && s1 === sized) return; sized = s1; if (D && !typing) { D.size(w, h1); if (!inn) D.front(true, inset); } if (F && H === F) F.size(w, h1);
   }
   function show(v) { on = v; if (!v) { if (wanted) want(false); if (inn) leave(true); quietBubbles(); if (O && O.busy() && F && F.tier === 's') { clearTimeout(dropT); drop(); } /* a phone needs its memory for the call */ } runs(); if (v && H) { size(); stand(); all(); } music(); }
@@ -443,7 +444,7 @@
   }
 
   // ---------- a word at the top when something happens elsewhere; a soft sound on a computer ----------
-  let toastT = 0; function toast(x, icon, go) { let t = E.toast; if (!t) { t = E.toast = h('button', { type: 'button', class: 'us-toast', hidden: true }); document.body.append(t); } if (O.busy()) return; const f = faceOf(); t.replaceChildren(icon ? ico(icon, 22) : f ? h('img', { src: f, alt: '' }) : ico('chat', 22), h('span', {}, icon ? null : h('b', {}, their()), x)); t.onclick = () => { t.hidden = true; if (go) go(); }; t.hidden = false; t.classList.remove('in'); void t.offsetWidth; t.classList.add('in'); clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 5000); }
+  let toastT = 0; function toast(x, icon, go) { let t = E.toast; if (!t) { t = E.toast = h('button', { type: 'button', class: 'us-toast', hidden: true }); document.body.append(t); } if (O.busy()) return; t.replaceChildren(icon ? ico(icon, 22) : h('img', { src: faceOf(), alt: '' }), h('span', {}, icon ? null : h('b', {}, their()), x)); t.onclick = () => { t.hidden = true; if (go) go(); }; t.hidden = false; t.classList.remove('in'); void t.offsetWidth; t.classList.add('in'); clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 5000); }
   function ding() { if (O.ios || O.busy() || !tapped || document.visibilityState !== 'visible' || get('beside.quiet') === '1') return; try { const c = new (window.AudioContext || window.webkitAudioContext)(), g = c.createGain(); g.connect(c.destination); [[659, 0], [988, .09]].forEach(([f, d]) => { const o = c.createOscillator(), q = c.createGain(); o.frequency.value = f; q.gain.setValueAtTime(0, c.currentTime + d); q.gain.linearRampToValueAtTime(.07, c.currentTime + d + .01); q.gain.exponentialRampToValueAtTime(.0004, c.currentTime + d + .35); o.connect(q); q.connect(g); o.start(c.currentTime + d); o.stop(c.currentTime + d + .4); }); setTimeout(() => c.close(), 900); } catch (e) { /* no sound */ } }
 
   // ---------- fingers, mouse and keys ----------
@@ -495,5 +496,5 @@
   function ping(x, y) { const p = h('i', { class: 'hs-ping', style: 'left:' + x + 'px;top:' + y + 'px' }); E.over.append(p); setTimeout(() => p.remove(), 500); }
 
   setInterval(() => { if (O && on) { top(); tags(); statusUi(); } }, 30000);
-  window.BesideHome = { boot, show, board, playing: () => inn, enter, leave, isFlat: () => flat, side: () => E.side, unwrap, hang, wrap, draw, open, music, quiet, toast, status, house: () => H, today, theQ };
+  window.BesideHome = { boot, show, board, playing: () => inn, enter, leave, side: () => E.side, unwrap, hang, wrap, draw, open, music, quiet, toast, status, house: () => H, today, theQ };
 })();

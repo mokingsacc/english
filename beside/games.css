@@ -389,17 +389,28 @@ body.play-open .stage.watch::before{content:"";position:fixed;inset:0;background
 .gm-s-dots{display:flex;gap:7px}
 .gm-s-dots i{width:9px;height:9px;border-radius:50%;background:var(--l2);transition:background-color .3s}
 .gm-s-dots .done{background:var(--ink-3)}.gm-s-dots .at{background:var(--ink);transform:scale(1.25)}.gm-s-dots .yes{background:#3E8E62}.gm-s-dots .no{background:var(--ink-3)}
-.gm-s-opts{width:min(100%,430px);display:grid;gap:10px}
-.gm-s-opts button{min-height:58px;padding:10px 20px;border-radius:22px;background:var(--surface-2);box-shadow:inset 0 0 0 1.500px var(--l2);font:600 17px/22px var(--font-ui);display:flex;align-items:center;justify-content:center;gap:12px;transition:background-color .16s,color .16s,transform var(--press)}
-.gm-s-opts button:active{transform:scale(.98)}
-.gm-s-opts button.on{background:var(--ink);color:var(--surface)}
-.gm-s-opts .gm-face{width:36px;height:36px;margin:-4px 0}
-@media (hover:hover){.gm-s-opts button:not(.on):hover{background:var(--fill)}}
+/* each answer is a big card to press: in a pile on a phone, side by side where there is room */
+.gm-s-opts{width:min(100%,660px);display:grid;gap:12px}
+.gm-s-opts button{min-height:clamp(60px,17cqh,132px);padding:14px 18px;border-radius:26px;background:var(--surface);box-shadow:0 1px 1px rgba(60,30,90,.05),0 10px 26px -14px rgba(60,30,90,.34);font:650 20px/25px var(--font-ui);letter-spacing:-.01em;text-wrap:balance;display:flex;align-items:center;justify-content:center;gap:12px;transition:background-color .16s,color .16s,transform .2s var(--ease)}
+.gm-s-opts[data-n="4"] button{min-height:clamp(52px,12.5cqh,96px)}
+.dark .gm-s-opts button{background:rgba(255,255,255,.11);box-shadow:none}
+.gm-s-opts button:active{transform:scale(.97)}
+.gm-s-opts button.on,.dark .gm-s-opts button.on{background:var(--ink);color:var(--surface)}
+.gm-s-opts.faces{grid-template-columns:1fr 1fr;max-width:460px}
+.gm-s-opts.faces button{flex-direction:column;padding:20px 12px 18px}
+.gm-s-opts.faces .gm-face{width:clamp(64px,21cqh,112px);height:auto;aspect-ratio:1}
+@container (min-width:480px){
+  .gm-s-opts:not(.faces) button{min-height:clamp(76px,33cqh,188px);font-size:22px;line-height:28px}
+  .gm-s-opts:is([data-n="2"],[data-n="4"]){grid-template-columns:1fr 1fr}
+  .gm-s-opts[data-n="3"]{grid-template-columns:repeat(3,1fr)}
+  .gm-s-opts[data-n="4"] button{min-height:clamp(60px,20cqh,120px)}}
+@media (hover:hover){.gm-s-opts button:not(.on):hover{transform:translateY(-3px)}.dark .gm-s-opts button:not(.on):hover{background:rgba(255,255,255,.17)}}
 .gm-s-pair{display:grid;grid-template-columns:1fr 1fr;gap:12px;width:min(100%,460px)}
-.gm-s-ans{--c:var(--p-host);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-height:128px;padding:16px 12px;border-radius:26px;background:var(--fill);text-align:center}
+.gm-s-ans{--c:var(--p-host);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-height:140px;padding:18px 12px 16px;border-radius:26px;background:var(--surface);box-shadow:0 1px 1px rgba(60,30,90,.05),0 10px 26px -14px rgba(60,30,90,.34);text-align:center}
+.dark .gm-s-ans{background:rgba(255,255,255,.11);box-shadow:none}
 .gm-s-ans.guest{--c:var(--p-guest)}
-.gm-s-ans b{font:600 17px/22px var(--font-ui)}
-.gm-s-ans .gm-face{width:46px;height:46px}
+.gm-s-ans b{font:650 18px/23px var(--font-ui);text-wrap:balance}
+.gm-s-ans .gm-face{width:58px;height:58px}
 .gm-s-pair.yes .gm-s-ans{animation:gm-yes .5s .6s var(--ease) both}
 @keyframes gm-yes{to{background:color-mix(in srgb,#3E8E62 22%,var(--surface));box-shadow:inset 0 0 0 2px #3E8E62}}
 .gm-s-tag{padding:6px 16px;border-radius:18px;background:var(--fill);font:600 15px/20px var(--font-ui);color:var(--ink-2)}

@@ -1,8 +1,7 @@
 /* The front page, the messages and the windows that open from them (home.js, talk.js). Colours, type and corners come from
    index.html's own tokens. What floats over the sky or the house is glass: pale by day, deep by night, always deep over
    the game. One filled button to a screen, and it is Ring. */
-:root{--rail:0px;
-  --g:rgba(255,255,255,.5);--g2:rgba(255,255,255,.84);--g-hover:rgba(255,255,255,.78);--g-line:inset 0 0 0 1px rgba(255,255,255,.62);--g-shadow:0 1px 2px rgba(34,52,92,.06),0 12px 28px -14px rgba(34,52,92,.34);
+:root{--g:rgba(255,255,255,.5);--g2:rgba(255,255,255,.84);--g-hover:rgba(255,255,255,.78);--g-line:inset 0 0 0 1px rgba(255,255,255,.62);--g-shadow:0 1px 2px rgba(34,52,92,.06),0 12px 28px -14px rgba(34,52,92,.34);
   --g-blur:blur(22px) saturate(1.5);--on-g:var(--ink);--on-g2:color-mix(in srgb,var(--ink) 78%,transparent);--heart:#E4483C}
 .dark,body.hs-in{--g:rgba(150,166,255,.13);--g2:rgba(26,30,52,.86);--g-hover:rgba(160,176,255,.24);--g-line:inset 0 0 0 1px rgba(255,255,255,.12);--g-shadow:0 14px 32px -14px rgba(0,0,0,.6);
   --on-g:#F6F7FB;--on-g2:rgba(246,247,251,.76);--heart:#FF7567}
@@ -13,10 +12,10 @@ body.hs-in{--g:rgba(13,16,38,.5);--g2:rgba(13,16,38,.66);--g-hover:rgba(40,46,92
 /* ───────── the bar: House, Messages, Plans ───────── */
 .tabbar .tabbadge{position:absolute;top:4px;left:calc(50% - 40px);min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--end);color:var(--on-end);font:700 12px/20px var(--font-ui);text-align:center;font-variant-numeric:tabular-nums}
 .tabbar button .tabbadge[hidden]{display:none}
-body[data-tab=home]:not(.flat-home) .shell .tabbar{background:var(--g);border-color:transparent;box-shadow:var(--g-line),var(--g-shadow);-webkit-backdrop-filter:var(--g-blur);backdrop-filter:var(--g-blur)}
-body[data-tab=home]:not(.flat-home) .shell .tabbar button{color:var(--on-g2)}
-body[data-tab=home]:not(.flat-home) .shell .tabbar button[aria-selected=true]{color:var(--on-g)}
-body[data-tab=home]:not(.flat-home) .shell .tabpill{background:var(--g);box-shadow:var(--g-line)}
+body[data-tab=home] .shell .tabbar{background:var(--g);border-color:transparent;box-shadow:var(--g-line),var(--g-shadow);-webkit-backdrop-filter:var(--g-blur);backdrop-filter:var(--g-blur)}
+body[data-tab=home] .shell .tabbar button{color:var(--on-g2)}
+body[data-tab=home] .shell .tabbar button[aria-selected=true]{color:var(--on-g)}
+body[data-tab=home] .shell .tabpill{background:var(--g);box-shadow:var(--g-line)}
 @media (min-width:700px){
   :root{--side-size:calc(88px + env(safe-area-inset-left))!important}
   .shell .tabbar{padding:max(22px,calc(env(safe-area-inset-top) + 10px)) 10px max(16px,env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left));--side-bg:var(--bg)}
@@ -29,18 +28,16 @@ body[data-tab=home]:not(.flat-home) .shell .tabpill{background:var(--g);box-shad
   .shell .tabbar button .tabbadge{clip-path:none;width:auto;height:20px;overflow:visible;top:6px;left:calc(50% + 4px)}
   .shell .tabpill{height:62px;border-radius:18px;top:calc(var(--i,0) * 68px)}
   .shell .tabbar .side-setup{flex-direction:column;text-align:center;white-space:normal}
-  body[data-tab=home]:not(.flat-home) .shell .tabbar{background:none;border-right:0;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
-  body[data-tab=home]:not(.flat-home) .shell .tabbar .brand .dot{box-shadow:none}
-  body[data-tab=home]:not(.flat-home) .shell .tabbar .brand .big{-webkit-mask:radial-gradient(circle 10px at 23px 23px,transparent 9.5px,#000 10px);mask:radial-gradient(circle 10px at 23px 23px,transparent 9.5px,#000 10px)}
-  body[data-tab=home]:not(.flat-home) .shell .tabbar .side-setup{color:var(--on-g2)}
-  body[data-tab=home]:not(.flat-home) .shell .side-setup:hover{background:var(--g)}
+  body[data-tab=home] .shell .tabbar{background:none;border-right:0;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+  body[data-tab=home] .shell .tabbar .brand .dot{box-shadow:none}
+  body[data-tab=home] .shell .tabbar .brand .big{-webkit-mask:radial-gradient(circle 10px at 23px 23px,transparent 9.5px,#000 10px);mask:radial-gradient(circle 10px at 23px 23px,transparent 9.5px,#000 10px)}
+  body[data-tab=home] .shell .tabbar .side-setup{color:var(--on-g2)}
+  body[data-tab=home] .shell .side-setup:hover{background:var(--g)}
 }
 
 /* ───────── the house ───────── */
-.shell:has(#tabHome:not([hidden]):not(.flat)),.shell:has(#tabTalk:not([hidden])){padding:0;max-width:none}
-#tabHome:not(.flat){position:fixed;inset:0;max-width:none;display:block;gap:0;overflow:hidden;background:var(--bg);animation:none}
-#tabHome.flat .hs,#tabHome:not(.flat) #flatHome{display:none}
-#tabHome.flat #flatHome{display:contents}
+.shell:has(#tabHome:not([hidden])),.shell:has(#tabTalk:not([hidden])){padding:0;max-width:none}
+#tabHome{position:fixed;inset:0;max-width:none;display:block;gap:0;overflow:hidden;background:var(--bg);animation:none}
 .hs,.hs-sky,.hs-sky i{position:absolute;inset:0}
 .hs{padding-left:var(--side-w);display:flex;color:var(--on-g)}
 .hs-sky i{transition:opacity 1.2s}
@@ -60,7 +57,7 @@ body[data-tab=home]:not(.flat-home) .shell .tabpill{background:var(--g);box-shad
 .hs-wall::after{content:"";position:absolute;inset:-6px 0}
 .hs-wall svg{color:var(--heart)}
 .hs-wall b{font-weight:700;font-variant-numeric:tabular-nums}
-.ready:not(.in) .hs-wall{opacity:1}
+:is(.ready,.plain):not(.in) .hs-wall{opacity:1}
 .in .hs-wall{visibility:hidden}
 .hs-wall.bump svg{animation:beat .6s var(--ease)}
 .hs-wall.bump b{animation:beat .6s .06s var(--ease)}
@@ -459,12 +456,11 @@ label.rowbtn{cursor:pointer}
 
 /* what floats over the house or the messages: a call to move here, a device asking to come in, a name, a link */
 .cardstack{display:contents}
-body:is([data-tab=home]:not(.flat-home),[data-tab=talk]) .cardstack{position:fixed;z-index:36;display:flex;flex-direction:column;gap:10px;top:calc(max(12px,env(safe-area-inset-top)) + 68px);left:calc(var(--side-w) + 16px);right:16px;max-width:460px;pointer-events:none}
+body:is([data-tab=home],[data-tab=talk]) .cardstack{position:fixed;z-index:36;display:flex;flex-direction:column;gap:10px;top:calc(max(12px,env(safe-area-inset-top)) + 68px);left:calc(var(--side-w) + 16px);right:16px;max-width:460px;pointer-events:none}
 body:is([data-tab=home],[data-tab=talk]) .cardstack > *{pointer-events:auto}
-body:is([data-tab=home]:not(.flat-home),[data-tab=talk]) .cardstack .endcard{margin:0;box-shadow:var(--e2)}
-body[data-tab=home]:not(.flat-home) .cardstack .namefield{background:var(--surface);box-shadow:var(--e2)}
+body:is([data-tab=home],[data-tab=talk]) .cardstack .endcard{margin:0;box-shadow:var(--e2)}
+body[data-tab=home] .cardstack .namefield{background:var(--surface);box-shadow:var(--e2)}
 .hearts-h{flex:1}
-#flatHome{display:none}
 /* the on-screen keyboard: what you type in sits just above it */
 #tabTalk{top:var(--vt,0px);bottom:var(--kb,0px)}
 .kb-up .hs-dock{bottom:calc(var(--kb) + 10px)}
@@ -495,7 +491,7 @@ body[data-tab=home]:not(.flat-home) .cardstack .namefield{background:var(--surfa
 @media (min-width:700px){.tn{--x:20px;--b:24px;--ll:var(--side-w,0px)}}
 @media (min-width:700px){body[data-tab=home] .tn{--b:190px}}
 @media (min-width:1080px){body[data-tab=home] .tn{--b:124px}}
-@media (min-width:1080px){body[data-tab=home]:not(.flat-home) .tn{--rr:calc(clamp(350px,29vw,430px) + 14px)}}
+@media (min-width:1080px){body[data-tab=home] .tn{--rr:calc(clamp(350px,29vw,430px) + 14px)}}
 body.hs-in .tn{--rr:0px!important;--ll:0px;--b:24px}
 body.hs-in:not(.hs-playing) .tn{--b:190px}
 @media (max-height:520px){.tn{--t:max(10px,env(safe-area-inset-top));--b:max(10px,env(safe-area-inset-bottom))}}

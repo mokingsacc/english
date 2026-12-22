@@ -529,21 +529,13 @@
     }
     const spot = (x, y, z) => { V.set(x, y, z).project(cam); return [(V.x + 1) / 2 * W0, (1 - V.y) / 2 * H0]; };
 
-    // Round pictures of each of them for the messages, drawn once from the same models.
-    function portrait(w, s) {
-      const P = who[w], keep = { x: P.x, z: P.z, y: P.y, r: P.r, a: P.a, act: P.act, path: P.path, cur: P.cur }, hid = []; S.children.forEach((c) => { if (!c.isLight && c !== P.root && c.visible && !(c.isObject3D && c.type === 'Object3D')) { hid.push(c); c.visible = false; } });
-      Object.assign(P, { x: 0, z: 0, y: 0, r: 0, a: 'stand', act: null, path: null, cur: null }); rig(P, 0, 1); P.root.updateMatrixWorld(true); const L = [hemi.intensity, hemi.color.clone(), fill.intensity, sun.intensity, lamp.intensity, glow.intensity, fill.position.clone()]; hemi.intensity = .95; hemi.color.set(0xffffff); fill.intensity = 1.15; fill.position.set(6, 9, 12); sun.intensity = lamp.intensity = glow.intensity = 0;
-      const c2 = new T.PerspectiveCamera(24, 1, .5, 40), y = P.headAt.getWorldPosition(new T.Vector3()).y; c2.position.set(w === 'mo' ? .9 : -.9, y + .15, 4.7); c2.lookAt(0, y - .1, 0); const sm = R.shadowMap.enabled; R.setPixelRatio(1); R.setSize(s, s, false); R.render(S, c2); let u = ''; try { u = canvas.toDataURL('image/png'); } catch (e) { /* none */ }
-      R.shadowMap.enabled = sm; [hemi.intensity, , fill.intensity, sun.intensity, lamp.intensity, glow.intensity] = L; hemi.color.copy(L[1]); fill.position.copy(L[6]); Object.assign(P, keep); hid.forEach((c) => { c.visible = true; }); R.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); if (W0) R.setSize(W0, H0, false); shadows(); return u;
-    }
-
     // ---------- what the page uses ----------
     const round = (v) => Math.round(v * 100) / 100;
     function poseNow(P) { P = P || me(); const e = P.path ? P.path[P.path.length - 1] : [P.x, P.z]; return { x: round(e[0]), z: round(e[1]), r: round(P.want != null ? P.want : P.r), a: P.a }; }
     let poseT = 0; function tellPose() { clearTimeout(poseT); poseT = setTimeout(() => { if (o.onPose) o.onPose(poseNow()); }, 30); }
     const api = {
       SPOTS, sky: null, playing: false, asking: false, who, route, solidAt: (x, z) => { map(); return !!solid[cellOf(x, z)]; },
-      size, light, clocks: setClocks, wave() {}, pick, portrait, burst, throwHeart: (from) => soon(.7, () => { if (clock - landing > 1.6) throwHeart(from); }), // it lands on the wall as soon as the board has it
+      size, light, clocks: setClocks, wave() {}, pick, burst, throwHeart: (from) => soon(.7, () => { if (clock - landing > 1.6) throwHeart(from); }), // it lands on the wall as soon as the board has it
       redo() { [askT, calT, todoT, drawT].forEach((t) => t.args && t.redo(...t.args)); },
       calendar(m) { calT.args = [m]; calT.redo(m); }, todos(list, more) { todoT.args = [list, more]; todoT.redo(list, more); }, chain: setChain, plant: setPlant, gifts: setGifts, notes: setNotes, frame: setFrame, hearts: setHearts,
       drawing(s) { drawT.args = [s]; drawT.redo(s); }, strokes: line,

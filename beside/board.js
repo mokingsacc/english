@@ -613,9 +613,7 @@
   // The other person's name, for words like "for Semal" and "Semal's time".
   const themName = () => nameFor(whoThem(), S && S.lastView) || 'them';
   const nameFor = (who, b) => (who === whoMe() ? (placeholderName(S.name) ? '' : S.name) : theirName(b)) || (FIG() ? FIG().NAME[who] : '');
-  const figHtml = (who, o) => (FIG() ? FIG().figure(who, { name: nameFor(who, S.lastView), ...(o || {}) }) : '');
   const reduced = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
-  const shown = (el) => !!el && el.getClientRects().length > 0;
 
   function buildSplit(ui, secs) {
     const T = S.t;
@@ -624,16 +622,7 @@
     ui.talk.prepend(h('span', { class: 'bb-ri', html: svg('mic') }));
     ui.talkIn.placeholder = 'Dinner Friday 7pm';
     ui.talkIn.setAttribute('aria-label', 'Say it. Type, or use your keyboard mic.');
-    // Home
-    ui.hello = h('div', { class: 'bb-hello' }, h('span', { class: 'bb-hello-day' }), h('h1', { class: 'bb-hello-hi' }));
-    ui.hThink = h('div', { class: 'bb-hcard bb-hthink' });
-    ui.hNext = h('button', { type: 'button', class: 'bb-hcard bb-hnext', onclick: () => go('plans') });
-    put('hello', ui.hello);
-    put('skies', ui.clocks);
-    ui.clocks.classList.add('bb-figs');
-    put('homeThink', ui.hThink);
     put('countdown', secs.countdown.sec);
-    put('next', ui.hNext);
     // Plans: the countdown leads (or, with nothing at all yet, the empty page), then the week and the plans, the
     // to-dos, and Say it above the tab bar.
     ui.pTop = h('div', { class: 'bb-ptop' });
@@ -754,40 +743,11 @@
       btnText ? h('button', { type: 'button', class: 'bb-btn bb-primary bb-empty-btn', onclick: fn }, h('span', { html: I.plus }), h('span', { text: btnText })) : null);
   }
 
-  // Thinking of you: sent at once, and on screen a soft heart floats from your figure to theirs as you both lean in.
+  // Thinking of you: sent at once. The house shows it land on their wall.
   function sendThink(noteText, photo) {
     // role: the server pings the other person's devices (host is Mo, guest is Semal).
     send({ op: 'think', id: newId(), from: S.name, note: noteText || '', photo: photo || undefined, role: S.role || undefined }, 'that');
-    celebrate();
   }
-  function celebrate() {
-    const me = whoMe(), them = whoThem();
-    const pick = (who) => [...document.querySelectorAll('.bb-figs [data-fig="' + who + '"]')].find(shown);
-    const a = pick(me), b = pick(them);
-    if (!a || !b || reduced()) return;
-    const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
-    const right = ra.left < rb.left;
-    a.classList.add(right ? 'fig-lean-r' : 'fig-lean-l');
-    b.classList.add(right ? 'fig-lean-l' : 'fig-lean-r');
-    const x0 = ra.left + ra.width / 2, y0 = ra.top + ra.height * 0.3, x1 = rb.left + rb.width / 2, y1 = rb.top + rb.height * 0.3;
-    const cx = (x0 + x1) / 2, cy = Math.min(y0, y1) - Math.max(40, Math.abs(x1 - x0) * 0.35);
-    const el = h('div', { class: 'bb-fly', html: FIG().softHeart() });
-    document.body.append(el);
-    const frames = [];
-    for (let i = 0; i <= 24; i++) {
-      const t = i / 24, u = 1 - t;
-      const x = u * u * x0 + 2 * u * t * cx + t * t * x1, y = u * u * y0 + 2 * u * t * cy + t * t * y1;
-      const sc = 0.55 + 0.6 * Math.sin(Math.PI * Math.min(1, t * 1.1)) * 0.8 + 0.25 * t;
-      frames.push({ transform: 'translate(' + (x - 14).toFixed(1) + 'px,' + (y - 14).toFixed(1) + 'px) scale(' + sc.toFixed(3) + ')', opacity: t < 0.12 ? t / 0.12 : t > 0.88 ? (1 - t) / 0.12 : 1 });
-    }
-    const done = () => {
-      el.remove();
-      b.classList.add('fig-glad');
-      setTimeout(() => { a.classList.remove('fig-lean-r', 'fig-lean-l'); b.classList.remove('fig-lean-r', 'fig-lean-l', 'fig-glad'); }, 1300);
-    };
-    try { el.animate(frames, { duration: 1900, easing: 'cubic-bezier(.4,0,.3,1)', fill: 'forwards' }).onfinish = done; } catch (e) { done(); }
-  }
-
   const short = (t) => (t.length > 40 ? t.slice(0, 38) + '…' : t);
 
   // "“Dinner”, Fri 6 Nov, 7:00 pm London"
@@ -858,23 +818,6 @@
     }).catch(() => {}).finally(() => { WX.busy = false; });
   }
   function partOfDay(hr) { return hr < 5 ? 'night' : hr < 12 ? 'morning' : hr < 17 ? 'afternoon' : hr < 21 ? 'evening' : 'night'; }
-  // The two skies (tabs): built once, then only words, colours and the weather's little picture change, so the
-  // figures keep moving smoothly.
-  const wxKind = (c) => (typeof c !== 'number' ? '' : c <= 1 ? 'clear' : c <= 3 ? 'cloud' : c <= 48 ? 'fog' : c <= 67 || (c >= 80 && c <= 82) || c >= 95 ? 'rain' : 'snow');
-  let decoSeq = 0;
-  // paint:start (the weather pictures in the skies keep their own paint)
-  const DECO = {
-    sun: '<svg class="bb-deco bb-sun" viewBox="0 0 80 80" aria-hidden="true"><circle cx="40" cy="40" r="34" fill="#EDBE7A"/></svg>',
-    moon: '<svg class="bb-deco bb-moon" viewBox="0 0 80 80" aria-hidden="true"><path d="M52 10 A30 30 0 1 0 70 52 A24 24 0 1 1 52 10 Z" fill="#F1E6C8"/></svg><svg class="bb-deco bb-stars" viewBox="0 0 160 60" aria-hidden="true"><circle cx="20" cy="14" r="1.6" fill="#F1E6C8"/><circle cx="64" cy="30" r="1.2" fill="#F1E6C8"/><circle cx="110" cy="10" r="1.4" fill="#F1E6C8"/><circle cx="138" cy="40" r="1.1" fill="#F1E6C8"/><circle cx="40" cy="48" r="1" fill="#F1E6C8"/></svg>',
-    cloud: '<svg class="bb-deco bb-cloud" viewBox="0 0 120 50" aria-hidden="true"><path d="M24 44 a14 14 0 0 1 2-28 a20 20 0 0 1 38-6 a16 16 0 0 1 30 10 a12 12 0 0 1 2 24 Z" fill="currentColor"/></svg>',
-    // Rain and snow fill the whole card at any size: a tile of drops repeated, never stretched.
-    rain: () => { const id = 'bbrain' + (++decoSeq); return '<svg class="bb-deco bb-rain" aria-hidden="true"><defs><pattern id="' + id + '" width="58" height="46" patternUnits="userSpaceOnUse"><path d="M12 4l-4 9M40 18l-4 9M26 32l-4 9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></pattern></defs><rect width="100%" height="100%" fill="url(#' + id + ')"/></svg>'; },
-    snow: () => { const id = 'bbsnow' + (++decoSeq); return '<svg class="bb-deco bb-snow" aria-hidden="true"><defs><pattern id="' + id + '" width="56" height="50" patternUnits="userSpaceOnUse"><g fill="currentColor"><circle cx="10" cy="8" r="2"/><circle cx="38" cy="20" r="1.6"/><circle cx="22" cy="38" r="1.8"/></g></pattern></defs><rect width="100%" height="100%" fill="url(#' + id + ')"/></svg>'; },
-  };
-  // paint:end
-
-  const WX_ICON = { clear: 'sun', night: 'moon', cloud: 'cloud', fog: 'fog', rain: 'rain', snow: 'snow' };
-  const cap = (x) => x.charAt(0).toUpperCase() + x.slice(1);
   // "Drizzle, 11°C": the weather words for one place, or nothing before the weather has come.
   function wxWords(p, w) {
     if (!w || typeof w.temperature_2m !== 'number') return '';
@@ -890,66 +833,13 @@
     const s = sky(w.weather_code);
     return deg + '°' + (s ? ' ' + s.toLowerCase() : '');
   }
-  // What each window shows, finer than wxKind, so it matches the words: drizzle and thunder get their own.
+  // What each window shows, so it matches the words.
   const winKind = (c) => (typeof c !== 'number' ? 'none' : c <= 1 ? 'clear' : c === 2 ? 'part' : c === 3 ? 'cloud' : c <= 48 ? 'fog' : c <= 57 ? 'drizzle'
     : c <= 67 || (c >= 80 && c <= 82) ? 'rain' : c >= 95 ? 'thunder' : 'snow');
-  const clockText = (t, z) => fmt(z, { hour: 'numeric', minute: '2-digit' }).formatToParts(t).filter((x) => x.type !== 'dayPeriod').map((x) => x.value).join('').trim();
-  function drawSkies(now) {
-    const el = S.ui.clocks;
-    const b = S.lastView;
-    if (!S.ui.skies) {
-      S.ui.skies = PLACES.map((p) => {
-        const who = p.z === LA ? 'semal' : 'mo';
-        const r = {
-          place: h('span', { class: 'bb-clock-place', text: p.label }),
-          whoEl: h('span', { class: 'bb-clock-who' }),
-          time: h('b', { class: 'bb-clock-time' }),
-          part: h('span', { class: 'bb-clock-part' }),
-          wx: h('span', { class: 'bb-clock-wx' }),
-          deco: h('div', { class: 'bb-sky-deco', 'aria-hidden': 'true' }),
-          fig: h('div', { class: 'bb-sky-fig', html: figHtml(who) }),
-          key: '', p, who,
-        };
-        r.el = h('div', { class: 'bb-clock bb-sky' + (p.z === HERE ? ' bb-mine' : '') }, r.deco, h('div', { class: 'bb-sky-words' }, r.place, r.whoEl, r.time, r.part, r.wx), r.fig);
-        return r;
-      });
-      el.replaceChildren(...S.ui.skies.map((r) => r.el));
-    }
-    S.ui.skies.forEach((r) => {
-      const t = parts(now, r.p.z);
-      const pod = partOfDay(t.h);
-      const w = WX.now[r.p.z];
-      const kind = w ? wxKind(w.weather_code) : '';
-      const night = pod === 'night' || (w && w.is_day === 0);
-      const grey = !night && /^(rain|snow|fog|cloud)$/.test(kind);
-      const skyName = night ? 'night' : grey ? 'grey' : pod;
-      const wx = wxWords(r.p, w);
-      const mine = r.who === whoMe();
-      const nm = mine ? 'You' : nameFor(r.who, b);
-      if (r.whoEl.textContent !== nm) r.whoEl.textContent = nm;
-      const tm = clockText(now, r.p.z);
-      if (r.time.textContent !== tm) r.time.textContent = tm;
-      r.part.textContent = cap(pod);
-      const key = skyName + '|' + kind + '|' + wx;
-      if (key !== r.key) {
-        r.key = key;
-        r.el.dataset.sky = skyName;
-        r.el.dataset.wx = kind || 'none';
-        r.wx.replaceChildren();
-        if (wx) r.wx.append(h('span', { html: svg(WX_ICON[night && kind === 'clear' ? 'night' : kind] || WX_ICON.cloud) }), h('span', { text: wx }));
-        const deco = [];
-        if (night) deco.push(DECO.moon); else if (!grey) deco.push(DECO.sun);
-        if (kind === 'cloud' || kind === 'fog') deco.push(DECO.cloud);
-        if (kind === 'rain') deco.push(DECO.rain());
-        if (kind === 'snow') deco.push(DECO.snow());
-        r.deco.innerHTML = deco.join('');
-      }
-    });
-  }
   function drawClocks(now) {
     const el = S.ui.clocks;
     if (!el) return;
-    if (S.split) { drawSkies(now); return; }
+    if (S.split) return; // the house shows them
     el.replaceChildren(...PLACES.map((p) => {
       const t = parts(now, p.z);
       const wx = wxWords(p, WX.now[p.z]);
@@ -1123,7 +1013,7 @@
 
     ui.status.textContent = S.offline ? 'Can’t reach the board right now. It will keep trying.' : S.talking ? 'Reading that…' : S.pending.length ? 'Saving…' : '';
     ui.status.classList.toggle('bb-off', !!S.offline);
-    if (S.split) { homeSplit(b, now); plansTop(b, now); }
+    if (S.split) { homeSplit(b); plansTop(b, now); }
     if (SH && !SH.el.hidden && SH.kind === 'notes') notesFill();
     if (S.opts.onRender) { try { S.opts.onRender({ me: whoMe(), them: theirName(b), theirFigure: whoThem() }); } catch (e) { /* the app's own business */ } }
   }
@@ -1418,42 +1308,9 @@
         h('span', { class: 'bb-hero-d', text: when })),
       meet(Math.ceil(left / DAY))));
   }
-  function homeSplit(b, now) {
-    const ui = S.ui;
+  function homeSplit(b) {
     const f = FIG();
-    // Hello
-    const hr = parts(now, HERE).h;
-    const hi = hr < 5 ? 'Hello' : hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening';
-    ui.hello.firstChild.textContent = fmt(HERE, { weekday: 'long', day: 'numeric', month: 'long' }).format(now);
-    ui.hello.lastChild.textContent = hi + (placeholderName(S.name) ? '' : ', ' + S.name);
-    // Their latest note, if one came in the last day: a card in their own words that opens Hearts. (The quick heart
-    // is Home's round heart button now.)
-    const top = b.thinks.find((t) => !mine(t) && t.note && t.at && now - t.at < DAY);
-    const nm = theirName(b) || (f ? f.NAME[whoThem()] : 'They');
-    const key = top ? top.id + ago(top.at) + nm + whoSent(top) : '-';
-    if (ui.hThink.dataset.k !== key) {
-      ui.hThink.dataset.k = key;
-      ui.hThink.replaceChildren();
-      if (top) {
-        const them = whoSent(top), from = placeholderName(top.from) ? nm : top.from;
-        ui.hThink.append(h('button', { type: 'button', class: 'hnote', onclick: () => go('hearts'), 'aria-label': 'From ' + from + ', ' + ago(top.at) + ': ' + top.note + '. Open Hearts' },
-          h('span', { class: 'hnote-fig bb-fig-' + them, html: f ? f.figure(them, { pose: 'head', label: '' }) : I.heart }),
-          h('span', { class: 'hnote-words' },
-            h('span', { class: 'hnote-from', text: 'From ' + from + ', ' + ago(top.at) }),
-            h('span', { class: 'hnote-text', text: top.note }))));
-      }
-    }
-    ui.hThink.hidden = !top;
-    // The next plan, in both clocks
-    const up = b.events.filter((e) => (e.allDay ? evKey(e) >= keyOf(now, HERE) : e.at >= now - 36e5)).sort((x, y) => x.at - y.at)[0];
-    const chev = h('span', { class: 'bb-hnext-chev', html: svg('chev') });
-    ui.hNext.replaceChildren(h('span', { class: 'bb-hnext-top' }, h('span', { class: 'bb-label', text: 'Next plan' }), chev),
-      ...(up ? [h('b', { class: 'bb-hnext-title', text: up.title + ', ' + fmt(up.allDay ? 'UTC' : HERE, { weekday: 'short', day: 'numeric', month: 'short' }).format(up.at) }),
-        h('span', { class: 'bb-hnext-times' }, ...(up.allDay ? [h('span', { text: 'All day' })] : ZONES.map(({ z, label }) => h('span', { text: timeIn(up.at, z) + ' ' + label }))))]
-        : [h('b', { class: 'bb-hnext-title', text: S.loaded ? 'Nothing planned yet' : 'Opening the board…' }), h('span', { class: 'bb-hnext-times' }, h('span', { text: 'Say it on Plans to add one.' }))]));
-    const said = [...ui.hNext.querySelectorAll('.bb-hnext-title, .bb-hnext-times > span')].map((x) => x.textContent.trim().replace(/[.]$/, '')).filter(Boolean);
-    ui.hNext.setAttribute('aria-label', 'Next plan: ' + said.join(', ') + '. Open Plans');
-    if (S.t.shared) S.t.shared.textContent = 'Shared with ' + nm;
+    if (S.t.shared) S.t.shared.textContent = 'Shared with ' + (theirName(b) || (f ? f.NAME[whoThem()] : 'them'));
   }
 
   // ---------- styles (all under .bboard; only Beside's system tokens, set in index.html) ----------
@@ -1621,61 +1478,15 @@
 .bb-tabs .bb-body{padding:0 16px 16px;gap:12px}
 .bb-tabs .bb-grid{gap:14px}
 @container (min-width:700px){.bb-tabs .bb-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px}}
-.bb-hello{display:flex;flex-direction:column;gap:2px;min-height:56px;justify-content:center}
-.bb-hello-day{font:var(--caption);color:var(--ink-2)}
-.bb-hello-hi{font:var(--title);letter-spacing:-.015em;margin:0;overflow-wrap:anywhere}
 /* paint:start (the two skies: hidden today; each sky keeps its own paint) */
-.bboard.bb-tabs .bb-clocks{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin:0}
-.bboard.bb-tabs .bb-sky{--sky-c:#F3D9B1;--sky-ink:#2A2420;--sky-sub:#5E4426;position:relative;display:block;height:clamp(236px,64vw,280px);padding:16px;border-radius:var(--r3);overflow:hidden;background:var(--sky-c);color:var(--sky-ink);box-shadow:none;transition:background-color 1.4s ease,color 1.4s ease}
-.bboard.bb-tabs .bb-sky[data-sky=afternoon]{--sky-c:#CFE0E8;--sky-ink:#22303A;--sky-sub:#3F5560}
-.bboard.bb-tabs .bb-sky[data-sky=evening]{--sky-c:#E9B49A;--sky-ink:#2A1A14;--sky-sub:#5A3226}
-.bboard.bb-tabs .bb-sky[data-sky=night]{--sky-c:#2F3550;--sky-ink:#FFFFFF;--sky-sub:#D5D9E8}
-.bboard.bb-tabs .bb-sky[data-sky=grey]{--sky-c:#4F5F6C;--sky-ink:#FFFFFF;--sky-sub:#DCE3E8}
-.bb-tabs .bb-sky-words{position:relative;z-index:2;display:flex;flex-direction:column;gap:2px;min-width:0}
-.bboard.bb-tabs .bb-clock-place{font:var(--callout);font-weight:600;color:inherit;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.bb-tabs .bb-clock-who{font:var(--caption);color:var(--sky-sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.bboard.bb-tabs .bb-clock-time{font:var(--display);margin-top:10px;color:inherit;font-variant-numeric:lining-nums tabular-nums}
-.bb-tabs .bb-clock-part{font:var(--callout);margin-top:6px}
-.bb-tabs .bb-clock-wx{font:var(--callout);display:flex;align-items:center;gap:6px;color:var(--sky-sub);min-height:20px}
-.bb-tabs .bb-clock-wx svg{width:18px;height:18px}
-.bb-tabs .bb-sky-fig{position:absolute;z-index:1;left:50%;bottom:-30px;width:66px;transform:translateX(-50%)}
-.bboard.bb-tabs .bb-sky-fig svg{width:100%;height:auto}
-@media (min-width:900px){.bboard.bb-tabs .bb-sky{height:340px}.bb-tabs .bb-sky-fig{width:84px;bottom:-36px}}
-.bb-tabs .bb-sky-deco{position:absolute;inset:0;z-index:0;pointer-events:none}
 /* the weather pictures: .bboard.bb-tabs beats the board's small-icon size (.bboard svg) */
-.bboard.bb-tabs .bb-deco{position:absolute;height:auto}
-.bboard.bb-tabs .bb-sun{right:-22px;top:112px;width:80px;height:80px;animation:bb-glow 7s ease-in-out infinite}
-.bboard.bb-tabs .bb-moon{right:14px;top:112px;width:42px;height:42px}
-.bboard.bb-tabs .bb-stars{left:0;top:96px;width:100%;height:auto;animation:bb-twinkle 5s ease-in-out infinite}
-.bboard.bb-tabs .bb-cloud{right:-14px;top:124px;width:96px;height:40px;color:rgba(255,255,255,.42);animation:bb-drift 14s ease-in-out infinite}
-.bboard.bb-tabs .bb-rain,.bboard.bb-tabs .bb-snow{left:0;top:-12px;width:100%;height:calc(100% + 24px)}
-.bboard.bb-tabs .bb-rain{color:#8C9BA7;animation:bb-rain 1.9s linear infinite}
-.bboard.bb-tabs .bb-snow{color:rgba(255,255,255,.8);animation:bb-snow 4s linear infinite}
-@keyframes bb-glow{0%,100%{transform:scale(1)}50%{transform:scale(1.05)}}
-@keyframes bb-twinkle{0%,100%{opacity:1}50%{opacity:.55}}
-@keyframes bb-drift{0%,100%{transform:translateX(0)}50%{transform:translateX(-10px)}}
-@keyframes bb-rain{0%{transform:translateY(-6px);opacity:0}30%{opacity:1}100%{transform:translateY(10px);opacity:0}}
-@keyframes bb-snow{0%{transform:translateY(-8px);opacity:0}25%{opacity:1}100%{transform:translateY(14px);opacity:0}}
 /* paint:end */
-.bboard.bb-tabs .bb-meet-h svg,.bboard.bb-tabs .bb-hthink-fig svg,.bboard.bb-tabs .bb-tz-fig svg,.bboard.bb-tabs .bb-th-row .bb-dot.bb-dot-fig svg{width:100%;height:100%}
 .bboard.bb-tabs .bb-meet-heart svg{width:14px;height:14px}
 /* Home: the latest heart, the countdown, the next plan */
-.bb-tabs .bb-hcard{width:100%;background:var(--surface);box-shadow:var(--e1);border-radius:var(--r3);color:var(--ink);text-align:left}
-.bb-tabs .bb-hthink{display:flex;align-items:center;gap:10px;padding:12px}
-.bb-tabs .bb-hthink-open{flex:1;min-width:0;display:flex;align-items:center;gap:12px;min-height:60px;text-align:left;border-radius:var(--r2)}
 /* a figure sits on a soft tint of that person's colour */
-.bb-tabs .bb-hthink-fig,.bb-tabs .bb-dot-fig,.bb-meet-h,.bb-tabs .bb-tz-fig{background:color-mix(in srgb,var(--mo) 20%,var(--surface))}
-.bb-tabs .bb-hthink-fig.bb-fig-semal,.bb-tabs .bb-dot-fig.bb-fig-semal,.bb-meet-semal,.bb-tabs .bb-tz + .bb-tz .bb-tz-fig{background:color-mix(in srgb,var(--semal) 26%,var(--surface))}
-.bb-tabs .bb-hthink-fig{width:60px;height:60px;border-radius:50%;overflow:hidden;flex:none}
-.bb-tabs .bb-hthink-fig svg{width:100%;height:100%}
-.bb-tabs .bb-hthink-words{display:flex;flex-direction:column;gap:1px;min-width:0}
-.bb-tabs .bb-hthink-words b{font:var(--callout);font-weight:600}
-.bb-tabs .bb-hthink-words .bb-sub{font:var(--caption);margin:0}
-.bb-tabs .bb-hthink-note{font:var(--callout);font-family:var(--font-voice);font-style:italic;font-weight:400;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .bb-tabs .bb-heart-btn{width:52px;height:52px;border-radius:50%;flex:none;display:grid;place-items:center;background:var(--them);color:var(--on-them);transition:transform var(--press) var(--ease)}
 .bb-tabs .bb-heart-btn:active{transform:scale(.92)}
 .bb-tabs .bb-heart-btn svg{width:22px;height:22px}
-.bb-tabs .bb-hthink-open:focus-visible,.bb-tabs .bb-hnext:focus-visible,.bb-tabs .bb-heart-btn:focus-visible,.bb-tabs .bb-cal-day:focus-visible,.bb-tabs .bb-cal-go:focus-visible,.bb-tabs .bb-cal-today:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 .bb-tabs[id=bHomeCount] .bb-sec{height:100%}
 .bb-tabs .bb-sec.bb-card[data-sec=countdown]{background:none;box-shadow:none;border-radius:0;overflow:visible}
 .bb-tabs [data-sec=countdown] .bb-head{display:none}
@@ -1699,12 +1510,7 @@
 .bb-meet-here .bb-meet-mo{margin-right:-6px}
 .bb-meet-heart{position:absolute;left:50%;top:-4px;width:18px;height:18px;margin-left:-9px}
 .bb-meet-heart svg{width:100%;height:100%}
-.bb-tabs .bb-hnext{display:flex;flex-direction:column;justify-content:space-between;gap:8px;padding:16px;min-height:126px}
-.bb-tabs .bb-hnext-top{display:flex;align-items:center;justify-content:space-between;width:100%}
 .bb-tabs .bb-label{font:var(--caption);color:var(--ink-2)}
-.bb-tabs .bb-hnext-chev svg{width:18px;height:18px;color:var(--ink-3)}
-.bb-tabs .bb-hnext-title{font:var(--headline);overflow-wrap:anywhere}
-.bb-tabs .bb-hnext-times{display:flex;flex-direction:column;font:var(--caption);color:var(--ink-2)}
 /* Plans: the month (the week and the rest are under "Plans (tabs)" below) */
 /* the month calendar */
 .bb-tabs .bb-cal{margin:0 0 6px}
@@ -1913,9 +1719,7 @@
 .bb-notewrap .bb-note{position:fixed;z-index:62;left:50%;top:auto;bottom:max(calc(86px + env(safe-area-inset-bottom)),calc(var(--kb,0px) + 12px));transform:translateX(-50%);width:max-content;max-width:min(calc(100% - 32px),520px);margin:0;animation:bb-up var(--move) var(--ease)}
 .bb-notewrap .bb-note .bb-note-act{color:var(--bg)}
 @keyframes bb-up{from{opacity:0;transform:translate(-50%,10px)}to{opacity:1;transform:translate(-50%,0)}}
-.bb-fly{position:fixed;left:0;top:0;z-index:95;width:28px;height:28px;pointer-events:none}
-.bb-fly svg{width:100%;height:100%;display:block}
-@media (prefers-reduced-motion:reduce){.bboard *,.bboard *::before,.bboard *::after,.bb-fly{animation:none !important;transition:none !important}}
+@media (prefers-reduced-motion:reduce){.bboard *,.bboard *::before,.bboard *::after{animation:none !important;transition:none !important}}
 html.is-hidden .bboard *,html.is-hidden .bboard *::before,html.is-hidden .bboard *::after{animation-play-state:paused !important;transition:none !important}
 `;
 

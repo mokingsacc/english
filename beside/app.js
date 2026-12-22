@@ -188,7 +188,7 @@
   function boardMountNow() {
     window.BesideBoard.mount($('boardMount'), {
       room: boardRoom(), name: boardName(), them: isGuest ? theirName : '', role: isGuest ? 'guest' : 'host', go: (t) => setTab(t), onRender: boardRendered, onLock: lockSet, onDenied: lockDenied, key: () => LK.key, photoKey: () => LK.p,
-      targets: { hello: $('bHello'), skies: $('bSkies'), homeThink: $('bHomeThink'), countdown: $('bHomeCount'), next: $('bHomeNext'), plans: $('boardMount'), hearts: $('bHearts'), note: $('bNote'), shared: $('bShared') },
+      targets: { countdown: $('bHomeCount'), plans: $('boardMount'), hearts: $('bHearts'), note: $('bNote'), shared: $('bShared') },
     });
   }
   function boardPlace(state) {
@@ -200,7 +200,6 @@
     if (home) {
       boardSheetBack();
       try { boardMountNow(); boardOn = true; } catch (e) { boardOn = false; }
-      houseDraw(); // the clocks and times, even with no board
     }
     if (!home && state !== 'live' && state !== 'watching') boardSheet(false);
   }
@@ -241,7 +240,8 @@
   // Who is who: Mo's figure lives in London, Semal's in LA. The top of Home and the Ring button say their name.
   function boardRendered(pp) {
     app.people = pp;
-    houseDraw();
+    if (HS.cal) calDraw(); // the calendar and the list, if open, follow the board
+    if (HS.todo) todoDraw();
     if (US.on) {
       window.BesideUs.setThem(themName());
       const hs = window.BesideBoard.house();
@@ -249,204 +249,6 @@
       const k = (window.BesideBoard.hearts() || []).map((x) => x.id).join();
       if (k !== US.hearts) { US.hearts = k; window.BesideTalk.draw(); }
     }
-  }
-
-  // ---------- HOME: the house (Next Door), version A: a kitchen downstairs ----------
-  // Upstairs, two rooms side by side, each with its own clock, a window with that city's weather and day or night, and a
-  // light that is off late at night there. Downstairs, one shared kitchen: the calendar opens the month, the note on the
-  // fridge opens the list, and the paper chain opens the countdown. Tap your own figure and it waves (only on this
-  // screen: the board has no wave message to send).
-  const ROOM_ID = { mo: 'ndRoomMo', semal: 'ndRoomSemal' };
-  const HAND = { mo: ['#1B1D23', '#E2AE88'], semal: ['#1C1D22', '#E7B48F'] }; // paint: the figures' own sleeve and skin
-  let houseOn = false;
-  function houseBoot() {
-    if (houseOn || !$('house') || !window.BesideFigures) return;
-    houseOn = true;
-    ['mo', 'semal'].forEach((who) => {
-      const b = $(who === 'mo' ? 'ndFigMo' : 'ndFigSemal');
-      b.innerHTML = window.BesideFigures.figure(who, { label: '' }) + '<svg class="nd-hand" viewBox="0 0 30 30" aria-hidden="true"><rect x="3" y="12" width="9" height="17" rx="4.5" fill="' + HAND[who][0] + '"/><circle cx="7.5" cy="9" r="6" fill="' + HAND[who][1] + '"/></svg>';
-      b.addEventListener('click', () => { b.classList.remove('wave'); void b.offsetWidth; b.classList.add('wave'); });
-      b.addEventListener('animationend', (e) => { if (e.target === b) b.classList.remove('wave'); });
-    });
-    on('ndCal', 'click', () => calSheet(true));
-    on('ndFridge', 'click', () => todoSheet(true));
-    on('ndChain', 'click', () => boardSheet(true, 'count'));
-    let rz = 0;
-    addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(houseDraw, 150); }); // the hearts find room again
-    // The house also changes size without the window doing so: the sidebar comes and goes, Home comes back from
-    // another tab, the house turns wide. The hearts and the chain are placed again then too.
-    if (window.ResizeObserver) new ResizeObserver(() => { clearTimeout(rz); rz = setTimeout(houseDraw, 150); }).observe($('house'));
-  }
-  // The top of Home: how the other person is, by their own clock. Asleep is the same 11 pm to 6 am that turns their
-  // lamp off. The guest's phone says the same about the host.
-  const dayPart = (h) => (h < 12 ? 'in the morning' : h < 17 ? 'in the afternoon' : h < 21 ? 'in the evening' : 'at night');
-  function homeTop(hs) {
-    const r = hs.rooms.find((x) => !x.mine);
-    if (!r) return;
-    const nm = r.name || (r.who === 'mo' ? 'Mo' : 'Semal');
-    text('homeTitle', nm + (r.late ? ' is asleep' : ' is awake'));
-    text('homeRingText', 'Ring ' + nm);
-    text('homeSub', r.late ? 'It is night for them. A heart will wait.' : 'It is ' + r.clock + ' ' + dayPart(r.h) + ' for them.');
-  }
-  function houseDraw() {
-    houseBoot();
-    const hs = houseOn && window.BesideBoard && window.BesideBoard.house ? window.BesideBoard.house() : null;
-    if (!hs) return;
-    hs.rooms.forEach((r) => {
-      const room = $(ROOM_ID[r.who]);
-      if (!room) return;
-      room.dataset.light = r.late ? 'off' : 'on';
-      const win = room.querySelector('.nd-win');
-      win.dataset.sky = r.night ? 'night' : /^(cloud|fog|drizzle|rain|snow|thunder)$/.test(r.kind) ? 'grey' : 'day';
-      win.dataset.wx = r.kind;
-      const hr = room.querySelector('.h-hr'), mn = room.querySelector('.h-mn');
-      hr.style.transform = 'rotate(' + ((r.h % 12) * 30 + r.mi / 2) + 'deg)';
-      mn.style.transform = 'rotate(' + r.mi * 6 + 'deg)';
-      const nm = r.name || (r.who === 'mo' ? 'Mo' : 'Semal');
-      const id = r.who === 'mo' ? 'Mo' : 'Semal';
-      // under the house, one line: "London 12:24, 11° drizzle"
-      text('ndTime' + id, r.clock);
-      text('ndWx' + id, r.wx ? ', ' + r.wx : '');
-      text('ndWx2' + id, r.wx || ''); // the same weather on its own line, in that place's card (iPad and Mac)
-      const fig = $('ndFig' + id);
-      fig.disabled = !r.mine;
-      fig.setAttribute('aria-label', r.mine ? 'Wave' : nm + ' in ' + r.place + (r.late ? ', asleep' : ''));
-    });
-    homeTop(hs);
-    const c = hs.countdown;
-    const tag = !c ? 'Countdown' : c.today ? 'Today' : c.past ? c.title : c.days === 1 ? '1 day' : c.days + ' days';
-    text('ndTag', tag);
-    const ch = $('ndChain');
-    if (ch) {
-      // longer the more days are left, but always between the two lamps, so it hangs in front of neither
-      let cap = 96;
-      const box = ch.offsetParent && ch.offsetParent.getBoundingClientRect();
-      const lamps = [...document.querySelectorAll('#house .nd-lamp')].map((l) => l.getBoundingClientRect()).filter((r) => r.width);
-      if (box && box.width && lamps.length === 2) {
-        const mid = box.left + box.width / 2;
-        const half = Math.min(mid - Math.min(lamps[0].right, lamps[1].right), Math.max(lamps[0].left, lamps[1].left) - mid) - 6;
-        cap = Math.max(20, (half * 2) / box.width * 100);
-      }
-      ch.style.setProperty('--chain', Math.min(cap, c && !c.past && !c.today ? Math.max(26, Math.min(96, 26 + c.days * 1.2)) : 60).toFixed(1) + '%');
-      ch.setAttribute('aria-label', !c ? 'Countdown: set one' : c.past ? 'Countdown: ' + c.title + ' has been' : 'Countdown: ' + tag + ' to ' + c.title);
-    }
-    // the calendar on the kitchen wall: the month at 13 px, today ringed, a dot on days with plans, the next plan
-    const m = hs.month;
-    text('ndCalMonth', m.name);
-    text('ndCalNext', hs.next ? hs.next.day + ', ' + hs.next.title : hs.loaded ? 'No plans yet' : '');
-    const grid = $('ndCalGrid');
-    const gk = [m.name, m.first, m.count, m.today, m.plans.join(',')].join('|');
-    if (grid && grid.dataset.k !== gk) {
-      grid.dataset.k = gk;
-      const cell = (t, cls) => { const i = document.createElement('i'); i.textContent = t; if (cls) i.className = cls; return i; };
-      const cells = 'MTWTFSS'.split('').map((d) => cell(d, 'wd'));
-      for (let i = 0; i < m.first; i++) cells.push(cell('', ''));
-      for (let d = 1; d <= m.count; d++) cells.push(cell(d, [d === m.today ? 't' : '', m.plans.includes(d) ? 'p' : ''].filter(Boolean).join(' ')));
-      grid.replaceChildren(...cells);
-    }
-    if ($('ndCal')) $('ndCal').setAttribute('aria-label', 'Calendar, ' + m.name + (hs.next ? '. Next: ' + hs.next.title + ', ' + hs.next.day : ''));
-    // the note on the fridge: the first three, and how many more
-    const notes = $('ndNotes');
-    if (notes) {
-      // newest first, as in the list it opens
-      const top = hs.todos.slice().reverse().slice(0, 3);
-      const more = hs.todos.length - top.length;
-      const key = top.join('|') + '|' + more + '|' + hs.loaded;
-      if (notes.dataset.k !== key) {
-        notes.dataset.k = key;
-        const line = (cls, t) => { const n = document.createElement('span'); n.className = cls; n.textContent = t; return n; };
-        if (!top.length) notes.replaceChildren(line('nd-none', hs.loaded ? 'Nothing yet. Tap to add.' : ''));
-        else {
-          notes.replaceChildren(...top.map((t) => {
-            const row = document.createElement('span'); row.className = 'nd-todo';
-            const sp = document.createElement('span'); sp.textContent = t;
-            row.append(document.createElement('i'), sp);
-            return row;
-          }), ...(more > 0 ? [line('nd-more', 'and ' + more + ' more')] : []));
-        }
-      }
-      $('ndFridge').setAttribute('aria-label', 'To-do list: ' + (hs.todos.length ? hs.todos.length + ' to do' : 'nothing yet'));
-    }
-    if (hs.loaded) {
-      ['mo', 'semal'].forEach((who) => heartWall($(ROOM_ID[who]), (hs.hearts || []).filter((x) => x.who === who).slice(-30)));
-      heartsReady = true; // the hearts already there on opening just sit; later ones pop on
-    }
-    // the calendar and the list, if open, follow the board too
-    if (HS.cal) calDraw();
-    if (HS.todo) todoDraw();
-  }
-  // The heart wall (Mo, 5 Nov 2026): each heart sent in the last 24 hours is a heart on the wall of the one it was sent to.
-  // It only ever sits on bare wall (Mo, 10 Nov 2026: "now they kinda go and hide behind the person"). The rule: a heart
-  // keeps clear of the drawn paper chain and its tag, of both figures (the whole body, with room to wave and lean), and
-  // of everything drawn or tapped on the wall: the window, clock, picture and its name, and the lamp. (The calendar and
-  // the fridge are downstairs in the kitchen, where no hearts go.) The chain's tap area reaches a little below the drawn
-  // chain; a heart may sit there, as it covers nothing. The bare wall is cut into heart-sized places and each heart
-  // takes the place its id picks, so it stays put. More hearts than places: they shrink a little, and past that the
-  // newest ones show. A new one pops on (not with reduced motion).
-  const HEART_SVG = '<svg viewBox="0 0 24 22" aria-hidden="true"><path d="M12 21.2C5.6 16.4 1 12.5 1 7.4 1 3.9 3.7 1.2 7 1.2c2 0 3.8 1 5 2.6 1.2-1.6 3-2.6 5-2.6 3.3 0 6 2.7 6 6.2 0 5.1-4.6 9-11 13.8z"/></svg>';
-  const heartSeen = new Set();
-  let heartsReady = false;
-  function seeded(str) {
-    let h = 2166136261;
-    for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
-    return () => { h = Math.imul(h ^ (h >>> 15), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); h ^= h >>> 16; return (h >>> 0) / 4294967296; };
-  }
-  function heartWall(room, list) {
-    const layer = room && room.querySelector('.nd-hearts');
-    if (!layer) return;
-    const fresh = new Set(heartsReady ? list.filter((x) => !heartSeen.has(x.id)).map((x) => x.id) : []);
-    list.forEach((ht) => heartSeen.add(ht.id));
-    const W = room.clientWidth, H = room.clientHeight;
-    if (!W) return;
-    // The room's own pieces by where they stand (a wave or a press moves them for a moment; the hearts stay put).
-    const own = (e, px, py) => ({ l: e.offsetLeft - px, t: e.offsetTop - py, r: e.offsetLeft + e.offsetWidth + px, b: e.offsetTop + e.offsetHeight + py });
-    const R = room.getBoundingClientRect();
-    const box = (e, pad) => { const r = e.getBoundingClientRect(); return { l: r.left - R.left - pad, t: r.top - R.top - pad, r: r.right - R.left + pad, b: r.bottom - R.top + pad }; };
-    const keep = [...room.querySelectorAll('.nd-clock, .nd-pic, .nd-lamp')].map((e) => own(e, 5, 5));
-    const win = room.querySelector('.nd-win');
-    if (win) { const w = own(win, 5, 5); w.b += 3; keep.push(w); } // with its shadow
-    const fig = room.querySelector('.nd-fig');
-    if (fig) keep.push(own(fig, Math.max(6, fig.offsetWidth * 0.18), 6)); // the whole body, and the room its wave and lean take
-    // the picture's name can be wider than the picture; the chain crosses both rooms (its rings and its tag)
-    [...room.querySelectorAll('.nd-pic b'), ...document.querySelectorAll('#ndChain svg, #ndTag')].forEach((e) => keep.push(box(e, 4)));
-    const floor = room.querySelector('.nd-floor');
-    const bottom = (floor ? floor.offsetTop : H * 0.88) - 5;
-    // Drawn again only when the hearts, or anything they must stay clear of, have changed (the calendar grows with a plan).
-    const key = list.map((x) => x.id).join(',') + '|' + W + 'x' + H + '|' + bottom + '|' + keep.map((b) => [b.l, b.t, b.r, b.b].map(Math.round).join(' ')).join(',');
-    if (layer.dataset.k === key) return;
-    layer.dataset.k = key;
-    if (!list.length) { layer.replaceChildren(); return; }
-    // The places at one heart size: the bare wall, row by row, each a heart and a small gap from the next.
-    const places = (s) => {
-      const h = s * 22 / 24, gap = s * 0.34, out = [];
-      for (let y = 6; y + h <= bottom; y += 2) {
-        let x = 6;
-        while (x + s <= W - 6) {
-          const b = keep.find((k) => x < k.r && x + s > k.l && y < k.b && y + h > k.t);
-          const p = b ? null : out.find((q) => Math.abs(q.x - x) < s + gap - 0.01 && Math.abs(q.y - y) < h + gap);
-          if (b) x = Math.max(x + 1, b.r); else if (p) x = Math.max(x + 1, p.x + s + gap); else { out.push({ x, y }); x += s + gap; }
-        }
-      }
-      return out;
-    };
-    const full = Math.max(15, Math.min(28, W * 0.095)); // big enough to read on a phone
-    let s = full, spots = [];
-    for (const k of [1, 0.9, 0.8, 0.72, 0.66]) { s = full * k; spots = places(s); if (spots.length >= list.length) break; }
-    const taken = [];
-    const out = (spots.length ? list.slice(-spots.length) : []).map((ht) => {
-      const rnd = seeded(ht.id);
-      let i = Math.floor(rnd() * spots.length);
-      while (taken[i]) i = (i + 1) % spots.length;
-      taken[i] = true;
-      const nudge = () => (rnd() * 2 - 1) * s * 0.06; // a little off the row, never enough to touch a neighbour
-      const el = document.createElement('i');
-      el.className = 'nd-heart' + (fresh.has(ht.id) ? ' pop' : '');
-      el.dataset.id = ht.id;
-      el.style.cssText = 'left:' + ((spots[i].x + nudge()) / W * 100).toFixed(2) + '%;top:' + ((spots[i].y + nudge()) / H * 100).toFixed(2) + '%;width:' + s.toFixed(1) + 'px;--r:' + Math.round(rnd() * 24 - 12) + 'deg';
-      el.innerHTML = HEART_SVG;
-      return el;
-    });
-    layer.replaceChildren(...out);
   }
 
   // ---------- TABS ----------
@@ -513,7 +315,7 @@
   function talkPlace() {
     if (!US.on) return;
     const el = $('talkRoot'), T = window.BesideTalk, B = window.BesideHome, out = SHELL.includes(app.state), home = out && app.tab === 'home';
-    const dock = home && WIDE.matches && !B.isFlat() && !B.playing() && B.side(), to = dock || $('tabTalk');
+    const dock = home && WIDE.matches && !B.playing() && B.side(), to = dock || $('tabTalk');
     if (el.parentNode !== to) { T.show(false); to.append(el); }
     T.show(!!dock || (out && app.tab === 'talk'));
     B.show(home);
@@ -524,8 +326,6 @@
     if (t) t.setAttribute('aria-label', 'Messages' + (n ? ', ' + n + ' new' : ''));
     try { if (n) { if (navigator.setAppBadge) navigator.setAppBadge(n).catch(() => {}); } else if (navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {}); } catch (e) { /* no badge here */ }
   }
-  // A device that can't draw the 3D house gets the drawn one, as before.
-  function flatHome() { document.body.classList.add('flat-home'); document.querySelectorAll('#talkRoot .tk-face').forEach((f) => { f.innerHTML = headSvg(whoThem()); }); houseDraw(); talkPlace(); }
   // One quiet card over the message box: Lock Beside (the host, while the link alone still opens it), then notifications.
   function talkCard() {
     const later = (k) => { store.set('beside.card.' + k, String(Date.now())); }, asked = (k) => Date.now() - (Number(store.get('beside.card.' + k)) || 0) < 7 * 864e5;
@@ -552,15 +352,22 @@
     b.hidden = !US.on || !V.pair || !inCallWithSomeone(); b.setAttribute('aria-pressed', open ? 'true' : 'false');
     b.setAttribute('aria-label', hot ? 'Games, your turn' : 'Games'); $('gamesDot').hidden = !hot;
   }
+  // A part of the page that never arrived (the connection dropped while it opened): say so, with the one thing to do.
+  function lostPart() {
+    const d = document.createElement('div'), p1 = document.createElement('p'), b = document.createElement('button');
+    d.className = 'lostpart'; d.setAttribute('role', 'alert'); p1.textContent = 'Part of Beside didn’t arrive. Check your internet, then open it again.';
+    b.type = 'button'; b.className = 'btn primary'; b.textContent = 'Open it again'; b.addEventListener('click', () => location.reload());
+    d.append(p1, b); return d;
+  }
   function usBoot() {
     const U = window.BesideUs, T = window.BesideTalk, B = window.BesideHome, root = $('talkRoot');
-    if (!U || !T || !B || !root) { $('tabHome').classList.add('flat'); flatHome(); return; }
+    if (!U || !T || !B || !root) { const u = $('tabHome'); if (u) u.append(lostPart()); return; }
     US.on = true;
     const say = (m) => note(m, 'info'), busy = () => !SHELL.includes(app.state) || !!H.starting || !!G.joining;
     T.mount(root, { them: themName, who: whoThem, place: theirRoom, busy, note: say, sealed: () => !!(LK.lock && LK.lock.on), heart: quickHeart, call: homeRing, card: talkCard, unwrap: B.unwrap, gift: B.wrap, draw: B.draw, frame: B.hang, hearts: () => (window.BesideBoard ? window.BesideBoard.hearts() : []) });
     B.boot($('tabHome'), {
-      role: ringRole(), them: themName, note: say, flat: flatHome, ring: homeRing, heart: quickHeart, cal: () => calSheet(true), todo: () => todoSheet(true), count: () => boardSheet(true, 'count'), setup: () => setupSheet(true), hearts: () => setTab('hearts'), place: talkPlace, busy, ios: IS_IOS || NATIVE(),
-      talk: () => { if ($('talkRoot').closest('.hs-side')) T.focus(); else setTab('talk'); }, face: () => {}, sheetOpen: () => !!document.querySelector('.sheet:not([hidden])'),
+      role: ringRole(), them: themName, note: say, ring: homeRing, heart: quickHeart, cal: () => calSheet(true), todo: () => todoSheet(true), count: () => boardSheet(true, 'count'), setup: () => setupSheet(true), hearts: () => setTab('hearts'), place: talkPlace, busy, ios: IS_IOS || NATIVE(),
+      talk: () => { if ($('talkRoot').closest('.hs-side')) T.focus(); else setTab('talk'); }, sheetOpen: () => !!document.querySelector('.sheet:not([hidden])'),
     });
     ['rows', 'state', 'loaded', 'who', 'things'].forEach((ev) => U.on(ev, talkBadge));
     if (window.BesideGames) window.BesideGames.mount({
@@ -610,8 +417,8 @@
     row.hidden = !!window.BesideNative && window.BesideNative.app === 'ios';
     row.querySelectorAll('[data-look]').forEach((b) => { const yes = b.dataset.look === L.get(); b.setAttribute('aria-checked', String(yes)); b.tabIndex = yes ? 0 : -1; });
   }
-  function calSheet(open) { homeSheet('cal', open, $('ndCal')); if (open) calDraw(); }
-  function todoSheet(open) { homeSheet('todo', open, $('ndFridge')); if (open) todoDraw(true); }
+  function calSheet(open) { homeSheet('cal', open); if (open) calDraw(); }
+  function todoSheet(open) { homeSheet('todo', open); if (open) todoDraw(true); }
   // Each row says how things are: the last check, the mic's way, rings on or off, the guest's name.
   function homeSetupVals() {
     text('setupSoundVal', MODE_TEXT[CLEAR.mode] ? MODE_TEXT[CLEAR.mode][0] : '');
@@ -652,7 +459,6 @@
     RG.ringAt = Date.now();
     hostStart('video');
   }
-  // The round heart beside it: the same quick heart as before, with a tick for a moment.
   // Any heart button in Messages or over the house: the same heart, with a tick for a moment.
   function quickHeart(b) {
     if (b && b.disabled) return false;
@@ -664,17 +470,6 @@
       setTimeout(() => { b.disabled = false; b.innerHTML = was; }, 1600);
     }
     return true;
-  }
-  function homeHeart() {
-    const b = $('homeHeartBtn');
-    if (!b || b.disabled || !window.BesideBoard || !window.BesideBoard.heart) return;
-    if (!window.BesideBoard.heart()) { note('Your hearts open in a moment. Try again.', 'info'); return; }
-    b.disabled = true;
-    const ico = (n) => (window.BesideIcons ? window.BesideIcons.svg(n, 22) : '');
-    // the words show on an iPad or a Mac, where it is a button with words
-    b.innerHTML = ico('check') + '<span>Sent</span>';
-    b.setAttribute('aria-label', 'Sent');
-    setTimeout(() => { b.disabled = false; b.innerHTML = ico('heart') + '<span>Send a heart</span>'; b.setAttribute('aria-label', 'Send a heart'); }, 2500);
   }
   // The calendar, opened: this month with a dot in each person's colour on their plan days, and the next plan.
   const WEEK_NAMES = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
@@ -844,8 +639,6 @@
   function homeBoot() {
     // Calls and setup: the round button on Home (phone) or the sidebar's row (iPad and Mac); closing gives focus back to it
     document.querySelectorAll('[data-setup-open]').forEach((b) => b.addEventListener('click', () => { setupSheet(true); HS.back.setup = b; }));
-    on('homeRingBtn', 'click', homeRing);
-    on('homeHeartBtn', 'click', homeHeart);
     on('setupClose', 'click', () => setupSheet(false));
     on('lookRow', 'click', (e) => { const b = e.target.closest('[data-look]'); if (b) { window.BesideLook.set(b.dataset.look); lookUi(); } });
     on('lookRow', 'keydown', (e) => {
@@ -2700,7 +2493,10 @@
     const meta = d.createElement('meta');
     meta.name = 'color-scheme';
     meta.content = 'light dark';
-    d.head.append(meta, st);
+    // this window has no address of its own, so its pictures and typefaces come from Beside's
+    const base = d.createElement('base');
+    base.href = document.baseURI;
+    d.head.append(base, meta, st);
     d.title = 'Beside';
     d.documentElement.className = 'dark ' + (isGuest ? 'as-semal' : 'as-mo');
     d.body.className = 'mini-body';
@@ -3465,7 +3261,7 @@
     navigator.serviceWorker.getRegistration().then((r) => (r ? r.getNotifications({ tag: 'beside-ring' }) : [])).then((ns) => ns.forEach((n) => n.close())).catch(() => {});
   }
   // A message's notification opens Messages; one about the house opens the house.
-  function goTo(where) { if (SHELL.includes(app.state)) { homeSheetsClose(); setTab(where === 'chat' && !(WIDE.matches && app.tab === 'home' && !document.body.classList.contains('flat-home')) ? 'talk' : 'home', true); } }
+  function goTo(where) { if (SHELL.includes(app.state)) { homeSheetsClose(); setTab(where === 'chat' && !(WIDE.matches && app.tab === 'home') ? 'talk' : 'home', true); } }
   function ringAnswer() {
     let q;
     try { q = new URLSearchParams(location.search); } catch (e) { return; }
@@ -4910,7 +4706,7 @@
     });
     H.video = track;
   }
-  function setStartBusy(b) { ['startBtn', 'endedAction', 'homeRingBtn'].forEach((id) => { const el = $(id); if (el) el.disabled = b; }); }
+  function setStartBusy(b) { ['startBtn', 'endedAction'].forEach((id) => { const el = $(id); if (el) el.disabled = b; }); }
 
   // The host's audio engine: a silent sink that keeps meters measuring, a silent track for empty lanes, and the
   // mic's level control with its meter.
@@ -6038,7 +5834,7 @@
   const hostId = PREFIX + guestCode; // the host as this page names it in the call; dialled as G.dial (callId)
   const MIC_BLOCKED = 'Your microphone is blocked, so you can watch and listen but they can’t hear you. Allow the microphone for this site to talk. If this link opened inside another app (WhatsApp, Instagram…), open it in Safari or Chrome instead.';
 
-  function setJoinBusy(b) { ['joinBtn', 'homeRingBtn'].forEach((id) => { const el = $(id); if (el) el.disabled = b; }); }
+  function setJoinBusy(b) { ['joinBtn'].forEach((id) => { const el = $(id); if (el) el.disabled = b; }); }
   async function guestJoin(withMic) {
     if (LK.out) return; // not let in (trusted devices)
     if (!peerLibOk() || G.joining || (G.peer && !G.peer.destroyed)) return; // double tap
