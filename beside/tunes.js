@@ -56,16 +56,16 @@
   }));
   function card() {
     const pic = h('div', { class: 'tn-pic' }, h('div', {})), t = h('b', {}), s = h('small', {}), bar = h('i', {}), pp = btn('tn-b', 'pause', 'Pause in both homes', () => { const m = now(); if (P && P.held) return held(false); (m && m.on ? pause() : play()).catch(O.fail); });
-    const name = h('button', { type: 'button', class: 'tn-n', 'aria-label': 'Records', onclick: () => { if (!P.dragged) O.sheet(); } }, t, s), el = h('section', { class: 'tn', 'aria-label': 'Playing in both homes', 'data-at': get('beside.tune.at') || (innerWidth < 700 || innerHeight < 520 ? 'tr' : 'br') }, pic, h('div', { class: 'tn-line', 'aria-hidden': 'true' }, bar), h('div', { class: 'tn-bar' }, pp, name, btn('tn-b', 'x', 'Not on this device', () => { off = true; drop(); if (O.changed) O.changed(); })));
+    const name = h('button', { type: 'button', class: 'tn-n', 'aria-label': 'Records', onclick: () => { if (!P.dragged) O.sheet(); } }, t, s), el = h('section', { class: 'tn', 'aria-label': 'Playing in both homes', 'data-at': get('beside.tune.at') || (innerWidth < 700 || innerHeight < 520 ? 'tr' : 'br') }, pic, h('div', { class: 'tn-line', 'aria-hidden': 'true' }, bar), h('div', { class: 'tn-bar' }, pp, name, btn('tn-b', 'x', 'Not on this device', () => { off = true; drop(); })));
     document.body.append(el); drag(el); return { el, pic, t, s, bar, pp };
   }
   function drag(el) { // take it by the strip under the picture; it goes to the nearest corner
-    const b = el.querySelector('.tn-bar'); let a = null;
-    b.addEventListener('pointerdown', (e) => { if (P) P.dragged = false; a = [e.clientX, e.clientY, e.pointerId]; });
+    const b = el.querySelector('.tn-bar'); let a = null; // on a phone held upright it has a place of its own, and stays there
+    b.addEventListener('pointerdown', (e) => { if (P) P.dragged = false; if (el.offsetWidth < 240) a = [e.clientX, e.clientY, e.pointerId]; });
     addEventListener('pointermove', (e) => { if (!a || e.pointerId !== a[2] || !el.isConnected) return; const x = e.clientX - a[0], y = e.clientY - a[1]; if (P && !P.dragged && Math.hypot(x, y) < 7) return; if (P && !P.dragged) { P.dragged = true; el.classList.add('held'); } el.style.transform = 'translate(' + x + 'px,' + y + 'px)'; });
     const up = (e) => { if (!a || e.pointerId !== a[2]) return; a = null; if (!P || !P.dragged) return; const r = el.getBoundingClientRect(), v = (r.top + r.height / 2 < innerHeight / 2 ? 't' : 'b') + (r.left + r.width / 2 < innerWidth / 2 ? 'l' : 'r'); el.classList.remove('held'); el.style.transform = ''; el.dataset.at = v; set('beside.tune.at', v); setTimeout(() => { if (P) P.dragged = false; }, 60); }; addEventListener('pointerup', up); addEventListener('pointercancel', up);
   }
-  function drop() { const p = P; P = null; clearInterval(live); live = null; if (!p) return; try { if (p.p) p.p.destroy(); } catch (e) { /* gone */ } p.el.remove(); }
+  function drop() { const p = P; P = null; clearInterval(live); live = null; if (!p) return; try { if (p.p) p.p.destroy(); } catch (e) { /* gone */ } p.el.remove(); if (O.changed) O.changed(); }
   function held(v) { if (!P) return; P.held = v; if (!v) { P.quiet = 0; P.tries = 0; try { P.p.playVideo(); } catch (e) { /* gone */ } tick(); } draw(); }
   function open(m) {
     const c = card(), p = P = { ...c, y: m.y, p: null, ok: false, quiet: performance.now() + 5000, tries: 0, held: false, need: false, sk: 0 }; draw(); live = setInterval(tick, 1000);
