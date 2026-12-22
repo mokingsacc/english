@@ -136,6 +136,12 @@
   setInterval(netKeep, 10 * 60e3);
   // Not in a call (start, join, ended): the tabs. In a call (waiting, live, watching): the call, full screen.
   const SHELL = ['idle', 'join', 'ended'];
+  // The board beside the faces goes with the call. If the line only dropped for a moment it comes back where it was.
+  function playHold(prev, state) {
+    const g = window.BesideGames, on = (s) => s === 'live' || s === 'watching'; if (!g || prev === state) return;
+    if (on(prev) && !on(state)) { const id = g.isOpen(); if (id) g.close(); app.play = id && state === 'waiting' ? { id, at: Date.now() } : null; }
+    else if (on(state) && app.play) { const p = app.play; app.play = null; if (Date.now() - p.at < 60000) setTimeout(() => { if (on(app.state) && !g.isOpen()) g.open(p.id === 'all' ? '' : p.id); }, 700); }
+  }
   function show(state) {
     const prev = app.state;
     const into = SHELL.includes(prev) && !SHELL.includes(state);
@@ -143,6 +149,7 @@
     const snap = into ? tvSnap() : null; // before the tabs go
     if (back) callLog(); // while how long you were together is still known
     if (into && window.BesideTalk) { window.BesideTalk.ui.closeSheet(); document.querySelectorAll('.tk-full').forEach((el) => el.querySelector('.x').click()); } // nothing from the house covers Leave
+    playHold(prev, state);
     if (into) { ['inviteSheet', 'soundSheet'].forEach((id) => { const sh = $(id); if (sh) sh.hidden = true; }); boardSheet(false); homeSheetsClose(); }
     if (app.state !== state) { app.states.push(state); if (app.states.length > 300) app.states.shift(); }
     app.state = state;
@@ -535,6 +542,13 @@
     if (MV.away) return;
     if (s >= 5) { if (!isGuest) window.BesideUs.send({ t: 'c', s }, { tell: '' }); } else if (rang && !V.since) window.BesideUs.send({ t: 'c', miss: 1 }, { tell: '' });
   }
+  // Games in a call: the button in the bar (only once the two of them are together), with a dot when it is my turn.
+  function gamesUi() {
+    const b = $('gamesBtn'), g = window.BesideGames; if (!b || !g) return;
+    const open = !!g.isOpen(), hot = !open && g.news().some((x) => x.hot);
+    b.hidden = !US.on || !V.pair || !inCallWithSomeone(); b.setAttribute('aria-pressed', open ? 'true' : 'false');
+    b.setAttribute('aria-label', hot ? 'Games, your turn' : 'Games'); $('gamesDot').hidden = !hot;
+  }
   function usBoot() {
     const U = window.BesideUs, T = window.BesideTalk, B = window.BesideHome, root = $('talkRoot');
     if (!U || !T || !B || !root) { $('tabHome').classList.add('flat'); flatHome(); return; }
@@ -546,6 +560,10 @@
       talk: () => { if ($('talkRoot').closest('.hs-side')) T.focus(); else setTab('talk'); }, face: () => {}, sheetOpen: () => !!document.querySelector('.sheet:not([hidden])'),
     });
     ['rows', 'state', 'loaded', 'who', 'things'].forEach((ev) => U.on(ev, talkBadge));
+    if (window.BesideGames) window.BesideGames.mount({
+      role: ringRole(), them: themName, room: boardRoom, note: say, inCall: () => !SHELL.includes(app.state), stage: () => document.querySelector('.stage.watch'), changed: gamesUi,
+      panel: (open, focus) => { if (open) { chatOpen(false); closeMore(); soundOpen(false); } document.body.classList.toggle('play-open', open); gamesUi(); wakeControls(); if (!open && focus && $('gamesBtn')) $('gamesBtn').focus({ preventScroll: true }); },
+    });
     U.on('do', (role, k) => { if (role === ringRole()) return; if (k === 'ring') ringBanner('./'); else if (k === 'ringoff') ringBanner(''); });
     if (WIDE.addEventListener) WIDE.addEventListener('change', talkPlace);
     if ($('linkAsk') && !$('linkAsk').hidden) { talkPlace(); return; } // no room yet: nothing to keep in it
@@ -2318,6 +2336,7 @@
     const sb = $('soundBtn');
     if (sb) { sb.hidden = !inCallWithSomeone(); if (sb.hidden) soundOpen(false); }
     chatButton();
+    gamesUi();
     docTitle();
     fitDots();
     pointTip();
@@ -3166,6 +3185,7 @@
   }
   function chatOpen(on) {
     C.open = !!on;
+    if (C.open && window.BesideGames) window.BesideGames.close(); // one panel at a time beside the faces
     const el = $('chat');
     if (el) el.hidden = !C.open;
     document.body.classList.toggle('chat-open', C.open);
@@ -6693,7 +6713,7 @@
     if (!isGuest && !watchers().length) return false;
     const ck = document.querySelector('[data-state="check"]');
     const sp = $('soundPop');
-    if (moreOpen() || shareIsOpen() || (sp && !sp.hidden) || (ck && !ck.hidden) || document.body.classList.contains('chat-open')) return false;
+    if (moreOpen() || shareIsOpen() || (sp && !sp.hidden) || (ck && !ck.hidden) || document.body.classList.contains('chat-open') || document.body.classList.contains('play-open')) return false;
     return true;
   }
 
@@ -7134,6 +7154,7 @@
       if (trayIsOpen() && !(e.target.closest && e.target.closest('#tray, #moreBtn'))) trayOpen(false);
     }, true);
     on('moreBtn', 'click', () => trayOpen(!trayIsOpen()));
+    on('gamesBtn', 'click', () => { const g = window.BesideGames; if (!g) return; if (g.isOpen()) g.close(); else g.open(); });
     on('moreClose', 'click', closeMore);
     on('tapToHear', 'click', () => {
       const vo = $('voice'), me = $('media');
@@ -7163,6 +7184,7 @@
       else if (setupIsOpen()) closeMore();
       else if (trayIsOpen()) { trayOpen(false); const mb = $('moreBtn'); if (mb) mb.focus(); }
       else if (C.open) chatOpen(false);
+      else if (document.body.classList.contains('play-open')) window.BesideGames.close();
       else if (J.on) joinStage(false);
       else if (app.state === 'ended') endClose();
     });
@@ -7185,9 +7207,9 @@
     }, { passive: true });
     const inCall = () => app.state === 'watching' || app.state === 'live';
     ['pointermove', 'pointerdown', 'keydown'].forEach((ev) => document.addEventListener(ev, (e) => { if (inCall()) wakeControls(e); }, { passive: true, capture: true }));
-    // A tap on hidden bars only brings them back (bubbles never hide, so a tap on one always counts).
+    // A tap on hidden bars only brings them back (bubbles and games never hide, so a tap on one always counts).
     document.addEventListener('click', (e) => {
-      const onBubble = e.target && e.target.closest && e.target.closest('#bubbles, #dotSlot');
+      const onBubble = e.target && e.target.closest && e.target.closest('#bubbles, #dotSlot, .gm-panel, .gm-ask');
       // Every click in that 700 ms is swallowed, so the second tap of a double tap never presses a bar button.
       if (wokeAt && Date.now() - wokeAt < 700 && inCall() && !onBubble) { e.stopPropagation(); e.preventDefault(); return; }
       wokeAt = 0;
