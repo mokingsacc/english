@@ -383,7 +383,7 @@
     }
     function rig(P, t, e) {
       const want = poseOf(P, t), c = P.cur || (P.cur = { ...want }), j = P.j; for (const k in want) c[k] = mix(c[k], want[k], e);
-      P.root.position.set(P.x, P.y, P.z); P.root.rotation.y = P.r;
+      const f = P.off, q = f ? clamp(1 - (t - f.t) / .34, 0, 1) : 0, s = q * q * (3 - 2 * q); if (f && !q) P.off = null; P.root.position.set(P.x + (f ? f.x * s : 0), P.y + (f ? f.y * s : 0), P.z + (f ? f.z * s : 0)); P.root.rotation.y = P.r;
       P.lie.rotation.x = -Math.PI / 2 * c.lie; P.lie.position.set(0, mix(0, .3, c.lie), 0); P.body.position.set(c.bx, c.y * (1 - c.lie), 0); P.body.rotation.set(c.rx, c.ry, c.rz);
       j.head.rotation.set(c.hx, c.hy, c.hz); j.aL.rotation.set(c.aLx, 0, c.aLz); j.aR.rotation.set(c.aRx, 0, c.aRz); j.fL.rotation.x = c.fL; j.fR.rotation.x = c.fR; j.lL.rotation.x = c.lL; j.lR.rotation.x = c.lR; j.kL.rotation.x = c.kL; j.kR.rotation.x = c.kR; if (j.skirt) { j.skirt.scale.y = c.sk; j.skirt.position.y = (1 - c.sk) * .3; }
       P.phone.visible = P.a === 'phone' || (!!P.act && P.act.k === 'phone'); P.can.visible = !!P.act && P.act.k === 'water';
@@ -409,17 +409,19 @@
 
     // ---------- going somewhere, and doing things ----------
     const seatAt = (w) => { const [sx, sz] = SEAT[w], k = Math.SQRT1_2; return [6.35 + (sx + sz) * k, 6.35 + (sz - sx) * k]; };
+    const from = (P, x, y, z) => { if (!calm) P.off = { x: x - P.x, y: y - P.y, z: z - P.z, t: clock }; }; // it was there a moment ago: the body glides from it, not jumps
     function up(P) { // standing up from the sofa or the bed: step off it first
+      const x0 = P.x, y0 = P.y, z0 = P.z, was = P.a;
       if (P.a === 'sofa') { const k = Math.SQRT1_2, [sx] = SEAT[P.who]; P.x = 6.35 + (sx + 1.35) * k; P.z = 6.35 + (1.35 - sx) * k; }
       if (P.a === 'bed') { P.x = 5.35; P.z = BED_Z[P.who] - .6; }
-      if (P.a === 'sofa' || P.a === 'bed') { P.y = 0; P.a = 'stand'; }
+      if (P.a === 'sofa' || P.a === 'bed') { P.y = 0; P.a = 'stand'; } if (P.a !== was) from(P, x0, y0, z0);
     }
     function go(P, x, z, then, r) {
       up(P); const p = route(P.x, P.z, clamp(x, .9, SIZE - .6), clamp(z, .9, SIZE - .6)); let L = 0, a = [P.x, P.z]; for (const q of p) { L += Math.hypot(q[0] - a[0], q[1] - a[1]); a = q; }
       P.a = 'stand'; P.act = null; P.path = p; P.pace = clamp(L / 5.5, .9, 1.9); P.then = then || null; P.face = r; if (calm) { P.x = a[0]; P.z = a[1]; P.path = null; arrive(P); }
     }
-    function arrive(P) { if (P.face != null) P.want = P.face; const f = P.then; P.then = null; if (f) f(); if (P === me()) tellPose(); }
-    function sit(P, quiet) { const s = seatAt(P.who), settle = () => { P.path = null; P.a = 'sofa'; P.x = s[0]; P.z = s[1]; P.y = 0; P.r = P.want = Math.PI / 4; close(); if (P === me() && !quiet) tellPose(); }; if (quiet) return settle(); const k = Math.SQRT1_2, sx = SEAT[P.who][0]; go(P, 6.35 + (sx + 1.35) * k, 6.35 + (1.35 - sx) * k, settle); }
+    function arrive(P) { if (P.face != null) P.want = P.face; const f = P.then; P.then = null; if (f) f(); if (P === me() && !P.hush) tellPose(); P.hush = false; }
+    function sit(P, quiet) { const s = seatAt(P.who), settle = () => { const x0 = P.x, y0 = P.y, z0 = P.z; P.path = null; P.a = 'sofa'; P.x = s[0]; P.z = s[1]; P.y = 0; P.want = Math.PI / 4; if (quiet) P.r = P.want; else from(P, x0, y0, z0); close(); if (P === me() && !quiet) tellPose(); }; if (quiet) return settle(); const k = Math.SQRT1_2, sx = SEAT[P.who][0]; go(P, 6.35 + (sx + 1.35) * k, 6.35 + (1.35 - sx) * k, settle); }
     function sleep(P, quiet) { const settle = () => { P.path = null; P.a = 'bed'; P.x = 3.5; P.z = BED_Z[P.who]; P.y = 1.04; P.r = P.want = Math.PI / 2; if (P === me() && !quiet) tellPose(); }; if (quiet) return settle(); go(P, 5.35, BED_Z[P.who] - .5, settle); }
     const close = () => { const t = me().a === 'sofa' && them().a === 'sofa'; me().near = them().near = t; };
     function act(P, k, ms) { P.act = { k, t: clock, until: clock + (ms || 2200) / 1000 }; }
@@ -466,7 +468,7 @@
     function setClocks(ldn, la) { for (const [k, h] of [['ldn', ldn], ['la', la]]) { clocks[k][0].rotation.z = -h / 12 * Math.PI * 2; clocks[k][1].rotation.z = -(h % 1) * Math.PI * 2; } dirty = 2; }
 
     // ---------- the camera ----------
-    let W0 = 0, H0 = 0, px = 0, py = 0, zoom = 1, first = true; const TAN = Math.tan(12 * RAD), eye = { az: Math.PI / 4, el: .5, x: 6.4, y: 1.5, z: 6.4, d: 60, ox: 0, oy: 0 }, want = { az: Math.PI / 4, el: .5 }; let look = null, front = false, inset = { t: 0, r: 0, b: 0, l: 0 }, fit = null;
+    let W0 = 0, H0 = 0, px = 0, py = 0, zoom = 1, first = true, fly = null /* on its way somewhere in a set time */, held = false /* to stay just where it is until it is sent on */; const TAN = Math.tan(12 * RAD), eye = { az: Math.PI / 4, el: .5, x: 6.4, y: 1.5, z: 6.4, d: 60, ox: 0, oy: 0 }, want = { az: Math.PI / 4, el: .5 }; let look = null, front = false, inset = { t: 0, r: 0, b: 0, l: 0 }, fit = null;
     // The whole house, as large as the free part of the page allows, in the middle of it.
     const EDGE = [[-.53, -.5, -.53], [14.23, -.5, -.53], [-.53, -.5, 14.23], [14.23, -.5, 14.23], [-.35, HT + .05, -.35], [14, HT + .05, -.35], [-.35, HT + .05, 14]];
     function fitAll() {
@@ -479,17 +481,30 @@
       const a = W0 / Math.max(1, H0), whole = Math.max(6.9 / TAN, 10.6 / (TAN * a)); // far enough to see the whole room
       // A narrow screen comes closer and follows you; a wide one shows it all and leans your way.
       const near = clamp((1 - a) / .45, 0, 1), P = me(), d0 = mix(whole, Math.max(5.4 / TAN, 4.9 / (TAN * a)), near), z = clamp(zoom, .8, 3), f = clamp(near * .8 + (z - 1) * .7, .06, 1);
+      if (look && look.me) return { x: P.x, y: look.y, z: P.z, d: look.d, ox: 0, oy: 0, az: Math.PI / 4, el: look.el };
       const g = look || { x: mix(6.6, P.x, f), y: mix(1.55, 1.75, f), z: mix(6.6, P.z, f), d: d0 / z }; if (!look) { g.x = clamp(g.x, 3.2, 10.8); g.z = clamp(g.z, 3.2, 10.8); }
       return { ...g, ox: 0, oy: 0, az: want.az + px * .09, el: want.el + py * .05 };
     }
+    // How a flight goes: off slowly and arriving at full speed, away at full speed and coming to rest, or gently at both ends.
+    const EASE = { in: (k) => k * k * (1.6 - .6 * k), out: (k) => 1 - (1 - k) ** 3, both: (k) => k * k * (3 - 2 * k) };
+    function flyTo(ms, ease) { held = false; fly = calm ? null : { t: 0, d: ms / 1000, s: 0, from: { ...eye }, ease }; dirty = 2; }
+    // Where a flight is, s of the way from a to g. What is near the camera at one end keeps going straight across the
+    // screen as it grows or shrinks, instead of swinging out to the side: the place looked at moves with the distance.
+    function fare(a, g, s) {
+      for (const q of ['az', 'el', 'ox', 'oy']) eye[q] = mix(a[q], g[q], s); const d = eye.d = Math.exp(mix(Math.log(a.d), Math.log(g.d), s));
+      const [n, f, k] = g.d < a.d ? [g, a, d / a.d * (1 - s)] : [a, g, d / g.d * s]; for (const q of ['x', 'y', 'z']) eye[q] = n[q] + (f[q] - n[q]) * k;
+    }
+    // Just behind me, as large on the screen as the flat shows me from 3 metres (k 1), nearer or further. home.js cuts from one to the other there.
+    const behind = (k) => ({ me: true, y: 2.33, d: 17.4 * k, el: .33 }), DOOR = { mo: [4.37, 9.18], semal: [9.18, 4.37] };
     function place() { const c = Math.cos(eye.el); cam.position.set(eye.x + eye.d * c * Math.sin(eye.az), eye.y + eye.d * Math.sin(eye.el), eye.z + eye.d * c * Math.cos(eye.az)); cam.lookAt(eye.x, eye.y, eye.z); cam.near = Math.max(1, eye.d - 26); cam.far = eye.d + 60; if (Math.abs(eye.ox) + Math.abs(eye.oy) > .5) cam.setViewOffset(W0, H0, eye.ox, eye.oy, W0, H0); else cam.clearViewOffset(); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); }
-    function size(w, h) { if (!w || !h) return; W0 = w; H0 = h; R.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); R.setSize(w, h, false); cam.aspect = w / h; fit = null; if (front) Object.assign(eye, aim()); if (first) { Object.assign(eye, aim()); first = false; } dirty = 2; }
+    function size(w, h) { if (!w || !h) return; W0 = w; H0 = h; R.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); R.setSize(w, h, false); cam.aspect = w / h; fit = null; if (front && !fly && !held) Object.assign(eye, aim()); if (first) { Object.assign(eye, aim()); first = false; } dirty = 2; }
 
     // ---------- time passes ----------
     let clock = 0, last = 0, drawn = 0, on = true, raf = 0, spin = 0, due = []; const soon = (s, f) => due.push([clock + s, f]);
     function tick(ms) {
       raf = requestAnimationFrame(tick); if (!on || !W0) return;
-      const dt = Math.min(.1, (ms - last) / 1000 || 0); last = ms; const moving = move(dt);
+      // A frame can carry a time from before the last look at the clock, and time must never go backwards.
+      const dt = clamp((ms - last) / 1000 || 0, 0, .1); last = ms; const moving = move(dt);
       if (o.onFrame) o.onFrame(clock);
       // Breathing alone is drawn at half the pace, and shadows only when somebody moved: kinder to a phone.
       if (!moving && dirty <= 0 && ms - drawn < 30) return; if (moving === 2) R.shadowMap.needsUpdate = true;
@@ -511,7 +526,7 @@
       askLid.rotation.x = mix(askLid.rotation.x, api.asking ? -.75 : 0, .1);
       for (const id of ['ldn', 'la']) if (falls[id].visible) { const f = falls[id]; f.material.map.offset.y += dt * (f.userData.snow ? .16 : 1.5); if (f.userData.snow) f.material.map.offset.x = Math.sin(clock * .5) * .05; }
       gifts.forEach((g, i) => { if (!g.userData.mine) { const q = (clock + i * .7) % 4; g.rotation.z = q < .7 ? Math.sin(q * 26) * .05 * (1 - q / .7) : 0; } });
-      const g = aim(), e = calm ? 1 : 1 - Math.exp(-dt * 4.4); for (const k in g) { const d = g[k] - eye[k]; if (Math.abs(d) > (k === 'ox' || k === 'oy' ? .05 : .0015)) { eye[k] += d * e; moving = moving || true; } }
+      const g = aim(), e = calm ? 1 : 1 - Math.exp(-dt * 4.4); if (fly) { fly.t += dt; const k = clamp(fly.t / fly.d, 0, 1); fly.s = EASE[fly.ease](k); fare(fly.from, g, fly.s); moving = moving || true; if (k >= 1) fly = null; } else for (const k in g) { const d = g[k] - eye[k]; if (Math.abs(d) > (k === 'ox' || k === 'oy' ? .05 : .0015)) { eye[k] += d * e; moving = moving || true; } }
       return moving;
     }
 
@@ -545,17 +560,22 @@
       stand() { up(me()); close(); tellPose(); },
       keys(k) { const P = me(); if (k && !P.key) { up(P); P.path = null; close(); } const had = !!P.key; P.key = k ? turn(k) : null; if (had !== !!k || k) tellPose(); },
       // the other one moved: on their own screen, or before this page opened (now)
-      put(w, p, now) { const P = who[w]; if (!p) return; if (now) { P.hold = 0; P.late = null; if (P.a !== p.a) P.cur = null; /* there already: no lying down first */ } else if (P.hold > clock) { if (!P.late) soon(P.hold - clock + .05, () => { const q = P.late; P.late = null; if (q) api.put(w, q); }); P.late = p; return; } const x = clamp(+p.x || 7, .8, 13.4), z = clamp(+p.z || 10, .8, 13.4); if (p.a === 'sofa') { if (P.a !== 'sofa') now ? sit(P, true) : sit(P); } else if (p.a === 'bed') { if (P.a !== 'bed') now ? sleep(P, true) : sleep(P); } else if (now) { P.path = null; P.a = 'stand'; P.y = 0; P.x = x; P.z = z; P.r = P.want = +p.r || 0; } else if (P.a !== 'stand' || Math.hypot(P.x - x, P.z - z) > .15) go(P, x, z, null, +p.r || 0); else P.want = +p.r || 0; if (p.a === 'dance' || p.a === 'phone') P.then = P.path ? () => { P.a = p.a; } : (P.a = p.a, null); close(); dirty = 2; },
+      put(w, p, now) { const P = who[w]; if (!p) return; if (now) { P.hold = 0; P.late = null; P.hush = false; if (P.a !== p.a) P.cur = null; /* there already: no lying down first */ } else if (P.hold > clock) { if (!P.late) soon(P.hold - clock + .05, () => { const q = P.late; P.late = null; if (q) api.put(w, q); }); P.late = p; return; } const x = clamp(+p.x || 7, .8, 13.4), z = clamp(+p.z || 10, .8, 13.4); if (p.a === 'sofa') { if (P.a !== 'sofa') now ? sit(P, true) : sit(P); } else if (p.a === 'bed') { if (P.a !== 'bed') now ? sleep(P, true) : sleep(P); } else if (now) { P.path = null; P.a = 'stand'; P.y = 0; P.x = x; P.z = z; P.r = P.want = +p.r || 0; } else if (P.a !== 'stand' || Math.hypot(P.x - x, P.z - z) > .15) go(P, x, z, null, +p.r || 0); else P.want = +p.r || 0; if (p.a === 'dance' || p.a === 'phone') P.then = P.path ? () => { P.a = p.a; } : (P.a = p.a, null); close(); dirty = 2; },
       act(w, k, ms) { act(who[w], k, ms); }, state(w, a) { const P = who[w]; if (P.a === 'stand' || P.a === 'dance' || P.a === 'phone') P.a = a; if (w === o.me) tellPose(); }, together, pose: () => poseNow(),
       at: (w) => { const v = headAt(who[w]); return spot(v.x, v.y + .75, v.z); }, spot: (id) => spot(...SPOTS[id].tag), near: (id) => { const P = me(), s = SPOTS[id].at; return Math.hypot(P.x - s[0], P.z - s[1]); },
       apart: () => Math.hypot(who.mo.x - who.semal.x, who.mo.z - who.semal.z),
-      nudgeView(dx, dy) { want.az = clamp(want.az - dx * .005, Math.PI / 4 - .62, Math.PI / 4 + .62); want.el = clamp(want.el + dy * .004, .24, .95); }, lean(x, y) { px = x; py = y; }, zoom(k, set) { zoom = clamp(set ? k : zoom * k, .8, 3); return zoom; }, lookAt(l) { look = l; },
+      nudgeView(dx, dy) { want.az = clamp(want.az - dx * .005, Math.PI / 4 - .62, Math.PI / 4 + .62); want.el = clamp(want.el + dy * .004, .24, .95); }, lean(x, y) { px = x; py = y; }, zoom(k, set) { zoom = clamp(set ? k : zoom * k, .8, 3); return zoom; }, lookAt(l) { look = l; held = false; },
       run(v) { on = v; if (v) { last = performance.now(); dirty = 2; } },
       // front(true, { t, r, b, l }): the front page, the house whole in what is left free; front(false): follow me about in it.
-      front(v, i, glide) { front = !!v; if (i) inset = i; fit = null; zoom = 1; want.az = Math.PI / 4; if (W0 && front && !glide) Object.assign(eye, aim()); dirty = 2; },
+      front(v, i, glide) { front = !!v; if (i) inset = i; fit = null; zoom = 1; want.az = Math.PI / 4; if (!front) held = false; if (W0 && front && !glide) { fly = null; held = false; Object.assign(eye, aim()); } dirty = 2; },
+      // The way in and out. door(): I go to my end of the sofa and stand with my back to you (now: I am there). close(k, ms):
+      // the camera flies to just behind me; with no time given it is there. away(ms): from wherever it is to the whole house.
+      door(now) { const P = me(), [x, z] = DOOR[o.me], r = -Math.PI * .75; if (now) { P.path = P.act = P.off = P.cur = null; P.a = 'stand'; P.y = 0; P.x = x; P.z = z; P.r = P.want = r; close(); dirty = 2; } else { P.hush = true; go(P, x, z, null, r); P.pace = 1.75; } },
+      close(k, ms, ease) { front = false; look = behind(k); if (ms) flyTo(ms, ease || 'in'); else { fly = null; Object.assign(eye, aim()); held = true; dirty = 2; } },
+      away(ms) { look = null; flyTo(ms, 'out'); },
       ground(tone) { if (tone !== shT.tone) { shT.tone = tone; shT.redo(tone); } }, // the shadow under it, on a light sky or a dark one
       settle() { want.az = Math.PI / 4; }, // turned by a finger, it swings back
-      shift(x, y) { eye.ox += x; eye.oy += y; dirty = 2; }, // the page moved under it: it stays where it was, and glides on from there
+      shift(x, y) { eye.ox += x; eye.oy += y; if (fly) { const q = 1 / Math.max(.05, 1 - fly.s); fly.from.ox += x * q; fly.from.oy += y * q; } dirty = 2; }, // the page moved under it: it stays where it was, and glides on from there
       point: (x, y, z) => spot(x, y, z), top: HT,
       // A picture of the house alone, cut to its edges, for the moment before the next time it opens.
       still() { place(); let b = [1e9, -1e9, 1e9, -1e9]; for (const e of EDGE) { const [x, y] = spot(...e); b = [Math.min(b[0], x), Math.max(b[1], x), Math.min(b[2], y), Math.max(b[3], y)]; } const w = b[1] - b[0], h = b[3] - b[2], c = document.createElement('canvas'), q = canvas.width / W0, shot = (type, most) => { const k = Math.min(q, most / w); c.width = Math.round(w * k); c.height = Math.round(h * k); c.getContext('2d').drawImage(canvas, b[0] * q, b[2] * q, w * q, h * q, 0, 0, c.width, c.height); const u = c.toDataURL(type, .82); return u.startsWith('data:' + type) && u.length < 1.1e6 ? u : ''; }; under.visible = false; R.render(S, cam); under.visible = true; dirty = 2; return { u: shot('image/webp', 900) || shot('image/png', 640) /* an iPhone can't write the first kind */, at: [b[0], b[2], w, h].map(Math.round) }; },
