@@ -373,7 +373,7 @@ body[data-toast=faces]{--toast-b:calc(var(--cg-b) + var(--faces-h) + 12px)}
 .hud .top > *{pointer-events:auto;max-width:100%}
 .whochip{min-width:0}
 .whochip #callTitle{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
-@container call (max-width:353px),(max-width:410px) and (max-height:520px){.whochip .ct-w{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
+@container call ((max-width:353px) or ((max-width:410px) and (max-height:520px))){.whochip .ct-w{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
 .whochip .calltime{color:color-mix(in srgb,var(--on-glass) 62%,transparent);font-weight:500;font-variant-numeric:tabular-nums}
 .whochip .calltime:empty{display:none}
 .talkdot{width:8px;height:8px;border-radius:50%;flex:none;background:var(--go)}
