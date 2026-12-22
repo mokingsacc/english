@@ -10,7 +10,7 @@
 //             ay 0 the foot of the last line, 0.5 the middle, 1 the top of the first; w: its width factor
 //   sheetMaker() -> { layer(name, color, on), path(verts, layer, flags, color), text(t), done() }
 //   vertsAt(sheet, i) -> [{ x, y, z, bulge? }]      shifted(sheet, move) -> the same drawing moved, turned or scaled
-//   textBox(t) -> the four corners round a text
+//   textBox(t) -> the four corners round a text      inkOf(color, pen?, dark?) -> that color for the page, as it can be seen on the drawing's ground
 import { LETTER, LINE_SPACING } from '../kinds/text.js';
 import { DEG } from '../geom.js';
 
@@ -50,6 +50,15 @@ export function sheetMaker() {
     },
     done(more = {}) { return { layers, v: v.slice(0, nv * 4), p: p.slice(0, np * 5), texts, bounds: np || texts.length ? b : null, ...more }; },
   };
+}
+
+/** A path's color as CSS, one too dark (or, on paper, too light) to be seen against the ground lifted until it can be. */
+export function inkOf(c, pen = '#e6ebf0', dark = true) {
+  if (c === PEN) return pen;
+  const r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255, l = 0.3 * r + 0.59 * g + 0.11 * b, hex = (v) => `#${v.toString(16).padStart(6, '0')}`;
+  if (dark ? l >= 60 : l <= 190) return hex(c);
+  const to = dark ? 130 : 110, mix = (v) => Math.round(dark ? v + ((255 - v) * (to - l)) / 255 : (v * to) / l);
+  return hex((mix(r) << 16) | (mix(g) << 8) | mix(b));
 }
 
 export const pathCount = (sheet) => sheet.p.length / 5;

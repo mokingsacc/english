@@ -25,7 +25,7 @@ const WIDGETS = { 'home/Layers': createLayerCombo };
 
 export const TABS = [
   { id: 'home', label: 'Home', panels: ['Palettes', 'Create Ground Data', 'Create Design', 'Draw', 'Modify', 'Layers', 'Clipboard', 'Utilities'] },
-  { id: 'insert', label: 'Insert', panels: ['Import', 'Location'] },
+  { id: 'insert', label: 'Insert', panels: ['Import', 'Reference', 'Location'] },
   { id: 'annotate', label: 'Annotate', panels: ['Text'] },
   { id: 'modify', label: 'Modify', panels: ['Modify', 'Ground Data', 'Alignment'] },
   { id: 'analyze', label: 'Analyze', panels: ['Design Checks', 'Show', 'Inquiry'] },

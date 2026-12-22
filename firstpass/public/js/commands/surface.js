@@ -4,8 +4,14 @@
 //   Grid       a square grid of points at one elevation: its center (the middle of the view by default), its size, the
 //              spacing between points and the elevation, at most 5,000 points.
 // Then the contour interval, and the surface is one change. The default is Objects when something is selected.
+// ADDSURFACEBOUNDARIES: the outer edge of a surface, from a closed line of hers or of a drawing attached under the design; the
+// ground outside it is left out. Remove takes it away again.
 import { kindOf } from '../engine/objects.js';
 import { LEVEL, COORD } from '../engine/kinds/fields.js';
+import { objKey } from '../app/selection.js';
+import { flatten, flattenArc } from '../engine/curves.js';
+import { vertsAt, CLOSED } from '../engine/import/sheet.js';
+import { fewer } from '../engine/import/thin.js';
 
 const fin = Number.isFinite;
 const r3 = (v) => Math.round(v * 1000) / 1000;
@@ -51,7 +57,7 @@ export function gridPoints(c, size, spacing, z) {
 /** How many points a grid of this size and spacing has. */
 export const gridCount = (size, spacing) => (Math.floor(size / spacing + 1e-9) + 1) ** 2;
 
-export default {
+const create = {
   name: 'CREATESURFACE',
   aliases: ['SURF', 'SURFACE'],
   description: 'Makes a TIN surface from points and lines that have elevations, or a level grid.',
@@ -95,3 +101,49 @@ export default {
     ctx.change([ctx.op.addObject({ kind: 'surface', points, interval })]);
   },
 };
+
+/** The corners of a closed line, circle or path of an attached drawing, its arcs as short pieces; null when it is open. */
+export function closedLoop(ctx, key) {
+  const o = ctx.objects().find((x) => objKey(x.id) === key), at = o ? null : ctx.app.bases.at(key);
+  if (o && o.kind === 'circle') return flattenArc({ c: o.center, r: o.radius }, null).map((p) => ({ x: r3(p.x), y: r3(p.y) }));
+  const pts = o ? o.points : at ? vertsAt(at.base.sheet, at.i) : null;
+  if (!pts || pts.length < 3) return null;
+  const a = pts[0], b = pts[pts.length - 1], shut = o ? !!o.closed : (at.base.sheet.p[at.i * 5 + 3] & CLOSED) > 0;
+  const meets = Math.hypot(a.x - b.x, a.y - b.y) < 0.01;
+  if (!shut && !meets) return null;
+  const list = flatten(shut || !meets ? pts : pts.slice(0, -1), true).pts.map((p) => ({ x: r3(p.x), y: r3(p.y) }));
+  const f = list[0], l = list[list.length - 1];
+  return f.x === l.x && f.y === l.y ? list.slice(0, -1) : list;
+}
+const EDGE = kindOf('surface').fields.find((f) => f.path === 'boundary');
+
+const boundary = {
+  name: 'ADDSURFACEBOUNDARIES',
+  aliases: ['ADDBOUNDARY'],
+  description: 'Sets the outer boundary of a surface from a closed line; the ground outside it is left out.',
+  ribbon: [{ tab: 'modify', panel: 'Ground Data', label: 'Add Boundary', icon: 'boundary' }],
+  menu: { when: 'object', label: 'Add Boundary', kinds: ['surface'] },
+  async run(ctx) {
+    const all = ctx.objects().filter((o) => o.kind === 'surface'), picked = ctx.selectedObjects().filter((o) => o.kind === 'surface');
+    if (!all.length) { ctx.echo('There is no surface in this drawing. CREATESURFACE or LANDXMLIN makes one.', 'error'); return; }
+    let s = picked.length === 1 ? picked[0] : all.length === 1 ? all[0] : null;
+    while (!s) {
+      const p = await ctx.entity({ text: 'Select surface', areas: true });
+      if (!p) return;
+      const o = ctx.objectAt(p);
+      if (o && o.kind === 'surface') s = o; else ctx.echo('That is not a surface.', 'error');
+    }
+    ctx.clearPicked();
+    for (;;) {
+      const p = await ctx.entity({ text: `Select objects for the boundary of ${s.name}`, keywords: s.boundary ? ['Remove'] : [], bases: 'too' });
+      if (!p) return;
+      if (p === 'Remove') { ctx.change([ctx.op.setObject(s.id, 'boundary', null)]); return; }
+      let loop = closedLoop(ctx, p.key);
+      if (!loop) { ctx.echo('A boundary needs a closed line. Close it first (PEDIT, Close), or pick another.', 'error'); continue; }
+      for (let tol = 0.02; loop.length > EDGE.max; tol *= 2) loop = fewer(loop, tol);
+      if (ctx.change([ctx.op.setObject(s.id, 'boundary', loop)]).ok) return;
+    }
+  },
+};
+
+export default [create, boundary];

@@ -4,6 +4,7 @@
 // full of other objects costs nothing here, and a change that touches none of it is not a step.
 //   store.moments = { opened, marked, steps: [{ before, words, who, group, at }] }     a design: designOf(project)
 //   whichBefore(moments, base, project, optionId, dragging) -> { round, rules, lines, title } or { none: why }
+import { stepWords } from './ops.js';
 import { linesOf, linesKey } from './evaluator.js';
 
 export const MOST_STEPS = 40;
@@ -21,9 +22,8 @@ export function withStep(moments, was, project, { words = '', who = 'user', grou
   const before = designOf(was), after = designOf(project);
   if (text(before) === text(after)) return moments;
   const steps = moments.steps.slice(), last = steps[steps.length - 1];
-  const said = String(words).replace(/ \(part \d+ of \d+\)$/, '');
   if (group && last && last.group === group) steps[steps.length - 1] = { ...last, at };
-  else steps.push({ before, words: said, who, group, at });
+  else steps.push({ before, words: stepWords(String(words)), who, group, at });
   return { ...moments, steps: steps.slice(-MOST_STEPS) };
 }
 

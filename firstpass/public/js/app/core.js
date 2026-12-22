@@ -5,7 +5,7 @@
 //   The one it is added to gives echo(text, kind), request(why) and cancelDrag(quiet).
 import { currentOption, selectedLegs } from './store.js';
 import { newGroup } from './api.js';
-import { op, changeParts, describe } from './ops.js';
+import { op, applyOps, changeParts, describe, partWords, OpRefused } from './ops.js';
 import { prefs } from './prefs.js';
 import { pickable } from './model-index.js';
 import { SNAPS_AT_FIRST, SNAP_MODES } from './snaps.js';
@@ -119,16 +119,19 @@ export function createCore({ store, sync, shown }) {
     },
     /**
      * Many ops as few changes as the server takes (app/ops.js changeParts: at most so many ops, and small enough to keep
-     * in one step), in order; an item that is a list of ops stays in one change. All of them are one step for U. Answers
-     * { ok, summary, nothing? } for the whole, or the first change that failed (the ones after it are not made).
+     * in one step), in order; an item that is a list of ops stays in one change. All of them are one step for U, and all of
+     * them are made or none: the whole list is tried on a copy first. Answers { ok, summary, nothing? } or { ok: false, error }.
      */
     changeAll(items, summary, { step = `${newGroup()}-1` } = {}) {
       const project = store.get().project, parts = changeParts(project, items);
-      if (parts.length === 1) return sync().change(parts[0], summary, { step });
+      if (parts.length === 1) return core.change(parts[0], summary, { step });
+      const st = store.get();
+      if (st.preview && parts.some((ops) => ops.some((o) => o.option === st.optionId && o.op !== 'rename_option'))) return { ok: false, error: PREVIEW_HOLDS };
+      try { if (parts.length) applyOps(project, parts.flat()); } catch (e) { if (e instanceof OpRefused) return { ok: false, error: e.message }; throw e; }
       const words = summary || (parts.length ? describe(project, parts.flat()) : '');
       let nothing = true;
       for (const [i, ops] of parts.entries()) {
-        const r = sync().change(ops, `${words} (part ${i + 1} of ${parts.length})`, { step });
+        const r = sync().change(ops, partWords(words, i, parts.length), { step });
         if (!r.ok) return r;
         if (!r.nothing) nothing = false;
       }

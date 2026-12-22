@@ -125,5 +125,8 @@ export function createDialogs(app) {
     });
   }
 
-  return { checkMyself, openProjects, draftingSettings, quickSelect, textEditor };
+  /** The Import window (ui/import-view.js), fetched when it is first asked for: a file of hers and what of it to take. */
+  const importFile = async (ask) => (await import('./import-view.js')).importDialog(app, ask);
+
+  return { checkMyself, openProjects, draftingSettings, quickSelect, textEditor, importFile };
 }

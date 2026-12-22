@@ -17,7 +17,7 @@
 // history, and the status bar says the changes are not being saved.
 //   const sync = createSync({ api, store, echo });  await sync.start();  sync.change(ops, summary, { step });  sync.undo()
 //   sync.active() on her input; sync.wake() when the window gets focus or shows again
-import { applyOps, sameDrawing, describe, OpRefused, OPS_PER_CHANGE } from './ops.js';
+import { applyOps, sameDrawing, describe, stepWords, OpRefused, OPS_PER_CHANGE } from './ops.js';
 import { newChangeId, commandOf, stepOf, inGroup, NOT_FIRST_PASS } from './api.js';
 import { sampleProject } from './sample.js';
 import { currentOption } from './store.js';
@@ -342,7 +342,7 @@ export function createSync({ api, store, echo = () => {}, onProject = () => {}, 
     const back = redos.pop();
     if (!back) return { ok: false, error: 'There is nothing to redo.' };
     if (back.changes) {
-      const last = back.changes[back.changes.length - 1], words = `Redo: ${last.words}${alsoWords(back.changes.length)}`;
+      const last = back.changes[back.changes.length - 1], words = `Redo: ${stepWords(last.words, back.changes.length)}`;
       if (mode === 'local') { localUndo.push(...back.changes); setProject(last.after, 'redo', { words }); return { ok: true, summary: words }; }
       // New ids: the server may know the old ones as changes it has taken back.
       for (const e of back.changes) outbox.push({ id: newChangeId(stepOf(e.id)), ops: e.ops, summary: e.summary, words: e.words });
@@ -441,12 +441,11 @@ export function createSync({ api, store, echo = () => {}, onProject = () => {}, 
 /** Changes made elsewhere, as one step to measure from: whose they were, and the newest one's words. */
 function stepOfAll(changes) {
   const last = changes[changes.length - 1];
-  return last ? { words: `${last.summary}${alsoWords(changes.length)}`, who: changes.some((c) => c.actor === 'claude') ? 'claude' : 'user' } : null;
+  return last ? { words: stepWords(last.summary, changes.length), who: changes.some((c) => c.actor === 'claude') ? 'claude' : 'user' } : null;
 }
 
-const alsoWords = (n) => (n > 1 ? `, and ${n - 1} more with it` : '');
 /** The line for an undo: whose change went, what it was, and how many others of its command went with it. */
 export function undidWords(actor, summary, n = 1) {
   const what = String(summary || '').replace(/^(Undo|Redo): /, '');
-  return `${actor === 'claude' ? 'Undid Claude\'s change' : 'Undid your change'}: ${what}${alsoWords(n)}`;
+  return `${actor === 'claude' ? 'Undid Claude\'s change' : 'Undid your change'}: ${stepWords(what, n)}`;
 }

@@ -10,7 +10,7 @@ import { h, ico, setText } from './dom.js';
 import { openMenu } from './menu.js';
 import { pickColor } from './color-dialog.js';
 import { layersOf, colorHex, colorName, isBuiltIn, sameName, LINETYPES } from '../engine/layers.js';
-import { prefs } from '../app/prefs.js';
+import { floating } from './floating.js';
 
 const COLUMNS = ['Status', 'Name', 'On', 'Color', 'Linetype', 'Description'];
 /** Layer1, Layer2 ...: the next name not in use, as the CAD original numbers them. */
@@ -26,7 +26,7 @@ export function layerMatches(name, text) {
 }
 
 export function createLayerManager(app) {
-  let el = null, rows = null, title = null, foot = null, search = null, picked = [], anchor = null, shownKey = '', renaming = null;
+  let win = null, el = null, rows = null, title = null, foot = null, search = null, picked = [], anchor = null, shownKey = '', renaming = null;
 
   const list = () => layersOf(app.project());
   const shownList = () => list().filter((l) => layerMatches(l.name, search ? search.value : ''));
@@ -175,40 +175,20 @@ export function createLayerManager(app) {
   function open() {
     if (el) { draw(true); return; }
     const btn = (icon, tip, key, run) => { const b = h('button', { type: 'button', class: 'ly-tool', 'data-tip': `${tip} (${key})`, 'aria-label': tip }, ico(icon, 16)); b.addEventListener('click', run); return b; };
-    const x = h('button', { type: 'button', class: 'dlg-x', 'aria-label': 'Close' }, ico('close', 16));
-    x.addEventListener('click', close);
     title = h('span', { class: 'ly-current' });
     search = h('input', { type: 'search', class: 'ly-search', placeholder: 'Search for layer', 'aria-label': 'Search for layer' });
     search.addEventListener('input', () => draw(true));
     rows = h('div', { class: 'ly-rows', role: 'grid', tabindex: '0' });
     foot = h('div', { class: 'ly-foot' });
-    const head = h('div', { class: 'fl-head' }, h('span', { text: 'Layer Properties Manager' }), x);
-    el = h('div', { class: 'floating layers-pal', role: 'dialog', 'aria-label': 'Layer Properties Manager' }, head,
-      h('div', { class: 'ly-bar' }, title, h('span', { class: 'ly-gap' }),
+    win = floating(app, { title: 'Layer Properties Manager', cls: 'layers-pal', keep: 'layers.at', onClose: () => { el = win = null; shownKey = ''; renaming = null; } });
+    el = win.el;
+    el.append(h('div', { class: 'ly-bar' }, title, h('span', { class: 'ly-gap' }),
         btn('layerNew', 'New Layer', 'Alt+N', add), btn('layerDelete', 'Delete Layer', 'Alt+D', remove),
         btn('tick', 'Set Current', 'Alt+C', () => { const l = chosen()[0]; if (l) setCurrent(l.name); else app.echo('Click a layer in the list first.', 'note'); }), search),
       h('div', { class: 'ly-row ly-headrow', role: 'row' }, COLUMNS.map((c) => h('span', { text: c }))), rows, foot);
-    document.body.append(el);
-    place(head);
     el.addEventListener('keydown', keys);
     draw(true);
     rows.focus({ preventScroll: true });
-  }
-
-  /** Where it was left on this browser, kept on the screen; its title bar drags it. */
-  function place(head) {
-    const vp = app.viewportRect(), at = prefs.get('layers.at', null) || { x: vp.left + 60, y: vp.top + 40 };
-    const put = (p) => { p.x = Math.max(0, Math.min(window.innerWidth - 120, p.x)); p.y = Math.max(0, Math.min(window.innerHeight - 40, p.y)); el.style.left = `${Math.round(p.x)}px`; el.style.top = `${Math.round(p.y)}px`; return p; };
-    let p = put({ x: at.x, y: at.y });
-    head.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0 || e.target.closest('button')) return;
-      const dx = e.clientX - p.x, dy = e.clientY - p.y;
-      head.setPointerCapture(e.pointerId);
-      const move = (m) => { p = put({ x: m.clientX - dx, y: m.clientY - dy }); };
-      const up = () => { head.removeEventListener('pointermove', move); head.removeEventListener('pointerup', up); prefs.set('layers.at', p); };
-      head.addEventListener('pointermove', move);
-      head.addEventListener('pointerup', up);
-    });
   }
 
   function keys(e) {
@@ -229,7 +209,7 @@ export function createLayerManager(app) {
     if (l) { select(l, null); const r = rows.querySelector('.ly-row.on'); if (r) r.scrollIntoView({ block: 'nearest' }); }
   }
 
-  function close() { if (el) { el.remove(); el = null; shownKey = ''; renaming = null; } }
+  function close() { if (win) win.close(); }
 
   return { open, close, toggle: () => (el ? close() : open()), isOpen: () => !!el, update: () => draw() };
 }

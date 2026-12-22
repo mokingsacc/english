@@ -297,15 +297,15 @@ test('her own undo is never named as another window\'s change while its answer i
 });
 
 test('more ops than one change holds are refused before anything shows, so the page never shows a change it then drops', async () => {
-  // The skeptic's case (2 Dec 2026): 61 objects edited at once in Properties showed the change, then "Not saved".
+  // The skeptic's case (2 Dec 2026): more objects edited at once in Properties than a change holds showed the change, then "Not saved".
   const store = createStore(initialState());
   const sync = createSync({ api: { hasKey: () => false }, store, doc: null });
   await sync.start();
   const before = store.get().project;
   const o = before.options[0];
-  const ops = Array.from({ length: 61 }, (_, i) => op.set(o.id, 'icd', 120 + (i % 2)));
+  const ops = Array.from({ length: 401 }, (_, i) => op.set(o.id, 'icd', 120 + (i % 2)));
   const r = sync.change(ops);
-  assert.deepEqual(r, { ok: false, error: 'Nothing was changed: that is 61 changes in one step, and one step holds at most 60.' });
+  assert.deepEqual(r, { ok: false, error: 'Nothing was changed: that is 401 changes in one step, and one step holds at most 400.' });
   assert.equal(store.get().project, before, 'nothing shows');
-  assert.ok(sync.change(ops.slice(0, 60)).ok, '60 go');
+  assert.ok(sync.change(ops.slice(0, 400)).ok, '400 go');
 });

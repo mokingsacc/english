@@ -3,8 +3,8 @@
 // value: {fields}}: put_object). The paths come from the kinds registry (mcp/kinds.js), so a new kind needs no edit here.
 // Her edits are never undone by a change built from an old read: seq (the project's seq Claude read) goes to the store as
 // base_seq, so a later change of hers to the same parts is refused as a conflict; a whole list of points is refused
-// without it; and more than 60 changes (one step holds 60 ops) are made from each object as it is now, one put_object
-// per object.
+// without it; and more than ONE_BY_ONE changes are made from each object as it is now, one put_object per object (each part set
+// on its own checks the whole object again).
 import { PROJECT_ARG, REASON_ARG, projectFor, parseDoc, storeRefusal, refuse } from '../common.js';
 import { UNDOABLE_WRITE } from '../annotations.js';
 import { pathsText } from '../kinds.js';
@@ -14,7 +14,8 @@ import { applyChange } from '../../store/change.js';
 import { LIMITS } from '../../store/ops.js';
 import { kindOf, objectsOf, pathInfo, setPath } from '../../engine.js';
 
-export const CHANGES_MAX = 1000;   // changes in one call; more than LIMITS.opsPerChange are made one object at a time
+export const CHANGES_MAX = 1000;   // changes in one call
+const ONE_BY_ONE = 60;             // of them made part by part; more are made one object at a time
 
 const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const clone = v => JSON.parse(JSON.stringify(v));
@@ -127,7 +128,7 @@ export default {
         }
       }
     }
-    const many = changes.length > LIMITS.opsPerChange;
+    const many = changes.length > ONE_BY_ONE;
     const ops = many ? fold(before, changes) : changes.map(c => (c.path != null
       ? { op: 'set_object', object: c.object, path: c.path, value: c.value }
       : { op: 'put_object', object: c.object, value: c.value }));

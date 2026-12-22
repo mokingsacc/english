@@ -76,9 +76,8 @@ const kind = {
   order: 30,
   fields: [POINTS, INTERVAL, USE, BOUNDARY, LONGEST],
   describe: `Ground made from 3 to ${whole(MAX)} points, each with x (easting), y (northing) and z (elevation) in feet; the `
-    + 'triangles and contour lines are worked out from the points. interval is the contour interval in feet (1 when left out). '
-    + 'The design is set on the first surface; use may be ground (this one) or other (never this one). boundary, a list of points round the ground, '
-    + 'and longest, a length in feet, keep the surface from joining points across ground that is not known.',
+    + 'triangles and contour lines are worked out from them. The design is set on the first surface; use may be ground (this one) '
+    + 'or other (never this one). boundary and longest keep it from joining points across ground that is not known.',
 
   create(partial = {}, ctx = {}) {
     const p = objectOf(partial);

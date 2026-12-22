@@ -84,7 +84,7 @@ export function createFrames(app) {
       turns, limits, roads,
       selection: st.selection, hover: vs.hover, grips: F.grips, hotGrip: vs.hotGrip, hoverGrip: vs.hoverGrip,
       band: vs.band, cursor, problem: F.dim && cursor && cursor.visible ? F.problem : null, focus,
-      underlay: app.underlayFace, objects: F.objects, gripsHidden: F.objects.gripsHidden, sketch: sketchOf(), ghost: ghostOf(), mark: st.mark, road: st.road,
+      underlay: app.underlayFace, bases: app.bases && app.bases.face, objects: F.objects, gripsHidden: F.objects.gripsHidden, sketch: sketchOf(), ghost: ghostOf(), mark: st.mark, road: st.road,
       driving: app.drive.now(),
     };
     if (app.ui.findMe) app.ui.findMe.say(st.preview);
@@ -116,7 +116,7 @@ export function createFrames(app) {
       const told = app.verdicts.told(F.option.id, F.result), figures = told.grading || !F.grading ? told : { ...told, grading: F.grading.D };
       if (app.ui.properties.shown()) app.ui.propertiesView.update(st, st.preview ? { ...F.option, round: F.round } : F.option, legs, figures);
       app.ui.panorama.update(st, F.option, F.result, figures);
-      app.ui.layers.update();
+      app.ui.layers.update(); app.ui.xrefs.update();
     }
     // The frame's work as the meter counts it: evaluate, then everything else (drawing and the panels).
     app.stats.lastFrameMs = performance.now() - t0;

@@ -6,7 +6,7 @@
 //   curveJudged(pvi, speed) -> { status, need, text }   one PVI of a profile, for its row in the Profile window
 import { layoutOf, stationText } from './alignment.js';
 import { profileOf } from './profile.js';
-import { roadCriteria, curveNeed } from './road-criteria.js';
+import { roadCriteria, curveNeed, TURNING } from './road-criteria.js';
 import { resolveRules } from './rules.js';
 import { whole, listing } from './format.js';
 import { DEG } from './geom.js';
@@ -36,15 +36,18 @@ export function roadCheck(obj, rules) {
     const ok = k.r >= c.radius - 0.5, who = `Curve at point ${k.i + 1}`;
     add(ok ? 'pass' : 'fail', `${who}: radius ${n1(k.r)} ft; ${whole(Math.ceil(c.radius))} ft is the least at ${obj.speed} mph with ${n1(rr.get('align.e'))} percent superelevation.`, { pi: k.i }, { x: k.mid.x, y: k.mid.y });
     if (!tight || k.r < tight) tight = k.r;
+    const turn = Math.abs(k.delta) / DEG;
+    if (turn < TURNING.few && k.length < TURNING.long - 0.5) add('info', `${who} is ${n1(k.length)} ft long. Where a road turns less than ${TURNING.few} degrees, ${TURNING.long} ft or more keeps it from looking like a kink.`, { pi: k.i });
   }
   if (items.some((i) => i.status === 'fail')) fixes.push(`make the tight curves ${whole(Math.ceil(c.radius / 10) * 10)} ft or more`);
   let corner = false;
   for (let i = 1; i + 1 < obj.points.length; i++) {
     if (L.curves.some((k) => k.i === i)) continue;
     const a = obj.points[i - 1], b = obj.points[i], d = obj.points[i + 1], turn = Math.abs(Math.atan2((b.x - a.x) * (d.y - b.y) - (b.y - a.y) * (d.x - b.x), (b.x - a.x) * (d.x - b.x) + (b.y - a.y) * (d.y - b.y))) / DEG;
-    if (turn < 0.05) continue;
+    if (turn < 0.005) continue;
+    if (turn <= TURNING.none) { add('pass', `Point ${i + 1} turns ${n2(turn)} degrees, too little to need a curve.`, { pi: i }); continue; }
     corner = true;
-    add(turn < 1 ? 'warn' : 'fail', `Point ${i + 1} is a corner of ${n1(turn)} degrees with no curve.`, { pi: i }, { x: b.x, y: b.y });
+    add('fail', `Point ${i + 1} is a corner of ${n1(turn)} degrees with no curve.`, { pi: i }, { x: b.x, y: b.y });
   }
   if (corner) fixes.push('give each corner a radius');
   if (P) {

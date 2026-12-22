@@ -15,7 +15,7 @@ import { LAYERS } from './colors.js';
 import { haloText } from './prims.js';
 import { LINE_SPACING } from '../engine/kinds/text.js';
 import { layerOf } from '../engine/layers.js';
-import { meshList, pathList, pointList, contourLabels, pointLabels } from './object-paint.js';
+import { meshList, pathList, pointList, contourLabels, pointLabels, usualGap } from './object-paint.js';
 
 const FONT = '11px "Segoe UI", system-ui, sans-serif';
 const LABEL_LINE_PX = 13;  // from one line of a point's label to the next
@@ -137,16 +137,24 @@ export function paintTexts(ctx, cam, texts, color) {
   }
 }
 
-/** A point's mark: a small circle with a cross through it (the CAD node). */
-function pointMark(ctx, x, y) {
-  ctx.moveTo(x + 3.5, y);
-  ctx.arc(x, y, 3.5, 0, 2 * Math.PI);
-  ctx.moveTo(x - 6, y); ctx.lineTo(x + 6, y);
-  ctx.moveTo(x, y - 6); ctx.lineTo(x, y + 6);
+const MARK_PX = 6;          // half the size of a point's mark with room round it
+const LABEL_GAP_PX = 30;    // points usually closer than this on screen are drawn without their labels, until she zooms in
+const gaps = new WeakMap();   // the list of what shows -> how far apart its points usually are
+
+/** A point's mark, r px to each side: a small circle with a cross through it (the CAD node), a cross alone when it is tiny. */
+function pointMark(ctx, x, y, r) {
+  if (r >= 3) { ctx.moveTo(x + r * 0.58, y); ctx.arc(x, y, r * 0.58, 0, 2 * Math.PI); }
+  ctx.moveTo(x - r, y); ctx.lineTo(x + r, y);
+  ctx.moveTo(x, y - r); ctx.lineTo(x, y + r);
+}
+/** How far apart the points that show usually are, in px: a survey of a thousand shots is small marks until she zooms in. */
+function gapPx(cam, list) {
+  if (!gaps.has(list)) gaps.set(list, usualGap(list.flatMap((e) => (e.shape.points.length ? pointsOf(e) : []))));
+  return gaps.get(list) * cam.k;
 }
 
 /** Points in their layers' colors: one stroke for each color. */
-function paintPoints(ctx, cam, list) {
+function paintPoints(ctx, cam, list, r = MARK_PX) {
   const byColor = new Map();
   for (const p of list) {
     const x = cam.sx(p.x), y = cam.sy(p.y);
@@ -159,7 +167,7 @@ function paintPoints(ctx, cam, list) {
   ctx.setLineDash([]);
   for (const [c, xy] of byColor) {
     ctx.beginPath();
-    for (let i = 0; i < xy.length; i += 2) pointMark(ctx, xy[i], xy[i + 1]);
+    for (let i = 0; i < xy.length; i += 2) pointMark(ctx, xy[i], xy[i + 1], r);
     ctx.strokeStyle = c;
     ctx.stroke();
   }
@@ -218,7 +226,8 @@ export function paintObjectsOver(ctx, cam, scene) {
     if (e.shape.points.length) pts.push(...colored(pointsOf(e), styleOf(scene, e.obj).color));
     if (e.shape.texts && e.shape.texts.length) paintTexts(ctx, cam, e.shape.texts, styleOf(scene, e.obj).color);
   }
-  paintPoints(ctx, cam, pts);
+  const gap = pts.length ? gapPx(cam, O.list) : 0;
+  paintPoints(ctx, cam, pts, Math.max(2, Math.min(MARK_PX, gap * 0.25)));
   const taken = scene.taken || [];   // the roundabout's own labels (paint-model.js)
   const labels = { contours: [], points: [] };
   if ((scene.display || {}).contours !== false) {
@@ -228,7 +237,7 @@ export function paintObjectsOver(ctx, cam, scene) {
       if (L) labels.contours.push(...contourLabels(L.majors, cam, taken));
     }
   }
-  if (!scene.layers || scene.layers.on('FP-POINT-TEXT')) labels.points = pointLabels(pts, cam, taken);
+  if (gap >= LABEL_GAP_PX && (!scene.layers || scene.layers.on('FP-POINT-TEXT'))) labels.points = pointLabels(pts, cam, taken);
   paintContourLabels(ctx, labels.contours);
   paintPointLabels(ctx, labels.points);
   drawn = labels;

@@ -100,6 +100,19 @@ function layerFor(doc, raw) {
 
 // ---------------------------------------------------------------- resolve
 
+/** The ids of a drawing and the highest number of each kind, looked through once for a change and kept up by its ops. */
+function idsOf(doc, state) {
+  if (!state.known) {
+    state.known = new Set();
+    state.top = new Map();
+    for (const o of objectsOf(doc)) seen(state, o.id);
+    for (const id of state.ids) top(state, id);
+  }
+  return state;
+}
+function top(state, id) { const k = kindOfId(id); if (k) state.top.set(k.prefix, Math.max(state.top.get(k.prefix) || 0, idNumber(id, k))); }
+function seen(state, id) { state.known.add(id); top(state, id); }
+
 function resolveAdd(doc, raw, state) {
   const objects = objectsOf(doc);
   if (objects.length >= OBJECT_LIMITS.objects) return refuse(`A project holds at most ${whole(OBJECT_LIMITS.objects)} objects. Remove some first.`);
@@ -115,10 +128,10 @@ function resolveAdd(doc, raw, state) {
   let id;
   if (idIn != null) {
     if (idNumber(idIn, kind) === null) return refuse(`An id for ${aOrAn(kind.kind).toLowerCase()} ${kind.kind} is ${kind.prefix} and a number, such as ${kind.prefix}1.`);
-    if (objects.some((o) => o.id === idIn)) return refuse(`There is already an object ${idIn}. Give the new one another id, or leave the id out.`);
+    if (idsOf(doc, state).known.has(idIn)) return refuse(`There is already an object ${idIn}. Give the new one another id, or leave the id out.`);
     if (state.ids.has(idIn)) return refuse(`${idIn} is used earlier in this change. Give the new object another id, or leave the id out.`);
     id = idIn;
-  } else id = nextId(objects, kind, state.ids);
+  } else id = `${kind.prefix}${(idsOf(doc, state).top.get(kind.prefix) || 0) + 1}`;
   const nameIn = raw.name ?? spec.name;
   let name = `${kind.title} ${idNumber(id, kind)}`;
   if (nameIn != null) {
@@ -139,6 +152,7 @@ function resolveAdd(doc, raw, state) {
     index = raw.index;
   }
   state.ids.add(id);
+  seen(idsOf(doc, state), id);
   return { ok: true, ops: [{ op: 'add_object', object: objectWith({ id, kind: kind.kind, name, layer: layer.value }, v.value), index }] };
 }
 
@@ -146,6 +160,7 @@ function resolveRemove(doc, raw, state) {
   const r = needObject(doc, raw.object);
   if (r.error) return refuse(r.error);
   state.ids.add(r.obj.id);
+  if (state.known) state.known.delete(r.obj.id);
   return { ok: true, ops: [{ op: 'remove_object', object: r.obj.id, index: r.index, was: clone(r.obj) }] };
 }
 
@@ -364,6 +379,42 @@ function oneGround(doc, ops) {
 
 // ---------------------------------------------------------------- apply, invert, touch
 
+// An object is never changed in place where another drawing may still hold it: a drawing being changed shares every object with
+// the one before it until an op changes that object, and then it gets its own copy. So the drawing before a change stays as it
+// was, a change costs what it touches however large the drawing is, and an object that did not change is still the very same
+// one (the shape cache and sameDrawing know it by that).
+const OWN = new WeakMap();   // a drawing being changed: the objects made for it
+/** A copy of a drawing to change. */
+export function copyDrawing(doc) {
+  const out = { ...doc };
+  if (doc.options) out.options = clone(doc.options);
+  if (doc.rules) out.rules = { ...doc.rules };
+  for (const k of ['layers', 'objects']) if (Array.isArray(doc[k])) out[k] = doc[k].slice();
+  OWN.set(out, new WeakSet());
+  return out;
+}
+/** The object at i, the drawing's own to change. */
+function ownOne(doc, i) {
+  if (!OWN.has(doc)) OWN.set(doc, new WeakSet());
+  const mine = OWN.get(doc), o = doc.objects[i];
+  if (mine.has(o)) return o;
+  const c = clone(o);
+  mine.add(c);
+  doc.objects[i] = c;
+  return c;
+}
+
+const LENGTH = new WeakMap();
+/** How many characters a drawing takes kept as text; each object is counted once in its life. */
+export function drawingChars(drawing) {
+  const list = objectsOf(drawing);
+  let n = JSON.stringify({ ...drawing, objects: [] }).length + Math.max(0, list.length - 1);
+  for (const o of list) { if (!LENGTH.has(o)) LENGTH.set(o, JSON.stringify(o).length); n += LENGTH.get(o); }
+  return n;
+}
+/** Whether two lists hold the same objects. */
+export const sameObjects = (a, b) => a === b || (a.length === b.length && a.every((o, i) => o === b[i] || same(o, b[i])));
+
 /** Applies one resolved object op to doc in place: null, or {conflict: true} when the drawing no longer holds op.was. */
 export function applyObjectOp(doc, op) {
   const objects = objectsOf(doc);
@@ -385,7 +436,7 @@ export function applyObjectOp(doc, op) {
     case 'set_object': {
       const i = at(op.object);
       if (i < 0 || !pathInfo(objects[i], op.path).ok || !same(getPath(objects[i], op.path), op.was) || op.value === undefined) return CONFLICT;
-      setPath(objects[i], op.path, clone(op.value));
+      setPath(ownOne(doc, i), op.path, clone(op.value));
       return null;
     }
     case 'put_object': {
@@ -422,7 +473,7 @@ export function applyObjectOp(doc, op) {
       const other = layerIndex(doc, op.name);
       if (i < 0 || mineOf(doc)[i].name !== op.layer || (other >= 0 && other !== i)) return CONFLICT;
       doc.layers[i] = { ...doc.layers[i], name: op.name };
-      for (const o of objects) if (o.layer === op.layer) setLayer(o, op.name);
+      objects.forEach((o, k) => { if (o.layer === op.layer) setLayer(ownOne(doc, k), op.name); });
       return null;
     }
     default: return CONFLICT;
@@ -460,9 +511,10 @@ export function objectTouchKeys(op) {
 export function shiftObjects(doc, shift) {
   if (!shift || (!shift.dx && !shift.dy)) return;
   const move = (p) => { if (isObj(p)) { p.x = r3(p.x + shift.dx); p.y = r3(p.y + shift.dy); } };
-  for (const obj of objectsOf(doc)) {
-    const kind = kindOf(obj);
+  for (let i = 0; i < objectsOf(doc).length; i++) {
+    const kind = kindOf(doc.objects[i]);
     if (!kind) continue;
+    const obj = ownOne(doc, i);
     for (const f of kind.fields) {
       if (f.type === 'point') move(obj[f.path]);
       else if (f.type === 'points' && Array.isArray(obj[f.path])) obj[f.path].forEach(move);

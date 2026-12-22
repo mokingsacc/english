@@ -28,6 +28,8 @@ import { createLayers } from '../draw/layers.js';
 import { drawnLabels } from '../draw/paint-objects.js';
 import { OFF_AT_FIRST } from '../draw/layer-view.js';
 import { createUnderlay } from '../draw/underlay.js';
+import { createBases } from './bases.js';
+import { createKeep } from './keep.js';
 import { defaultDisplay, DISPLAY } from '../draw/colors.js';
 import { COMMANDS, ribbonEntries } from '../commands/index.js';
 import { createRunner } from '../commands/runner.js';
@@ -52,9 +54,11 @@ import { createCmdline } from '../ui/cmdline.js';
 import { createStatusbar } from '../ui/statusbar.js';
 import { createDialogs } from '../ui/dialogs.js';
 import { createLayerManager } from '../ui/layer-manager.js';
+import { createXrefManager } from '../ui/xref-manager.js';
 import { createTooltips } from '../ui/tooltip.js';
 import { installKeys } from '../ui/keys.js';
 import { installClipboard } from '../ui/clipboard.js';
+import { installFileDrop } from '../ui/file-drop.js';
 import { closeMenu } from '../ui/menu.js';
 
 const $ = (id) => document.getElementById(id);
@@ -178,6 +182,8 @@ export function boot() {
     roadChecks: () => roadChecks(app.objects(), app.project().rules),
     /** The plan view over the place a 3D camera that looks straight down shows, at its scale. */
     planFrom(cam3) { pushView(); camera.restore({ cx: cam3.target.x, cy: cam3.target.y, k: 1 / cam3.worldPerPixel() }); app.saveView(); },
+    /** How near the cursor must be to a line to take it, in feet. */
+    pickReach: () => (viewport ? viewport.reach() : 1),
     focusDrawing() { (in3d() ? $('canvas3') : canvas).focus({ preventScroll: true }); },
 
     // ---- plan or 3D (ui/view3.js): one drawing area, the choice remembered on this browser
@@ -294,6 +300,9 @@ export function boot() {
     busy: () => underlay.busy(),
   };
 
+  // The drawings attached under the design, kept in this browser (app/bases.js).
+  app.bases = createBases({ keep: createKeep(), request: app.request });
+
   // ---- the panels
   const ui = app.ui;
   ui.titlebar = createTitlebar(app, $('titlebar'));
@@ -311,6 +320,7 @@ export function boot() {
   ui.statusbar = createStatusbar(app, $('statusbar'));
   ui.dialogs = createDialogs(app);
   ui.layers = createLayerManager(app);
+  ui.xrefs = createXrefManager(app);
   app.dyn = createDynInput(app, $('viewport'));
   ui.findMe = createFindMe(app, $('viewport'));
   viewport = app.viewport = createViewport(app, canvas);
@@ -343,6 +353,7 @@ export function boot() {
         const id = project.id || 'sample';
         store.set({ layersOff: prefs.get(`layers.off.${id}`, OFF_AT_FIRST), layer: prefs.get(`layer.now.${id}`, null) }, 'layers');
         app.picks.previous = [];
+        app.bases.open(id);
         frames.forget(); verdicts.forget(); views.length = 0; app.view3.forget(); restoreView(project); writeHash(); evaluator.warm(project.options[0].round, project.rules);
       }
       objectsArrived(project, why);
@@ -393,6 +404,7 @@ export function boot() {
   store.on((s, why) => { frames.request(why); if (why === 'option') writeHash(); });
   installKeys(app);
   installClipboard(app);
+  installFileDrop(app, $('viewport'));
   window.addEventListener('resize', () => layers.resize());
   window.addEventListener('beforeunload', (e) => { if (sync.waiting()) { e.preventDefault(); e.returnValue = ''; } });
 

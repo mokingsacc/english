@@ -120,7 +120,7 @@ test('more than 60 point changes are made as one step from the points as they ar
   const late = await t.tool('change_objects', { seq: read.data.project.seq, changes, reason: 'x' });
   assert.equal(late.isError, true);
   assert.match(late.summary, /changed meanwhile/);
-  // At most 1,000 changes, and at most 60 objects in one step.
+  // At most 1,000 changes in one call.
   const many = await t.tool('change_objects', { changes: Array.from({ length: 1001 }, () => ({ object: 'S1', path: 'interval', value: 2 })), reason: 'x' });
   assert.equal(many.isError, true);
   assert.match(many.summary, /changes holds at most 1000 items \(got 1001\)\./);

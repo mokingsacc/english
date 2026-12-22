@@ -6,13 +6,17 @@
 // size, or the photo itself changes (scene.underlay.key(): on or off, the zone, a tile arrived); the model (the photo's
 // bitmap, grid, objects, roundabout, paths, labels) is kept in a second bitmap and only painted again when the scene's
 // modelVersion, the camera or the photo changes, so a grip drag paints the drawing over the kept photo without drawing
-// the tiles again; the cursor, grips and windows go on top each frame. A new pass: paint it in paintModel (changes with
-// the drawing) or paintOverlay (changes with the mouse).
+// the tiles again. The drawings attached under the design (scene.bases, app/bases.js) have a bitmap of their own too, laid
+// over the photo: a large one takes too long to paint at every step of a pan, so while the view moves its last picture
+// moves with it, and it is painted properly every so often and when the view rests. The cursor, grips and windows go on top
+// each frame. A new pass: paint it in paintModel (changes with the drawing) or paintOverlay (changes with the mouse).
 
 import { MODEL_BG } from './colors.js';
 import { paintModel, paintLegend } from './paint-model.js';
 import { paintOverlay, paintGrid } from './paint-overlay.js';
 import { paintObjectsUnder, paintObjectsOver } from './paint-objects.js';
+
+const SLOW_MS = 12, REST_MS = 120;   // an attached drawing slower to paint than this waits for the view to rest this long
 
 export function createLayers(canvas, { onFrame = null, maxDpr = 3 } = {}) {
   const ctx = canvas.getContext('2d', { alpha: false });
@@ -20,9 +24,12 @@ export function createLayers(canvas, { onFrame = null, maxDpr = 3 } = {}) {
   const mctx = model.getContext('2d', { alpha: false });
   const photo = document.createElement('canvas');
   const pctx = photo.getContext('2d', { alpha: false });
+  const base = document.createElement('canvas');
+  const bctx = base.getContext('2d');
   let w = 1, h = 1, dpr = 1, needSize = true, raf = 0, alive = true;
   let last = { scene: null, camera: null }, modelKey = '', photoKey = '';
-  const stats = { frames: 0, modelPaints: 0, photoPaints: 0, lastDrawMs: 0, lastModelMs: 0, draws: [] };
+  const B = { key: '', view: '', cx: 0, cy: 0, k: 1, ms: 0, at: 0, seq: 0, timer: 0 };   // the attached drawings' picture: what it shows, from where, and what it cost
+  const stats = { frames: 0, modelPaints: 0, photoPaints: 0, basePaints: 0, lastBaseMs: 0, lastDrawMs: 0, lastModelMs: 0, draws: [] };
 
   const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { needSize = true; api.request(); }) : null;
   if (ro) ro.observe(canvas);
@@ -34,9 +41,9 @@ export function createLayers(canvas, { onFrame = null, maxDpr = 3 } = {}) {
     const nd = Math.min(maxDpr, Math.max(1, globalThis.devicePixelRatio || 1));
     if (nw !== w || nh !== h || nd !== dpr || canvas.width !== Math.round(nw * nd)) {
       w = nw; h = nh; dpr = nd;
-      canvas.width = model.width = photo.width = Math.round(w * dpr);
-      canvas.height = model.height = photo.height = Math.round(h * dpr);
-      modelKey = ''; photoKey = '';
+      canvas.width = model.width = photo.width = base.width = Math.round(w * dpr);
+      canvas.height = model.height = photo.height = base.height = Math.round(h * dpr);
+      modelKey = ''; photoKey = ''; B.key = '';
     }
     if (camera) camera.resize(w, h);
   }
@@ -47,6 +54,24 @@ export function createLayers(canvas, { onFrame = null, maxDpr = 3 } = {}) {
     stats.frames++;
     if (onFrame) onFrame(now);
     else if (last.scene) api.draw(last.scene, last.camera);
+  }
+
+  /** Paints the attached drawings, or leaves their last picture to be moved with the view while painting them again would hold it up. */
+  function attached(face, camera, view) {
+    const key = String(face.key()), now = performance.now();
+    if (key === B.key && view === B.view) return;
+    if (key === B.key && B.ms > SLOW_MS && now - B.at < Math.max(REST_MS, 4 * B.ms)) {
+      clearTimeout(B.timer);
+      B.timer = setTimeout(api.request, REST_MS);
+      return;
+    }
+    bctx.setTransform(1, 0, 0, 1, 0, 0);
+    bctx.clearRect(0, 0, base.width, base.height);
+    bctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    face.paint(bctx, camera);
+    B.ms = stats.lastBaseMs = performance.now() - now;
+    Object.assign(B, { key, view, cx: camera.cx, cy: camera.cy, k: camera.k, at: performance.now(), seq: B.seq + 1 });
+    stats.basePaints++;
   }
 
   const api = {
@@ -76,7 +101,9 @@ export function createLayers(canvas, { onFrame = null, maxDpr = 3 } = {}) {
           stats.photoPaints++;
         }
       } else if (photoKey) { photoKey = ''; modelKey = ''; }
-      const key = `${scene.modelVersion}|${view}|${withPhoto}`;
+      const withBase = !!(scene.bases && scene.bases.on());
+      if (withBase) attached(scene.bases, camera, view); else B.key = '';
+      const key = `${scene.modelVersion}|${view}|${withPhoto}|${withBase ? B.seq : ''}`;
       if (key !== modelKey) {
         const m0 = performance.now();
         if (withPhoto) {
@@ -87,6 +114,11 @@ export function createLayers(canvas, { onFrame = null, maxDpr = 3 } = {}) {
           mctx.setTransform(dpr, 0, 0, dpr, 0, 0);
           mctx.fillStyle = MODEL_BG;
           mctx.fillRect(0, 0, w, h);
+        }
+        if (withBase) {
+          // Where the picture was painted from another view: at its own scale, moved to where it now belongs.
+          const s = camera.k / B.k;
+          mctx.drawImage(base, 0, 0, base.width, base.height, camera.sx(B.cx) - (w / 2) * s, camera.sy(B.cy) - (h / 2) * s, w * s, h * s);
         }
         paintGrid(mctx, camera, scene);
         paintObjectsUnder(mctx, camera, scene);   // surfaces under the roundabout
@@ -117,6 +149,7 @@ export function createLayers(canvas, { onFrame = null, maxDpr = 3 } = {}) {
     },
     destroy() {
       alive = false;
+      clearTimeout(B.timer);
       if (raf) cancelAnimationFrame(raf);
       if (ro) ro.disconnect();
     },

@@ -12,9 +12,9 @@
 //   add_leg       {option, bearing?, id?, name?, leg?: {fields}, index?}
 //   remove_leg    {option, leg}                 leg id or index
 //   set_rule      {rule, value}                 value null puts the standard value back
-//   set_site      {lat, lon, epsg?, option?}    places the drawing at a place in California: the site and its zone, and
+//   set_site      {lat, lon, epsg?, option?, stay?}   places the drawing at a place in California: the site and its zone, and
 //                                              every option's center moved by one shift so the option named (the first
-//                                              when none is) lands there, every object with it; resolved as
+//                                              when none is) lands there, every object with it unless stay is true; resolved as
 //                                              {site, epsg, centers, shift?, was} (shift {dx, dy} only when there are objects)
 //   add_object    {object: {kind, ...fields}, id?, name?, index?}   remove_object {object}
 //   set_object    {object, path, value}         put_object {object, value}   move_object {object, dx?, dy?, dz?}
@@ -28,11 +28,11 @@ import { fmt, isObj } from '../http.js';
 // once on the page is the one kept.
 import { placeSite, siteWords, OpRefused } from '../../../public/js/app/ops.js';
 import {
-  OBJECT_OPS, resolveObjectOp, applyObjectOp, invertObjectOp, objectTouchKeys, objectOpWords, objectSummary, shiftObjects,
+  OBJECT_OPS, copyDrawing, resolveObjectOp, applyObjectOp, invertObjectOp, objectTouchKeys, objectOpWords, objectSummary, shiftObjects,
 } from '../../../public/js/app/object-ops.js';
 
 export const OPS = ['set', 'add_option', 'remove_option', 'rename_option', 'add_leg', 'remove_leg', 'set_rule', 'set_site', ...OBJECT_OPS];
-export const LIMITS = { options: 12, opsPerChange: 60, nameMax: 60, legNameMax: 40 };
+export const LIMITS = { options: 12, opsPerChange: 400, nameMax: 60, legNameMax: 40 };
 export const CHANGED_AGAIN = 'That was changed again since; undo the later change first.';
 
 /** A refused op: message is a plain sentence she reads. conflict: the drawing moved on (409), not bad input (400). */
@@ -304,7 +304,7 @@ function resolveSetSite(doc, raw) {
   }
   const was = placeOf(doc);
   if (same(was, { site: p.site, epsg: p.epsg, centers: p.centers })) return [];
-  const moves = Array.isArray(doc.objects) && doc.objects.length && (p.shift.dx || p.shift.dy);
+  const moves = !raw.stay && Array.isArray(doc.objects) && doc.objects.length && (p.shift.dx || p.shift.dy);
   return [{ op: 'set_site', site: p.site, epsg: p.epsg, centers: p.centers, ...(moves ? { shift: p.shift } : {}), was }];
 }
 
@@ -421,7 +421,7 @@ export const invertOps = ops => ops.slice().reverse().map(invertOp);
 export function resolveAndApply(doc, rawOps) {
   if (!Array.isArray(rawOps) || !rawOps.length) throw new OpError('Send at least one change in ops.');
   if (rawOps.length > LIMITS.opsPerChange) throw new OpError(`Send at most ${LIMITS.opsPerChange} changes at once.`);
-  const work = clone(doc);
+  const work = copyDrawing(doc);
   const ops = [];
   const state = { ids: new Set() };
   for (const raw of rawOps) {
@@ -432,7 +432,7 @@ export function resolveAndApply(doc, rawOps) {
 
 /** Resolved ops applied on a copy of doc (undo and redo). Throws OpError (conflict). */
 export function applyResolved(doc, ops) {
-  const work = clone(doc);
+  const work = copyDrawing(doc);
   for (const op of ops) applyOp(work, op);
   return work;
 }

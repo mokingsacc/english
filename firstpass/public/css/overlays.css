@@ -119,6 +119,54 @@ dialog.text textarea { display: block; width: 100%; margin: 0 0 8px; padding: 6p
 .ly-swatch { flex: none; display: inline-block; width: 14px; height: 12px; border: 1px solid #1c2229; }
 .ly-swatch.big { width: 34px; height: 24px; }
 
+/* ---- Import (ui/import-view.js): what is in the file on the left, its picture and where the roundabout goes on the right */
+dialog.dlg.import.wide { width: min(880px, calc(100vw - 32px)); }
+.imp-main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+.imp-file span { margin-left: 4px; }
+.imp-tree { max-height: 292px; overflow: auto; margin: 0 0 10px; padding: 4px 8px; border: 1px solid var(--c-line); background: var(--c-row); }
+.imp-tree small { margin-left: auto; white-space: nowrap; }
+.imp-tree .dlg-check { min-height: 22px; }
+.imp-tree .dlg-check span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.imp-head span { font-weight: 600; }
+.imp-kids { padding-left: 22px; }
+.imp-color { flex: none; width: 12px; height: 10px; border: 1px solid #1c2229; }
+.imp-how { align-items: flex-start; padding: 3px 0; }
+.imp-how b { display: block; font-weight: 600; }
+.imp-how small { display: block; line-height: 1.35; }
+.imp-bar { margin: 8px 0 6px; }
+.imp-bar input { flex: 1; min-width: 0; height: 26px; }
+.imp-table { max-height: 176px; overflow: auto; margin: 0 0 8px; border: 1px solid var(--c-line); }
+.imp-table table { width: 100%; border-collapse: collapse; font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.imp-table th { position: sticky; top: 0; background: var(--c-cat); color: var(--c-ink-dim); font-weight: 600; text-align: left; }
+.imp-table th, .imp-table td { padding: 2px 7px; border-bottom: 1px solid #2d343e; white-space: nowrap; }
+.imp-table td:nth-child(n + 2):nth-child(-n + 4), .imp-table th:nth-child(n + 2):nth-child(-n + 4) { text-align: right; }
+.imp-place { margin: 8px 0 4px; }
+.imp-where { padding-left: 22px; }
+.imp-notes { margin: 8px 0 0; padding: 7px 8px 7px 24px; background: var(--c-row); border-left: 3px solid var(--c-warn); }
+.imp-notes li { margin: 0 0 4px; }
+.imp-bad { padding: 8px 10px; background: var(--c-row); border-left: 3px solid var(--c-fail); }
+dialog.import p.bad { color: #ff8b7f; }
+.fm-canvas { display: block; width: 100%; height: 232px; border: 1px solid var(--c-line); cursor: grab; touch-action: none; outline: none; }
+.fm-canvas.can { cursor: crosshair; }
+.fm-note { margin: 4px 0 0 !important; font-size: 11.5px; }
+@media (max-width: 760px) { .imp-main { grid-template-columns: 1fr; } }
+.drop-shade { position: absolute; inset: 6px; z-index: 800; display: grid; place-items: center; border: 2px dashed var(--c-accent); background: rgba(20, 40, 62, 0.55); pointer-events: none; font-size: 15px; }
+
+/* ---- External References (ui/xref-manager.js) */
+.xref-pal { width: min(560px, calc(100vw - 16px)); height: min(440px, calc(100vh - 60px)); min-width: 340px; min-height: 220px; display: flex; flex-direction: column; resize: both; overflow: hidden; }
+.xr-list { flex: 0 0 auto; max-height: 132px; min-height: 46px; overflow: auto; outline: none; }
+.xr-row { display: grid; grid-template-columns: minmax(120px, 1.6fr) 74px minmax(90px, 1fr) 84px; align-items: center; gap: 0 8px; min-height: 23px; padding: 0 8px; border-bottom: 1px solid #2d343e; background: var(--c-row); white-space: nowrap; user-select: none; }
+.xr-row > * { overflow: hidden; text-overflow: ellipsis; }
+.xr-row .ly-name { display: flex; align-items: center; gap: 6px; }
+.xr-row:hover { background: #424b59; }
+.xr-row.on { background: var(--c-select); }
+.xr-none { padding: 10px; }
+.xr-bar { border-top: 1px solid #262c35; }
+.xr-layers { flex: 1; min-height: 0; overflow: auto; }
+.xr-layer { display: grid; grid-template-columns: 26px 18px minmax(0, 1fr) auto; align-items: center; gap: 0 6px; height: 22px; padding: 0 8px; border-bottom: 1px solid #2d343e; background: var(--c-row); white-space: nowrap; }
+.xr-layer > * { overflow: hidden; text-overflow: ellipsis; }
+.xr-layer.off { color: var(--c-ink-dim); }
+
 /* ---- Plot (ui/plot.js): the options on the left, the sheets as they will print on the right */
 dialog.plot { width: min(1180px, calc(100vw - 32px)); height: calc(100vh - 48px); }
 dialog.plot[open] { display: flex; flex-direction: column; }

@@ -67,6 +67,8 @@ export function itemOf(o, rules = {}) {
   return { cells: [o.name, type, layer], values: [o.name, type, layer] };
 }
 
+const MOST_ROWS = 40;   // of one kind in the tree itself; the list under it holds them all
+
 export function createProspector(app, body) {
   const tree = h('div', { class: 'tree', role: 'tree', 'aria-label': 'Prospector' });
   const items = createItemView({ onPick: (r) => { if (r.row) choose(r.row, false); }, onOpen: (r) => { if (r.row) zoomTo(r.row); }, onMenu: (r, x, y) => { if (r.row) { choose(r.row, false); menu(r.row, x, y); } } });
@@ -87,7 +89,8 @@ export function createProspector(app, body) {
       add({ key: `kind:${f.kind}`, depth: 1, icon: f.kind, label: f.label, count: mine.length, branch: !f.listed && mine.length > 0, list: f.kind, folder: f });
       if (f.listed || !open.has(`kind:${f.kind}`)) continue;
       const verdict = f.kind === 'alignment' ? new Map(roadChecks(mine, p.rules).map((c) => [c.object, c.status])) : null;
-      for (const o of mine) add({ ...objectRow(o, 2), status: verdict ? verdict.get(o.id) : null });
+      for (const o of mine.slice(0, MOST_ROWS)) add({ ...objectRow(o, 2), status: verdict ? verdict.get(o.id) : null });
+      moreRow(add, mine.length, f.kind, 2);
     }
     add({ key: 'options', depth: 1, icon: 'roundabout', label: 'Roundabouts', count: p.options.length, branch: true, list: 'options' });
     for (const o of open.has('options') ? p.options : []) optionRows(o, current, add);
@@ -98,11 +101,13 @@ export function createProspector(app, body) {
       const mine = other.filter((o) => o.kind === k.kind);
       if (!mine.length) continue;
       add({ key: `kind:${k.kind}`, depth: 2, icon: k.kind, label: k.plural.replace(/^./, (c) => c.toUpperCase()), count: mine.length, branch: true, list: k.kind });
-      if (open.has(`kind:${k.kind}`)) for (const o of mine) add(objectRow(o, 3));
+      if (open.has(`kind:${k.kind}`)) { for (const o of mine.slice(0, MOST_ROWS)) add(objectRow(o, 3)); moreRow(add, mine.length, k.kind, 3); }
     }
     return out;
   }
 
+  /** What stands for the rest of a long branch: a click on it opens the list under the tree. */
+  const moreRow = (add, n, kind, depth) => { if (n > MOST_ROWS) add({ key: `more:${kind}`, depth, icon: null, label: `${whole(n - MOST_ROWS)} more, in the list below`, more: `kind:${kind}` }); };
   const objectRow = (o, depth) => ({ key: `object:${o.id}`, depth, icon: o.kind, label: o.name, obj: objKey(o.id), object: o.id });
   const legRow = (option, l, status = null) => ({ key: `leg:${option}:${l.id}`, depth: 4, icon: 'leg', label: l.name, status, option, obj: `leg:${l.id}` });
   const optionRow = (o, status = null) => ({ key: `opt:${o.id}`, depth: 2, icon: 'roundabout', label: o.name, status, branch: true, option: o.id, obj: 'round' });
@@ -197,6 +202,7 @@ export function createProspector(app, body) {
 
   /** Picks a row: the branch whose list is shown (from the tree only), its option on screen, its object selected, its check marked. */
   function choose(r, fromTree = true) {
+    if (r.more) { picked = r.more; app.request('tree'); return; }
     if (fromTree) pick(r);
     if (r.option && r.option !== app.option().id && (r.obj || r.check || r.movement)) app.setOption(r.option);
     if (r.obj) app.select([r.obj]);
@@ -205,7 +211,8 @@ export function createProspector(app, body) {
 
   function zoomTo(r) {
     if (r.option && r.option !== app.option().id) app.setOption(r.option);
-    if (r.obj) app.zoomToKeys([r.obj]);
+    if (r.more) choose(r);
+    else if (r.obj) app.zoomToKeys([r.obj]);
     else if (r.check) app.focusCheck(r.check, true);
     else if (r.movement) app.zoomToWhere({ movements: [r.movement] });
     else app.zoomExtents();
@@ -229,6 +236,8 @@ export function createProspector(app, body) {
       list.push({ label: 'Show in Checks', run: () => { choose(r); app.ui.panorama.show('checks'); } }, { label: 'Zoom to', run: () => zoomTo(r) });
     } else if (r.movement) {
       list.push({ label: 'Zoom to', run: () => zoomTo(r) });
+    } else if (r.more) {
+      list.push({ label: 'Show the List', run: () => choose(r) });
     } else {
       if (r.folder) list.push(run(r.folder.make[1], r.folder.make[0], nothing), sep);
       if (r.key === 'options') list.push(run('Create Roundabout...', 'OPTION', nothing), sep);

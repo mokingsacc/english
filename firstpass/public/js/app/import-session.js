@@ -2,7 +2,8 @@
 // chosen parts turned into the drawing's objects. It holds the whole file, so the page never has to; it runs in the page's
 // import worker (import-worker.js), and in the tests as it is. Pure.
 //   const s = createImport();
-//   s.read({ name, bytes, near, format?, delimiter? }) -> { ok: true, type, name, box, notes, ... } | { ok: false, error }
+//   s.read({ name, bytes, near, format?, delimiter? }) -> { ok: true, type, name, box, look, notes, ... } | { ok: false, error }
+//     look: a light picture of it for the window (import-look.js), its parts named surface:0, alignment:1, points, lines, or a layer's index
 //     landxml: surfaces [{ name, points, triangles, box }], alignments [{ name, length, curves, spirals, profile }], points, lines, left, zone
 //     points:  format, formats, rows (the first of them), count, levels, skipped, header
 //     dxf:     layers [{ name, color, on, n }], counts, unread, civil, xrefs, unit, paths, texts
@@ -15,39 +16,22 @@ import { readPoints } from '../engine/import/points-file.js';
 import { readLandXmlFile, vertsOf, alignmentOf } from '../engine/import/landxml-file.js';
 import { readDxfFile, unitScale } from '../engine/import/dxf-file.js';
 import { fitSurface } from '../engine/import/thin.js';
-import { shifted, vertsAt, pathCount, textBox, CLOSED, NODE, FAINT } from '../engine/import/sheet.js';
+import { shifted, pathCount, inkOf, FAINT } from '../engine/import/sheet.js';
+import { pathObjects, textObject, pieces, level, LINE_MAX } from '../engine/import/as-objects.js';
+import { lookOf, sheetLook, everyFew } from './import-look.js';
 import { kindOf } from '../engine/objects.js';
-import { bulgeArc } from '../engine/curves.js';
-import { arcFields } from '../engine/kinds/arc.js';
-import { r3, LEVEL } from '../engine/kinds/fields.js';
+import { flatten } from '../engine/curves.js';
+import { r3 } from '../engine/kinds/fields.js';
 import { layersOf, sameName, LAYER_LIMITS } from '../engine/layers.js';
 import { whole, listing } from '../engine/format.js';
-import { DEG } from '../engine/geom.js';
 
 const field = (kind, path) => kindOf(kind).fields.find((f) => f.path === path);
-const LINE_MAX = field('line', 'points').max, SURFACE_MAX = field('surface', 'points').max;
+const SURFACE_MAX = field('surface', 'points').max;
 const KEEP = Math.round(SURFACE_MAX * 0.8);   // a surface from a file leaves room for her own points
-const TEXT_MAX = field('text', 'text').max, HEIGHTS = field('text', 'height');
-const fin = Number.isFinite;
-const level = (z) => (fin(z) && z >= LEVEL.min && z <= LEVEL.max ? r3(z) : null);
-/** A drawing file cannot say "no elevation": it writes 0, so what lies at 0 all along has none. */
-const lifted = (v) => (v.some((p) => p.z) ? v : v.map((p) => ({ ...p, z: null })));
 const plural = (n, one, many = `${one}s`) => `${whole(n)} ${n === 1 ? one : many}`;
 const nameFrom = (s, fallback) => String(s ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) || fallback;
 const boxOf = (each) => { const b = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }; each((x, y) => { if (x < b.x0) b.x0 = x; if (x > b.x1) b.x1 = x; if (y < b.y0) b.y0 = y; if (y > b.y1) b.y1 = y; }); return b.x1 >= b.x0 ? b : null; };
 const joined = (boxes) => boxOf((see) => boxes.filter(Boolean).forEach((b) => { see(b.x0, b.y0); see(b.x1, b.y1); }));
-
-/** A polyline's points as the drawing keeps them, in pieces of at most 2,000: every point rounded, none twice in a row. */
-function pieces(verts, closed) {
-  const v = [];
-  for (const p of verts) { const q = { x: r3(p.x), y: r3(p.y), z: level(p.z), ...(p.bulge ? { bulge: p.bulge } : {}) }, l = v[v.length - 1]; if (l && l.x === q.x && l.y === q.y) { v[v.length - 1] = { ...q, z: q.z ?? l.z }; continue; } v.push(q); }
-  if (closed && v.length > 2 && v[0].x === v[v.length - 1].x && v[0].y === v[v.length - 1].y) v.pop();
-  if (v.length < 2) return [];
-  if (v.length <= LINE_MAX) return [{ points: v, closed: closed && v.length > 2 }];
-  const all = closed ? [...v, { ...v[0], bulge: undefined }] : v, out = [];
-  for (let i = 0; i < all.length - 1; i += LINE_MAX - 1) out.push({ points: all.slice(i, i + LINE_MAX), closed: false });
-  return out;
-}
 
 /** Points with the number their file gives them where that is a whole number no other has. */
 function pointObjects(rows) {
@@ -61,7 +45,7 @@ function pointObjects(rows) {
 
 /** What was kept of a surface, and how far the kept one is from the file's, in one sentence. */
 function surfaceWords(name, r) {
-  const close = r.worst > 0 ? `${r.worst.toFixed(2)} ft at most, ${r.mean.toFixed(2)} ft on average` : '';
+  const close = r.worst >= 0.005 ? `${r.worst.toFixed(2)} ft at most, ${r.mean.toFixed(2)} ft on average` : '';
   return `${name}: ${r.kept >= r.from ? `all ${whole(r.from)} points` : `${whole(r.kept)} of its ${whole(r.from)} points there`}${r.kept > r.from ? `, and ${plural(r.kept - r.from, 'more')} along its breaklines` : ''}.${close ? ` It differs from the file's surface by ${close}.` : ''}${r.parts ? ` ${plural(r.parts, 'smaller separate piece')} ${r.parts === 1 ? 'was' : 'were'} left out.` : ''}${r.holes ? ` ${plural(r.holes, 'hole')} in it ${r.holes === 1 ? 'is' : 'are'} filled in.` : ''}`;
 }
 
@@ -78,7 +62,7 @@ export function createImport() {
       const r = readPoints(got.text, { near, format, delimiter });
       file = { got, name, data: r };
       if (!r.ok) return { ok: false, error: r.error, type: 'points', formats: r.formats };
-      return { ...base, format: r.format, delimiter: r.delimiter, formats: r.formats, count: r.rows.length, levels: r.rows.filter((p) => p.z !== null).length, rows: r.rows.slice(0, 40), skipped: r.skipped.length, skippedFirst: r.skipped[0] || null, header: r.header, box: boxOf((see) => r.rows.forEach((p) => see(p.x, p.y))), notes: [] };
+      return { ...base, format: r.format, delimiter: r.delimiter, formats: r.formats, count: r.rows.length, levels: r.rows.filter((p) => p.z !== null).length, rows: r.rows.slice(0, 40), skipped: r.skipped.length, skippedFirst: r.skipped[0] || null, header: r.header, box: boxOf((see) => r.rows.forEach((p) => see(p.x, p.y))), look: lookOf([{ part: 'points', dots: Float64Array.from(r.rows.flatMap((p) => [p.x, p.y])) }]), notes: [] };
     }
     if (got.type === 'landxml') {
       const r = readLandXmlFile(got.text), notes = [];
@@ -92,7 +76,14 @@ export function createImport() {
       else if (r.units.name === 'foot') notes.push('The file gives its unit as the international foot. The numbers are taken as they are, as Civil 3D takes them.');
       const box = joined([...surfaces.map((s) => s.box), ...alignments.map((a) => a.box), boxOf((see) => { r.points.forEach((p) => see(p.x, p.y)); lines.forEach((l) => l.forEach((p) => see(p.x, p.y))); })]);
       if (!box) return { ok: false, error: `The file is LandXML, but it has no surfaces, alignments, points or lines in it.${Object.keys(r.left).length ? ` It has ${listing(Object.entries(r.left).map(([k, n]) => `${n} ${k}`))}, which First Pass does not read.` : ''}` };
-      return { ...base, program: r.application, project: r.project, zone: r.epsg, surfaces, alignments, points: r.points.length, lines: lines.length, left: r.left, box, notes };
+      const roads = r.alignments.map((a, i) => ({ name: alignments[i].name, part: `alignment:${i}`, pts: flatten(vertsOf(a.elements), false).pts }));
+      const look = lookOf([
+        ...r.surfaces.map((s, i) => ({ part: `surface:${i}`, dots: everyFew(s.pts, 3000, 3) })),
+        ...roads.map((q) => ({ part: q.part, lines: [{ pts: q.pts }] })),
+        { part: 'points', dots: Float64Array.from(r.points.flatMap((p) => [p.x, p.y])) },
+        { part: 'lines', lines: lines.map((v) => ({ pts: flatten(v, false).pts })) },
+      ], { roads });
+      return { ...base, look, program: r.application, project: r.project, zone: r.epsg, surfaces, alignments, points: r.points.length, lines: lines.length, left: r.left, box, notes };
     }
     const r = readDxfFile(got.text), notes = [];
     if (!r.ok) return { ok: false, error: r.error };
@@ -105,7 +96,7 @@ export function createImport() {
     if (r.xrefs.length) notes.push(`It refers to ${r.xrefs.length === 1 ? 'another drawing' : `${r.xrefs.length} other drawings`} (${listing(r.xrefs.slice(0, 4))}${r.xrefs.length > 4 ? ', and more' : ''}), whose lines are not in the file. Bind ${r.xrefs.length === 1 ? 'it' : 'them'} first to see ${r.xrefs.length === 1 ? 'it' : 'them'}.`);
     const unread = Object.entries(r.unread);
     if (unread.length) notes.push(`Not shown: ${listing(unread.map(([k, n]) => `${whole(n)} ${k}`))}.`);
-    return { ...base, layers: sheet.layers.map((l) => ({ name: l.name, color: l.color, on: l.on, n: l.n })), counts: r.counts, civil: r.civil, xrefs: r.xrefs, unread: r.unread, unit, paths: pathCount(sheet), texts: sheet.texts.length, box: sheet.bounds, notes };
+    return { ...base, look: sheetLook(sheet), layers: sheet.layers.map((l) => ({ name: l.name, color: inkOf(l.color), on: l.on, n: l.n })), counts: r.counts, civil: r.civil, xrefs: r.xrefs, unread: r.unread, unit, paths: pathCount(sheet), texts: sheet.texts.length, box: sheet.bounds, notes };
   }
 
   function take(c) {
@@ -165,20 +156,12 @@ export function createImport() {
     for (let i = 0; i < pathCount(S); i++) {
       const layer = S.p[i * 5 + 2], flags = S.p[i * 5 + 3];
       if (!inn(layer)) continue;
-      const v = lifted(vertsAt(S, i)), at = on(layer);
-      if (flags & NODE) { objects.push({ kind: 'point', layer: at, at: { x: r3(v[0].x), y: r3(v[0].y), z: level(v[0].z) } }); continue; }
+      const got = pathObjects(S, i), at = on(layer);
       if (flags & FAINT) faint++;
-      const round = roundOf(v, (flags & CLOSED) > 0);
-      if (round) { objects.push({ ...round, layer: at }); continue; }
-      const parts = pieces(v, (flags & CLOSED) > 0);
-      if (parts.length > 1) long++;
-      for (const p of parts) objects.push({ kind: 'line', layer: at, ...p });
+      if (got.length > 1) long++;
+      for (const o of got) objects.push({ ...o, layer: at });
     }
-    for (const t of S.texts) {
-      if (!inn(t.layer)) continue;
-      const h = Math.max(HEIGHTS.min, Math.min(HEIGHTS.max, t.h)), top = textBox(t)[3], a = t.rot * DEG, words = t.lines.join('\n').slice(0, TEXT_MAX);
-      objects.push({ kind: 'text', layer: on(t.layer), at: { x: r3(top.x + h * Math.sin(a)), y: r3(top.y - h * Math.cos(a)), z: t.z ? level(t.z) : null }, text: words, height: r3(h), rotation: Math.round((((t.rot % 360) + 360) % 360) * 1000) / 1000 });
-    }
+    for (const t of S.texts) if (inn(t.layer)) objects.push({ ...textObject(t), layer: on(t.layer) });
     if (long) notes.push(`${plural(long, 'long polyline')} came in as pieces of ${whole(LINE_MAX)} points.`);
     if (faint) notes.push(`${plural(faint, 'hatch', 'hatches')} came in as ${faint === 1 ? 'its outline' : 'their outlines'}.`);
     const mine = [...used].map(([i, name]) => ({ name, color: Math.min(255, S.layers[i].aci || 7) })).filter((l, k, all) => !known.some((x) => sameName(x.name, l.name)) && all.findIndex((x) => sameName(x.name, l.name)) === k);
@@ -186,16 +169,4 @@ export function createImport() {
   }
 
   return { read, take, end() { file = null; } };
-}
-
-/** An arc or a whole circle kept as a polyline's bulges, as the drawing's own arc or circle; null for anything else. */
-function roundOf(v, closed) {
-  if (v.length > 3 || !v[0].bulge) return null;
-  if (closed) {
-    if (v.length !== 2 || Math.abs(Math.abs(v[0].bulge) - 1) > 1e-6 || Math.abs(v[1].bulge - v[0].bulge) > 1e-6) return null;
-    return { kind: 'circle', center: { x: r3((v[0].x + v[1].x) / 2), y: r3((v[0].y + v[1].y) / 2), z: level(v[0].z) }, radius: r3(Math.hypot(v[1].x - v[0].x, v[1].y - v[0].y) / 2) };
-  }
-  const arcs = v.slice(0, -1).map((p, i) => bulgeArc(p, v[i + 1], p.bulge));
-  if (arcs.some((a) => !a) || (arcs.length === 2 && (Math.hypot(arcs[0].c.x - arcs[1].c.x, arcs[0].c.y - arcs[1].c.y) > 0.01 || Math.abs(arcs[0].r - arcs[1].r) > 0.01))) return null;
-  return { kind: 'arc', ...arcFields({ ...arcs[0], sweep: arcs.reduce((s, a) => s + a.sweep, 0) }) };
 }

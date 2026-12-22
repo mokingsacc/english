@@ -95,13 +95,14 @@ export function createViewport(app, canvas) {
   const objName = (id) => { const o = app.objects().find((x) => x.id === id); return o ? o.name : id; };
 
   /** What object snap can catch: the roundabout's named points and lines, and every object that shows but skip. */
-  function snapItems(skip = null) {
+  function snapItems(skip = null, w = null, R = 0) {
     const shown = app.frameInfo().shown, ix = indexOf(shown), lv = app.layerView();
     const out = ix ? [{ key: 'round', snaps: ix.snaps, segs: segmentsIn(shown, lv), round: true }] : [];
     for (const it of objItems()) {
       if (it.id === skip) continue;
       out.push({ key: objKey(it.id), box: it.entry.bounds, snaps: app.shapes.memo(it.entry, 'snaps', (e) => snapsOf(e.obj)), segs: app.shapes.memo(it.entry, 'segs', (e) => segmentsOf(e.obj)) });
     }
+    if (w && app.bases) out.push(...app.bases.near(w.x, w.y, R));   // the lines of an attached drawing near the cursor
     // What the command has drawn so far can be caught too, as if each piece were already in the drawing.
     const spec = waiting(), sketch = spec && spec.sketch && typeof spec.sketch === 'object' ? spec.sketch.pts : null;
     if (sketch && sketch.length > 1) out.push({ key: 'sketch', snaps: sketch.map((p) => ({ x: p.x, y: p.y, z: p.z ?? null, kind: 'end' })), segs: piecesOf(sketch) });
@@ -123,7 +124,7 @@ export function createViewport(app, canvas) {
     const base = asks ? spec.base || null : drag.g0;
     const free = asks && (spec.free || spec.band === 'window' || spec.band === 'crossing');   // a window's far corner is held to no line
     const modes = once ? (once === 'none' ? [] : [once]) : t.osnap ? app.snapModes() : [];
-    const snap = modes.length ? findSnap({ x: w.x, y: w.y, R: SNAP_PX / cam.k, modes, base, items: snapItems(drag && drag.kind === 'objgrip' ? drag.obj : null), view: onScreen() }) : null;
+    const snap = modes.length ? findSnap({ x: w.x, y: w.y, R: SNAP_PX / cam.k, modes, base, items: snapItems(drag && drag.kind === 'objgrip' ? drag.obj : null, w, SNAP_PX / cam.k), view: onScreen() }) : null;
     const got = aim({ w, k: cam.k, base: free ? null : base, toggles: t, polarStep: polarStep(), spacing: snapSpacing(), snap });
     return { p: got.p, snap, track: got.track, exact: !!snap || !!got.track || t.snap };
   }
@@ -276,11 +277,12 @@ export function createViewport(app, canvas) {
       return;
     }
     if (spec && spec.type === 'entity') {
-      const at = key || (spec.areas ? areaAt(w) : null);
+      const line = spec.bases && app.bases ? app.bases.pick(w.x, w.y, tol()) : null;
+      const at = spec.bases === true ? line : key || line || (spec.areas ? areaAt(w) : null);
       // Where a line across several may answer, whether this is a click or its start shows only when the hand moves.
       if (spec.fence && !tap) { drag = { kind: 'fence', sx, sy, w0: w, held: true, moved: false, shift: e.shiftKey, key: at, path: [{ sx, sy, x: w.x, y: w.y }] }; capture(e.pointerId); return; }
       if (at) app.runner.pickEntity(at, { x: w.x, y: w.y }, e.shiftKey);
-      else app.echo('There is no object there. Click on a line, an arc or a circle.', 'error');
+      else app.echo(spec.bases === true ? 'There is no line of an attached drawing there.' : 'There is no object there. Click on a line, an arc or a circle.', 'error');
       return;
     }
     if (spec && spec.type !== 'set') return;   // a number or a word is asked for: a click answers nothing
@@ -551,6 +553,8 @@ export function createViewport(app, canvas) {
   return {
     state: () => st,
     dragging: gripDrag,
+    /** How near a line the cursor must be to take it, in feet. */
+    reach: tol,
     /** The roundabout grip drag under way (app/round-drag.js), for the box's values as built (app/frame.js). */
     dragInfo: () => (drag && drag.kind === 'grip' ? roundDrag.state() : null),
     cancelDrag,

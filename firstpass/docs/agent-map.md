@@ -96,6 +96,7 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 ## Page files (public/js; the engine is public/js/engine)
 
 - public/js/app/api.js: The only place the page talks to the server (CONTRACT.md has every route). The key comes from the link (#k=<key>),
+- public/js/app/bases.js: The drawings attached under the design (XATTACH): a DXF of hers shown faded beneath it, snapped to and copied from, but no
 - public/js/app/context.js: What a command is handed (ctx): the runner's questions (commands/runner.js) with the page's own helpers added: the
 - public/js/app/core.js: The drawing as the commands and the panels see it: what is on screen and selected, the layers, what a window picks, the
 - public/js/app/drive.js: A truck driven along its turn on the drawing: start(turn) runs it from one end to the other at an even speed, over the
@@ -115,8 +116,11 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/app/grips/quadrant.js: Grips: the four quadrant points of the inscribed circle as drawn. Dragging one in or out changes the inscribed
 - public/js/app/grips/splitter-tip.js: Grip: the nose (tip) of a leg's splitter island as built, which can be further out than the asked length when the
 - public/js/app/import-file.js: A file she picks or drops, opened in a worker of its own (app/import-worker.js), or here where workers cannot start.
+- public/js/app/import-look.js: What the small picture in the Import window shows of a file: every part of it (a surface, an alignment, the points, a drawing's
+- public/js/app/import-place.js: Where a file lies next to the roundabout, and the changes that take the roundabout to it. Pure; the Import window
 - public/js/app/import-session.js: One file being opened: read once, told about in a few plain facts for the window that asks what to do with it, then the
 - public/js/app/import-worker.js: The worker a file is opened in, so a big one never holds the page up. It keeps the one file of an import-session.js.
+- public/js/app/keep.js: The browser's own store for what is too large for its preferences: the drawings attached under a design. Nothing here is
 - public/js/app/last-verdict.js: The truck turns and the finished surface take a moment longer than the rest of a design's answer. Until they are there
 - public/js/app/look.js: How the drawing area looks, in one place for the corner controls, the compass, the ribbon and the commands: which side
 - public/js/app/main.js: The page's start: makes the store, the server link, the drawing and every panel, joins them in one `app` object that
@@ -128,6 +132,7 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/app/object-scene.js: What a view needs to draw the objects in one frame (docs/design.md Phase 2): each object's entry from the shape cache
 - public/js/app/ops.js: The page's side of the change ops (docs/design.md, Server; the server's own copy is src/worker/store/ops.js): builders
 - public/js/app/prefs.js: Remembered settings on this browser only (palette sizes, which palettes are open, display layers, toggles): a small
+- public/js/app/road-legs.js: The changes that point a roundabout's legs along roads (engine/roundabout/from-roads.js works them out), and the roads
 - public/js/app/round-drag.js: Dragging one of the roundabout's own grips (app/grips/): the hand's place becomes one or two parameters, the draft of
 - public/js/app/round3.js: The roundabout as a solid thing in the 3D view: its finished surface (result.grading, engine/roundabout/graded.js) in
 - public/js/app/sample.js: The first-run sample project, used when the page has no key or no server: the server's own sample (a rural four-way
@@ -151,11 +156,13 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/commands/edit-lines.js: The Modify commands that work on lines, arcs and circles one pick at a time, with the CAD original's prompts:
 - public/js/commands/elevation.js: The commands that set elevations on drawn objects:
 - public/js/commands/export.js: EXPORT: saves the option on screen as a file, built here in the browser by the exports registry (public/js/engine/export/),
+- public/js/commands/fit-legs.js: FITLEGS: points the roundabout's legs along the center lines of the roads that meet there, so the design starts on the real
 - public/js/commands/grading.js: GRADING: the elevations and grades of the roundabout on screen, which its finished surface is built with
 - public/js/commands/grips.js: What a click on an object's grip starts, as the CAD original's hot grips: STRETCH that grip, or, with Enter (or their
 - public/js/commands/help.js: HELP (F1): lists every command with its short names and what it does, in the command history.
 - public/js/commands/icd.js: ICD: sets the inscribed circle diameter of the roundabout on screen ("ICD 110" in one go).
 - public/js/commands/impact.js: IMPACT: opens the Impact tab of the Panorama window: what the last change did to every figure of the design, before and
+- public/js/commands/import.js: Bringing files of hers into the drawing. Each asks for the file, then shows what is in it (ui/import-view.js):
 - public/js/commands/index.js: The commands registry. Each command is { name, aliases, description, ribbon, menu?, qat?, transparent?, noRepeat?,
 - public/js/commands/inquiry.js: The Inquiry commands, which change nothing, with the CAD original's answers:
 - public/js/commands/layer.js: The layer commands, as in the CAD original (engine/layers.js holds the layers, app/main.js which are off):
@@ -198,6 +205,7 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/draw/layers.js: The drawing's one face: createLayers(canvas, { onFrame }) -> { resize, request, draw(scene, camera), stats, destroy }.
 - public/js/draw/object-hit.js: Picking objects in the plan view (docs/design.md Phase 2): what is under the cursor and what a selection window takes,
 - public/js/draw/object-paint.js: What the plan view draws for the objects (docs/design.md Phase 2, The page), as plain lists with no canvas: made once
+- public/js/draw/paint-base.js: Paints an attached drawing (engine/import/sheet.js) under the design: its lines in their own colors, faded as the CAD original
 - public/js/draw/paint-grading.js: Paints the finished surface in the plan view (engine/roundabout/grade-marks.js): its contours over the ground's, the
 - public/js/draw/paint-model.js: Paints the roundabout itself from an evaluate result: land take, what of it lies beyond a right of way line, sight
 - public/js/draw/paint-objects.js: Paints the objects in the plan view (docs/design.md Phase 2, The page): surfaces as faint triangle edges with their
@@ -248,11 +256,13 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/engine/geom.js: Plane geometry on true line segments and circular arcs.
 - public/js/engine/ground.js: The ground a design is set on: the surface marked Existing ground, else the first one that is not marked Drawing only.
 - public/js/engine/impact.js: What a change does to a design: two designs side by side, what was changed to get from one to the other, and every
+- public/js/engine/import/as-objects.js: One path or text of a drawing read from a file (sheet.js), as the drawing's own objects: a polyline in pieces of at most
 - public/js/engine/import/dxf-file.js: Reads a drawing file (DXF, the text form) made by a CAD program into a sheet (sheet.js): lines, polylines, arcs, circles,
 - public/js/engine/import/landxml-file.js: Reads a LandXML file made by another program (her CAD program's own export, a surveyor's) into plain numbers: surfaces
 - public/js/engine/import/open.js: What a file she opens is, told from its first bytes and not from its name, and its text in the right alphabet. Pure.
 - public/js/engine/import/points-file.js: Reads a point file as surveys and the CAD original write them: one point a line, its number, northing, easting,
 - public/js/engine/import/proxy.js: The picture a Civil 3D object (an alignment, a surface, a label) keeps of itself inside a drawing file, for programs that
+- public/js/engine/import/sheet-index.js: Finds what lies in a part of an attached drawing (sheet.js) without looking at all of it: a packed tree of the boxes round
 - public/js/engine/import/sheet.js: A drawing brought in from a file, kept small: plain numbers in typed arrays, so a base of a hundred thousand lines can be
 - public/js/engine/import/thin.js: Fits a surface from a file into a drawing: the part round the roundabout, with few enough points to edit and draw, and the
 - public/js/engine/index.js: The engine's public API. The page and the server import from here (and from the parameter, model and
@@ -281,6 +291,7 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/engine/roundabout/derive.js: Derived geometry of a single-lane roundabout, from the parameters to true lines and arcs.
 - public/js/engine/roundabout/design-surface.js: The roundabout as a surface: pavement, curbs, truck apron, central island, splitter islands, the strip behind the curb
 - public/js/engine/roundabout/fastest-path.js: Fastest paths (NCHRP Report 672 section 6.7.1): the smoothest, flattest path of one car through the
+- public/js/engine/roundabout/from-roads.js: The legs of a roundabout from the center lines of the roads that meet there, so a design starts on the real roads: one leg
 - public/js/engine/roundabout/grade-marks.js: What the finished surface (graded.js) shows on a plan, the same on screen, on the printed sheet and in the DXF: its
 - public/js/engine/roundabout/graded.js: The design surface (design-surface.js) as evaluate() hands it out: in the drawing's own coordinates, volumes in cubic
 - public/js/engine/roundabout/grading.js: How high the roundabout lies: the elevation of every place on it, from the numbers in Properties and the ground.
@@ -314,8 +325,12 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/ui/doctabs.js: The file tabs above the drawing: one tab per option (Option A, Option B, ...) as drawing tabs, the one on screen
 - public/js/ui/dom.js: Small DOM helpers the page's parts share: h() to make elements, setText()/setAttr() that write only when the value
 - public/js/ui/dyninput.js: Dynamic input: what is asked and its values beside the cursor, as in the CAD original (F12).
+- public/js/ui/file-drop.js: A file dropped anywhere on the page opens the Import window on it (IMPORT, commands/import.js): the same as picking it there. While
+- public/js/ui/file-map.js: The small picture in the Import window: what is in the file (app/import-look.js), the roundabout's circle where it will be,
 - public/js/ui/findme.js: "Show the roundabout": a button over the top of the drawing that appears only when the roundabout is off the screen
+- public/js/ui/floating.js: A palette that floats over the page (the Layer Properties Manager, External References): its title bar drags it, and where it was
 - public/js/ui/impact-view.js: The Impact tab of the Panorama window: what a change does. On the left what was changed and the outcome in a sentence;
+- public/js/ui/import-view.js: The Import window: what is in a file she picked or dropped, what of it to take, and where the roundabout goes if the file
 - public/js/ui/item-view.js: The item view: the list under the Prospector tree, as in the CAD original, of what the branch picked there holds (the
 - public/js/ui/keys.js: The keyboard, as in the CAD original: typing anywhere outside a text field goes to the command line without a click
 - public/js/ui/layer-combo.js: The layer list on the Home tab's Layers panel, as the CAD original's: closed, it shows the layer of what is selected,
@@ -341,6 +356,7 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/ui/view3.js: The 3D view in the drawing area (docs/design.md Phase 2, "5. Page, 3D view"): the same drawing as the plan view, in
 - public/js/ui/viewport-controls.js: The words at the top left of the drawing, laid out as in the CAD original: [-] [Top] [2D Wireframe]. Each opens its
 - public/js/ui/viewport.js: The drawing area's mouse, trackpad and touch, as in the CAD original.
+- public/js/ui/xref-manager.js: The External References palette (XREF, XR): the drawings attached under this design (app/bases.js), laid out as the CAD original's:
 
 ## Scripts (scripts)
 

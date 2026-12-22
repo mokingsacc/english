@@ -49,7 +49,7 @@ export function pathsText() {
   const fields = allFields();
   const one = [], num = [];
   for (const f of fields) {
-    if (f.type === 'points') { one.push(`${f.path}.N`); num.push(`${f.path}.N.z`); }
+    if (f.type === 'points') { one.push(`${f.path}.N`); if (!f.flat) num.push(`${f.path}.N.z`); }
     else if (f.type === 'point') { one.push(f.path); num.push(`${f.path}.z`); }
   }
   const parts = ['name', 'layer (null for its own)', `a whole field (${list(fields.map(f => f.path), 'or')})`];

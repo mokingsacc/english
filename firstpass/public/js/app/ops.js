@@ -4,25 +4,27 @@
 // the project as it now stands. With no server, applyOps is the whole story (undo is then held on the page).
 //
 //   op.set(option, path, value)  op.addOption(from?)  op.removeOption(option)  op.renameOption(option, name)
-//   op.addLeg(option, bearing?)  op.removeLeg(option, leg)  op.setRule(rule, value | null)
-//   op.setSite(lat, lon, epsg?, option?)  places the drawing at a place in California (see placeSite)
+//   op.addLeg(option, bearing?, {name?, ...its values}?)  op.removeLeg(option, leg)  op.setRule(rule, value | null)
+//   op.setSite(lat, lon, epsg?, option?, { stay? })  places the drawing at a place in California (see placeSite); stay: what is
+//                                  drawn stays where it is and only the options move
 //   op.addObject({kind, ...fields}, {id?, name?, index?, near?})  op.removeObject(id)  op.setObject(id, path, value)
 //   op.putObject(id, {...fields})  op.moveObject(id, dx, dy, dz?)  op.putLayer({name, color, linetype})
 //   op.removeLayer(name)  op.renameLayer(name, new name)  the objects and layers (docs/design.md, Phase 2): resolved and
 //                                  applied by object-ops.js, the very code the server runs
 //   applyOps(project, ops) -> new project (the input is not changed), throws OpRefused with a sentence she reads
-//   changeParts(project, items) -> [[op, ...], ...] many ops cut into changes the server takes (at most 60 ops each,
+//   partWords(words, i, n), stepWords(words, n)   what one of a change's parts is called, and what a step of n changes is
+//   changeParts(project, items) -> [[op, ...], ...] many ops cut into changes the server takes (at most 400 ops each,
 //                                  and small enough for one stored row); an item that is a list of ops stays in one change
 // A new op: a builder here, a case in APPLY, and the same op on the server (store/ops.js). placeSite, inCalifornia and
 // siteWords are shared with the server, which imports them from here, so both place a site to the same hundredth of a foot.
 
-import { paramFor, paramText, LEG_COUNT, defaultLeg, defaultRoundabout } from '../engine/index.js';
+import { paramFor, paramText, legField, LEG_PARAMS, LEG_COUNT, defaultLeg, defaultRoundabout } from '../engine/index.js';
 import { ruleById, ruleWords } from '../engine/rules.js';
 import { fromLatLon, zoneFor } from '../engine/crs.js';
 import { r3 } from '../engine/kinds/fields.js';
 import { objectsOf, getPath } from '../engine/objects.js';
 import {
-  OBJECT_OPS, OBJECT_LIMITS, TOO_LARGE, resolveObjectOp, applyObjectOp, objectOpWords, objectSummary, shiftObjects,
+  OBJECT_OPS, OBJECT_LIMITS, TOO_LARGE, copyDrawing, drawingChars, sameObjects, resolveObjectOp, applyObjectOp, objectOpWords, objectSummary, shiftObjects,
 } from './object-ops.js';
 
 export class OpRefused extends Error {}
@@ -37,10 +39,10 @@ export const op = {
   putOption: (option) => ({ op: 'add_option', option }),
   removeOption: (option) => ({ op: 'remove_option', option }),
   renameOption: (option, name) => ({ op: 'rename_option', option, name }),
-  addLeg: (option, bearing) => ({ op: 'add_leg', option, ...(bearing == null ? {} : { bearing }) }),
+  addLeg: (option, bearing, leg = null) => ({ op: 'add_leg', option, ...(bearing == null ? {} : { bearing }), ...(leg ? { leg } : {}) }),
   removeLeg: (option, leg) => ({ op: 'remove_leg', option, leg }),
   setRule: (rule, value) => ({ op: 'set_rule', rule, value }),
-  setSite: (lat, lon, epsg, option) => ({ op: 'set_site', lat, lon, ...(epsg == null ? {} : { epsg }), ...(option == null ? {} : { option }) }),
+  setSite: (lat, lon, epsg, option, { stay = false } = {}) => ({ op: 'set_site', lat, lon, ...(epsg == null ? {} : { epsg }), ...(option == null ? {} : { option }), ...(stay ? { stay } : {}) }),
   // Give a new object its id (nextId in engine/objects.js) when later changes may name it before the server answers.
   addObject: (object, { id, name, index, near } = {}) => ({ op: 'add_object', object, ...(id == null ? {} : { id }), ...(name == null ? {} : { name }),
     ...(index == null ? {} : { index }), ...(near == null ? {} : { near }) }),
@@ -162,6 +164,13 @@ function legsFor(round, key) {
   return [];
 }
 
+function legName(v) {
+  const name = String(v ?? '').replace(/\s+/g, ' ').trim();
+  if (!name) throw new OpRefused('A leg name cannot be empty.');
+  if (name.length > 40) throw new OpRefused('A leg name can be at most 40 characters.');
+  return name;
+}
+
 const APPLY = {
   set(doc, o) {
     const opt = needOption(doc, o.option);
@@ -171,9 +180,7 @@ const APPLY = {
       const legs = legsFor(round, m[1]);
       if (!legs.length) throw new OpRefused(`${opt.name} has no leg "${m[1]}".`);
       if (m[2] === 'name') {
-        const name = String(o.value ?? '').replace(/\s+/g, ' ').trim();
-        if (!name) throw new OpRefused('A leg name cannot be empty.');
-        if (name.length > 40) throw new OpRefused('A leg name can be at most 40 characters.');
+        const name = legName(o.value);
         for (const l of legs) l.name = name;
         return;
       }
@@ -216,12 +223,14 @@ const APPLY = {
     const opt = needOption(doc, o.option);
     const legs = opt.round.legs;
     if (legs.length >= LEG_COUNT.max) throw new OpRefused(`A roundabout here has at most ${LEG_COUNT.max} legs; ${opt.name} already has ${legs.length}.`);
-    const bearing = o.bearing == null ? freeBearing(legs) : checkValue(paramFor('legs.*.bearing'), o.bearing, 'the new leg');
+    const src = o.leg && typeof o.leg === 'object' ? o.leg : {}, turned = o.bearing ?? src.bearing;
+    const bearing = turned == null ? freeBearing(legs) : checkValue(paramFor('legs.*.bearing'), turned, 'the new leg');
     const leg = defaultLeg(bearing);
     let id = leg.id;
     for (let n = 2; legs.some((l) => l.id === id); n++) id = `${leg.id}${n}`;
-    let name = leg.name;
-    for (let n = 2; legs.some((l) => l.name === name); n++) name = `${leg.name} ${n}`;
+    let name = src.name == null ? leg.name : legName(src.name);
+    if (src.name == null) for (let n = 2; legs.some((l) => l.name === name); n++) name = `${leg.name} ${n}`;
+    for (const p of LEG_PARAMS) { const k = legField(p); if (k !== 'bearing' && src[k] != null) leg[k] = checkValue(p, src[k], 'the new leg'); }
     legs.push({ ...leg, id, name });
   },
   remove_leg(doc, o) {
@@ -237,7 +246,7 @@ const APPLY = {
     doc.site = p.site;
     doc.epsg = p.epsg;
     for (const opt of doc.options) opt.round.center = p.centers[opt.id];
-    shiftObjects(doc, p.shift);
+    if (!o.stay) shiftObjects(doc, p.shift);
   },
   set_rule(doc, o) {
     const r = ruleById(o.rule);
@@ -264,7 +273,7 @@ const drawingOf = (p) => ({ name: p.name, epsg: p.epsg ?? null, site: p.site ?? 
 /** The project with the ops applied in order (each sees the ones before). Throws OpRefused. */
 export function applyOps(project, ops) {
   if (!Array.isArray(ops) || !ops.length) throw new OpRefused('There is nothing to change.');
-  const doc = clone(project);
+  const doc = copyDrawing(project);
   const state = { ids: new Set() };
   for (const o of ops) {
     const fn = APPLY[o && o.op];
@@ -272,16 +281,16 @@ export function applyOps(project, ops) {
     fn(doc, o, state);
   }
   // The server keeps a project of at most 1,500,000 characters; with objects the page says so before sending.
-  if (ops.some((o) => OBJECT_OPS.includes(o.op)) && JSON.stringify(drawingOf(doc)).length > OBJECT_LIMITS.docChars) throw new OpRefused(TOO_LARGE);
+  if (ops.some((o) => OBJECT_OPS.includes(o.op)) && drawingChars(drawingOf(doc)) > OBJECT_LIMITS.docChars) throw new OpRefused(TOO_LARGE);
   return doc;
 }
 
 // ---------------------------------------------------------------- many ops as changes the server takes
 
-// The server takes at most 60 ops in one change (src/worker/store/ops.js LIMITS.opsPerChange), and keeps a change's ops
+// The server takes at most 400 ops in one change (src/worker/store/ops.js LIMITS.opsPerChange), and keeps a change's ops
 // with their undo data in one row of at most 1,800,000 bytes (store/change.js CHANGE_MAX). The page cuts its changes
 // below both, with room to spare for the estimate (opBytes counts characters, and most are plain ASCII digits).
-export const OPS_PER_CHANGE = 60;
+export const OPS_PER_CHANGE = 400;
 export const CHANGE_BYTES = 1_400_000;
 
 const size = (v) => (v === undefined ? 0 : JSON.stringify(v).length);
@@ -297,6 +306,15 @@ export function opBytes(project, o) {
   if (obj && (o.op === 'remove_object' || o.op === 'put_object')) was = size(obj);
   else if (obj && o.op === 'set_object' && typeof o.path === 'string') was = size(getPath(obj, o.path));
   return 2 * (size(o) + was) + 200;
+}
+
+const PART = / \(part \d+ of (\d+)\)$/;
+/** One of the changes a big one is cut into, so the history shows they belong together. */
+export const partWords = (words, i, n) => (n > 1 ? `${words} (part ${i + 1} of ${n})` : words);
+/** A step of n changes in the words of its last: the parts of one big change are that change, and the rest are counted. */
+export function stepWords(words, n = 1) {
+  const m = PART.exec(words || ''), what = String(words || '').replace(PART, ''), others = m ? n - Number(m[1]) : n - 1;
+  return others > 0 ? `${what}, and ${others} more with it` : what;
 }
 
 /**
@@ -321,7 +339,8 @@ export function changeParts(project, items, { maxOps = OPS_PER_CHANGE, maxBytes 
 
 /** True when two projects hold the same drawing (names, site and zone, options, rules, objects), whatever their seq. */
 export function sameDrawing(a, b) {
-  return JSON.stringify(drawingOf(a)) === JSON.stringify(drawingOf(b));
+  const A = drawingOf(a), B = drawingOf(b), head = (d) => JSON.stringify({ ...d, objects: null });
+  return head(A) === head(B) && sameObjects(A.objects, B.objects);
 }
 
 /** A short step name for a local change, in the words the server uses. */
@@ -359,7 +378,7 @@ export function describe(project, ops) {
 /** The words for a change that starts with an object op: resolved on a copy, then named as the server names it. */
 function objectWords(project, ops) {
   try {
-    const doc = clone(project);
+    const doc = copyDrawing(project);
     const state = { ids: new Set() };
     const resolved = [];
     for (const x of ops) {

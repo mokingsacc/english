@@ -24,6 +24,8 @@ export const VERTICAL = {
   source: `${HDM}, Figures 201.4 and 201.5 (pages 200-6 and 200-7) and Index 204.4 (page 200-27)`,
   crest: 1329, sag: 400, sagPer: 3.5, short: 200, perMph: 10, fromMph: 40, fromChange: 2, none: 0.5,
 };
+/** Where a road turns: up to `none` degrees no curve is needed; under `few` degrees it should be `long` ft, or it looks like a kink. */
+export const TURNING = { source: `${HDM}, Index 203.4 (page 200-24)`, none: 0.5, few: 10, long: 800 };
 export const SPEEDS = { min: 15, max: 80 };
 
 /** A value read off a table by speed, straight between its rows and held at its ends. */

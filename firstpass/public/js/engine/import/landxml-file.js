@@ -261,9 +261,10 @@ export function alignmentOf(al, { max = 500 } = {}) {
   pis.push({ x: last.b.x, y: last.b.y });
   if (pis.length > max) return null;
   const points = pis.map((p) => ({ x: r3(p.x), y: r3(p.y), z: null, ...(p.radius ? { radius: r3(p.radius) } : {}) }));
-  // It is the same line only if it runs through the same places: every element's end, as far along.
-  const L = layoutOf({ points, start: al.start });
-  if (!L.ok || (al.length > 0 && Math.abs(L.length - al.length) > 0.05)) return null;
+  // It is the same line only if it runs through the same places, every element's end, and is as long as they are together
+  // (the length the file states is not used: some programs write another).
+  const L = layoutOf({ points, start: al.start }), own = es.reduce((s, e) => s + (e.type === 'arc' ? Math.hypot(e.a.x - e.c.x, e.a.y - e.c.y) * bulgeOf(e).sweep : Math.hypot(e.b.x - e.a.x, e.b.y - e.a.y)), 0);
+  if (!L.ok || Math.abs(L.length - own) > 0.05) return null;
   const same = (p) => L.verts.some((v) => Math.hypot(v.x - p.x, v.y - p.y) < 0.02) || onLine(L, p);
   if (!es.every((e) => same(e.a) && same(e.b))) return null;
   const chosen = al.profiles.find((p) => p.pvis.length > 1) || null;

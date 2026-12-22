@@ -127,6 +127,25 @@ export function contourLabels(majors, cam, taken = [], { spacing = LABEL_SPACING
   return out;
 }
 
+/** How far apart points usually are: the middle one of their distances to the nearest other point, in ft (endless for one). */
+export function usualGap(points) {
+  const P = (points || []).filter((p) => p && fin(p.x) && fin(p.y)), n = P.length;
+  if (n < 2) return Infinity;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const p of P) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); }
+  // Squares of about one point each; the nearest one of a point is looked for in its own and the eight round it.
+  const size = Math.max(Math.sqrt(((x1 - x0) * (y1 - y0)) / n), Math.max(x1 - x0, y1 - y0) / n) || 1, cells = new Map();
+  const key = (i, j) => i * 1e6 + j, at = (v, v0) => Math.floor((v - v0) / size);
+  P.forEach((p, i) => { const k = key(at(p.x, x0), at(p.y, y0)), c = cells.get(k); if (c) c.push(i); else cells.set(k, [i]); });
+  const gaps = P.map((p, i) => {
+    const a = at(p.x, x0), b = at(p.y, y0);
+    let best = Infinity;
+    for (let u = a - 1; u <= a + 1; u++) for (let v = b - 1; v <= b + 1; v++) for (const j of cells.get(key(u, v)) || []) if (j !== i) best = Math.min(best, Math.hypot(P[j].x - p.x, P[j].y - p.y));
+    return best === Infinity ? 1.5 * size : best;
+  }).sort((a, b) => a - b);
+  return gaps[n >> 1];
+}
+
 /**
  * Each point's label beside it on screen (to the right, its lines one under another), left out where it would cover
  * another: [{ x, y, lines, color? }], y the middle of the first line.

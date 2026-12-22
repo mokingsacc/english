@@ -68,6 +68,7 @@ export function objectView(obj, { points = false, from = 0, count = Infinity, sh
   for (const f of kind.fields) {
     const v = obj[f.path];
     if (f.type === 'points') {
+      if (!Array.isArray(v) && f.optional) continue;
       counts[f.path] = Array.isArray(v) ? v.length : 0;
       longest = Math.max(longest, counts[f.path]);
       if (points && Array.isArray(v)) out[f.path] = v.slice(from, from + count).map(p => (p.bulge || p.radius ? [p.x, p.y, p.z, p.bulge || p.radius] : [p.x, p.y, p.z]));

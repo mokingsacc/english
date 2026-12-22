@@ -18,6 +18,7 @@ import { OpError, CHANGED_AGAIN, resolveAndApply, applyResolved, overlaps, summa
 import { loadRow, parseDoc, DOC_MAX } from './projects.js';
 import { newId, isObj } from '../http.js';
 import { TOO_LARGE } from '../../../public/js/app/object-ops.js';
+import { stepWords } from '../../../public/js/app/ops.js';
 
 export const ACTORS = ['user', 'claude'];
 export const POLL_MAX = 50;          // more changes than this since a poll's seq: the whole project instead
@@ -197,7 +198,7 @@ export async function undoChange(db, project, req = {}) {
     const redo = target.undo_of != null;
     // Undoing an undo puts the change back (Redo); undoing a redo takes it away again (Undo).
     const base = target.summary.replace(/^(Undo|Redo): /, '');
-    const summary = `${redo && target.summary.startsWith('Undo: ') ? 'Redo' : 'Undo'}: ${n > 1 ? `${base.slice(0, 240)}, and ${n - 1} more with it` : base}`.slice(0, 300);
+    const summary = `${redo && target.summary.startsWith('Undo: ') ? 'Redo' : 'Undo'}: ${stepWords(base.slice(0, 240), n)}`.slice(0, 300);
     try {
       const r = await commit(db, row, { doc, ops, inverse: targets.slice().reverse().flatMap(c => parse(c.ops, [])), actor: req.actor, summary, batchId: req.batch_id,
         undoOf: target.seq, undoes: targets.map(c => c.seq), marks: redo ? await liveAgain(db, row.id, target) : [] });
