@@ -250,7 +250,7 @@ void main(){ vec2 p = vec2(q.x * 2. - 1., q.y); float t = uTime * 1.25, w = (fbm
     function paint2(dt) { const P = me(), O = them(), dx = O.x - P.x, dz = O.z - P.z, d = Math.hypot(dx, dz), k = d < 5 ? .5 : 0; A3.set(P.x + dx * k, .85, P.z + dz * k); if (P.gone && !k) A3.set(O.x, .85, O.z); const D = P.light.dir; B3.set(D.x, D.y, D.z); shAt.lerp(A3, shN ? .25 : 1); shD.lerp(B3, shN ? .12 : 1); if (shN++ % (phone ? 2 : 1) === 0) st.shadow(shAt, shD); st.draw(dt); if (o.onDraw) o.onDraw(); }
     function tick(ms) {
       raf = requestAnimationFrame(tick); if (!on || !st.W) return; const gap = ms - lastMs, idle = clock > busyT; if (idle && gap < (phone ? 48 : 30)) return; const slow = o.slow ? o.slow() : 0; if (gap < slow) return; lastMs = ms;
-      let left = clamp(gap / 1000, .001, slow ? .6 : .05), dt = 0; do { dt = Math.min(.05, left); left -= dt; if (move(dt)) wake(); } while (left > .001); // behind a sheet it moves on just the same, in fewer pictures
+      let left = clamp(gap / 1000, .001, slow ? .6 : .25), dt = 0; do { dt = Math.min(.05, left); left -= dt; if (move(dt)) wake(); } while (left > .001); // behind a sheet it moves on just the same, in fewer pictures
       if (!idle && !slow) measure(gap); else gaps.length = 0; if (o.onFrame) o.onFrame(clock); paint2(slow ? Math.min(.6, gap / 1000) : dt);
     }
 

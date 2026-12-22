@@ -504,7 +504,7 @@
     function tick(ms) {
       raf = requestAnimationFrame(tick); if (!on || !W0) return;
       // A frame can carry a time from before the last look at the clock, and time must never go backwards.
-      const dt = clamp((ms - last) / 1000 || 0, 0, .1); last = ms; const moving = move(dt);
+      let left = clamp((ms - last) / 1000 || 0, 0, .3), moving = false; last = ms; do { moving = move(Math.min(.1, left)) || moving; left -= .1; } while (left > .001); // a slow device shows fewer pictures of it, not a slower house
       if (o.onFrame) o.onFrame(clock);
       // Breathing alone is drawn at half the pace, and shadows only when somebody moved: kinder to a phone.
       if (!moving && dirty <= 0 && ms - drawn < 30) return; if (moving === 2) R.shadowMap.needsUpdate = true;
