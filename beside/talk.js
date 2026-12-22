@@ -117,7 +117,7 @@
   function body(r) {
     const m = r.m, mine = r.role === mineRole();
     if (r.del) return [h('div', { class: 'tk-b tk-gone' }, 'Deleted')];
-    if (r.shut || !m) return [h('div', { class: 'tk-shut' }, pic('lock', 40), h('span', {}, h('b', {}, (r.many > 1 ? r.many + ' messages are' : 'A message is') + ' still locked here'), h('small', {}, 'Open Beside once on another device of yours, and ' + (r.many > 1 ? 'they open.' : 'it opens.'))))];
+    if (r.shut || !m) return [h('div', { class: 'tk-shut' }, pic('lock', 40), h('span', {}, h('b', {}, (r.many > 1 ? r.many + ' messages' : '1 message') + ' still locked here'), h('small', {}, 'Open Beside once on another device of yours, and ' + (r.many > 1 ? 'they open.' : 'it opens.'))))];
     const quote = m.re && h('button', { type: 'button', class: 'tk-q', onclick: () => jump(m.re.id) }, h('b', {}, m.re.role === mineRole() ? 'You' : first()), h('span', {}, m.re.x));
     if (m.t === 'heart') return [h('div', { class: 'tk-heart' }, pic('heart', 58), m.photo && h('img', { src: m.photo, alt: 'Photo sent with a heart', loading: 'lazy', class: 'tk-hp', onclick: () => viewer([{ src: m.photo }], 0) }), m.x && h('em', {}, m.x))];
     if (m.t === 'h') return [h('div', { class: 'tk-left' }, pic('hug', 44), h('span', {}, (mine ? 'You left a ' : first() + ' left you a ') + 'hug'))];
@@ -284,12 +284,12 @@
 
   // ---------- the top ----------
   function status() {
-    const them = U.role === 'host' ? 'guest' : 'host', p = O.place(), there = p ? p.clock + ' there' : '';
-    if (U.cut) return 'No connection';
-    if (theyType) return theyType === 'voice' ? 'Recording a voice note' : 'Typing';
-    if (U.here[them]) return 'Here now' + (there ? ', ' + there : ''); const l = U.last[them]; return (l ? 'Last here ' + ago(l) : p && p.late ? 'Asleep' : 'Not here yet') + (there ? ', ' + there : '');
+    const them = U.role === 'host' ? 'guest' : 'host', p = O.place(), l = U.last[them];
+    if (U.cut) return ['No connection'];
+    if (theyType) return [theyType === 'voice' ? 'Recording a voice note' : 'Typing'];
+    return [U.here[them] ? 'Here now' : l ? 'Here ' + ago(l) : p && p.late ? 'Asleep' : 'Not here yet', p ? ', ' + p.clock + ' there' : ''];
   }
-  function head() { if (!R) return; R.name.textContent = first(); const s = status(); if (R.sub.textContent !== s) R.sub.textContent = s; R.root.classList.toggle('there', !U.cut && !!U.here[U.role === 'host' ? 'guest' : 'host']); R.lock.lastChild.textContent = U.locked ? (O.sealed() ? 'Only the two of you can read this.' : 'Only the two of you can read this. Lock Beside in setup too, and only your own devices get in.') : 'Once ' + first() + ' has opened the new Beside, only the two of you can read these.'; }
+  function head() { if (!R) return; R.name.textContent = first(); const s = status(); if (R.sub.textContent !== s.join('')) R.sub.replaceChildren(...s.map((x) => h('span', {}, x))); R.root.classList.toggle('there', !U.cut && !!U.here[U.role === 'host' ? 'guest' : 'host']); R.lock.lastChild.textContent = U.locked ? (O.sealed() ? 'Only the two of you can read this.' : 'Only the two of you can read this. Lock Beside in setup too, and only your own devices get in.') : 'Once ' + first() + ' has opened the new Beside, only the two of you can read these.'; }
   function cards() { if (!R) return; const c = O.card(); R.card.hidden = !c; if (c) R.card.replaceChildren(pic(c.pic, 40), h('span', {}, h('b', {}, c.title), h('small', {}, c.words)), h('button', { type: 'button', class: 'btn sm', onclick: c.go }, c.label), btn('tk-x0', 'x', 'Not now', () => { c.no(); cards(); })); }
 
   function mount(root, o) {

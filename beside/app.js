@@ -458,7 +458,7 @@
   }
   // "All good" once Check my setup found nothing wrong, or what it found. Before a check, only what is plain without
   // one: a browser that can't make calls, or a mic that is blocked.
-  const CHECK_SHORT = { basics: 'Calls can’t work here', keep: 'Forgets your home', mic: 'Mic problem', server: 'Can’t reach Beside', net: 'Network problem', relay: 'Network problem', link: 'Connection problem' };
+  const CHECK_SHORT = { basics: 'Can’t call here', keep: 'Forgets your home', mic: 'Mic problem', server: 'Can’t reach Beside', net: 'Network problem', relay: 'Network problem', link: 'Connection problem' };
   function setupHealth() {
     const el = $('setupCheckVal');
     if (!el) return;
