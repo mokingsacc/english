@@ -14,6 +14,7 @@ export function initialState() {
     selection: [],          // 'round', 'leg:<id>' and 'obj:<id>' keys (app/selection.js)
     hover: null,            // the object key under the cursor
     draft: null,            // the roundabout being dragged (not yet committed)
+    preview: null,          // a design shown and not in the drawing: { round, words } (Find a Design)
     objectDraft: null,      // one object's point being dragged: { id, path, at, base } (app/object-drag.js)
     focusCheck: null,       // the check chosen in the Checks window ({ id, option })
     display: defaultDisplay(),
@@ -50,10 +51,10 @@ export function currentOption(state) {
   return p.options.find((o) => o.id === state.optionId) || p.options[0];
 }
 
-/** The roundabout on screen: the draft while dragging, otherwise the option's own. */
+/** The roundabout on screen: the draft while dragging, a design being shown, otherwise the option's own. */
 export function shownRound(state) {
   const o = currentOption(state);
-  return state.draft || (o ? o.round : null);
+  return state.draft || (state.preview ? state.preview.round : null) || (o ? o.round : null);
 }
 
 export function selectedLegs(state) {

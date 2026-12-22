@@ -126,6 +126,7 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/app/prefs.js: Remembered settings on this browser only (palette sizes, which palettes are open, display layers, toggles): a small
 - public/js/app/round-drag.js: Dragging one of the roundabout's own grips (app/grips/): the hand's place becomes one or two parameters, the draft of
 - public/js/app/sample.js: The first-run sample project, used when the page has no key or no server: the server's own sample (a rural four-way
+- public/js/app/search-worker.js: The worker behind Find a Design (engine/search.js): it is started for one search and answers as it goes.
 - public/js/app/selection.js: What she has selected, as keys every view shares: 'round' (the roundabout on screen), 'leg:<id>' (one of its legs) and
 - public/js/app/selfcheck.js: Check myself: one plain line each, green or red with what to do when red, for the data service, the Claude connector,
 - public/js/app/shapes.js: The per object shape cache, shared by the plan view and the 3D view: each object's kind shape (engine/objects.js
@@ -152,6 +153,7 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/commands/inquiry.js: The Inquiry commands, which change nothing, with the CAD original's answers:
 - public/js/commands/layer.js: The layer commands, as in the CAD original (engine/layers.js holds the layers, app/main.js which are off):
 - public/js/commands/leg.js: LEG: adds a leg at a typed bearing or toward a picked point (the default is the middle of the widest gap).
+- public/js/commands/limits.js: Her own limits and the search that keeps them:
 - public/js/commands/modify.js: The Modify commands that take a whole selection, with the CAD original's prompts:
 - public/js/commands/new.js: NEW: starts a new project with the sample roundabout and opens it. After the name it asks for the site as latitude,
 - public/js/commands/open.js: OPEN: lists her projects and opens the one she picks.
@@ -208,6 +210,7 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/engine/checks/geometry.js: The shape can be built: every curb meets the circle as drawn, and a car can follow every movement with the
 - public/js/engine/checks/index.js: The checks registry. Each check is one file that default-exports { id, title, order, run(ctx) }; adding a
 - public/js/engine/checks/land-take.js: Land take (for information): the area inside the outer curbs, closed across each leg at its splitter
+- public/js/engine/checks/limits.js: Your limits: every limit of her own (engine/limits.js), each on its own line with the figure nearest to breaking it.
 - public/js/engine/checks/right-of-way.js: Right of way: the room between the outer curbs and the lines drawn as right of way, and how much of the design lies
 - public/js/engine/checks/sight-intersection.js: Intersection sight distance (for information): at each entry, the two triangles a waiting driver must be
 - public/js/engine/checks/sight-stopping.js: Stopping sight distance (for information): the distance a driver needs to see ahead to stop, on each
@@ -237,6 +240,7 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/engine/kinds/surface.js: The surface kind: ground made from 3 to 5,000 points, each with an elevation; the triangles (Delaunay, engine/tin.js) and the
 - public/js/engine/kinds/text.js: The text kind: words in the drawing, at a place, a height in feet and an angle, one or more lines.
 - public/js/engine/layers.js: The drawing's layers: the ones every drawing has (the roundabout's parts, and where each kind of object goes unless
+- public/js/engine/limits.js: Limits of her own: any figure of the design (engine/measures.js) held at most, or at least, at a value she gives, on
 - public/js/engine/measures.js: Every figure of a design in one list: what a change moves (engine/impact.js), what her own limits hold
 - public/js/engine/objects.js: What every object shares, whatever its kind (docs/design.md, Phase 2: any object, and 3D): the kinds registry, an object
 - public/js/engine/qp.js: Box-constrained quadratic programme with a pentadiagonal symmetric positive definite matrix:
@@ -255,6 +259,7 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/engine/roundabout/trucks.js: Truck turns: the best line a careful driver could steer through each movement, and how it fits.
 - public/js/engine/roundabout/turn-shapes.js: What a truck turn of an evaluate result looks like on the drawing, on screen and in the DXF file: the ground its body
 - public/js/engine/rules.js: Design limits and constants. Every number the engine uses to judge or build a design lives here,
+- public/js/engine/search.js: Find a design: the shape that keeps every limit and is best at one thing, looked for by trying many. She says what may
 - public/js/engine/sight.js: Sight distance.
 - public/js/engine/tin.js: The triangulated ground surface (TIN) maths (docs/design.md, Phase 2): a Delaunay triangulation of points in plan, the
 - public/js/engine/transform.js: Moving, turning, scaling and mirroring drawn objects: each maker gives a T that a kind's transform (kinds/<kind>.js)
@@ -277,6 +282,7 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/ui/impact-view.js: The Impact tab of the Panorama window: what a change does. On the left what was changed and the outcome in a sentence;
 - public/js/ui/keys.js: The keyboard, as in the CAD original: typing anywhere outside a text field goes to the command line without a click
 - public/js/ui/layer-manager.js: The Layer Properties Manager (LAYER, LA): a floating palette with every layer of the drawing, laid out as the CAD
+- public/js/ui/limits.js: The Limits window (LIMITS): her own limits on any figure of the design, one line each: the figure, every leg or one, at
 - public/js/ui/menu.js: Shortcut menus (right click) and flyout lists: one floating menu at a time, closed by a click elsewhere, Esc or a
 - public/js/ui/modal.js: A small window over the page: a title bar with a close button, a body and a foot for its buttons. Enter in a field and
 - public/js/ui/object-rows.js: The Properties palette's rows for selected objects, laid out as the CAD original lays them out. General comes first
@@ -287,6 +293,7 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/ui/properties.js: The Properties palette: a dropdown naming the selection ("Roundabout", "Leg (1)", "Line (3)", "All (5)" with each kind to
 - public/js/ui/prospector.js: Prospector, the Toolspace's tree: the project, its Options, each option with its Roundabout, Legs, Fastest paths and
 - public/js/ui/ribbon.js: The ribbon: tabs Home, Insert, Annotate, Modify, Analyze, View, Manage, Output and Roundabout, each with panels titled
+- public/js/ui/search-view.js: The Find a Design tab of the Panorama window: what has to be kept (every check, and her own limits), what may change and
 - public/js/ui/settings.js: Settings, the Toolspace's second tab: at the top, two choices kept on this computer (what scrolling on the drawing
 - public/js/ui/statusbar.js: The status bar along the very bottom, laid out as the CAD original's: the Model tab at the left; then, at the right, the
 - public/js/ui/titlebar.js: The title bar: the application button with our own FP mark (its menu: New, Open, Save, Export, Check myself, Report a

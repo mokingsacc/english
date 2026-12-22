@@ -24,6 +24,8 @@ const POLAR_STEP = 15, POLAR_NEAR = 4;   // degrees: a leg's bearing, and how ne
 // What the command line says when an aid goes on or off, as the CAD original does: "<Osnap on>".
 const TOGGLE_WORDS = { grid: 'Grid', snap: 'Snap', ortho: 'Ortho', polar: 'Polar', osnap: 'Osnap', dyn: 'Dynamic Input' };
 
+const PREVIEW_HOLDS = 'The drawing is showing a design it does not hold yet. Take it first (Use in this option, in Find a Design), or press Esc to go back to yours.';
+
 export function createCore({ store, sync, shown }) {
   const core = {
     store, op,
@@ -106,7 +108,12 @@ export function createCore({ store, sync, shown }) {
 
     // ---- changes
     /** step: the command and the step of it that makes the change (app/api.js), so one U takes back all of it. */
-    change: (ops, summary, opts) => sync().change(ops, summary, opts),
+    change(ops, summary, opts) {
+      // A design that is only being shown takes no changes: they would go into the one under it, out of sight.
+      const st = store.get();
+      if (st.preview && ops.some((o) => o.option === st.optionId && o.op !== 'rename_option')) return { ok: false, error: PREVIEW_HOLDS };
+      return sync().change(ops, summary, opts);
+    },
     /**
      * Many ops as few changes as the server takes (app/ops.js changeParts: at most so many ops, and small enough to keep
      * in one step), in order; an item that is a list of ops stays in one change. All of them are one step for U. Answers
@@ -125,6 +132,8 @@ export function createCore({ store, sync, shown }) {
       return nothing ? { ok: true, nothing } : { ok: true, summary: words };
     },
     setDraft(round) { store.set({ draft: round }, 'draft'); },
+    /** Shows a design in place of the option's own without changing the drawing; words: whose it is; quick: without its trucks. null: back to the drawing. */
+    setPreview(round, words = '', quick = false) { if (round || store.get().preview) store.set({ preview: round ? { round, words, quick } : null }, 'preview'); },
     select(keys) {
       const cur = store.get().selection;
       if (keys.length === cur.length && keys.every((k, i) => k === cur[i])) return;
@@ -136,7 +145,7 @@ export function createCore({ store, sync, shown }) {
       if (!st.project || !st.project.options.some((o) => o.id === id) || st.optionId === id) return;
       core.cancelDrag();
       // The objects belong to the project, not to one option: they stay selected.
-      store.set({ optionId: id, selection: st.selection.filter(isObjKey), draft: null, focusCheck: null }, 'option');
+      store.set({ optionId: id, selection: st.selection.filter(isObjKey), draft: null, preview: null, focusCheck: null }, 'option');
     },
 
     // ---- drawing aids

@@ -33,6 +33,8 @@ export const MAX_OBJECTS = OBJECT_LIMITS.objects;
 export const op = {
   set: (option, path, value) => ({ op: 'set', option, path, value }),
   addOption: (from, id) => ({ op: 'add_option', ...(from ? { from } : {}), ...(id ? { id } : {}) }),
+  /** An option with a shape of its own: { id, name, round }. */
+  putOption: (option) => ({ op: 'add_option', option }),
   removeOption: (option) => ({ op: 'remove_option', option }),
   renameOption: (option, name) => ({ op: 'rename_option', option, name }),
   addLeg: (option, bearing) => ({ op: 'add_leg', option, ...(bearing == null ? {} : { bearing }) }),
@@ -188,12 +190,13 @@ const APPLY = {
   },
   add_option(doc, o) {
     if (doc.options.length >= MAX_OPTIONS) throw new OpRefused(`A project holds at most ${MAX_OPTIONS} options. Remove one first.`);
-    const id = o.id || nextOptionId(doc);
+    const own = o.option && typeof o.option === 'object' ? o.option : null, id = (own ? own.id : o.id) || nextOptionId(doc);
     if (doc.options.some((x) => x.id === id)) throw new OpRefused(`There is already an option ${id}. Give the new one another id.`);
     let round;
-    if (o.from) round = clone(needOption(doc, o.from).round);
+    if (own) round = clone(own.round);
+    else if (o.from) round = clone(needOption(doc, o.from).round);
     else { round = defaultRoundabout(); if (doc.options[0]) round.center = { ...doc.options[0].round.center }; }
-    doc.options.push({ id, name: o.name || `Option ${id}`, kind: 'roundabout', round });
+    doc.options.push({ id, name: (own ? own.name : o.name) || `Option ${id}`, kind: 'roundabout', round });
   },
   remove_option(doc, o) {
     const i = doc.options.findIndex((x) => x.id === o.option);

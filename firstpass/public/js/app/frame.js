@@ -4,7 +4,7 @@
 // changed. Asked for by request(); never runs on its own. The truck turns are worked out once a drag is over, by a worker
 // of their own (app/evaluator.js full): the drawing shows at once, and again when they are ready.
 //   const frames = createFrames(app);  frames.request('why');  frames.info()  (the last frame's facts, for picking)
-import { currentOption, selectedLegs } from './store.js';
+import { currentOption, selectedLegs, shownRound } from './store.js';
 import { gripPoints } from './grips/index.js';
 import { indexOf } from './model-index.js';
 import { createObjectScene } from './object-scene.js';
@@ -25,7 +25,7 @@ export function createFrames(app) {
     const st = app.store.get();
     const option = currentOption(st);
     if (!option) return null;
-    const round = st.draft || option.round;
+    const round = shownRound(st);
     const rules = st.project.rules, lines = linesOf(st.project);
     let result = null, fresh = true;
     if (st.draft && app.evaluator.async()) {
@@ -36,11 +36,11 @@ export function createFrames(app) {
         fresh = false;
         result = F && F.option.id === option.id && F.result ? F.result : app.evaluator.run(option.round, rules, lines);
       }
-    } else result = st.draft ? app.evaluator.run(round, rules, lines) : app.evaluator.full(round, rules, lines);
+    } else result = st.draft || (st.preview && st.preview.quick) ? app.evaluator.run(round, rules, lines) : app.evaluator.full(round, rules, lines);
     if (result.ok) lastGood.set(option.id, result);
     const shown = result.ok ? result : lastGood.get(option.id) || null;
     // Grips show while nothing else is going on: a running command takes the clicks, as in the CAD original.
-    const withGrips = !(app.runner && app.runner.running());
+    const withGrips = !(app.runner && app.runner.running()) && !st.preview;
     const layers = app.layerView();
     const objects = objectScene.build(st, app.camera, app.viewport ? app.viewport.state().hover : null, layers, withGrips);
     const grips = (withGrips || st.draft ? gripPoints(round, result.ok ? result : shown, st.selection) : []).concat(objects.grips);
@@ -81,6 +81,7 @@ export function createFrames(app) {
       underlay: app.underlayFace, objects: F.objects, gripsHidden: F.objects.gripsHidden, sketch: sketchOf(), ghost: ghostOf(), mark: st.mark,
       driving: app.drive.now(),
     };
+    if (app.ui.findMe) app.ui.findMe.say(st.preview);
     if (app.view3 && app.view3.active()) {
       // The 3D view draws in place of the plan view (ui/view3.js); the panels below are the same in both.
       app.view3.frame(F, scene);
@@ -104,7 +105,7 @@ export function createFrames(app) {
         if (app.ui.toolspace.tab() === 'prospector') app.ui.prospector.update(st, F.option);
         else app.ui.settings.update(st);
       }
-      if (app.ui.properties.state() === 'open') app.ui.propertiesView.update(st, F.option, legs, F.result);
+      if (app.ui.properties.state() === 'open') app.ui.propertiesView.update(st, st.preview ? { ...F.option, round: F.round } : F.option, legs, F.result);
       app.ui.panorama.update(st, F.option, F.result);
       app.ui.layers.update();
     }

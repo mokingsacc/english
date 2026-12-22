@@ -151,3 +151,14 @@ dialog.plot .dlg-body { flex: 1; min-height: 0; max-height: none; padding: 0; ov
   .pl-print .pl-text { page: words; width: auto !important; min-height: 0 !important; padding: 0; }
   .pl-print .pl-plan:last-child { break-after: auto; }
 }
+
+/* ---- Your Limits (ui/limits.js) */
+dialog.dlg.limits { width: min(760px, calc(100vw - 32px)); }
+.lim-list { max-height: 46vh; overflow: auto; margin: 6px 0 10px; }
+.lim-row { display: grid; grid-template-columns: minmax(150px, 1.6fr) minmax(96px, 1fr) 82px 66px 44px minmax(84px, 0.8fr) 24px; align-items: center; gap: 6px; min-height: 30px; }
+.lim-row select, .lim-row input { width: 100%; min-width: 0; }
+.lim-value { text-align: right; }
+.lim-now { color: var(--c-ink-dim); white-space: nowrap; }
+.lim-now.bad { color: #ff8b7f; }
+.lim-x { width: 22px; height: 22px; border: 0; border-radius: 2px; background: none; color: var(--c-ink-dim); font-size: 16px; line-height: 1; }
+.lim-x:hover { background: var(--c-hover); color: var(--c-ink); }

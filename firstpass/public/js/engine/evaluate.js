@@ -63,7 +63,7 @@ function evaluateShape(round, rules, site) {
 
   // Fastest paths, radii and speeds, in local coordinates first.
   if (!WS) WS = createPathWorkspace();
-  const moves = listMovements(G).map((mv) => {
+  const moves = site.paths === false ? [] : listMovements(G).map((mv) => {
     const A = G.legs[mv.i], B = G.legs[mv.j];
     const base = { id: mv.id, from: mv.from, to: mv.to, kind: mv.kind, turn: round1(mv.turn), steps: mv.steps, i: mv.i, j: mv.j };
     const p = solveMovement(G, mv, rr, WS);
@@ -173,6 +173,7 @@ function evaluateShape(round, rules, site) {
   const lines = objectsOf(site).filter((o) => o.kind === 'line' && o.use);
   const limits = lines.filter((o) => o.use === 'right_of_way');
   const row = limits.length ? worldRow(rightOfWay(G, limitLines(limits, R.center, designReach(G) + LINE_REACH)), W) : null;
+  if (site.paths === false) return { ok: true, problems: [], geometry, movements, legs: legsOut, rightOfWay: row, trucks: null, checks: [], headline: null };
   const wanted = site.trucks === 'later' ? !vehiclesOn(rr).length : !!site.trucks;
   const trucks = wanted ? worldTrucks(truckTurns(G, rr, { ...truckChoice(site.trucks), objects: lines.filter((o) => o.use === 'truck_path'), center: R.center }), W) : null;
 

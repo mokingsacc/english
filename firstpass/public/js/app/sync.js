@@ -67,7 +67,10 @@ export function createSync({ api, store, echo = () => {}, onProject = () => {}, 
     const optionId = ids.has(st.optionId) ? st.optionId : project.options[0].id;
     const selection = keepSelection(st.selection, project, optionId);
     const moments = why === 'load' ? firstMoments(project) : step && st.project ? withStep(st.moments, st.project, project, step, clock.now()) : st.moments;
-    store.set({ project, optionId, selection, moments }, why);
+    // A design only being shown stays while the one under it is as it was.
+    const under = (p) => { const o = p && p.options.find((x) => x.id === optionId); return o ? JSON.stringify(o.round) : ''; };
+    const preview = st.preview && st.optionId === optionId && under(st.project) === under(project) ? st.preview : null;
+    store.set({ project, optionId, selection, moments, preview }, why);
     onProject(project, why);
   }
 

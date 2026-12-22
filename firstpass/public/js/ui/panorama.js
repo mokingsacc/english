@@ -9,11 +9,13 @@ import { createChecksView } from './checks-view.js';
 import { createTrucksView } from './trucks-view.js';
 import { createCompareView } from './compare-view.js';
 import { createImpactView } from './impact-view.js';
+import { createSearchView } from './search-view.js';
 
 export const PANO_TABS = [
   { id: 'checks', label: 'Checks', make: createChecksView },
   { id: 'trucks', label: 'Truck Turns', make: createTrucksView },
   { id: 'impact', label: 'Impact', make: createImpactView },
+  { id: 'search', label: 'Find a Design', make: createSearchView },
   { id: 'compare', label: 'Compare', make: createCompareView },
 ];
 // Column heads (22 px), three rows (23 px each) and the tab strip (25 px).

@@ -6,6 +6,7 @@ import { h, ico, setText, setAttr, setClass, keyed, STATUS_WORD } from './dom.js
 import { prefs } from '../app/prefs.js';
 import { copyText } from '../shared/copy-text.js';
 import { baseList, whichBefore, designOf } from '../app/moments.js';
+import { shownRound } from '../app/store.js';
 import { impactOf, impactLines, changeText, mergedRows } from '../engine/impact.js';
 import { measureText } from '../engine/measures.js';
 
@@ -83,8 +84,8 @@ export function createImpactView(app, body) {
   return {
     update(st, option, result) {
       fillBases(st, option);
-      const lines = designOf(st.project).lines, from = whichBefore(st.moments, base, st.project, option.id, !!st.draft);
-      const now = { round: st.draft || option.round, rules: st.project.rules, lines, result };
+      const lines = designOf(st.project).lines, from = whichBefore(st.moments, base, st.project, option.id, !!(st.draft || st.preview));
+      const now = { round: shownRound(st), rules: st.project.rules, lines, result };
       latest = from.none ? null : impactOf({ ...from, result: app.evaluator.full(from.round, from.rules, from.lines) }, now);
       title = from.none ? '' : `${st.project.name}, ${option.name}: now against ${from.title}`;
       setText(said, from.none || latest.text);

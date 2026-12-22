@@ -85,7 +85,7 @@ export function boot() {
     evaluateOption: (o) => {
       if (!o) return null;
       const st = store.get();
-      if (st.draft && o.id === st.optionId && frames) { const f = frames.info(); if (f.result) return f.result; }
+      if ((st.draft || st.preview) && o.id === st.optionId && frames) { const f = frames.info(); if (f.result) return f.result; }
       return evaluator.full(o.round, (st.project || {}).rules, linesOf(st.project));
     },
 
@@ -214,6 +214,7 @@ export function boot() {
       closeMenu();
       if (app.drive.stop()) return;
       if (app.cancelDrag()) return;
+      if (store.get().preview && !runner.running()) { app.setPreview(null); cmdline.clearInput(); return; }
       if (viewport) viewport.panMode(null);
       const cancelled = runner.cancel();
       cmdline.clearInput();
