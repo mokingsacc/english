@@ -9,7 +9,7 @@
   if (window.BesideFlat) return;
   const T = window.THREE3, F = window.BesideFlat = {}, mix = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), step = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
   Object.assign(F, { mix, clamp, step });
-  const V = '1', HERE = 'flat/';
+  const V = '1', NEWER = { 'flat.bin': '2', 'flat.json': '2' }, HERE = 'flat/';
   // London is behind the west wall (x 0), Los Angeles behind the east one (x 9); the fire is on the north wall (z 0).
   const ROOM = F.ROOM = { x: 9, y: 3.1, z: 7.5 };
   const GROUPS = ['laSky', 'laSun', 'ldnSky', 'ldnSun', 'lamps', 'fairy', 'fire', 'night'];
@@ -158,7 +158,7 @@ void main(){ vec3 v = normalize(cameraPosition - vP), n = vec3(sign(v.x), 0., 0.
   // ---------- loading ----------
   const unzip = async (b) => new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
   function get(url, tick, size) { // with how far along it is
-    return fetch(HERE + url + '?v=' + V).then(async (r) => { if (!r.ok) throw new Error(url + ' ' + r.status); if (!r.body || !tick) return r.arrayBuffer(); const g = r.body.getReader(), all = []; let n = 0; for (;;) { const { done, value } = await g.read(); if (done) break; all.push(value); n += value.length; tick(Math.min(1, n / size) * size); } tick(size); const o = new Uint8Array(n); let k = 0; for (const c of all) { o.set(c, k); k += c.length; } return o.buffer; });
+    return fetch(HERE + url + '?v=' + (NEWER[url] || V)).then(async (r) => { if (!r.ok) throw new Error(url + ' ' + r.status); if (!r.body || !tick) return r.arrayBuffer(); const g = r.body.getReader(), all = []; let n = 0; for (;;) { const { done, value } = await g.read(); if (done) break; all.push(value); n += value.length; tick(Math.min(1, n / size) * size); } tick(size); const o = new Uint8Array(n); let k = 0; for (const c of all) { o.set(c, k); k += c.length; } return o.buffer; });
   }
   async function picture(url, o, tick, size) {
     const b = await get(url, tick, size), type = url.endsWith('webp') ? 'image/webp' : url.endsWith('avif') ? 'image/avif' : 'image/jpeg', blob = new Blob([b], { type }); let im;

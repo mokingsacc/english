@@ -253,16 +253,9 @@
     const fairyM = new T.MeshStandardMaterial({ color: col('#FFE9BF'), emissive: col('#FFC56B'), emissiveIntensity: 2.4, roughness: .4 }), fairy = group(still3d);
     { const g = ball(.055, 10, 8), w = mat('#2A3A33', { roughness: .8 }); for (const s of [0, 1]) for (let k = 0; k < 5; k++) { const a = .25 + k * 2.75, b = a + 2.75, pts = []; for (let i = 0; i <= 10; i++) { const u = mix(a, b, i / 10), y = 5.12 - Math.sin(i / 10 * Math.PI) * .32; pts.push(s ? [u, y, .1] : [.1, y, u]); if (i < 10 && i % 2 === 0) { const e = add(g, fairyM, s ? u : .13, y - .08, s ? .13 : u, fairy); e.castShadow = false; e.receiveShadow = false; } } add(tube(pts, .012, 20), w, 0, 0, 0, still3d).castShadow = false; } }
 
-    // the tree in December; the rest of the year a palm stands there
-    const month = new Date().getMonth(), day = new Date().getDate(), xmas = o.xmas != null ? o.xmas : month === 11 || (month === 0 && day < 7);
+    // a palm in the corner
     const corner = group(still3d, 12.75, 0, 2.45);
-    if (xmas) {
-      const tg = mat('#2F6B4A', { roughness: .95 }), t2 = mat('#3A7D57', { roughness: .95 }); add(cyl(.18, .22, .6), oak, 0, .3, 0, corner); add(lathe([[0, 0], [.42, 0], [.5, .42], [.44, .42], [.38, .06], [0, .06]], 30), red, 0, .02, 0, corner);
-      const cone = (r, h, y, m) => { const g = new T.ConeGeometry(r, h, 40, 5); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const X = p.getX(i), Z = p.getZ(i), q = Math.hypot(X, Z); if (q < .02) continue; const k = 1 + .07 * Math.cos(11 * Math.atan2(Z, X)); p.setX(i, X * k); p.setZ(i, Z * k); } g.computeVertexNormals(); add(g, m, 0, y, 0, corner); };
-      cone(1.32, 1.7, 1.35, tg); cone(1.08, 1.5, 2.15, t2); cone(.82, 1.35, 2.9, tg); cone(.52, 1.1, 3.6, t2);
-      const rnd = seeded('tree'), bg = ball(.095, 16, 12), lg = ball(.045, 8, 6); for (let i = 0; i < 64; i++) { const y = .85 + rnd() * 2.9, r = mix(1.24, .22, (y - .8) / 3.1) * (.9 + .06 * rnd()), a = rnd() * 6.283; if (i < 26) add(bg, mat(['#D6463A', '#F3B557', '#F4F1EA', '#3F6EA6'][i % 4], { roughness: .25, metalness: .2 }), Math.cos(a) * r, y, Math.sin(a) * r, corner); else { const e = add(lg, fairyM, Math.cos(a) * r, y, Math.sin(a) * r, corner); e.castShadow = e.receiveShadow = false; } }
-      const st = new T.Shape(); for (let i = 0; i < 10; i++) { const r = i % 2 ? .12 : .29, a = i / 10 * 6.283 + Math.PI / 2; st[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r); } const sg = new T.ExtrudeGeometry(st, { depth: .06, bevelEnabled: true, bevelSize: .02, bevelThickness: .02, bevelSegments: 2 }); const star = add(sg, new T.MeshStandardMaterial({ color: col('#F9D98A'), emissive: col('#FFB84D'), emissiveIntensity: .7, metalness: .4, roughness: .3 }), 0, 4.32, 0, corner); star.rotation.y = Math.PI / 4;
-    } else {
+    {
       add(lathe([[0, 0], [.5, 0], [.62, .8], [.54, .8], [.5, .7], [0, .7]], 40), white, 0, 0, 0, corner); const leaf = new T.Shape(); leaf.moveTo(0, 0); leaf.quadraticCurveTo(.3, .8, 0, 2.3); leaf.quadraticCurveTo(-.3, .8, 0, 0); const g0 = new T.ShapeGeometry(leaf, 16), p = g0.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i); p.setZ(i, y * y * .28); } g0.computeVertexNormals();
       for (let i = 0; i < 13; i++) { const l = add(g0, mat(i % 2 ? '#3E8A5E' : '#59A874', { side: T.DoubleSide, roughness: .55 }), 0, .7, 0, corner); l.rotation.order = 'YXZ'; l.rotation.set(.1 + (i % 4) * .15, i * 2.4, 0); l.scale.setScalar(.9 + (i % 3) * .2); }
     }

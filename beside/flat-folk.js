@@ -67,7 +67,7 @@
         if (c > .01) { if (w === 'mo') hand(P1, 1, -.47, 1.03, -.10, -.4, -.3, -1, .2, .35); else hand(P1, 0, .30, .72, .26, .6, -.2, -1, .7, .2); const i = w === 'mo' ? 1 : 0; for (let q = 0; q < 8; q++) p[ARM[i] + q] = mix(p[ARM[i] + q], P1[ARM[i] + q], c); }
       }
       function lie(p, t, o) { // on their back; the second one in turns to the first
-        const br = sin(t * 1.1) * .012, c = o.cuddle; p.fill(0); set3(p, HP, 0, 0, 0); set3(p, CR, -.02, 0, 0); set3(p, NR, .22 - br, w === 'mo' ? -.25 - .35 * c : .25 + .5 * c, 0); leg(p, 0, .12, .10, .02, .3, 1, .5, .35); leg(p, 1, -.11, .11, .01, -.3, 1, .5, -.35);
+        const br = sin(t * 1.1) * .004, c = o.cuddle; p.fill(0); set3(p, HP, 0, 0, 0); set3(p, CR, -.02, 0, 0); set3(p, NR, .22 - br, w === 'mo' ? -.25 - .35 * c : .25 + .5 * c, 0); leg(p, 0, .12, .10, .02, .3, 1, .5, .35); leg(p, 1, -.11, .11, .01, -.3, 1, .5, -.35);
         arm(p, 0, .10, .30, .35, .4, .3, .1); arm(p, 1, .10, .30, .35, .4, .3, .1); hand(P1, 1, -.02, 1.06, .19 + br, -1, -.3, 0, 1.2, .1); hand(P1, 0, .02, 1.12, .19 + br, 1, -.3, 0, 1.2, .1); const i = w === 'mo' ? 0 : 1; for (let q = 0; q < 8; q++) p[ARM[i] + q] = P1[ARM[i] + q];
       }
       function dance(p, t, o) {
@@ -113,10 +113,10 @@
       fig.do = (k1, ms) => { fig.act = { k: k1, t: 0, ms: (ms || 2200) / 1000 }; };
       fig.tick = (dt, o) => { // o: { close, cuddle } when both are on the sofa or in bed
         o = o || {}; fig.t += dt; const t = fig.t, e = (r) => 1 - Math.exp(-dt * r), sp = Math.hypot(fig.vx, fig.vz), c = cos(fig.r), s = sin(fig.r); G.a = mix(G.a, clamp(sp / 1.1, 0, 1), e(9)); G.run = mix(G.run, step(1.9, 3.1, sp), e(6)); if (sp > .05) { const lx = (fig.vx * c - fig.vz * s) / sp, lz = (fig.vx * s + fig.vz * c) / sp; G.dx = mix(G.dx, lx, e(10)); G.dz = mix(G.dz, lz, e(10)); } G.step = clamp(.62 + sp * .48, .7, 2.3); G.ph = (G.ph + sp / G.step * dt + (sp < .05 && G.a > .03 ? dt * .6 : 0)) % 1;
-        for (const n in W) { const want = fig.a === n ? 1 : 0; W[n] = want > W[n] ? Math.min(1, W[n] + dt / (n === 'bed' ? 1.1 : .55)) : Math.max(0, W[n] - dt / (n === 'bed' ? .9 : .5)); }
+        for (const n in W) W[n] = fig.a === n ? Math.min(1, W[n] + dt / (n === 'bed' ? 1.1 : .55)) : Math.max(0, W[n] - dt / (n === 'bed' ? .9 : .5)); // once there it rests at 1: going down and up again each frame shook the whole body
         fig.close = mix(fig.close || 0, o.close ? 1 : 0, e(3)); fig.cud = mix(fig.cud || 0, o.cuddle ? 1 : 0, e(2.5));
         walk(P, t, G); if (W.dance > 0) { dance(P0, t, { bpm: fig.bpm }); blend(P, P0, ease(W.dance)); } if (W.sofa > 0) { sit(P0, t, { close: fig.close }); blend(P, P0, ease(W.sofa)); } if (W.bed > 0) { lie(P0, t, { cuddle: fig.cud }); blend(P, P0, ease(W.bed)); }
-        const L = fig.look, up = 1 - W.bed * .7; P[NR + 1] += clamp(L.yaw, -1.15, 1.15) * .72 * up; P[CR + 1] += clamp(L.yaw, -1.2, 1.2) * .25 * up; P[NR] += clamp(L.pitch, -.7, .8) * .8 * up; fig.busy = 0;
+        const L = fig.look, up = 1 - W.bed * .7; P[NR + 1] += clamp(L.yaw, -1.15, 1.15) * .72 * up; P[CR + 1] += clamp(L.yaw, -1.2, 1.2) * .25 * (1 - W.bed); // in bed only the head turns, so the blanket lies still P[NR] += clamp(L.pitch, -.7, .8) * .8 * up; fig.busy = 0;
         if (fig.a === 'phone' && !(fig.act && fig.act.k !== 'phone')) { if (!fig.act) fig.act = { k: 'phone', t: 0, ms: 1e9 }; } else if (fig.a !== 'phone' && fig.act && fig.act.k === 'phone' && fig.act.ms > 1e6) fig.act = null;
         if (fig.act) { const A = fig.act; A.t += dt; if (A.t > A.ms) fig.act = null; else { P0.set(P); if (!over[A.k]) A.k = 'wave'; const [w1, wl, wr, wb, hips] = over[A.k](P0, A.t, A.ms), seat = W.sofa; fig.busy = A.k === 'hug' ? w1 : 0; if (A.k !== 'hug' || seat < .5) { blend(P, P0, (A.k === 'hug' ? w1 : wl), ARM[0], ARM[0] + 8); blend(P, P0, wr, ARM[1], ARM[1] + 8); blend(P, P0, w1 * wb, CR, ARM[0]); if (hips) blend(P, P0, hips, HP, CR); } else { P[NR + 2] += (w === 'mo' ? -.10 : .12) * w1; P[CR + 2] += (w === 'mo' ? -.06 : .08) * w1; } } }
         // lying down is standing up tipped over, feet at the foot of the bed
