@@ -52,17 +52,22 @@ const LEG_NAME = { path: 'legs.*.name', label: 'Leg name', unit: null, text: tru
 
 // ---------------------------------------------------------------- canonical shapes
 
+const kept = (v, p) => (v === undefined ? p.default : v);
+/** A leg in the stored key order; one kept from before a parameter existed gets that parameter's standard value. */
+export function canonicalLeg(l) {
+  const o = { id: l.id, name: l.name };
+  for (const p of LEG_PARAMS) o[legField(p)] = kept(l[legField(p)], p);
+  return o;
+}
+
 /** The roundabout in the stored key order: center, the circle values, legs (id, name, then the table's order). */
 export function canonicalRound(round) {
   const out = { center: { x: round.center.x, y: round.center.y } };
-  for (const p of ROUND_PARAMS) if (!p.path.startsWith('center.')) out[p.path] = round[p.path];
-  out.legs = round.legs.map(l => {
-    const o = { id: l.id, name: l.name };
-    for (const p of LEG_PARAMS) o[legField(p)] = l[legField(p)];
-    return o;
-  });
+  for (const p of ROUND_PARAMS) if (!p.path.startsWith('center.')) out[p.path] = kept(round[p.path], p);
+  out.legs = round.legs.map(canonicalLeg);
   return out;
 }
+const canonicalOption = o => ({ ...clone(o), round: canonicalRound(o.round) });
 
 /** A roundabout from outside (the page, a new project): checked by the engine's model, then put in stored order. */
 export function cleanRound(raw, where = 'The roundabout') {
@@ -337,11 +342,11 @@ const APPLY = {
   },
   add_option(doc, op) {
     if (optionIndex(doc, op.option.id) >= 0 || doc.options.length >= LIMITS.options) throw conflict();
-    doc.options.splice(Math.min(op.index, doc.options.length), 0, clone(op.option));
+    doc.options.splice(Math.min(op.index, doc.options.length), 0, canonicalOption(op.option));
   },
   remove_option(doc, op) {
     const i = optionIndex(doc, op.option);
-    if (i < 0 || !same(doc.options[i], op.was) || doc.options.length <= 1) throw conflict();
+    if (i < 0 || !same(doc.options[i], canonicalOption(op.was)) || doc.options.length <= 1) throw conflict();
     doc.options.splice(i, 1);
   },
   rename_option(doc, op) {
@@ -354,14 +359,14 @@ const APPLY = {
     if (i < 0) throw conflict();
     const legs = doc.options[i].round.legs;
     if (legs.length >= LEG_COUNT.max || legs.some(l => l.id === op.leg.id)) throw conflict();
-    legs.splice(Math.min(op.index, legs.length), 0, clone(op.leg));
+    legs.splice(Math.min(op.index, legs.length), 0, canonicalLeg(op.leg));
   },
   remove_leg(doc, op) {
     const i = optionIndex(doc, op.option);
     if (i < 0) throw conflict();
     const legs = doc.options[i].round.legs;
     const j = legs.findIndex(l => l.id === op.leg);
-    if (j < 0 || !same(legs[j], op.was) || legs.length <= LEG_COUNT.min) throw conflict();
+    if (j < 0 || !same(legs[j], canonicalLeg(op.was)) || legs.length <= LEG_COUNT.min) throw conflict();
     legs.splice(j, 1);
   },
   set_site(doc, op) {

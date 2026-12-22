@@ -22,6 +22,7 @@
 //     {op: 'set_object', object: id, path, value, was}   {op: 'put_object', object: id, value, was}
 //     {op: 'move_object', object: id, dx, dy, dz, was, now}   was and now: fingerprints of the object before and after
 //     state.ids: the ids added or removed earlier in the same change, so no id is used twice inside one change.
+//     Marking a surface as the existing ground gives one op more, which takes the mark off the surface that had it.
 //   applyObjectOp(doc, op) -> null, or {conflict: true} when the drawing no longer holds op.was (doc is changed in place)
 //   invertObjectOp(op)  objectTouchKeys(op)  objectOpWords(doc, op)  objectSummary(doc, ops)
 //   shiftObjects(doc, {dx, dy}) moves every object by a shift in whole thousandths of a foot (set_site); the opposite
@@ -344,7 +345,19 @@ const RESOLVE = { add_object: resolveAdd, remove_object: resolveRemove, set_obje
 export function resolveObjectOp(doc, raw, state = { ids: new Set() }) {
   const fn = RESOLVE[raw && raw.op];
   if (!fn) return refuse(`There is no change called "${String(raw && raw.op).slice(0, 30)}".`);
-  try { return fn(doc, raw, state); } catch { return refuse('That change to the objects cannot be read.'); }
+  try {
+    const r = fn(doc, raw, state);
+    return r.ok ? { ...r, ops: [...oneGround(doc, r.ops), ...r.ops] } : r;
+  } catch { return refuse('That change to the objects cannot be read.'); }
+}
+
+/** A drawing has one existing ground: marking a surface as it takes the mark off the one that had it, in the same change. */
+function oneGround(doc, ops) {
+  const marked = ops.find((o) => (o.op === 'set_object' && o.path === 'use' && o.value === 'ground') || (o.op === 'add_object' && o.object.kind === 'surface' && o.object.use === 'ground')
+    || (o.op === 'put_object' && o.value.kind === 'surface' && o.value.use === 'ground' && o.was.use !== 'ground'));
+  if (!marked) return [];
+  const id = marked.op === 'add_object' ? marked.object.id : marked.object;
+  return objectsOf(doc).filter((o) => o.kind === 'surface' && o.use === 'ground' && o.id !== id).map((o) => ({ op: 'set_object', object: o.id, path: 'use', value: null, was: 'ground' }));
 }
 
 // ---------------------------------------------------------------- apply, invert, touch

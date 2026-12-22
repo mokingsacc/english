@@ -4,12 +4,12 @@
 // full of other objects costs nothing here, and a change that touches none of it is not a step.
 //   store.moments = { opened, marked, steps: [{ before, words, who, group, at }] }     a design: designOf(project)
 //   whichBefore(moments, base, project, optionId, dragging) -> { round, rules, lines, title } or { none: why }
-import { linesOf } from './evaluator.js';
+import { linesOf, linesKey } from './evaluator.js';
 
 export const MOST_STEPS = 40;
 
 export const designOf = (project) => ({ id: project.id, options: project.options, rules: project.rules || {}, lines: linesOf(project) });
-const text = (d) => JSON.stringify([d.options, d.rules, d.lines]);
+const text = (d) => `${JSON.stringify([d.options, d.rules])}|${linesKey(d.lines)}`;
 
 export const firstMoments = (project = null) => ({ opened: project ? designOf(project) : null, marked: null, steps: [] });
 

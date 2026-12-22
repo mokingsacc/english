@@ -7,6 +7,7 @@
 //                                                not yet undone, with the rest of the command that made it
 import { json, readJson, HttpError } from '../http.js';
 import { applyChange, undoChange, changesSince } from '../store/change.js';
+import { parseDoc } from '../store/projects.js';
 
 /** The HTTP answer for an applyChange or undoChange result. */
 export function changeAnswer(r, projectId) {
@@ -30,7 +31,7 @@ async function poll(request, env, ctx, params, url, user) {
   const r = await changesSince(env.DB, user.id, params.id, since);
   if (!r) throw new HttpError(404, 'There is no project with that id.');
   if (!r.project_doc) return json({ seq: r.seq, changes: r.changes });
-  const project = { id: params.id, ...JSON.parse(r.project_doc), seq: r.seq };
+  const project = { id: params.id, ...parseDoc({ id: params.id, doc: r.project_doc }), seq: r.seq };
   return json({ seq: r.seq, ...(r.reset ? { reset: true } : {}), changes: r.changes, project });
 }
 

@@ -2,7 +2,7 @@
 // no history), load, list, and the sample project on a real California site.
 import { HttpError, newId, isObj } from '../http.js';
 import { defaultRoundabout } from '../engine.js';
-import { canonicalDoc, cleanRound, OpError, LIMITS } from './ops.js';
+import { canonicalDoc, canonicalRound, cleanRound, OpError, LIMITS } from './ops.js';
 import { placeSite, OpRefused, CA_ZONES } from '../../../public/js/app/ops.js';
 import { OBJECT_LIMITS } from '../../../public/js/app/object-ops.js';
 
@@ -26,8 +26,12 @@ export function projectOut(row, doc = parseDoc(row)) {
   return { id: row.id, ...doc, seq: row.seq, ...(row.updated_at != null ? { updated_at: new Date(row.updated_at).toISOString() } : {}) };
 }
 
+/** The document of a row, each roundabout with every parameter there is now (one kept from before has them filled in). */
 export function parseDoc(row) {
-  try { return JSON.parse(row.doc); } catch { throw new Error(`project ${row.id} holds JSON that cannot be read`); }
+  let doc;
+  try { doc = JSON.parse(row.doc); } catch { throw new Error(`project ${row.id} holds JSON that cannot be read`); }
+  for (const o of doc.options) o.round = canonicalRound(o.round);
+  return doc;
 }
 
 /** One project row of this user's, or null. */

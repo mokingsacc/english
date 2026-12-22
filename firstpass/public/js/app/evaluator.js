@@ -43,7 +43,8 @@ function keyOfObject(o) {
   if (k === undefined) { k = JSON.stringify([o.id, o.name, o.use, !!o.closed, o.points]); if (isGround(o)) k = `${o.id}#${k.length}.${hash(k)}`; keys.set(o, k); }
   return k;
 }
-const linesKey = (lines) => (lines || NONE).map(keyOfObject).join(',');
+/** What a list of lines holds as one short text, the same for a copy of the same drawing. */
+export const linesKey = (lines) => (lines || NONE).map(keyOfObject).join(',');
 /** A text as one number (cyrb53, 53 bits). */
 export function hash(text) {
   let a = 0xdeadbeef, b = 0x41c6ce57;

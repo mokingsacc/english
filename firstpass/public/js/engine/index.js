@@ -17,6 +17,7 @@ export { tireTracks, sweptEdges } from './roundabout/truck-fit.js';
 export { shownTurns, turnKey, turnShape } from './roundabout/turn-shapes.js';
 export { beyondRings } from './roundabout/right-of-way.js';
 export { groundOf, groundAt } from './ground.js';
+export { balanceElevation } from './roundabout/balance.js';
 export { stoppingSightDistance, stoppingSightDistanceRaw, intersectionSightLength } from './sight.js';
 export { solveBoxQP, kktResidual } from './qp.js';
 export {

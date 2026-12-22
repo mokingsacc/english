@@ -306,3 +306,32 @@ test('add_leg picks the widest gap, a free id and name; add_option a free letter
   assert.deepEqual(r.doc.options.map(o => o.id), ['A', 'B', 'C']);
   assert.throws(() => resolveAndApply(doc, [{ op: 'set', option: 'A', path: 'legs.*', value: 1 }]), OpError);
 });
+
+test('a project kept from before a parameter existed: read with its standard value, changed, and its older changes undone', async () => {
+  const { t, p, ref } = await fresh();
+  await applyChange(t.DB, ref, { ops: [{ op: 'add_option', from: 'A' }], actor: 'user' });
+  await applyChange(t.DB, ref, { ops: [{ op: 'remove_leg', option: 'A', leg: 'S' }], actor: 'user' });
+  await applyChange(t.DB, ref, { ops: [{ op: 'add_leg', option: 'B', bearing: 45 }], actor: 'user' });
+  // As an older version kept them: no crosswalks, no grades, in the drawing and in every change of it.
+  const NEW = ['elevation', 'tilt', 'tiltBearing', 'crosswalkSetback', 'crosswalkWidth', 'grade', 'tieIn'];
+  const older = text => JSON.stringify(JSON.parse(text, (k, v) => (NEW.includes(k) ? undefined : v)));
+  await t.DB.prepare('UPDATE projects SET doc = ?1 WHERE id = ?2').bind(older(docText(t, ref.id)), ref.id).run();
+  for (let seq = 1; seq <= 3; seq++) {
+    const c = t.row('SELECT ops, inverse FROM changes WHERE project_id = ? AND seq = ?', ref.id, seq);
+    await t.DB.prepare('UPDATE changes SET ops = ?1, inverse = ?2 WHERE project_id = ?3 AND seq = ?4').bind(older(c.ops), older(c.inverse), ref.id, seq).run();
+  }
+  assert.ok(!/crosswalkSetback/.test(docText(t, ref.id)));
+
+  const got = (await t.call('GET', `/api/projects/${p.id}`)).json.project;
+  for (const o of got.options) for (const l of o.round.legs) assert.deepEqual([l.crosswalkSetback, l.crosswalkWidth, l.grade, l.tieIn], [20, 10, null, null]);
+  assert.deepEqual([got.options[0].round.elevation, got.options[0].round.tilt], [null, null]);
+
+  const set = await applyChange(t.DB, ref, { ops: [{ op: 'set', option: 'A', path: 'legs.N.crosswalkSetback', value: 25 }], actor: 'user' });
+  assert.equal(set.ok, true, set.error);
+  const back = await undoChange(t.DB, ref, { actor: 'user', seq: set.seq });
+  assert.equal(back.doc.options[0].round.legs[0].crosswalkSetback, 20);
+  for (const seq of [3, 2, 1]) { const u = await undoChange(t.DB, ref, { actor: 'user', seq }); assert.equal(u.ok, true, `change ${seq}: ${u.error}`); }
+  const now = JSON.parse(docText(t, ref.id));
+  assert.deepEqual([now.options.length, now.options[0].round.legs.map(l => l.id).join('')], [1, 'NESW']);
+  assert.equal(now.options[0].round.legs[2].crosswalkSetback, 20, 'a leg brought back by an older change has them too');
+});

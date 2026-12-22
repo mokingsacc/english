@@ -144,6 +144,7 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/commands/edit-lines.js: The Modify commands that work on lines, arcs and circles one pick at a time, with the CAD original's prompts:
 - public/js/commands/elevation.js: The commands that set elevations on drawn objects:
 - public/js/commands/export.js: EXPORT: saves the option on screen as a file, built here in the browser by the exports registry (public/js/engine/export/),
+- public/js/commands/grading.js: GRADING: the elevations and grades of the roundabout on screen, which its finished surface is built with
 - public/js/commands/grips.js: What a click on an object's grip starts, as the CAD original's hot grips: STRETCH that grip, or, with Enter (or their
 - public/js/commands/help.js: HELP (F1): lists every command with its short names and what it does, in the command history.
 - public/js/commands/icd.js: ICD: sets the inscribed circle diameter of the roundabout on screen ("ICD 110" in one go).
@@ -251,6 +252,7 @@ A problem report's trace names its route (`route` in the bugs tool's get); find 
 - public/js/engine/objects.js: What every object shares, whatever its kind (docs/design.md, Phase 2: any object, and 3D): the kinds registry, an object
 - public/js/engine/qp.js: Box-constrained quadratic programme with a pentadiagonal symmetric positive definite matrix:
 - public/js/engine/roundabout/angles.js: The two angles an entry is judged by, worked out as the guides measure them on the drawing.
+- public/js/engine/roundabout/balance.js: The elevation at which a roundabout's cut and fill come out even: the whole of it raised or lowered, everything else
 - public/js/engine/roundabout/corridor.js: The corridor a fastest path must stay inside, for one movement from leg i to leg j.
 - public/js/engine/roundabout/crosswalk.js: The crosswalk of one leg: two stages square to the leg, across the entry lane and the exit lane, with the refuge cut
 - public/js/engine/roundabout/curbs.js: The outer curbs of a roundabout piece by piece, each with the words it is known by in an answer: the entry curb or the

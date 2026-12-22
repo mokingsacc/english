@@ -18,6 +18,7 @@ import layer from './layer.js';
 import icd from './icd.js';
 import site from './site.js';
 import leg from './leg.js';
+import grading from './grading.js';
 import zoom from './zoom.js';
 import pan from './pan.js';
 import u from './u.js';
@@ -50,7 +51,7 @@ import plan from './plan.js';
 
 /** In the order the ribbon's panels and the menus list them. */
 export const COMMANDS = [
-  toolspace, properties, panorama, point, surface, leg, icd, option, site, drawLines, drawCurves, text, modify, editLines, layer,
+  toolspace, properties, panorama, point, surface, leg, icd, grading, option, site, drawLines, drawCurves, text, modify, editLines, layer,
   clipboard, select, inquiry, zoom, pan, view3d, plan, regen, elevation, rename, deleteoption, check, trucks, impact, limits, compare, exportFile, plot,
   u, redo, newProject, open, qsave, settings, help, checkmyself, report,
 ].flat();

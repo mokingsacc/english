@@ -27,7 +27,7 @@ export const TABS = [
   { id: 'view', label: 'View', panels: ['Views', 'Navigate', 'Show', 'Palettes'] },
   { id: 'manage', label: 'Manage', panels: ['Project', 'Settings', 'Help'] },
   { id: 'output', label: 'Output', panels: ['Export', 'Reports'] },
-  { id: 'roundabout', label: 'Roundabout', panels: ['Circle', 'Legs', 'Options'] },
+  { id: 'roundabout', label: 'Roundabout', panels: ['Circle', 'Legs', 'Grading', 'Options'] },
   { id: 'ctx-round', contextual: 'round', panels: ['Modify', 'General', 'Analyze'] },
   { id: 'ctx-leg', contextual: 'leg', panels: ['Modify', 'General'] },
   { id: 'ctx-obj', contextual: 'object', panels: ['Modify', 'General'] },

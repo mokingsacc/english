@@ -313,11 +313,15 @@ test('the quick access toolbar has new, open, save, plot, undo, redo and export 
   assert.deepEqual(qat, ['NEW', 'OPEN', 'QSAVE', 'PLOT', 'U', 'REDO', 'EXPORT']);
 });
 
-test('right-click menu entries name a scope the menu knows (one entry, or a list with one for each scope)', () => {
+test('right-click menu entries name a scope the menu knows (one for each scope, or several under one submenu that say what each does)', () => {
   for (const c of COMMANDS) {
     const list = Array.isArray(c.menu) ? c.menu : c.menu ? [c.menu] : [];
     for (const m of list) assert.ok(['any', 'round', 'leg', 'object'].includes(m.when) && m.label, c.name);
-    assert.equal(new Set(list.map((m) => m.when)).size, list.length, `${c.name} names a scope twice`);
+    const alone = list.filter((m) => !m.group);
+    assert.equal(new Set(alone.map((m) => m.when)).size, alone.length, `${c.name} names a scope twice`);
+    const grouped = list.filter((m) => m.group && list.filter((x) => x.group === m.group && x.when === m.when).length > 1);
+    assert.ok(grouped.every((m) => m.args), `${c.name} has entries of one submenu that do the same`);
+    assert.equal(new Set(list.map((m) => `${m.when}/${m.label}`)).size, list.length, `${c.name} says the same words twice`);
   }
 });
 
