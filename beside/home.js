@@ -176,10 +176,10 @@
   // What is new, said beside the thing itself. The rest shows its name when you point at it.
   let tagEls = [], tagSig = '';
   function news() {
-    const n = [], nm = their(), g = U.get('game:four'), q = answers(), p = U.get('plant'), d = U.things.draw;
+    const n = [], nm = their(), q = answers(), p = U.get('plant'), d = U.things.draw;
     if (U.list('gift').some((x) => x.by === them)) n.push(['gift', 'A present for you', 1]);
     if (U.list('note').some((x) => x.by === them && x.at > seenAt('notes'))) n.push(['notes', 'A note for you', 1]);
-    if (g && !g.w && g.t === me && g.n) n.push(['four', 'Your turn', 1]);
+    const gm = window.BesideGames ? window.BesideGames.news().sort((a, b) => b.hot - a.hot) : []; if (gm.length) n.push(['four', gm.length > 1 && gm[1].hot ? gm.filter((x) => x.hot).length + ' games waiting' : gm[0].name + ': ' + gm[0].words.charAt(0).toLowerCase() + gm[0].words.slice(1), gm[0].hot]);
     if (q.theirs && !q.mine) n.push(['ask', nm + ' answered', 1]); else if (!q.mine) n.push(['ask', 'Today’s question', 0]); else if (q.theirs && seenAt('ask') < q.at) n.push(['ask', 'Both answers are in', 1]);
     if (d && d.by === them && d.at > seenAt('draw') && d.d && d.d.s && d.d.s.length) n.push(['draw', nm + ' drew this', 1]);
     if ([1, 2, 3].some((i) => { const f = U.things['frame:' + i]; return f && f.d && f.by === them && f.at > seenAt('frames'); })) n.push(['frames', 'A new photo', 1]);
@@ -191,13 +191,13 @@
 
   // ---------- going to a thing and using it ----------
   const ICON = { cal: 'calendar', todo: 'list', chain: 'clock', notes: 'note', ask: 'ask', four: 'four', draw: 'draw', music: 'music', plant: 'plant', frames: 'photo', gift: 'gift', lamp: 'lamp', fire: 'fire', sofa: 'sofa', bed: 'bed', ldn: 'cloud', la: 'sun' };
-  const NAME = { cal: 'Calendar', todo: 'To do', chain: 'Countdown', notes: 'Notes', ask: 'Today’s question', four: 'Four in a row', draw: 'Easel', music: 'Record player', plant: 'Our plant', frames: 'Photos', gift: 'Presents', lamp: 'Lamp', fire: 'Fire', sofa: 'Sit down', bed: 'Go to bed', ldn: 'London', la: 'Los Angeles' };
+  const NAME = { cal: 'Calendar', todo: 'To do', chain: 'Countdown', notes: 'Notes', ask: 'Today’s question', four: 'Games', draw: 'Easel', music: 'Record player', plant: 'Our plant', frames: 'Photos', gift: 'Presents', lamp: 'Lamp', fire: 'Fire', sofa: 'Sit down', bed: 'Go to bed', ldn: 'London', la: 'Los Angeles' };
   function visit(id) {
     if (id === 'sofa' || id === 'bed') return act(id); if (!H || flat) return open(id); if (H.flat) return void H.visit(id, () => { if (/^(notes|draw|music)$/.test(id)) H.act(whoOf(me), 'reach', 900); setTimeout(() => open(id), 260); });
     let done = false; const go = () => { if (!done) { done = true; open(id); } }; H.visit(id, () => { if (id === 'plant' || id === 'lamp') return go(); go(); }); setTimeout(go, id === 'plant' || id === 'lamp' ? 1600 : 620);
   }
   function open(id) {
-    if (id === 'cal') O.cal(); else if (id === 'todo') O.todo(); else if (id === 'chain') O.count(); else if (id === 'notes') notes(); else if (id === 'ask') ask(); else if (id === 'four') four(); else if (id === 'draw') draw(); else if (id === 'music') records(); else if (id === 'plant') plant(); else if (id === 'frames') frames(); else if (id === 'gift') presents();
+    if (id === 'cal') O.cal(); else if (id === 'todo') O.todo(); else if (id === 'chain') O.count(); else if (id === 'notes') notes(); else if (id === 'ask') ask(); else if (id === 'four') { if (window.BesideGames) window.BesideGames.open(); } else if (id === 'draw') draw(); else if (id === 'music') records(); else if (id === 'plant') plant(); else if (id === 'frames') frames(); else if (id === 'gift') presents();
     else if (id === 'lamp') { const v = !(H && H.sky ? H.sky.lamp : true); if (H) H.act(whoOf(me), 'reach', 900); U.thing('light:lamp', { on: v, at: U.now() }).catch(fail); } else if (id === 'fairy') { const f = U.get('light:fairy'); U.thing('light:fairy', { on: !(f ? f.on : true) }).catch(fail); }
     else if (id === 'fire') { if (H) H.act(whoOf(me), 'reach', 900); U.thing('light:fire', { on: !lit('fire') }).catch(fail); }
     else if (id === 'ldn' || id === 'la') { const r = hs && hs.rooms.find((x) => x.who === (id === 'ldn' ? 'mo' : 'semal')); if (r) O.note(r.place + ', ' + r.clock + (r.wx ? ', ' + r.wx : '')); }
@@ -238,25 +238,6 @@
     draw1(); put2('Today’s question', box, {}, (ks) => { if (ks.some((k) => k.startsWith('q:'))) draw1(); });
   }
   const burst = () => { if (!H || !on) return; if (!H.flat) return H.burst([7.4, 3, 7.4], 12); const e = H.who[whoOf(me)].headAt, a = H.G.yaw; H.burst([e.x + Math.sin(a) * 1.2, e.y - .25, e.z + Math.cos(a) * 1.2], 12); };
-
-  // ---------- four in a row ----------
-  const wins = (b, p) => { const at = (x, y) => (x >= 0 && x < 7 && y >= 0 && y < 6 ? b[x + y * 7] : ''); for (let y = 0; y < 6; y++) for (let x = 0; x < 7; x++) if (at(x, y) === p) for (const [a, c] of [[1, 0], [0, 1], [1, 1], [1, -1]]) if ([1, 2, 3].every((i) => at(x + a * i, y + c * i) === p)) return [0, 1, 2, 3].map((i) => x + a * i + (y + c * i) * 7); return null; };
-  const ch = (r) => (r === 'host' ? 'h' : 'g'), empty4 = '.'.repeat(42);
-  function four() {
-    const box = h('div', { class: 'ush-four' }); let busy = false;
-    const move = async (c) => {
-      const cur = U.get('game:four') || { b: empty4, t: me, n: 0, s: { host: 0, guest: 0 } }; if (busy || cur.w || cur.t !== me) return; let y = 0; while (y < 6 && cur.b[c + y * 7] !== '.') y++; if (y === 6) return;
-      const b = cur.b.slice(0, c + y * 7) + ch(me) + cur.b.slice(c + y * 7 + 1), w = wins(b, ch(me)) ? me : b.includes('.') ? '' : 'draw', g = { b, t: w ? me : them, n: cur.n + 1, last: c + y * 7, w, s: w === me ? { ...cur.s, [me]: (cur.s[me] || 0) + 1 } : cur.s };
-      busy = true; try { if (!(await U.thing('game:four', g, { was: (U.things['game:four'] || { e: 0 }).e, tell: w === me ? 'Won at four in a row' : 'Made a move. Your turn' }))) O.note(their() + ' moved first. Have another look.'); if (w === me) burst(); } catch (e) { fail(e); } busy = false; draw1();
-    };
-    const fresh = () => { const g = U.get('game:four'); U.thing('game:four', { b: empty4, t: g && g.w === me ? them : me, n: 0, s: (g && g.s) || { host: 0, guest: 0 } }, { was: (U.things['game:four'] || { e: 0 }).e }).then(draw1).catch(fail); };
-    function draw1() {
-      const g = U.get('game:four') || { b: empty4, t: me, n: 0, s: { host: 0, guest: 0 } }, win = g.w && g.w !== 'draw' ? wins(g.b, ch(g.w)) || [] : [], f = document.activeElement && document.activeElement.dataset.c;
-      box.replaceChildren(h('p', { class: 'ush-turn' }, g.w ? (g.w === 'draw' ? 'A draw' : g.w === me ? 'You won' : their() + ' won') : g.t === me ? 'Your turn' : their() + '’s turn'), h('div', { class: 'ush-board', role: 'group', 'aria-label': 'Four in a row' }, [0, 1, 2, 3, 4, 5, 6].map((c) => h('button', { type: 'button', 'data-c': c, 'aria-label': 'Column ' + (c + 1), 'aria-disabled': String(!!g.w || g.t !== me), onclick: () => move(c) }, [5, 4, 3, 2, 1, 0].map((y) => { const i = c + y * 7, v = g.b[i]; return h('i', { class: (v === 'h' ? 'h' : v === 'g' ? 'g' : '') + (i === g.last ? ' last' : '') + (win.includes(i) ? ' win' : '') }); })))), h('div', { class: 'ush-line' }, h('p', { class: 'ush-score' }, h('i', { class: ch(me) }), 'You ' + (g.s[me] || 0), h('i', { class: ch(them) }), their() + ' ' + (g.s[them] || 0)), g.w || g.n === 0 ? null : null, g.w ? h('button', { type: 'button', class: 'btn primary', onclick: fresh }, 'Play again') : null));
-      if (f != null) { const b = box.querySelector('[data-c="' + f + '"]'); if (b) b.focus({ preventScroll: true }); }
-    }
-    draw1(); put2('Four in a row', box, {}, (ks) => { if (ks.includes('game:four')) draw1(); });
-  }
 
   // ---------- the easel ----------
   function draw() {
