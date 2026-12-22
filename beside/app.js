@@ -3722,7 +3722,7 @@
     if (!a) return;
     c.dataset.id = a.id;
     const say = 'Code ' + askCode(a.id) + '. Only let it in if they tell you this code.';
-    text('askTitle', a.label + ' wants to come in.');
+    text('askTitle', a.label + ' wants to come in');
     text('askText', say);
     if (LK.out || !['waiting', 'live', 'watching'].includes(app.state) || LK.noted === a.id + a.at) return;
     LK.noted = a.id + a.at;
@@ -6937,6 +6937,7 @@
     // The guest's name field shows on Home until there is a name (Calls and setup's Your name brings it back).
     if ($('nameRow')) $('nameRow').hidden = !!cleanName(saved || '');
     on('nameInput', 'change', () => { const n = cleanName($('nameInput').value); if (n) { store.set('beside.name', n); $('nameRow').hidden = true; } });
+    on('nameRow', 'submit', (e) => { e.preventDefault(); const i = $('nameInput'); if (cleanName(i.value)) i.blur(); else i.focus(); });
     // Calls and setup's quiet way in: the room opens and nobody is rung (the camera starts off).
     on('startBtn', 'click', () => hostStart('voice'));
     on('endedClose', 'click', endClose);

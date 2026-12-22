@@ -4,7 +4,7 @@
 :root{--g:rgba(255,255,255,.5);--g2:rgba(255,255,255,.84);--g-hover:rgba(255,255,255,.78);--g-line:inset 0 0 0 1px rgba(255,255,255,.62);--g-shadow:0 1px 2px rgba(34,52,92,.06),0 12px 28px -14px rgba(34,52,92,.34);
   --g-blur:blur(22px) saturate(1.5);--on-g:var(--ink);--on-g2:color-mix(in srgb,var(--ink) 78%,transparent);--heart:#E4483C}
 .dark,body.hs-in{--g:rgba(150,166,255,.13);--g2:rgba(26,30,52,.86);--g-hover:rgba(160,176,255,.24);--g-line:inset 0 0 0 1px rgba(255,255,255,.12);--g-shadow:0 14px 32px -14px rgba(0,0,0,.6);
-  --on-g:#F6F7FB;--on-g2:rgba(246,247,251,.76);--heart:#FF7567}
+  --g-blur:blur(22px) saturate(1.05);--on-g:#F6F7FB;--on-g2:rgba(246,247,251,.76);--heart:#FF7567}
 body.hs-in{--g:rgba(13,16,38,.5);--g2:rgba(13,16,38,.66);--g-hover:rgba(40,46,92,.74);--g-line:inset 0 0 0 1px rgba(255,255,255,.14)}
 .pic{display:block;flex:none;object-fit:contain;-webkit-user-drag:none;user-select:none;-webkit-user-select:none;pointer-events:none}
 .new{display:block;flex:none;width:8px;height:8px;border-radius:50%;background:var(--them)}
@@ -464,7 +464,7 @@ label.rowbtn{cursor:pointer}
 .us-toast b{display:block;font:700 14px/18px var(--font-ui)}
 /* What just happened is said in one place on every page: at the top, under the heading, where it covers nothing that was
    just pressed. It leaves by itself; one that asks for something keeps its buttons. (In a call it sits above the bar.) */
-.note:not(.dark){top:calc(max(12px,env(safe-area-inset-top)) + 72px);bottom:auto!important;min-height:46px;padding:10px 20px;border-radius:23px;background:var(--g2);color:var(--on-g);box-shadow:var(--g-line),0 18px 44px -16px rgba(10,16,40,.5);-webkit-backdrop-filter:var(--g-blur);backdrop-filter:var(--g-blur);font:600 15px/20px var(--font-ui);animation:toast .36s var(--ease)}
+.note:not(.dark){top:calc(max(12px,env(safe-area-inset-top)) + 72px + var(--cards,0px));bottom:auto!important;min-height:46px;padding:10px 20px;border-radius:23px;background:var(--g2);color:var(--on-g);box-shadow:var(--g-line),0 18px 44px -16px rgba(10,16,40,.5);-webkit-backdrop-filter:var(--g-blur);backdrop-filter:var(--g-blur);font:600 15px/20px var(--font-ui);animation:toast .36s var(--ease)}
 .note:not(.dark):has(button){padding:1px 4px 1px 18px}
 .note:not(.dark)[data-kind=stay]{padding-left:11px}
 .note:not(.dark) .note-act{color:var(--on-g)}
@@ -488,11 +488,22 @@ body:has(.us-toast:not([hidden])) .note:not(.dark){top:calc(max(12px,env(safe-ar
 
 /* what floats over the house or the messages: a call to move here, a device asking to come in, a name, a link */
 .cardstack{display:contents}
-body:is([data-tab=home],[data-tab=talk]) .cardstack{position:fixed;z-index:36;display:flex;flex-direction:column;gap:10px;top:calc(max(12px,env(safe-area-inset-top)) + 68px);left:calc(var(--side-w) + 16px);right:16px;max-width:460px;pointer-events:none}
-body:is([data-tab=home],[data-tab=talk]) .cardstack > *{pointer-events:auto}
-body:is([data-tab=home],[data-tab=talk]) .cardstack .endcard{margin:0;box-shadow:var(--e2)}
-body[data-tab=home] .cardstack .namefield{background:var(--surface);box-shadow:var(--e2)}
+.topcard{display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px;max-width:460px;padding:8px 8px 8px 12px;margin:0 0 14px max(0px,calc((100% - 1080px) / 2));border-radius:26px;background:var(--surface);color:var(--ink);box-shadow:var(--e1);animation:rise .4s var(--ease)}
+.topcard[hidden]{display:none}
+.topcard-say{flex:1 1 150px;min-width:0;display:flex;flex-direction:column;color:var(--ink)}
+.topcard-say b{font:600 15px/20px var(--font-ui)}
+.topcard-say small{font:var(--caption);color:var(--ink-2)}
+.topcard-acts{display:flex;align-items:center;gap:4px;margin-left:auto}
+.topcard-row{display:flex;gap:8px;flex:1 1 100%;min-width:0;padding:0 0 2px}
+.topcard .field-in{flex:1 1 120px;min-width:0;width:auto;min-height:46px;border-radius:23px}
+.topcard .btn{min-height:46px;padding:0 18px;font:600 15px/20px var(--font-ui)}
+/* On the house and in Messages they float under the names, and what is there moves down to make room (home.js) */
+body:is([data-tab=home],[data-tab=talk]) .cardstack{position:fixed;z-index:36;display:flex;flex-direction:column;gap:10px;top:calc(max(12px,env(safe-area-inset-top)) + 72px + var(--tn-room,0px));left:calc(var(--side-w) + 12px);right:12px;max-width:460px;pointer-events:none}
+body:is([data-tab=home],[data-tab=talk]) .topcard{margin:0;box-shadow:var(--e2);pointer-events:auto}
+body[data-tab=talk] .cardstack{margin:0 auto}
 @media (min-width:700px) and (min-height:521px){body[data-tab=home] .cardstack{top:102px;left:calc(var(--side-w) + 24px)}}
+body.hs-in .cardstack{left:12px;margin:0 auto}
+#tabTalk .tk-top{padding-bottom:calc(8px + var(--tn-room,0px) + var(--cards,0px))}
 .hearts-h{flex:1}
 /* the on-screen keyboard: what you type in sits just above it */
 #tabTalk{top:var(--vt,0px);bottom:var(--kb,0px)}
@@ -565,7 +576,6 @@ body.hs-in:not(.hs-playing) .tn{--b:190px}
   body:not(.hs-in) > .tn .tn-line{grid-area:3 / 2 / 4 / 4;margin:0 6px 12px 16px}
   body:not(.hs-in):has(> .tn){--tn-room:240px}
   .kb-up body:has(> .tn){--tn-room:0px}
-  #tabTalk .tk-top{padding-bottom:calc(8px + var(--tn-room,0px))}
   :is(#tabPlans,#tabHearts) .tabhead{padding-bottom:var(--tn-room,0px);min-height:calc(56px + var(--tn-room,0px))}
   body:has(> .tn) :is(#tabPlans,#tabHearts) .tabhead{position:sticky;top:calc(max(12px,env(safe-area-inset-top)) + 6px);z-index:6;background:var(--bg);box-shadow:0 0 0 100vmax var(--bg);clip-path:inset(-40px -40px -10px)}
 }

@@ -28,7 +28,7 @@ window.BesideLook = (() => {
   const tone = () => { const v = get(); return v !== 'sky' ? v : dark.matches || (!app() && sun(here, Date.now()) < -1) ? 'dark' : 'light'; };
   // One calm sky: this device's own, by its sun and its weather, with the daylight of the other city low on their side.
   const DAY = [[-2, '#A8B8DC', '#E0CFDB', '#FADBC5'], [4, '#A3C0E6', '#DADEEA', '#FAE7D6'], [12, '#9AC4EE', '#CDE1F3', '#F2F1EC'], [32, '#90C0F0', '#C3DDF5', '#EBF3FA']], MOON = ['#B4C1E2', '#D6DBEE', '#EFE9F0'];
-  const NIGHT = [[-18, '#080B1E', '#10163A', '#262C5C'], [-9, '#0C1230', '#20265A', '#4A4078'], [-3, '#141C46', '#3F3E78', '#99667F'], [6, '#121C3E', '#25406F', '#5876A6']];
+  const NIGHT = [[-18, '#080B1E', '#10163A', '#262C5C'], [-9, '#0C1230', '#20265A', '#4A4078'], [-3, '#141C46', '#3F3E78', '#99667F'], [6, '#0F1733', '#1C3158', '#38537F']];
   const GREY = { part: .15, cloud: .5, fog: .7, drizzle: .65, rain: .75, thunder: .85, snow: .6 };
   const from = (T, a) => { if (a <= T[0][0]) return T[0].slice(1); for (let i = 1; i < T.length; i++) if (a < T[i][0]) return T[i].slice(1).map((c, k) => mix(T[i - 1][k + 1], c, (a - T[i - 1][0]) / (T[i][0] - T[i - 1][0]))); return T[T.length - 1].slice(1); };
   function sky(wx, theirs, side) {
@@ -210,10 +210,6 @@ input.sw:disabled{opacity:.45;cursor:default}
 .ticket .actions{display:flex;gap:10px;padding:0 20px 18px}
 .ticket .actions .btn{flex:1}
 .ticket .actions{flex-wrap:wrap}
-.linkask{background:var(--surface);border-radius:var(--r3);box-shadow:var(--e1);padding:14px 16px;margin:0 0 18px;text-align:left}
-.linkask p{margin:0 0 10px;font:var(--callout);color:var(--ink)}
-.linkask-row{display:flex;gap:8px}
-.linkask-row input{flex:1;min-width:0}
 .ticket .actions .btn svg{width:20px;height:20px}
 .ring-me[aria-pressed="true"]{text-decoration:none}
 .ring-me[aria-pressed="true"] svg{color:var(--go)}
@@ -226,10 +222,10 @@ input.sw:disabled{opacity:.45;cursor:default}
 .seg-note{font:var(--caption);color:var(--ink-3)}
 
 /* the field: 52 tall, fully round, on a fill */
-.field-in,.linkask-row input,#shareSheet .linkrow input,.menu .field input,.composer input[type=text]{
+.field-in,#shareSheet .linkrow input,.menu .field input,.composer input[type=text]{
   font:var(--body);color:var(--ink);background:var(--fill);border:0;border-radius:var(--round);min-height:52px;padding:0 18px;-webkit-appearance:none;appearance:none}
-:is(.field-in,.linkask-row input,#shareSheet .linkrow input,.menu .field input,.composer input[type=text])::placeholder{color:var(--ink-3)}
-:is(.field-in,.linkask-row input,#shareSheet .linkrow input,.menu .field input,.composer input[type=text]):focus{outline:2px solid var(--ink);outline-offset:1px}
+:is(.field-in,#shareSheet .linkrow input,.menu .field input,.composer input[type=text])::placeholder{color:var(--ink-3)}
+:is(.field-in,#shareSheet .linkrow input,.menu .field input,.composer input[type=text]):focus{outline:2px solid var(--ink);outline-offset:1px}
 
 /* ───────────────────────── GUEST · join and waiting: you first, the other one in the corner dot ───────────────────────── */
 .prestage{position:fixed;inset:0;z-index:30;padding:0;background:var(--bg);color:var(--ink);overflow:hidden;
@@ -986,9 +982,7 @@ button:disabled{opacity:.55;cursor:default}
 .endcard{max-width:1100px;margin:0 auto 14px;position:relative;display:flex;align-items:center;gap:12px 16px;flex-wrap:wrap;padding:16px 60px 16px 18px;border-radius:var(--r3);background:var(--surface);box-shadow:var(--e1);animation:rise var(--arrive) var(--ease) both}
 .endcard-words{flex:1 1 220px;min-width:0}
 .endcard p{font:var(--callout);margin-top:2px}
-.movecard{padding-right:18px}
 .movecard-acts{display:flex;align-items:center;gap:6px 14px;flex-wrap:wrap}
-.movecard-not{min-height:44px;min-width:44px;padding:0 10px;font:var(--callout);color:var(--ink-2);text-decoration:underline;text-underline-offset:3px}
 /* trusted devices: the calm full screen for a device that isn't let in, and the list in Calls and setup */
 .lockout{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;padding:max(24px,env(safe-area-inset-top)) 24px max(24px,env(safe-area-inset-bottom));background:var(--bg);text-align:center}
 .lockout-in{max-width:420px;display:flex;flex-direction:column;align-items:center;gap:14px}
@@ -1017,13 +1011,6 @@ button:disabled{opacity:.55;cursor:default}
 @keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 .rb.rb44{width:44px;height:44px}
 .rb.rb44 svg{width:20px;height:20px}
-.namefield{display:flex;align-items:center;gap:6px;min-height:52px;padding:0 6px 0 18px;border-radius:var(--round);background:var(--fill);font:var(--callout);font-weight:600;color:var(--ink-2)}
-.namefield span{flex:none}
-.namefield input{flex:1;min-width:0;font:var(--body);color:var(--ink);background:transparent;border:0;min-height:48px;padding:0 10px}
-.namefield input::placeholder{color:var(--ink-3)}
-.namefield input:focus{outline:none}
-.namefield:focus-within{box-shadow:0 0 0 2px var(--ink)}
-.linkask{margin:0}
 .lostpart{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px;text-align:center;font:var(--headline)}
 .lostpart p{max-width:22em}
 /* Calls and setup: grouped rows that each show their state */
@@ -1199,7 +1186,7 @@ try {
     <p id="lockOutText">Beside only opens on devices that are let in.</p>
     <p class="lockout-code" id="lockOutCode" hidden></p>
     <button class="btn primary" id="lockAskBtn">Ask to come in</button>
-    <button class="movecard-not" id="lockRecLink">Use a recovery code</button>
+    <button class="btn ghost sm" id="lockRecLink">Use a recovery code</button>
     <form class="lockout-rec" id="lockRecForm" autocomplete="off" hidden>
       <input id="lockRecInput" type="text" maxlength="20" placeholder="Recovery code" aria-label="Recovery code" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go">
       <button type="submit" class="btn" id="lockRecGo">Use code</button>
@@ -1210,22 +1197,29 @@ try {
 
 <!-- NOT IN A CALL: the house, Messages and Plans (calls and setup are a sheet). The board (board.js) draws its parts into the b* boxes. -->
 <main class="boardzone shell" id="boardZone" hidden>
-  <div class="cardstack">
+  <div class="cardstack" id="cardStack">
   <!-- Move the call here: this room is in a call on another of your devices (or theirs, for a guest) -->
-  <div class="endcard movecard" id="moveCard" role="region" aria-label="Move the call here" hidden>
-    <div class="endcard-words"><h2 class="display" id="moveTitle">You’re in a call on your other device.</h2><p id="moveText">Move it here and carry on. Nobody is dropped.</p></div>
-    <div class="movecard-acts"><button class="btn primary" id="moveBtn">Move the call here</button><button class="movecard-not" id="moveNot">Not now</button></div>
+  <div class="topcard" id="moveCard" role="region" aria-label="Move the call here" hidden>
+    <img class="pic" src="things/sofa.webp?v=1" width="48" height="48" alt="" loading="lazy">
+    <p class="topcard-say"><b id="moveTitle">In a call on your other device</b><small id="moveText">Move it here and carry on. Nobody is dropped.</small></p>
+    <div class="topcard-acts"><button class="btn primary" id="moveBtn">Move it here</button><button class="tk-ic" id="moveNot" aria-label="Not now" title="Not now"><i data-icon="x" data-size="18"></i></button></div>
   </div>
   <!-- A device that isn't let in asked to come in (trusted devices, while Beside is locked) -->
-  <div class="endcard movecard" id="askCard" role="region" aria-label="A device asks to come in" hidden>
-    <div class="endcard-words"><h2 class="display" id="askTitle">A device wants to come in.</h2><p id="askText">Only let it in if they tell you its code.</p></div>
-    <div class="movecard-acts"><button class="btn primary" id="askLetIn">Let in</button><button class="movecard-not" id="askNo">No</button></div>
+  <div class="topcard" id="askCard" role="region" aria-label="A device asks to come in" hidden>
+    <img class="pic" src="things/lock.webp?v=1" width="48" height="48" alt="" loading="lazy">
+    <p class="topcard-say"><b id="askTitle">A device wants to come in</b><small id="askText">Only let it in if they tell you its code.</small></p>
+    <div class="topcard-acts"><button class="btn" id="askNo">No</button><button class="btn primary" id="askLetIn">Let in</button></div>
   </div>
-  <label class="namefield" id="nameRow" data-role="guest"><span>Your name</span><input id="nameInput" maxlength="20" autocomplete="given-name" placeholder="so they know it’s you"></label>
-    <div class="linkask" id="linkAsk" hidden>
-      <p><b>First, paste your Beside link.</b> Use the link you were sent, or your own room link (on your Mac: Calls and setup, then Use my room on another device).</p>
-      <div class="linkask-row"><input id="linkAskInput" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://sitbeside.pages.dev/#…" aria-label="Your Beside link"><button class="btn primary" id="linkAskGo">Open</button></div>
-    </div>
+  <form class="topcard" id="nameRow" data-role="guest" novalidate>
+    <img class="pic" src="things/semal.webp?v=1" width="48" height="48" alt="" loading="lazy">
+    <input class="field-in" id="nameInput" maxlength="20" autocomplete="given-name" autocapitalize="words" enterkeyhint="done" aria-label="Your name" placeholder="Your name">
+    <div class="topcard-acts"><button class="btn primary" type="submit">Save</button></div>
+  </form>
+  <div class="topcard" id="linkAsk" role="region" aria-label="Your Beside link" hidden>
+    <img class="pic" src="things/door.webp?v=1" width="48" height="48" alt="" loading="lazy">
+    <p class="topcard-say"><b>Paste your Beside link</b><small>The one you were sent. Or, on your Mac: Setup, then Use my room on another device.</small></p>
+    <div class="topcard-row"><input class="field-in" id="linkAskInput" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://sitbeside.pages.dev/#…" aria-label="Your Beside link"><button class="btn primary" id="linkAskGo">Open</button></div>
+  </div>
   </div>
   <!-- Home: the house in 3D, or the picture of it where there is no 3D (home.js fills this) -->
   <div class="tabpanel" id="tabHome" data-tab="home" role="tabpanel" aria-labelledby="tb-home"></div>
@@ -1449,7 +1443,7 @@ try {
               <ul id="trustStay"></ul>
               <p>Any other device has to ask, and one of these lets it in. You get a recovery code to keep.</p>
               <p id="trustStrays" hidden>Some devices that ring haven’t opened Beside since the update. They stop ringing until opened once.</p>
-              <div class="movecard-acts"><button class="btn sm primary" id="trustLockNow">Lock now</button><button class="movecard-not" id="trustLockCancel">Cancel</button></div>
+              <div class="movecard-acts"><button class="btn sm primary" id="trustLockNow">Lock now</button><button class="btn ghost sm" id="trustLockCancel">Cancel</button></div>
             </div>
           </div>
         </details>
