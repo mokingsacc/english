@@ -497,6 +497,7 @@ body:has(.us-toast:not([hidden])) .note:not(.dark){top:calc(max(12px,env(safe-ar
 .topcard-say{flex:1 1 150px;min-width:0;display:flex;flex-direction:column;color:var(--ink)}
 .topcard-say b{font:600 15px/20px var(--font-ui)}
 .topcard-say small{font:var(--caption);color:var(--ink-2)}
+.topcard-say small[data-bad]{color:var(--end)}
 .topcard-acts{display:flex;align-items:center;gap:4px;margin-left:auto}
 .topcard-row{display:flex;gap:8px;flex:1 1 100%;min-width:0;padding:0 0 2px}
 .topcard .field-in{flex:1 1 120px;min-width:0;width:auto;min-height:46px;border-radius:23px}
@@ -505,8 +506,17 @@ body:has(.us-toast:not([hidden])) .note:not(.dark){top:calc(max(12px,env(safe-ar
 body:is([data-tab=home],[data-tab=talk]) .cardstack{position:fixed;z-index:36;display:flex;flex-direction:column;gap:10px;top:calc(max(12px,env(safe-area-inset-top)) + 72px + var(--tn-room,0px));left:calc(var(--side-w) + 12px);right:12px;max-width:460px;pointer-events:none}
 body:is([data-tab=home],[data-tab=talk]) .topcard{margin:0;box-shadow:var(--e2);pointer-events:auto}
 body[data-tab=talk] .cardstack{margin:0 auto}
-@media (min-width:700px) and (min-height:521px){body[data-tab=home] .cardstack{top:102px;left:calc(var(--side-w) + 24px)}}
+@media (min-width:700px) and (min-height:521px){body[data-tab=home] .cardstack{top:102px;left:calc(var(--side-w) + 24px)}body[data-tab=home] .note:not(.dark){top:calc(max(12px,env(safe-area-inset-top)) + 72px + var(--cards,0px) + min(var(--cards,0px),18px))}}
 body.hs-in .cardstack{left:12px;margin:0 auto}
+/* No link on this device yet (the app, or a try-out address): one page with one thing to do. Nothing else here could reach anyone */
+.no-link{--side-w:0px!important;--tabbar-top:env(safe-area-inset-bottom,0px)!important;--wt:calc(max(16px,env(safe-area-inset-top) + 8px) + clamp(0px,(100dvh - 600px) * .2,60px));--wh:67px}
+.no-link :is(.tabbar,.hs-side,.hs-ring,.hs-wall,.hs-tags,.hs-over,.hs-dock > *){display:none!important}
+.no-link .hs-stage{pointer-events:none}
+.no-link body .note:not(.dark){top:calc(var(--wt) + var(--wh) + var(--cards,0px))!important;left:50%!important}
+.no-link .hs-dock{left:0!important;right:0!important;width:auto!important}
+.no-link .hs-top{padding-top:var(--wt);padding-left:16px;text-align:center}
+.no-link body[data-tab=home] .cardstack{top:calc(var(--wt) + var(--wh));left:12px;margin:0 auto}
+@media (min-width:700px){.no-link{--wh:82px}.no-link .hs-top{padding-right:16px}}
 #tabTalk .tk-top{padding-bottom:calc(8px + var(--tn-room,0px) + var(--cards,0px))}
 .hearts-h{flex:1}
 /* the on-screen keyboard: what you type in sits just above it */
