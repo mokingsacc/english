@@ -2124,7 +2124,9 @@
     // the chip: who, and how long; their camera off says so
     const camOff = V.pair && them === avatar;
     const n = isGuest ? 2 + G.people.length : watchers().length + 1;
-    text('callTitle', !V.pair ? n + ' people' : camOff ? (name ? name + '’s camera is off' : 'Their camera is off') : name || 'In the call');
+    const title = !V.pair ? [n + ' people'] : camOff ? (name ? [name, '’s camera is off'] : ['Their camera is off']) : [name || 'In the call'];
+    const ct = $('callTitle');
+    if (ct && ct.textContent !== title.join('')) { ct.textContent = title[0]; if (title[1]) { const w = document.createElement('span'); w.className = 'ct-w'; w.textContent = title[1]; ct.appendChild(w); } } // where there is little room the struck-out camera says the rest
     const chatEl = $('chat');
     if (chatEl) chatEl.classList.toggle('many', n > 2); // the chat names who wrote only when three or more are in
     const chip = $('callChip');

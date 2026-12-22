@@ -31,18 +31,15 @@ body.play-open .stage.watch::before{content:"";position:fixed;inset:0;background
 /* wide, or a phone on its side: the board beside the picture */
 @media (min-aspect-ratio:1/1){
   :root{--play-w:clamp(380px,46vw,760px)}
-  .gm-panel{top:var(--cg-t);right:var(--cg-r);bottom:max(8px,env(safe-area-inset-bottom),calc(var(--kb,0px) + 6px));width:var(--play-w);border-radius:var(--r4)}
-  body.play-open .stage.watch .viewport{right:calc(var(--play-w) + var(--cg-r))}
-  body.play-open #watchRoot{--cg-r:8px}
+  .gm-panel{top:var(--cg-t);right:var(--edge-r);bottom:max(8px,env(safe-area-inset-bottom),calc(var(--kb,0px) + 6px));width:var(--play-w);border-radius:var(--r4)}
+  body.play-open .stage.watch .viewport{right:calc(var(--play-w) + var(--edge-r))}
+  body.play-open #watchRoot{--cg-r:8px;--faces-w:clamp(140px,24cqw,320px)}
   body.play-open :is(.note.dark,.linkbanner){left:calc((100% - var(--play-w) - var(--cg-r)) / 2);max-width:calc(100% - var(--play-w) - 40px)}
 }
 @media (min-aspect-ratio:1/1) and (max-height:520px){
-  :root{--play-w:clamp(340px,56vw,560px)}
+  :root{--play-in:calc(100vw - env(safe-area-inset-left) - env(safe-area-inset-right));--play-w:clamp(340px,min(calc(var(--play-in) * .55),calc(var(--play-in) - 320px)),560px)}
   .gm-panel header{min-height:44px;padding:0 6px}.gm-panel .gm-ic,.gm-panel .close{height:44px}
   body.play-open #watchRoot{--dot:72px;--bar-b:max(10px,env(safe-area-inset-bottom));--cg-b:calc(var(--bar-b) + 62px)}
-  body.play-open #watchRoot .dock{gap:4px;width:calc(100% - 24px);max-width:400px}
-  body.play-open #watchRoot .cb{flex:1 1 0;width:auto;height:46px;min-width:44px;max-width:52px;min-height:46px}
-  body.play-open #watchRoot .cb.leave{flex:1.25 1 0;max-width:68px}
   body.play-open #watchRoot .dotslot{--dt:calc(var(--cg-t) + 10px);--dr:calc(100% - var(--cg-r) - 10px - var(--dot));left:var(--dr);top:var(--dt)}
   body.play-open #watchRoot .hud .top{right:calc(var(--cg-r) + var(--dot) + 20px)}
 }
@@ -60,6 +57,21 @@ body.play-open .stage.watch::before{content:"";position:fixed;inset:0;background
   body.play-open #watchRoot .hud .top{right:calc(var(--cg-r) + var(--dot) + 20px)}
   body.play-open :is(.note.dark,#watchRoot .peek){bottom:auto;top:calc(max(8px,env(safe-area-inset-top)) + 84px)}
   body.play-open #watchRoot .peek{padding:8px 16px;max-width:calc(100% - 24px)}
+  @media (min-width:700px){body.play-open #watchRoot{--cg-b:74px;--bar-b:13px;--dot:96px;--faces-h:130px;--faces-w:clamp(140px,24cqw,320px)}}
+}
+/* a phone on its side with the chat or a game open: the bar's six buttons shrink together to the width that is left */
+@media (min-width:600px) and (max-height:520px){
+  body:is(.chat-open,.play-open) #watchRoot{--cb:min(52px,calc((100cqw - var(--cg-l) - var(--cg-r) - 22px) / 6.3))}
+  body:is(.chat-open,.play-open) #watchRoot .dock{left:var(--cg-l);right:var(--cg-r);gap:4px;max-width:380px}
+  body:is(.chat-open,.play-open) #watchRoot .cb{width:var(--cb);height:var(--cb);min-width:0;min-height:0}
+  body:is(.chat-open,.play-open) #watchRoot .cb.leave{width:calc(var(--cb) * 1.3)}
+}
+/* a phone held up with a film or a shared screen and a game: the film on top, the bar under it, then the board */
+@media (max-width:599px) and (max-aspect-ratio:1/1){
+  body.play-open:has(#watchRoot[data-view=film]){--play-h:clamp(330px,calc(100dvh - var(--cg-t) - env(safe-area-inset-bottom) - max(200px,calc(56.25vw - 9px)) - 64px),640px)}
+  body.play-open #watchRoot[data-view=film]{--bar-b:8px}
+  body.play-open #watchRoot[data-view=film] .ytbar,body.play-open #watchRoot[data-view=share] .sharebar{display:none}
+  body.play-open #watchRoot[data-view=share] .bigslot{top:var(--cg-t)}
 }
 /* six buttons in the bar: a little smaller on a narrow phone, so all of them stay in reach */
 .dock:has(#gamesBtn:not([hidden])){max-width:440px;gap:6px}
@@ -152,6 +164,8 @@ body.play-open .stage.watch::before{content:"";position:fixed;inset:0;background
   .gm-card.gm-all{grid-column:auto;flex-direction:column;align-items:stretch}
   .gm-all .gm-art{flex:1 1 0}.gm-all .gm-cap{padding:4px 10px 14px 16px}.gm-all .gm-cap b{font:600 16px/21px var(--font-ui)}.gm-all .gm-cap small{font:var(--caption)}
 }
+/* the first card is narrower here, so its name keeps to its own half and never runs into the picture */
+@container gm (min-width:600px) and (max-width:1040px) and (min-aspect-ratio:11/10){.gm-card.first .gm-cap{width:52%}.gm-card.first .gm-cap b{font-size:24px;line-height:28px;white-space:normal;text-wrap:balance}}
 @container gm (max-height:600px) and (max-width:599px){.gm-card.first .gm-cap b{font-size:21px;line-height:26px}.gm-card.first .gm-cap small{font-size:14px;line-height:18px}.gm-go{margin-top:8px;min-height:32px;padding:0 15px;font-size:14px}}
 /* ───────── our games ───────── */
 .gm-sum{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -202,7 +216,7 @@ body.play-open .stage.watch::before{content:"";position:fixed;inset:0;background
 [data-game=four] .gm-board{max-height:98.600cqw}[data-game=chess] .gm-board{max-height:100cqw}
 .gm-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:46px}
 .gm-words{min-width:0;display:flex;flex-direction:column}
-.gm-words b{font:var(--headline)}
+.gm-words b{font:var(--headline);text-wrap:balance}
 .gm-words small{font:var(--callout);line-height:18px;color:var(--ink-2)}
 .gm-acts{display:flex;align-items:center;gap:6px;flex:none;flex-wrap:wrap}
 .gm-acts:empty{display:none}
@@ -240,6 +254,31 @@ body.play-open .stage.watch::before{content:"";position:fixed;inset:0;background
 @container gm (min-aspect-ratio:11/10) and (min-height:480px){.gm-p{min-height:68px;padding:8px 18px 8px 10px;gap:12px;border-radius:34px}.gm-face{width:50px;height:50px}.gm-p strong{font-size:32px;line-height:36px}.gm-n b{font:var(--headline)}}
 @container gm (min-aspect-ratio:11/10) and (max-height:480px){.gm-p{min-height:44px;padding:2px 12px 2px 4px}.gm-face{width:36px;height:36px}.gm-who{gap:6px}.gm-foot{gap:8px;padding-top:2px}.gm-words b{font:var(--headline)}.gm-game{padding-top:0;padding-bottom:max(8px,env(safe-area-inset-bottom))}}
 @container gm (max-height:470px) and (max-aspect-ratio:11/10){.gm-p{min-height:42px;padding:2px 12px 2px 3px}.gm-face{width:34px;height:34px}.gm-game{gap:7px}.gm-foot{min-height:44px}}
+/* a phone on its side in a call: the board takes the room, and the two of you stand in a slim column beside it */
+@container gm (min-aspect-ratio:11/10) and (max-height:480px) and (max-width:520px){
+  :is([data-game=four],[data-game=chess],[data-game=pool],[data-game=tennis],[data-game=word],[data-game=draw]){grid-template-columns:minmax(0,1fr) 78px;column-gap:10px;padding-inline:10px}
+  :is([data-game=four],[data-game=chess],[data-game=pool],[data-game=tennis],[data-game=word],[data-game=draw]) .gm-p{flex-direction:column;justify-content:center;gap:2px;min-height:0;padding:6px 2px 5px;border-radius:22px;text-align:center}
+  :is([data-game=four],[data-game=chess],[data-game=pool],[data-game=tennis],[data-game=word],[data-game=draw]) .gm-n{flex:none;max-width:100%;align-items:center}
+  :is([data-game=four],[data-game=chess],[data-game=pool],[data-game=tennis],[data-game=word],[data-game=draw]) .gm-n b{display:none}
+  :is([data-game=four],[data-game=chess],[data-game=pool],[data-game=tennis],[data-game=word],[data-game=draw]) .gm-p strong{font-size:18px;line-height:20px}
+  :is([data-game=four],[data-game=chess],[data-game=pool],[data-game=tennis],[data-game=word],[data-game=draw]) .gm-words{padding:0;align-items:center;text-align:center;text-wrap:balance}
+  :is([data-game=four],[data-game=chess],[data-game=pool],[data-game=tennis],[data-game=word],[data-game=draw]) .gm-words b{font:600 14px/17px var(--font-ui)}
+  :is([data-game=four],[data-game=chess],[data-game=pool],[data-game=tennis],[data-game=word],[data-game=draw]) .gm-words small{margin-top:2px;font:500 12px/15px var(--font-ui)}
+  :is([data-game=four],[data-game=chess],[data-game=pool],[data-game=tennis],[data-game=word],[data-game=draw]) .gm-acts .btn{min-height:40px;padding:0 4px!important;font-size:13px;line-height:16px}
+  .gm-balls{flex-wrap:wrap;justify-content:center;max-width:62px}
+  /* the two with keys or colours under them have less height: the faces side by side, and the short words only */
+  :is([data-game=word],[data-game=draw]) .gm-who{grid-template-columns:1fr 1fr;gap:4px}
+  :is([data-game=word],[data-game=draw]) .gm-p{padding:5px 0 3px;gap:0;border-radius:19px}
+  :is([data-game=word],[data-game=draw]) .gm-face{width:28px;height:28px}
+  :is([data-game=word],[data-game=draw]) .gm-p strong{font-size:15px;line-height:18px}
+  .gm-game:has(> .gm-tray:not(:empty,[hidden])) .gm-words small{display:none}
+  /* "Pick one for me" sits under the five boxes it fills */
+  [data-game=word]:has(.gm-word[data-st=set]) .gm-foot{display:contents}
+  [data-game=word]:has(.gm-word[data-st=set]) .gm-words{grid-column:2;grid-row:2;padding-top:4px}
+  [data-game=word]:has(.gm-word[data-st=set]) .gm-acts{grid-column:1;grid-row:1/3;align-self:end;justify-self:center;margin:0;z-index:2}
+  [data-game=word]:has(.gm-word[data-st=set]) .gm-acts .btn{padding:0 14px!important}
+  [data-game=word]:has(.gm-word[data-st=set]) .gm-board{margin-bottom:44px}
+}
 
 /* ───────── a sheet of paper over a board ───────── */
 .gm-lay{position:absolute;inset:0;z-index:8;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center;padding:8px 14px;animation:fade .18s}

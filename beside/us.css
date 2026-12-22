@@ -81,7 +81,7 @@ body[data-tab=home] .shell .tabpill{background:var(--g);box-shadow:var(--g-line)
 @media (max-width:359px){.hs-quick{padding:0 4px}.hs-quick .pic{width:42px;height:42px}.hs-pill{gap:5px;padding:0 11px 0 6px;font-size:14px}.hs-news{padding:2px 12px;gap:6px}}
 .hs-over,.hs-tags{position:absolute;inset:0;pointer-events:none;overflow:hidden}
 .hs-over > button,.hs-tags > button{pointer-events:auto}
-.hs-top{position:absolute;top:0;left:0;right:0;display:flex;align-items:flex-start;gap:12px;padding:max(16px,calc(env(safe-area-inset-top) + 8px)) 16px 0 22px;pointer-events:none}
+.hs-top{position:absolute;top:0;left:0;right:0;display:flex;align-items:flex-start;gap:12px;padding:max(16px,calc(env(safe-area-inset-top) + 8px)) max(16px,env(safe-area-inset-right)) 0 max(22px,env(safe-area-inset-left));pointer-events:none}
 .hs-top > *{pointer-events:auto}
 .hs-top > div{position:relative;flex:1;min-width:0;pointer-events:none}
 .hs-top h1{min-height:30px;font:700 25px/30px var(--font-ui);letter-spacing:-.022em;color:var(--on-g)}
@@ -178,7 +178,7 @@ body.hs-playing .typing .hs-keys{opacity:0}
 body:has(> .us-sheet) .us-toast{display:none}
 body.hs-in .hs-dock{bottom:max(18px,env(safe-area-inset-bottom))}
 @media (min-width:700px){.hs-dock,body.hs-in .hs-dock{bottom:22px;align-items:center}.hs-acts{padding:8px 12px 10px}.hs-acts button{min-width:76px;font-size:13px;letter-spacing:0}.hs-acts .pic{width:50px;height:50px}.hs-say{width:min(520px,calc(100% - 40px));margin:0}
-  .hs-top{padding:26px 24px 0 34px}.hs-top h1{min-height:38px;font-size:32px;line-height:38px}.hs-top p{min-height:22px;font-size:16px;line-height:22px;margin-top:2px}.hs-ring.btn{min-height:52px;padding:0 26px 0 20px}
+  .hs-top{padding:26px max(24px,env(safe-area-inset-right)) 0 34px}.hs-top h1{min-height:38px;font-size:32px;line-height:38px}.hs-top p{min-height:22px;font-size:16px;line-height:22px;margin-top:2px}.hs-ring.btn{min-height:52px;padding:0 26px 0 20px}
   .hs-tools{padding:22px 24px 0}.hs-pad{width:100%;min-height:50px;grid-template-columns:112px 1fr 112px;padding:0 30px}
   .hs-home{gap:18px;max-width:100%}.hs-quick{display:flex;justify-content:center;gap:10px;width:auto;max-width:none}.hs-quick button{width:76px;font-size:13px}.hs-quick .pic{width:58px;height:58px}}
 /* a wide screen: the house and the messages, side by side */
@@ -187,7 +187,7 @@ body.hs-in .hs-dock{bottom:max(18px,env(safe-area-inset-bottom))}
 @media (max-height:560px){.hs-pad{min-height:0}.hs-acts span{display:none}.hs-top{padding-top:12px}.hs-home{gap:6px}}
 
 /* ───────── messages ───────── */
-#tabTalk{position:fixed;left:0;right:0;padding-left:var(--side-w);max-width:none;display:flex;flex-direction:row;justify-content:center;background:var(--bg);animation:none}
+#tabTalk{position:fixed;left:0;right:0;padding:0 env(safe-area-inset-right) 0 var(--side-w);max-width:none;display:flex;flex-direction:row;justify-content:center;background:var(--bg);animation:none}
 #tabTalk > .talk{flex:1;max-width:860px}
 .tabpanel#tabTalk[hidden]{display:none}
 .talk{position:relative;display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--bg);color:var(--ink);--tk-them:var(--surface)}

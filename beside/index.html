@@ -286,7 +286,7 @@ input.sw:disabled{opacity:.45;cursor:default}
    stage (#watchRoot[data-view]). The call's sizes live here, so the pills, the dot and the bar always agree. */
 :root{
   --cg-t:calc(env(safe-area-inset-top,0px) + 8px);
-  --cg-l:max(8px,env(safe-area-inset-left));--cg-r:max(8px,env(safe-area-inset-right));
+  --edge-r:max(8px,env(safe-area-inset-right));--cg-l:max(8px,env(safe-area-inset-left));--cg-r:var(--edge-r);
   --bar-b:max(16px,env(safe-area-inset-bottom));
   --cg-b:calc(var(--bar-b) + 84px);          /* the pane ends 28 px above the 56 px bar */
   --dot:116px;--faces-h:clamp(120px,22vh,220px);--faces-w:clamp(180px,22vw,320px);
@@ -307,7 +307,7 @@ body[data-toast=faces]{--toast-b:calc(var(--cg-b) + var(--faces-h) + 12px)}
 .hear{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:inline-flex;align-items:center;gap:10px;min-height:52px;padding:0 24px;border-radius:var(--round);background:var(--them);color:var(--on-them);font:var(--headline);white-space:nowrap;box-shadow:var(--e2)}
 .hear svg{width:22px;height:22px}
 .stage.watch{padding:0}
-.stage.watch .viewport{position:fixed;inset:0;height:auto;max-width:none;border-radius:0;box-shadow:none;container-type:size;transition:right var(--move) var(--ease),bottom var(--move) var(--ease)}
+.stage.watch .viewport{position:fixed;inset:0;height:auto;max-width:none;border-radius:0;box-shadow:none;container:call / size;transition:right var(--move) var(--ease),bottom var(--move) var(--ease)}
 .stage.watch .hud{z-index:4}
 /* A double tap never zooms the page or selects text; no green outlines on any picture. */
 #watchRoot{touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
@@ -372,6 +372,7 @@ body[data-toast=faces]{--toast-b:calc(var(--cg-b) + var(--faces-h) + 12px)}
 .hud .top > *{pointer-events:auto;max-width:100%}
 .whochip{min-width:0}
 .whochip #callTitle{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+@container call (max-width:353px),(max-width:410px) and (max-height:520px){.whochip .ct-w{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
 .whochip .calltime{color:color-mix(in srgb,var(--on-glass) 62%,transparent);font-weight:500;font-variant-numeric:tabular-nums}
 .whochip .calltime:empty{display:none}
 .talkdot{width:8px;height:8px;border-radius:50%;flex:none;background:var(--go)}
@@ -415,6 +416,7 @@ body.idle .stage.watch{cursor:none}
 .tray{position:absolute;z-index:6;left:calc(var(--cg-l) + 8px);right:calc(var(--cg-r) + 8px);bottom:calc(var(--bar-b) + 70px);max-width:440px;margin:0 auto;border-radius:var(--r4);padding:20px 8px 18px;display:flex;flex-wrap:wrap;justify-content:center;gap:18px 0;animation:fade var(--move) var(--ease)}
 .tray > .tb{width:33.33%}
 .tray:is([data-n="4"],[data-n="7"],[data-n="8"]) > .tb{width:25%}
+@container call (min-width:620px) and (max-height:520px){.tray{max-width:660px;flex-wrap:nowrap;padding:16px 10px 14px}.tray > .tb,.tray:is([data-n="4"],[data-n="7"],[data-n="8"]) > .tb{width:auto;flex:1 1 0;min-width:0}}
 .tb{display:flex;flex-direction:column;align-items:center;gap:7px;min-height:44px;padding:0 1px;color:var(--on-glass);font:var(--caption);font-weight:600;text-align:center}
 .tb > i{position:relative;width:52px;height:52px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--on-glass) 13%,transparent);transition:background-color var(--press) var(--ease),transform var(--press) var(--ease)}
 .tb:active > i{transform:scale(.94)}
@@ -426,11 +428,11 @@ body.idle .stage.watch{cursor:none}
 
 /* Side by side: stacked when tall, side by side when wide, a small name on each */
 #watchRoot[data-view=split] .bigslot{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(0,1fr);gap:8px;background:none;border-radius:0;overflow:visible}
-@media (min-aspect-ratio:1/1){#watchRoot[data-view=split] .bigslot{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr)}}
+@container call (min-aspect-ratio:1/1){#watchRoot[data-view=split] .bigslot{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr)}}
 .tile.half{position:relative;min-width:0;min-height:0;border-radius:var(--r4);cursor:pointer}
 .tile.half video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .tile.half > .label{display:block}
-@media (max-aspect-ratio:1/1){#watchRoot[data-view=split] .tile.half:last-child > .label{bottom:auto;top:14px}}
+@container call (max-aspect-ratio:1/1){#watchRoot[data-view=split] .tile.half:last-child > .label{bottom:auto;top:14px}}
 #watchRoot:is([data-view=split],[data-view=share],[data-view=film]) .whochip{display:none}
 
 /* someone shares: a glass bar across the top says what, with Stop; the shared thing on top, the faces below */
@@ -450,7 +452,7 @@ body.idle .stage.watch{cursor:none}
 #watchRoot[data-view=share] .bubbles .tile.avatar .who-fig{position:absolute;inset:0;width:auto;aspect-ratio:auto;border-radius:0}
 #watchRoot[data-view=share] .bubbles .who-fig-in{display:grid;place-items:end center;border-radius:0;container-type:size}
 #watchRoot[data-view=share] .bubbles .who-fig .fig-head{width:min(92cqw,92cqh,440px);height:auto}
-@media (min-aspect-ratio:1/1){
+@container call (min-aspect-ratio:1/1){
   #watchRoot[data-view=share] .bigslot{bottom:var(--cg-b);right:calc(var(--cg-r) + var(--faces-w) + 8px)}
   #watchRoot[data-view=share][data-faces=""] .bigslot{right:var(--cg-r)}
   #watchRoot[data-view=share] .bubbles{top:calc(var(--cg-t) + 64px);left:auto;width:var(--faces-w);height:auto;flex-direction:column;overflow-x:hidden;overflow-y:auto}
@@ -489,8 +491,9 @@ body.idle .stage.watch{cursor:none}
 
 /* a phone (or any window under 900 px) with the chat open: the call shrinks above it, the bar steps aside */
 @media (max-width:899px) and (min-height:521px),(max-width:599px){
-  body.chat-open #watchRoot{--cg-b:8px;--dot:72px}
-  body.chat-open #watchRoot .dotslot{--dt:calc(var(--cg-t) + 8px)}
+  body.chat-open #watchRoot{--cg-b:8px;--dot:72px;--faces-h:110px;--faces-w:clamp(140px,24cqw,320px)}
+  body.chat-open #watchRoot .dotslot{--dt:calc(var(--cg-t) + 12px);--db:calc(100% - var(--cg-b) - 12px - var(--dot))}
+  body.chat-open #watchRoot .dotslot > .tile{box-shadow:0 0 0 3px var(--bg)}
 }
 /* ───────────────────────── check panel ───────────────────────── */
 .check{background:color-mix(in srgb,var(--surface) 99.6%,transparent);box-shadow:var(--e2);overflow:hidden}
@@ -536,6 +539,7 @@ body.idle .stage.watch{cursor:none}
 
 /* ───────────────────────── a ring while Beside is open on a computer or an iPad ───────────────────────── */
 .ringbanner{position:fixed;z-index:95;left:50%;top:calc(env(safe-area-inset-top,0px) + 12px);transform:translateX(-50%);width:min(calc(100% - 24px),520px);display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:12px;border-radius:var(--r4);background:var(--surface);color:var(--ink);box-shadow:var(--e2);animation:fade var(--move) var(--ease)}
+@media (min-width:600px) and (max-height:520px){.ringbanner{left:calc(var(--side-w,0px) + 10px);right:max(12px,env(safe-area-inset-right));top:8px;transform:none;width:auto;padding:8px 10px}}
 .rb-head{flex:none;width:56px;height:56px;border-radius:50%;overflow:hidden;background:var(--pt-them);box-shadow:0 0 0 3px var(--them);animation:rbpulse 2.4s ease-in-out infinite}
 @keyframes rbpulse{50%{box-shadow:0 0 0 3px var(--them),0 0 0 10px color-mix(in srgb,var(--them) 22%,transparent)}}
 .rb-words{flex:1 1 150px;min-width:0;display:flex;flex-direction:column;gap:2px}
@@ -578,6 +582,7 @@ button.chip{cursor:pointer}
 #shareSheet .why{display:none;padding:0 4px;font:var(--caption);color:var(--ink-2)}
 #shareSheet .opt.off > .why,#shareSheet .why.said{display:block}
 .sharegrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+@media (min-width:600px) and (max-height:520px){#shareSheet > .menu{max-width:700px}.sharegrid{grid-template-columns:repeat(4,minmax(0,1fr))}.sharegrid .stbtn{padding:14px}}
 #shareSheet .stile{gap:0;border-radius:var(--r3);background:var(--fill);overflow:hidden}
 .stbtn{width:100%;flex:1;display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-height:44px;padding:16px;text-align:left;color:var(--ink);transition:background-color var(--press) var(--ease)}
 button.stbtn:hover:not(:disabled){background:var(--fill)}
@@ -721,16 +726,19 @@ button.stbtn:hover:not(:disabled){background:var(--fill)}
 body.chat-open .stage.watch::before{content:"";position:fixed;inset:0;background:var(--bg)}
 @media (min-width:900px),(min-width:600px) and (max-height:520px){
   :root{--chat-w:min(360px,43vw)}
-  .chat{top:var(--cg-t);right:var(--cg-r);bottom:max(var(--bar-b),calc(var(--kb,0px) + 8px));width:var(--chat-w);border-left:0;border-radius:var(--r3);background:var(--surface);box-shadow:var(--e1);padding-top:6px;overflow:hidden}
+  .chat{top:var(--cg-t);right:var(--edge-r);bottom:max(var(--bar-b),calc(var(--kb,0px) + 8px));width:var(--chat-w);border-left:0;border-radius:var(--r3);background:var(--surface);box-shadow:var(--e1);padding-top:6px;overflow:hidden}
   .chat .composer{background:var(--surface);padding:10px 12px 12px}
   .chat-list > .msg:first-of-type{margin-top:auto}
-  body.chat-open .stage.watch .viewport{right:calc(var(--chat-w) + var(--cg-r) + 4px)}
+  body.chat-open .stage.watch .viewport{right:calc(var(--chat-w) + var(--edge-r) + 4px)}
+  body.chat-open #watchRoot{--cg-r:8px;--faces-w:clamp(140px,24cqw,320px)}
   body.chat-open :is(.note.dark,.linkbanner){left:calc((100% - var(--chat-w) - 4px - var(--cg-r)) / 2)}
 }
+@media (min-width:600px) and (max-height:520px){:root{--chat-w:clamp(286px,38vw,340px)}}
 @media (max-width:899px) and (min-height:521px),(max-width:599px){
-  .chat{top:auto;left:0;width:auto;border-left:0;bottom:var(--kb,0px);height:min(58dvh,calc(100dvh - var(--kb,0px) - 64px));border-radius:var(--r4) var(--r4) 0 0;background:var(--surface);box-shadow:var(--e2);padding-top:6px}
+  :root{--chat-h:58dvh}
+  .chat{top:auto;left:0;width:auto;border-left:0;bottom:var(--kb,0px);height:min(var(--chat-h),calc(100dvh - var(--kb,0px) - 64px));border-radius:var(--r4) var(--r4) 0 0;background:var(--surface);box-shadow:var(--e2);padding-top:6px}
   .chat .composer{background:var(--surface)}
-  body.chat-open .stage.watch .viewport{right:0;bottom:58dvh}
+  body.chat-open .stage.watch .viewport{right:0;bottom:var(--chat-h)}
   body.chat-open .dock,body.chat-open .peek{display:none}
 }
 .peek b{font-weight:700}
@@ -899,11 +907,19 @@ input[type=range]:disabled{cursor:default}
 .sound-hint{margin:-4px 0 0;padding:0 4px;font:var(--caption);color:var(--ink-2)}
 .soundpop{max-height:calc(100dvh - 140px);overflow-y:auto;overscroll-behavior:contain}
 @media (max-width:699px){.soundpop{max-height:calc(100dvh - 48px)}}
+/* a phone on its side: the sliders on the left, the mic on the right, nothing to scroll for */
+@media (min-width:600px) and (max-height:520px){
+  .soundpop{left:var(--cg-l);right:var(--cg-r);bottom:max(8px,env(safe-area-inset-bottom));transform:none;width:auto;max-width:720px;margin:0 auto;max-height:calc(100dvh - 16px);padding:6px 18px 18px;border-radius:var(--r4)}
+  .soundpop::before{display:none}
+  .soundpop .sound:has(> .sound-modes){grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:18px;align-items:start}
+  .soundpop .sound:has(> .sound-modes) > *{grid-column:2}
+  .soundpop .sound:has(> .sound-modes) > .sound-card{grid-column:1;grid-row:1 / span 4}
+}
 .fw-sound{max-height:calc(100vh - 80px);overflow-y:auto}
 /* a film together: the real YouTube player on top in a rounded frame, one line of controls that works for both of
    you, their face below it and you in the corner (on a wide screen the film on the left, their face on the right) */
 .ytbox{position:absolute;z-index:2;top:var(--cg-t);left:var(--cg-l);right:var(--cg-r);display:flex;flex-direction:column;gap:8px}
-#watchRoot[data-view=film]{--film-h:min(calc((100cqw - var(--cg-l) - var(--cg-r)) * .5625),calc(56cqh - 68px))}
+#watchRoot[data-view=film]{--film-h:max(200px,min(calc((100cqw - var(--cg-l) - var(--cg-r)) * .5625),calc(56cqh - 68px)))}
 .ytwrap{display:grid;place-items:center}
 .ytfit{position:relative;height:var(--film-h);aspect-ratio:16/9;max-width:100%;border-radius:var(--r3);overflow:hidden;background:var(--surface)}
 .ytframe{position:absolute;inset:0}
@@ -919,13 +935,24 @@ input[type=range]:disabled{cursor:default}
 .ytbar .btn{flex:none}
 #watchRoot[data-view=film] .bigslot{top:calc(var(--cg-t) + var(--film-h) + 68px)}
 #watchRoot[data-view=film] .hud .top{top:calc(var(--cg-t) + var(--film-h) + 82px)}
-@media (min-aspect-ratio:1/1){
+@container call (min-aspect-ratio:1/1){
   /* the film and its controls sit together in the middle of the left side, no gap between them */
-  #watchRoot[data-view=film]{--side:clamp(220px,30cqw,420px);--film-h:min(calc((100cqw - var(--cg-l) - var(--cg-r) - var(--side) - 8px) * .5625),calc(100cqh - var(--cg-t) - var(--cg-b) - 60px))}
+  #watchRoot[data-view=film] > *{--side:clamp(220px,30cqw,420px);--film-h:max(200px,min(calc((100cqw - var(--cg-l) - var(--cg-r) - var(--side) - 8px) * .5625),calc(100cqh - var(--cg-t) - var(--cg-b) - 60px)))}
   #watchRoot[data-view=film] .ytbox{bottom:var(--cg-b);right:calc(var(--cg-r) + var(--side) + 8px);justify-content:center}
   #watchRoot[data-view=film] .bigslot{top:var(--cg-t);left:auto;width:var(--side)}
   #watchRoot[data-view=film] .hud .top{top:calc(var(--cg-t) + 14px);left:auto;width:calc(var(--side) - 28px)}
 }
+/* a phone with the chat or a game open beside the call: what is being shared keeps the room and the faces step aside;
+   your two faces stand next to each other, so both stay upright */
+@media (max-width:599px),(max-height:520px){
+  body:is(.chat-open,.play-open) #watchRoot:is([data-view=share],[data-view=film]) :is(.bubbles,.dotslot),body:is(.chat-open,.play-open) #watchRoot[data-view=film] .bigslot{display:none}
+  body:is(.chat-open,.play-open) #watchRoot[data-view=share] .bigslot{right:var(--cg-r);bottom:var(--cg-b)}
+  body:is(.chat-open,.play-open) #watchRoot[data-view=film] > *{--side:0px;--film-h:max(200px,min(calc((100cqw - var(--cg-l) - var(--cg-r)) * .5625),calc(100cqh - var(--cg-t) - var(--cg-b) - 60px)))}
+  body:is(.chat-open,.play-open) #watchRoot[data-view=film] .ytbox{right:var(--cg-r)}
+  body:is(.chat-open,.play-open) #watchRoot[data-view=split] .bigslot{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+  body:is(.chat-open,.play-open) #watchRoot[data-view=split] .tile.half > .label{left:10px;top:10px;bottom:auto}
+}
+@media (max-width:599px){body.chat-open:has(#watchRoot[data-view=film]){--chat-h:min(58dvh,calc(100dvh - var(--cg-t) - 284px))}}
 .msg .ytgo{display:flex;margin-top:8px;min-height:44px;padding:0 16px;font:var(--callout);font-weight:600}
 .menu.boardsheet{max-width:1100px}
 .menu.boardsheet[data-part=count]{max-width:440px}
@@ -1013,7 +1040,7 @@ button:disabled{opacity:.55;cursor:default}
 .trust-confirm .movecard-acts{margin-top:4px}
 .lockout-code{font:var(--callout);font-weight:600}
 .lockout-rec{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
-.lockout-rec input,.trust-ask input{min-height:44px;width:12em;padding:0 12px;border:1px solid var(--line);border-radius:var(--r2);background:var(--bg);color:var(--ink);font:var(--callout);text-transform:uppercase;letter-spacing:.06em}
+.lockout-rec input,.trust-ask input{min-height:44px;width:12em;padding:0 12px;border:1px solid var(--line);border-radius:var(--r2);background:var(--bg);color:var(--ink);font:var(--body);text-transform:uppercase;letter-spacing:.06em}
 .lockout-in .lockout-rec .btn{margin-top:0}
 .rec-code{letter-spacing:.08em;font-variant-numeric:tabular-nums}
 .note button.note-act{width:auto;padding:0 10px;border-radius:var(--r2);font:inherit;text-decoration:underline;text-underline-offset:3px}

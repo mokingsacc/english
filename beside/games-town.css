@@ -136,4 +136,5 @@
   [data-game=town].gm-game:has(> .gm-tray:not(:empty)){row-gap:8px}[data-game=town]:has(.gt-slide) .gt-tools{display:none}[data-game=town]:has(.gt-slide) .gm-acts{flex-direction:row}
   .gm-tray .gt-slide{flex-direction:column;gap:0}.gm-tray .gt-slide > div{flex:none;width:100%;gap:6px}
 }
+@container gm (min-aspect-ratio:11/10) and (max-height:480px) and (max-width:520px){[data-game=town] .gm-p{gap:3px;padding:2px 6px 2px 4px}[data-game=town] .gm-face{width:28px;height:28px}[data-game=town] .gm-p strong{letter-spacing:-.02em}}
 @media (prefers-reduced-motion:reduce){.gt-spot::after,.gt-dice.ask::before,.gt-post,.gt-hand .got{animation:none}.gt-spot::after{box-shadow:0 0 0 3px #fff,0 0 0 7px #23355F}}
