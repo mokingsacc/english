@@ -100,9 +100,10 @@
   // A try-out address (something.sitbeside.pages.dev): the next Beside before it goes live. It has never been home, so it
   // asks for the link once, and it leaves the rings to the Beside in use, or every ring would come twice.
   const TRIAL = /\.sitbeside\.pages\.dev$/.test(location.host);
+  const mem = {}; // a browser that saves nothing: kept until the page closes
   const store = {
-    get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
-    set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* private mode */ } },
+    get(k) { try { return localStorage.getItem(k); } catch (e) { return k in mem ? mem[k] : null; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch (e) { mem[k] = String(v); } },
   };
   // A browser set to save nothing forgets the home at every visit: said out loud (boot) and in Check my setup.
   const KEEPS = (() => { try { localStorage.setItem('beside.keeps', '1'); const ok = localStorage.getItem('beside.keeps') === '1'; localStorage.removeItem('beside.keeps'); return ok; } catch (e) { return false; } })();
@@ -132,6 +133,7 @@
       if (nq && !store.get('beside.name.host')) store.set('beside.name.host', nq);
     }
   } catch (e) { /* an odd address just opens Beside as usual */ }
+  const NEW_HERE = !isGuest && !store.get('beside.room'); // this browser has never had a home
   let theirName = '';
   try { theirName = cleanName(decodeURIComponent((hashM && hashM[2]) || '')); } catch (e) { theirName = ''; }
 
@@ -193,7 +195,7 @@
   // Plans (Say it, calendar, to-dos), Hearts (send one, history).
   function boardMountNow() {
     window.BesideBoard.mount($('boardMount'), {
-      room: boardRoom(), name: boardName(), them: isGuest ? theirName : '', role: isGuest ? 'guest' : 'host', go: (t) => setTab(t), onRender: boardRendered, onLock: lockSet, onDenied: lockDenied, key: () => LK.key, photoKey: () => LK.p,
+      room: boardRoom(), name: boardName(), them: isGuest ? theirName : '', role: isGuest ? 'guest' : 'host', go: (t) => setTab(t), onRender: boardRendered, onLock: lockSet, onDenied: lockDenied, onRoom: roomKnown, key: () => LK.key, photoKey: () => LK.p,
       targets: { countdown: $('bHomeCount'), plans: $('boardMount'), hearts: $('bHearts'), shared: $('bShared') },
       say: (words, act) => note(words, 'info', act ? [[act.label, act.fn]] : []),
     });
@@ -335,7 +337,7 @@
     B.show(home);
   }
   function talkBadge() {
-    const b = $('talkBadge'), n = window.BesideUs.unread(), t = $('tb-talk');
+    const b = $('talkBadge'), T = window.BesideTalk, n = T.isShown() && document.visibilityState === 'visible' && document.hasFocus() ? 0 : window.BesideUs.unread(), t = $('tb-talk'); // what comes in while the thread is open is being read
     if (b) { b.hidden = !n; b.textContent = n > 99 ? '99+' : n; }
     if (t) t.setAttribute('aria-label', 'Messages' + (n ? ', ' + n + ' new' : ''));
     docTitle();
@@ -379,7 +381,9 @@
     if (!U || !T || !B || !root) { const u = $('tabHome'); if (u) u.append(lostPart()); return; }
     US.on = true;
     const say = (m, act) => note(m, 'info', act ? [[act.label, act.fn]] : []), busy = () => !SHELL.includes(app.state) || !!H.starting || !!G.joining;
-    T.mount(root, { them: themName, who: whoThem, place: theirRoom, busy, note: say, sealed: () => !!(LK.lock && LK.lock.on), heart: quickHeart, call: homeRing, card: talkCard, unwrap: B.unwrap, gift: B.wrap, draw: B.draw, frame: B.hang, hearts: () => (window.BesideBoard ? window.BesideBoard.hearts() : []) });
+    T.mount(root, { them: themName, who: whoThem, place: theirRoom, busy, note: say, sealed: () => !!(LK.lock && LK.lock.on), heart: quickHeart, call: homeRing, card: talkCard, unwrap: B.unwrap, gift: B.wrap, draw: B.draw, frame: B.hang, hearts: () => (window.BesideBoard ? window.BesideBoard.hearts() : []),
+      // A pull from the left edge: the house stands behind the messages while they are pulled away.
+      peek: (v) => { document.body.classList.toggle('tk-peek', v && app.tab === 'talk'); if (app.tab !== 'talk') return; $('tabHome').hidden = !v; B.show(v); }, home: () => { document.body.classList.remove('tk-peek'); if (app.tab === 'talk') setTab('home', true); } });
     B.boot($('tabHome'), {
       role: ringRole(), them: themName, note: say, ring: homeRing, heart: quickHeart, cal: () => calSheet(true), todo: () => todoSheet(true), count: () => boardSheet(true, 'count'), setup: () => setupSheet(true), hearts: () => setTab('hearts'), place: talkPlace, busy, ios: IS_IOS || NATIVE(),
       talk: () => { if ($('talkRoot').closest('.hs-side')) T.focus(); else setTab('talk'); }, sheetOpen: () => !!document.querySelector('.sheet:not([hidden])'),
@@ -3379,18 +3383,29 @@
       store.set(ringKey(), j.endpoint);
     } catch (e) { /* offline: try again next time */ }
   }
-  // The Beside app and a try-out address open with no link: ask for it once, so this device knows its room. Until then
-  // nothing here could reach anyone, so the page is only a welcome and the link (no-link, in us.css).
+  // The call server lets in one home only, so a device needs its link once: the Beside app, a try-out address or a new
+  // browser opens without one, and an old link may open nothing any more. Until it is in, nothing here could reach
+  // anyone, so the page is only a welcome and the box for the link (no-link, in us.css).
   const HOST = TRIAL ? location.host.replace(/^[^.]+\./, '') : location.host;
   const noLink = () => document.documentElement.classList.contains('no-link');
   function ringLinkAsk() {
-    const v = (NATIVE() || TRIAL) && !isGuest && !store.get('beside.room.linked');
+    const v = lost() || (!isGuest && (NATIVE() || TRIAL ? !store.get('beside.room.linked') : NEW_HERE));
     $('linkAsk').hidden = !v;
     if (v === noLink()) return;
     document.documentElement.classList.toggle('no-link', v);
     if (v) setTab('home', true); else talkPlace();
     if (v && matchMedia('(hover:hover) and (pointer:fine)').matches) $('linkAskInput').focus({ preventScroll: true });
   }
+  // board.js asks for this device's room all the time, and says here whether the server knows it. Nothing is ever thrown
+  // away: the moment the server knows the room (again), the home is back. A call under way is never interrupted, and one
+  // odd answer means nothing: it takes three in a row.
+  let misses = 0; const lost = () => { const c = store.get('beside.room.lost'); return !!c && c === boardRoom(); };
+  function roomKnown(yes) {
+    if (yes) { misses = 0; if (!lost() && !(noLink() && !NATIVE() && !TRIAL)) return; store.set('beside.room.lost', ''); location.reload(); return; }
+    if (++misses < 3 || lost() || !SHELL.includes(app.state)) return;
+    store.set('beside.room.lost', boardRoom()); lostSay(); ringLinkAsk();
+  }
+  const lostSay = () => { if (isGuest || store.get('beside.room.linked')) $('linkAskSay').textContent = 'This link doesn’t open a home any more. Paste the newest one you were sent.'; };
   // The link in what was typed or pasted: with or without https, and with the words of a message round it.
   function linkIn(x) {
     for (const w of String(x || '').split(/\s+/)) {
@@ -3415,7 +3430,7 @@
     on('linkAskGo', 'click', ringLinkGo);
     on('linkAskInput', 'keydown', (e) => { if (e.key === 'Enter') ringLinkGo(); });
     on('linkAskInput', 'paste', (e) => { const u = linkIn(e.clipboardData && e.clipboardData.getData('text')); if (u) { e.preventDefault(); $('linkAskInput').value = u.href; ringLinkGo(); } }); // pasted: no need to press Open too
-    ringLinkAsk();
+    if (lost()) lostSay(); ringLinkAsk();
     window.addEventListener('besidenative', ringLinkAsk);
     document.querySelectorAll('.ring-me').forEach((b) => b.addEventListener('click', ringMe));
     on('ringBtn', 'click', (e) => ringThem(e.currentTarget));
@@ -5950,18 +5965,6 @@
     }
     copyLink(btn);
   }
-  function newLink() {
-    if (!confirm('Make a new link? The old link will stop working.')) return;
-    closeMore();
-    hostCleanup();
-    H.code = code8();
-    store.set('beside.room', H.code);
-    LK.lock = null; // the old room's list (and its call id) isn't this room's: hello again for the new one
-    LK.sig = '';
-    lockStart();
-    renderLink();
-    ended('New link ready.', 'The old link no longer works. Start a call, then send the new link.', 'Start a call');
-  }
   function setHostName(v) {
     store.set('beside.name.host', cleanName(v));
     renderLink();
@@ -7043,7 +7046,6 @@
     on('stopBtn', 'click', hostEnd);
     document.querySelectorAll('#modeToggle [data-mode]').forEach((b) => b.addEventListener('click', () => { hostMode(b.dataset.mode); setupVals(); }));
     on('hostName', 'change', (e) => { setHostName(e.target.value); setupVals(); });
-    on('newLinkBtn', 'click', newLink);
     on('joinBtn', 'click', () => { G.ringOnMiss = 0; guestJoin(true); });
     on('gMuteBtn', 'click', guestMute);
     on('fsBtn', 'click', () => { closeMore(); fullscreen(); });

@@ -308,17 +308,19 @@
   U.nudge = () => post({ op: 'nudge', tell: 'Wants you to come and sit with them', name: O.name() });
 
   // ---------- photos and voice notes ----------
-  U.put = async (bytes) => {
+  U.put = async (bytes, type) => { // type: what it is, so the one who sent it never waits to see it
     const k = rand(32), i = rand(12), id = newId(), key = await SUB.importKey('raw', k, 'AES-GCM', false, ['encrypt']);
     await call('/blob/' + id, { method: 'POST', body: await SUB.encrypt({ name: 'AES-GCM', iv: i }, key, bytes) }, 90000);
+    if (type) { const u = URL.createObjectURL(new Blob([bytes], { type })); urls.set(id, Promise.resolve(u)); ready.set(id, u); }
     return { id, k: b64(k), i: b64(i) };
   };
-  const urls = new Map();
+  const urls = new Map(), ready = new Map();
+  U.ready = (ref) => ready.get(ref.id) || ''; // already here: it can be shown at once
   U.url = (ref, type) => { // a photo or voice note, unlocked, as something the page can show
     if (!urls.has(ref.id)) urls.set(ref.id, (async () => {
       const buf = await (await call('/blob/' + ref.id, { cache: 'force-cache' }, 60000)).arrayBuffer(), key = await SUB.importKey('raw', un64(ref.k), 'AES-GCM', false, ['decrypt']);
       return URL.createObjectURL(new Blob([await SUB.decrypt({ name: 'AES-GCM', iv: un64(ref.i) }, key, buf)], { type: type || 'image/jpeg' }));
-    })().catch((e) => { urls.delete(ref.id); throw e; }));
+    })().then((u) => { ready.set(ref.id, u); return u; }).catch((e) => { urls.delete(ref.id); throw e; }));
     return urls.get(ref.id);
   };
 

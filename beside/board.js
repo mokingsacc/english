@@ -212,6 +212,8 @@
       const r = await api('?v=' + S.server.v, {}, 8000);
       // Locked and this device isn't on the list (any more): the page shows its own "not let in" screen.
       if (r.status === 403 && me === S && S.opts.onDenied) S.opts.onDenied();
+      if ((r.ok || r.status === 404) && me === S && S.opts.onRoom) S.opts.onRoom(r.ok); // 404: the server doesn't know this room
+      if (r.status === 404 && S.fails < 3) setTimeout(poll, 700); // ask again at once, to be sure
       if (!r.ok) throw new Error(String(r.status));
       const b = await r.json();
       if (me !== S) return;
@@ -1888,7 +1890,6 @@ html.is-hidden .bboard *,html.is-hidden .bboard *::before,html.is-hidden .bboard
     refresh() { if (S) { poll(); schedule(); } },
     // Which figure is this person's (Mo's home is London, Semal's is LA), and the other one's name if known.
     people() { return { me: whoMe(), them: S ? theirName(S.lastView) : '' }; },
-    celebrate() { if (S) celebrate(); },
     // A heart, the same as the Hearts tab sends (the call's end sheet offers one).
     heart() { if (!S) return false; sendThink('', null); return true; },
     house,

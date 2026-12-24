@@ -675,7 +675,6 @@ button.stbtn:hover:not(:disabled){background:var(--fill)}
 .setmore[open] > summary svg:last-child{transform:rotate(90deg)}
 .setin{display:flex;flex-direction:column;gap:8px;padding:2px 16px 16px}
 .setin .field input{width:100%}
-#moreSheet .setnew{align-self:center;font:var(--callout);font-weight:600}
 /* chat: a drawer on the right on computers, a bottom sheet on phones; your bubbles are your colour */
 .chat{position:fixed;z-index:20;top:0;right:0;bottom:0;width:360px;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);border-left:1px solid var(--line);padding-top:env(safe-area-inset-top)}
 .chat header{display:flex;align-items:center;justify-content:space-between;padding:12px 12px 10px 20px}
@@ -1219,8 +1218,8 @@ try {
   else { m.fetchPriority = 'high'; m.src = 'house-' + (h > 7 && h < 16 ? 'd' : 'n') + (phone ? 'p' : '') + '.webp?v=3'; if (phone) { m.className = 'first'; p.append(m); } }
 } catch (e) { /* the page draws itself a moment later */ }
 </script></div>
-<link rel="stylesheet" href="us.css?v=5">
-<link rel="stylesheet" href="games.css?v=4">
+<link rel="stylesheet" href="us.css?v=6">
+<link rel="stylesheet" href="games.css?v=5">
 <div class="note" id="note" role="status" aria-live="polite" hidden></div>
 <!-- NOT LET IN (trusted devices): Beside is locked and this device isn't on its list yet -->
 <section class="lockout" id="lockOut" role="dialog" aria-modal="true" aria-labelledby="lockOutTitle" hidden>
@@ -1651,7 +1650,7 @@ try {
   <div class="menu" role="dialog" aria-modal="true" aria-labelledby="moreTitle">
     <header><div><h2 id="moreTitle">Setup</h2></div><button class="close" id="moreClose" aria-label="Close"><i data-icon="x"></i></button></header>
     <!-- grouped rows: an icon, the words, the current value and a chevron. Screen sharing and Your name open in
-         place. Make a new link, the one risky action, stands apart. -->
+         place. -->
     <div class="body">
       <div class="card rows setrows" data-role="host">
         <div class="rowbtn setlink">
@@ -1688,7 +1687,6 @@ try {
         </details>
         <button class="rowbtn" data-check-open><i data-icon="check"></i><span>Check my setup</span><em class="v" id="checkVal"></em><i data-icon="chev"></i></button>
       </div>
-      <button class="btn danger setnew" id="newLinkBtn" data-role="host">Make a new link</button>
       <!-- Plans has its own door in the tray now; this one stays for anything that still opens it by id -->
       <button id="boardBtn" hidden>Plans</button>
     </div>
@@ -1697,15 +1695,15 @@ try {
 
 <script src="figures.js?v=7"></script>
 <script src="icons.js?v=3"></script>
-<script src="board.js?v=24"></script>
-<script src="us.js?v=2"></script>
-<script src="talk.js?v=3"></script>
+<script src="board.js?v=25"></script>
+<script src="us.js?v=3"></script>
+<script src="talk.js?v=4"></script>
 <script src="tunes.js?v=2"></script>
-<script src="home.js?v=6"></script>
-<script src="games.js?v=4"></script>
+<script src="home.js?v=7"></script>
+<script src="games.js?v=5"></script>
 <!-- PeerJS 1.5.4 (MIT), kept here so that Beside opens without waiting for anyone else -->
 <script src="vendor/peer.1.5.4.min.js"></script>
 <script src="voiceiso.js?v=2"></script>
-<script src="app.js?v=62"></script>
+<script src="app.js?v=63"></script>
 </body>
 </html>
