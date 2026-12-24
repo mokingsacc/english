@@ -360,7 +360,7 @@
     if (!US.on) return;
     const s = V.since ? Math.round((V.lastWith - V.since) / 1000) : 0, rang = RG.rang;
     if (rang && !V.since) window.BesideUs.do('ringoff');
-    const k = V.kind === 'video' ? 'video' : 'voice', no = RG.out === 'no';
+    const k = (V.since ? V.kind : RG.kind) === 'video' ? 'video' : 'voice', no = RG.out === 'no';
     RG.rang = RG.ringAt = 0; RG.out = ''; clearTimeout(RG.t); clearTimeout(RG.pushT);
     if (MV.away) return;
     if (s >= 5) { if (!isGuest) window.BesideUs.send({ t: 'c', s, k }, { tell: '' }); } else if (rang && !V.since) window.BesideUs.send({ t: 'c', miss: 1, k }, { tell: no ? '' : 'Missed ' + k + ' call' });
@@ -399,7 +399,7 @@
     });
     U.on('do', (role, k, d) => { // Not now on one of my devices quiets the others too
       if (k === 'callover') { if (role === ringRole() || isGuest) { MV.liveAt = 0; moveCardHide(); } else if (!$('moveCard').hidden) movePoll(900, true); return; }
-      if (role === ringRole()) { if (k === 'notnow') { ringBanner(''); toApp({ t: 'ring', answered: false }); } } else if (k === 'ring') { ringBanner('./', d && d.k); walkIn(d && d.k); } else if (k === 'ringoff') { ringBanner(''); toApp({ t: 'ring', answered: false }); } else if (k === 'notnow') ringNo();
+      if (role === ringRole()) { if (k === 'notnow' || k === 'answering') { ringBanner(''); toApp({ t: 'ring', answered: k === 'answering' }); } } else if (k === 'ring') { ringBanner('./', d && d.k); walkIn(d && d.k); } else if (k === 'ringoff') { ringBanner(''); toApp({ t: 'ring', answered: false }); if (thereNow()) { clearTimeout(RG.inT); RG.inT = setTimeout(() => gone(), 6000); } else gone(); } else if (k === 'answering' && ringingNow()) { clearTimeout(RG.pushT); RG.got = Date.now(); if (isGuest && app.state === 'waiting') wait('join', 'Connecting…'); else faceUi(); } else if (k === 'notnow') ringNo();
     });
     if (WIDE.addEventListener) WIDE.addEventListener('change', talkPlace);
     if (noLink()) { talkPlace(); return; } // no room yet: nothing to keep in it
@@ -489,7 +489,7 @@
   function homeRing(kind) {
     if (!SHELL.includes(app.state) || H.starting || G.joining) return;
     homeSheetsClose();
-    faceKind(kind); RG.rang = 0; RG.out = '';
+    faceKind(kind); RG.rang = RG.until = 0; RG.out = '';
     faceStart('ring');
     if (isGuest) {
       G.ringOnMiss = RG.ringAt = RG.pressed = Date.now();
@@ -2175,7 +2175,7 @@
   // Ringing, connecting, no answer, a dropped line, and for a moment "Call ended": one screen for both of you, over
   // everything else, from the press of the button until the other one is in. What is being set up never shows.
   const CF = { start: '', end: null, t: 0, bye: 0 };
-  function faceKind(k) { RG.kind = V.kind = k === 'video' ? 'video' : 'voice'; }
+  function faceKind(k) { RG.kind = V.kind = k === 'video' ? 'video' : 'voice'; RG.joinAt = RG.got = 0; clearTimeout(RG.inT); note(''); } // a new call: nothing left of the last one
   // 'ring' or 'join' from the press until the microphone is open and the room has its own state; '' when it has.
   function faceStart(k) { CF.start = k; if (k) CF.end = null; faceUi(); }
   function facePhase() {
@@ -2186,7 +2186,7 @@
       if (watchers().length) return null;
       if (n) return { ph: 'join', say: 'Connecting…' };
       if (H.cut) return { ph: 'cut', say: cutWords()[0], small: H.ringOnReady ? 'It rings ' + nm + ' by itself when the connection is back.' : cutWords()[1] };
-      if (ringingNow()) return { ph: 'ring', say: RG.rang ? 'Ringing…' : 'Calling…', small: at };
+      if (ringingNow()) return RG.got ? { ph: 'join', say: 'Connecting…' } : { ph: 'ring', say: RG.rang ? 'Ringing…' : 'Calling…', small: at };
       if (V.since) return { ph: 'cut', say: 'Reconnecting…', small: 'The connection dropped. Keep this open.' };
       if (rangOut()) return { ph: 'out', say: RG.out === 'no' ? 'Can’t talk right now' : 'No answer', small: at };
       return CF.start ? { ph: CF.start, say: 'Connecting…' } : { ph: 'wait', say: 'Waiting for ' + nm, small: at };
@@ -3261,14 +3261,16 @@
     if (US.on && window.BesideUs.here[isGuest ? 'host' : 'guest'] > 0) {
       window.BesideUs.ring(RG.kind);
       RG.rang = Date.now(); ringing(true);
-      RG.pushT = setTimeout(() => { if (ringingNow() && ['live', 'waiting'].includes(app.state) && !H.guests.size) ringPush(true); }, 5000);
+      RG.pushT = setTimeout(() => { if (ringingNow() && ['live', 'waiting'].includes(app.state) && !thereNow()) ringPush(true); }, 5000);
     } else ringPush(false);
   }
-  async function ringPush(open) {
+  async function ringPush(open, more) {
     try {
       const j = await ringPost('/ring', { role: ringRole(), name: isGuest ? boardName() : (myName() || 'Your person'), kind: RG.kind }).catch((e) => { if (open) return { sent: 0, devices: 0 }; throw e; });
       const who = isGuest ? (theirName || 'them') : ((j.names && j.names[0]) || 'them');
       if (!isGuest && j.names && j.names[0]) RG.name = cleanName(j.names[0]);
+      // Cancelled and called again at once: the server sends one ring every 8 s and skipped this one, so ask once more.
+      if (j.again && !more) RG.pushT = setTimeout(() => { if (ringingNow() && !inCallWithSomeone() && !thereNow()) ringPush(true, true); }, 8000);
       if (open) return;
       if (j.sent > 0) { RG.rang = Date.now(); ringing(true); return; }
       ringing(false);
@@ -3306,15 +3308,17 @@
     const m = u.hash.slice(1).match(/^([a-z0-9]{8})/);
     return isGuest ? !m || m[1] === guestCode : !m && (u.searchParams.get('room') || hostCode()) === hostCode();
   }
+  // Which kind of call is ringing here. A push from the older server doesn't say: then it is what the page heard a moment ago.
+  function inKind(k) { if (k === 'video' || k === 'voice') { RG.inKind = k; RG.inAt = Date.now(); } else if (Date.now() - (RG.inAt || 0) > 60000) RG.inKind = ''; }
   // kind: voice or video, when the ring said which.
   function ringBanner(url, kind) {
     const b = $('ringBanner');
     if (!b) return;
-    clearTimeout(RG.bannerT);
+    clearTimeout(RG.bannerT); clearTimeout(RG.walkT);
     if (!url || !ringHere(url) || ['waiting', 'live', 'watching'].includes(app.state)) { b.hidden = true; ringSound(false); return; }
     putHead($('ringBannerHead'), whoThem());
     const nm = isGuest ? theirName : ((theirRoom() || {}).name || '');
-    RG.inKind = kind === 'video' ? 'video' : kind === 'voice' ? 'voice' : '';
+    inKind(kind);
     text('ringBannerText', nm || 'They are calling');
     text('ringBannerKind', RG.inKind === 'video' ? 'Video call' : RG.inKind ? 'Voice call' : 'Beside call');
     b.dataset.kind = RG.inKind || 'voice';
@@ -3327,14 +3331,14 @@
   // it is turned on here, and there is a moment to say no.
   const WALK = 'beside.walkin';
   function walkIn(kind) {
-    if (kind !== 'voice' || store.get(WALK) !== '1' || $('ringBanner').hidden || document.visibilityState !== 'visible') return;
+    if (kind !== 'voice' || store.get(WALK) !== '1' || window.BesideTalk.recording() || $('ringBanner').hidden || document.visibilityState !== 'visible') return;
     if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return; // nobody has touched this page yet, so it couldn't play their voice
     const ok = navigator.permissions && navigator.permissions.query ? navigator.permissions.query({ name: 'microphone' }).then((q) => q.state === 'granted', () => false) : Promise.resolve(false);
     ok.then((yes) => {
       if (!yes || $('ringBanner').hidden) return;
       text('ringBannerKind', 'Coming in…');
       clearTimeout(RG.walkT);
-      RG.walkT = setTimeout(() => { if ($('ringBanner').hidden || document.visibilityState !== 'visible') return; ringBanner(''); ringNoteClose(); ringAnswerNow(); }, 2500);
+      RG.walkT = setTimeout(() => { if ($('ringBanner').hidden || document.visibilityState !== 'visible' || store.get(WALK) !== '1' || RG.inKind !== 'voice' || window.BesideTalk.recording()) { text('ringBannerKind', 'Voice call'); return; } ringBanner(''); ringNoteClose(); ringAnswerNow(); }, 2500);
     });
   }
   function walkUi() {
@@ -3393,7 +3397,10 @@
   function ringAnswerNow() {
     if (!SHELL.includes(app.state) || H.starting || G.joining) return;
     toApp({ t: 'ring', answered: true });
-    faceKind(RG.inKind); RG.ringAt = RG.rang = 0; RG.out = '';
+    if (US.on) window.BesideUs.do('answering'); // their page stops ringing my other devices
+    G.ringOnMiss = 0;
+    faceKind(RG.inKind);
+    RG.joinAt = Date.now(); RG.inT = setTimeout(() => gone('Couldn’t reach ' + themName() + '. They may have hung up.'), 25000); RG.ringAt = RG.rang = 0; RG.out = '';
     faceStart('join');
     if (!isGuest) { hostStart(RG.kind).finally(() => faceStart('')); return; }
     if (app.state === 'ended') show('join');
@@ -3414,10 +3421,23 @@
   window.besideGo = (where, words) => whenUs(() => { goTo(where); if (words) window.BesideTalk.draft(words); });
   // Call back, from a missed call's notification or the phone's own list of calls.
   window.besideCall = (kind) => whenUs(() => homeRing(kind === 'video' ? 'video' : 'voice'));
+  // Their page is on the line, even if the sound isn't through yet. A caller says the ring is off once it is answered
+  // too, a moment before this side may know, so a ring that stops then is no reason to hang up at once.
+  function thereNow() { return H.guests.size > 0 || answered(G.conn) || answered(G.spare); }
+  // Answered here, but they hung up first (or closed Beside) before the two were connected.
+  function gone(why) {
+    clearTimeout(RG.inT);
+    if (why && thereNow()) return; // a slow line, not a missed one
+    if (!RG.joinAt || V.since || inCallWithSomeone() || !(H.starting || G.joining || ['live', 'waiting'].includes(app.state))) { RG.joinAt = 0; return; }
+    RG.joinAt = 0;
+    if (isGuest) guestLeave(); else hostEnd();
+    if (why) note(why, 'stay');
+  }
   // The iPhone app, when a call is answered with Beside already open: join from here, with nothing loaded again.
   window.besideAnswer = (kind) => {
-    if (!US.on || LK.out || !SHELL.includes(app.state)) return false;
-    ringBanner(''); RG.inKind = kind === 'video' ? 'video' : kind === 'voice' ? 'voice' : ''; ringAnswerNow(); return true;
+    if (!US.on || LK.out) return false;
+    if (!SHELL.includes(app.state) || H.starting || G.joining) return true; // in the call already, or on the way in
+    ringBanner(''); inKind(kind); ringAnswerNow(); return true;
   };
   // A "rings on" flag is only a note: at each start, hand the browser's current subscription to the server again
   // (it may have changed, or been dropped as gone), or clear the flag if there is none.
@@ -3497,7 +3517,7 @@
       if (d && d.beside === 'ringing') { ringBanner(d.url || './', d.kind); return; }
       if (d && d.beside === 'go') { goTo(d.go); return; } // a message's notification was tapped
       if (!d || d.beside !== 'answer') return;
-      ringBanner(''); RG.inKind = d.kind === 'video' ? 'video' : d.kind || '';
+      ringBanner(''); inKind(d.kind);
       if (!d.url) { if (d.fresh) ringAnswerNow(); return; } // no link said: this page
       let u = null;
       try { u = new URL(d.url, location.href); } catch (x) {}
@@ -4937,6 +4957,7 @@
       return;
     }
     H.starting = true;
+    H.quit = false;
     H.gen = (H.gen || 0) + 1; // this start: an answer meant for an earlier start is ignored
     H.probeAgain = false;
     H.checked = false;
@@ -4964,6 +4985,7 @@
         try {
           if (window.BesideHome) await window.BesideHome.quiet(); // the record's engine closes before the mic opens
           H.mic = await getOwn('audio', micWant(CLEAR.mode));
+          if (H.quit) { hostCleanup(); return; } // Cancel was pressed while the microphone was opening
           H.ctx.resume().catch(() => {}); // allowed now the page uses the mic: a tab opened from a ring has had no click
           H.mic.getAudioTracks().forEach((t) => { try { t.contentHint = CLEAR.mode === 'music' ? 'music' : 'speech'; } catch (e) {} });
           // The engine runs at the mic's own rate: a mic and an engine at different rates crackle. (Not on an
@@ -4984,6 +5006,7 @@
           if (!(e && e.name === 'NotAllowedError' && steps('mic'))) note('Your microphone is blocked, so they can’t hear you. Click the icon at the left of the address bar, allow the microphone, then press End and start the call again.', 'stay');
         }
       }
+      if (H.quit) { hostCleanup(); return; }
       H.muted = !H.mic;
       H.micGain.gain.value = H.muted ? 0 : 1;
       setPressed('muteBtn', H.muted, 'Unmute my mic', 'Mute my mic');
@@ -5968,6 +5991,7 @@
   }
   // The red button. The other side is told, so it ends there too.
   function hostEnd() {
+    if (H.starting && app.state !== 'live') { H.quit = true; RG.ringAt = 0; faceStart(''); return; }
     if (H.stopping || H.ending) return;
     if (!H.guests.size) { hostStop(); return; }
     H.ending = true;
@@ -6063,9 +6087,10 @@
           G.mic = await getOwn('audio', micWant(CLEAR.mode));
           G.mic.getAudioTracks().forEach((t) => { try { t.contentHint = CLEAR.mode === 'music' ? 'music' : 'speech'; } catch (e) {} });
         } catch (e) {
-          if (!(e && e.name === 'NotAllowedError' && steps('mic'))) note(MIC_BLOCKED, 'stay');
+          if (!G.left && !(e && e.name === 'NotAllowedError' && steps('mic'))) note(MIC_BLOCKED, 'stay');
         }
       }
+      if (G.left) { if (G.mic) { G.mic.getTracks().forEach((t) => t.stop()); G.mic = null; } return; } // Cancel was pressed while the microphone was opening
       G.muted = !G.mic;
       if (G.mic) guestVoiceSetup();
       setPressed('gMuteBtn', G.muted, 'Unmute my mic', 'Mute my mic');
@@ -6345,6 +6370,7 @@
     const ring = ringingNow(), out = rangOut();
     if (ring) wait('ring', RG.rang ? 'Ringing…' : 'Calling…', timeThere());
     else if (out) wait('out', RG.out === 'no' ? 'Can’t talk right now' : 'No answer', timeThere());
+    else if (RG.joinAt) wait('join', 'Connecting…'); // answered: they are there, or gone() says so
     else wait('wait', 'Waiting for ' + (theirName || 'them'), timeThere());
     // Home's Ring button: they aren't in, so their devices ring (once, and only just after the tap).
     if (G.ringOnMiss && Date.now() - G.ringOnMiss < 30000) { G.ringOnMiss = 0; ringThem(); }
@@ -7023,7 +7049,7 @@
     on('nameInput', 'change', () => { const n = cleanName($('nameInput').value); if (n) { store.set('beside.name', n); $('nameRow').hidden = true; } });
     on('nameRow', 'submit', (e) => { e.preventDefault(); const i = $('nameInput'); if (cleanName(i.value)) i.blur(); else i.focus(); });
     // Calls and setup's quiet way in: the room opens and nobody is rung (the camera starts off).
-    on('startBtn', 'click', () => hostStart('voice'));
+    on('startBtn', 'click', () => { faceKind('voice'); hostStart('voice'); });
     on('endedClose', 'click', endClose);
     on('endHeart', 'click', endHeart);
     on('joinX', 'click', () => joinStage(false));
@@ -7082,7 +7108,7 @@
     on('stopBtn', 'click', hostEnd);
     document.querySelectorAll('#modeToggle [data-mode]').forEach((b) => b.addEventListener('click', () => { hostMode(b.dataset.mode); setupVals(); }));
     on('hostName', 'change', (e) => { setHostName(e.target.value); setupVals(); });
-    on('joinBtn', 'click', () => { G.ringOnMiss = 0; guestJoin(true); });
+    on('joinBtn', 'click', () => { G.ringOnMiss = 0; faceKind('voice'); guestJoin(true); });
     on('gMuteBtn', 'click', guestMute);
     on('fsBtn', 'click', () => { closeMore(); fullscreen(); });
     on('leaveBtn', 'click', guestLeave);

@@ -552,7 +552,7 @@ body:has(.us-toast:not([hidden])) .note:not(.dark){top:calc(max(12px,env(safe-ar
 @media (prefers-reduced-motion:reduce){.hs *,.talk *,.us-toast,.ushome,.ushome *{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 
 /* what floats over the house or the messages: a call to move here, a device asking to come in, a name, a link */
-.cardstack{display:block}
+.cardstack{display:contents}
 .topcard{display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px;max-width:460px;padding:8px 8px 8px 12px;margin:0 0 14px max(0px,calc((100% - 1080px) / 2));border-radius:26px;background:var(--surface);color:var(--ink);box-shadow:var(--e1);animation:rise .4s var(--ease)}
 .topcard[hidden]{display:none}
 .topcard-say{flex:1 1 150px;min-width:0;display:flex;flex-direction:column;color:var(--ink)}
@@ -647,7 +647,7 @@ body.hs-in:not(.hs-playing) .tn{--b:190px}
   body:not(.hs-in) > .tn{left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));top:var(--t);bottom:auto;width:auto;display:grid;grid-template:auto 1fr auto auto / 200px minmax(0,1fr) 44px;column-gap:0;padding:8px}
   body:not(.hs-in) > .tn::after{display:none}
   body:not(.hs-in) > .tn .tn-pic{grid-area:1 / 1 / -1 / 2}
-  body:not(.hs-in) > .tn .tn-bar{display:block}
+  body:not(.hs-in) > .tn .tn-bar{display:contents}
   body:not(.hs-in) > .tn .tn-n{grid-area:1 / 2 / 3 / 3;height:auto;justify-content:flex-start;gap:3px;padding:9px 0 0 14px;cursor:pointer}
   body:not(.hs-in) > .tn .tn-n > *{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3}
   body:not(.hs-in) > .tn .tn-n b{font:600 15px/19px var(--font-ui)}
