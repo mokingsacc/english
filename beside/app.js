@@ -398,7 +398,7 @@
     });
     U.on('do', (role, k, d) => { // Not now on one of my devices quiets the others too
       if (k === 'callover') { if (role === ringRole() || isGuest) { MV.liveAt = 0; moveCardHide(); } else if (!$('moveCard').hidden) movePoll(900, true); return; }
-      if (role === ringRole()) { if (k === 'notnow') ringBanner(''); } else if (k === 'ring') ringBanner('./', d && d.k); else if (k === 'ringoff') ringBanner(''); else if (k === 'notnow') ringNo();
+      if (role === ringRole()) { if (k === 'notnow') ringBanner(''); } else if (k === 'ring') { ringBanner('./', d && d.k); walkIn(d && d.k); } else if (k === 'ringoff') ringBanner(''); else if (k === 'notnow') ringNo();
     });
     if (WIDE.addEventListener) WIDE.addEventListener('change', talkPlace);
     if (noLink()) { talkPlace(); return; } // no room yet: nothing to keep in it
@@ -462,6 +462,7 @@
     text('nameRowVal', cleanName(store.get('beside.name') || ($('nameInput') && $('nameInput').value) || '') || 'Not set');
     lockUi();
     trustMsg('');
+    walkUi();
   }
   // "All good" once Check my setup found nothing wrong, or what it found. Before a check, only what is plain without
   // one: a browser that can't make calls, or a mic that is blocked.
@@ -3321,6 +3322,24 @@
     b.hidden = false;
     RG.bannerT = setTimeout(() => { b.hidden = true; ringSound(false); }, 45000);
   }
+  // Walking in: this device can let their voice call start by itself, while Beside is open and in front. It is off until
+  // it is turned on here, and there is a moment to say no.
+  const WALK = 'beside.walkin';
+  function walkIn(kind) {
+    if (kind !== 'voice' || store.get(WALK) !== '1' || $('ringBanner').hidden || document.visibilityState !== 'visible') return;
+    if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return; // nobody has touched this page yet, so it couldn't play their voice
+    const ok = navigator.permissions && navigator.permissions.query ? navigator.permissions.query({ name: 'microphone' }).then((q) => q.state === 'granted', () => false) : Promise.resolve(false);
+    ok.then((yes) => {
+      if (!yes || $('ringBanner').hidden) return;
+      text('ringBannerKind', 'Coming in…');
+      clearTimeout(RG.walkT);
+      RG.walkT = setTimeout(() => { if ($('ringBanner').hidden || document.visibilityState !== 'visible') return; ringBanner(''); ringNoteClose(); ringAnswerNow(); }, 2500);
+    });
+  }
+  function walkUi() {
+    const v = store.get(WALK) === '1';
+    text('walkLabel', 'Let ' + themName() + ' walk in'); text('walkVal', v ? 'On' : 'Off'); $('walkBtn').setAttribute('aria-pressed', String(v));
+  }
   // A soft ring on a computer while the banner is up (an iPhone rings by itself, and its sound is left alone).
   function ringSound(on) {
     clearInterval(RG.soundT);
@@ -3449,6 +3468,7 @@
     if (lost()) lostSay(); ringLinkAsk();
     window.addEventListener('besidenative', ringLinkAsk);
     document.querySelectorAll('.ring-me').forEach((b) => b.addEventListener('click', ringMe));
+    on('walkBtn', 'click', () => { store.set(WALK, store.get(WALK) === '1' ? '0' : '1'); walkUi(); });
     on('ringBannerAnswer', 'click', () => { ringBanner(''); ringNoteClose(); ringAnswerNow(); });
     on('ringBannerNot', 'click', () => { ringBanner(''); ringNoteClose(); if (US.on) window.BesideUs.do('notnow'); });
     faceWire();

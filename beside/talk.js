@@ -349,19 +349,21 @@
   // Tap the microphone to record with both hands free, or hold it: letting go sends, sliding away throws it out.
   const canRecord = () => !!(window.MediaRecorder && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
   let rec = null, recAsk = false; const hush = (v) => { if (window.BesideTunes) window.BesideTunes.hush(v); }; // a song from the record player stays out of a voice note
-  async function record(holding) {
+  // box: the row it shows in, when that is not the one in Messages.
+  async function record(holding, box) {
+    const F = box || R.form, there = () => (box ? box.getClientRects().length > 0 : shown);
     if (rec || recAsk) return; if (O.busy()) return O.note('End the call first, then record.');
     let s; recAsk = true; try { s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); } catch (e) { return O.note('Beside needs the microphone for voice notes. Allow it, then try again.'); } finally { recAsk = false; }
-    if (!shown || O.busy() || (holding && holding() === 'gone')) return s.getTracks().forEach((t) => t.stop()); // a call began meanwhile, or it was slid away already
+    if (!there() || O.busy() || (holding && holding() === 'gone')) return s.getTracks().forEach((t) => t.stop()); // a call began meanwhile, or it was slid away already
     const y = ['audio/mp4;codecs=mp4a.40.2', 'audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'].find((t) => MediaRecorder.isTypeSupported(t)) || '', parts = [], mr = new MediaRecorder(s, { ...(y ? { mimeType: y } : {}), audioBitsPerSecond: 48000 });
     const time = h('b', {}, '0:00'), say = h('span', {}, ''), bin = btn('tk-x0', 'bin', 'Throw it away', () => stop(false)), go = h('button', { type: 'button', class: 'tk-send', 'aria-label': 'Send voice note', onclick: () => stop(true) }, ico('send', 18)), bar = h('div', { class: 'tk-rec', role: 'status' }, bin, h('i', { class: 'tk-dot', 'aria-hidden': 'true' }), time, say, go), len = () => (Date.now() - rec.at) / 1000;
-    const free = () => { rec.held = false; R.form.classList.remove('hold'); bar.classList.remove('hold'); say.style.cssText = ''; say.textContent = 'Recording'; go.focus({ preventScroll: true }); };
-    rec = { mr, s, at: Date.now(), parts, keep: false, held: !!(holding && holding() === 'on'), stop: (k) => stop(k), free, over: () => (len() < .6 ? free() : stop(true)), slide: (d) => { say.style.transform = 'translateX(' + -d * .8 + 'px)'; say.style.opacity = 1 - d / 130; } };
-    hush(true); R.form.append(bar); R.form.classList.add('rec'); tick(); if (rec.held) { R.form.classList.add('hold'); bar.classList.add('hold'); say.replaceChildren(ico('chevl', 16), 'Slide to cancel'); } else free(); U.typing(true, 'voice');
+    const free = () => { rec.held = false; F.classList.remove('hold'); bar.classList.remove('hold'); say.style.cssText = ''; say.textContent = 'Recording'; go.focus({ preventScroll: true }); };
+    rec = { mr, s, box, at: Date.now(), parts, keep: false, held: !!(holding && holding() === 'on'), stop: (k) => stop(k), free, over: () => (len() < .6 ? free() : stop(true)), slide: (d) => { say.style.transform = 'translateX(' + -d * .8 + 'px)'; say.style.opacity = 1 - d / 130; } };
+    hush(true); F.append(bar); F.classList.add('rec'); tick(); if (rec.held) { F.classList.add('hold'); bar.classList.add('hold'); say.replaceChildren(ico('chevl', 16), 'Slide to cancel'); } else free(); U.typing(true, 'voice');
     const tm = setInterval(() => { const n = len(); time.textContent = secs(n); if (Math.round(n) % 4 === 0) U.typing(true, 'voice'); if (n > 240) stop(true); }, 500);
     mr.ondataavailable = (e) => { if (e.data && e.data.size) parts.push(e.data); };
     mr.onstop = async () => {
-      clearInterval(tm); hush(false); s.getTracks().forEach((t) => t.stop()); bar.remove(); R.form.classList.remove('rec', 'hold'); U.typing(false); const q = rec; rec = null; const len = Math.round((Date.now() - q.at) / 100) / 10; if (!q.keep || len < .6 || !parts.length) return;
+      clearInterval(tm); hush(false); s.getTracks().forEach((t) => t.stop()); bar.remove(); F.classList.remove('rec', 'hold'); U.typing(false); const q = rec; rec = null; const len = Math.round((Date.now() - q.at) / 100) / 10; if (!q.keep || len < .6 || !parts.length) return;
       const type = (mr.mimeType || y || 'audio/mp4').split(';')[0], blob = new Blob(parts, { type }), buf = await blob.arrayBuffer(), w = await peaks(buf.slice(0)), m = { t: 'v', s: len, w, y: type }; stuck = true;
       U.send(m, { tell: 'Sent you a voice note', files: [1], keep: { k: 'v', x: buf }, prep: () => U.preps.v(m, buf) });
     };
@@ -369,9 +371,9 @@
     function stop(keep) { if (!rec) return; rec.keep = keep; try { mr.stop(); } catch (e) { rec = null; } }
   }
   let heldAt = 0;
-  function micHold() {
-    let g = null; R.mic.addEventListener('contextmenu', (e) => e.preventDefault());
-    R.mic.addEventListener('pointerdown', (e) => { if (e.button || rec || recAsk) return; const q = g = { id: e.pointerId, x: e.clientX, on: false }; q.t = setTimeout(() => { if (g !== q) return; q.on = true; record(() => (q.gone ? 'gone' : g === q ? 'on' : '')); }, 230); });
+  function micHold(mic, box) {
+    let g = null; mic.addEventListener('contextmenu', (e) => e.preventDefault()); mic.addEventListener('click', () => { if (Date.now() - heldAt > 500) record(null, box); });
+    mic.addEventListener('pointerdown', (e) => { if (e.button || rec || recAsk) return; const q = g = { id: e.pointerId, x: e.clientX, on: false }; q.t = setTimeout(() => { if (g !== q) return; q.on = true; record(() => (q.gone ? 'gone' : g === q ? 'on' : ''), box); }, 230); });
     addEventListener('pointermove', (e) => { if (!g || e.pointerId !== g.id || !g.on) return; const d = Math.max(0, g.x - e.clientX), on = rec && rec.held; if (on) rec.slide(d); if (d > 110) { g.gone = true; heldAt = Date.now() + 3000; g = null; tick(); if (on) rec.stop(false); } });
     const up = (e) => { if (!g || e.pointerId !== g.id) { if (heldAt > Date.now()) heldAt = Date.now(); return; } const q = g; g = null; clearTimeout(q.t); if (!q.on) return; heldAt = Date.now(); if (rec && rec.held) { if (e.type === 'pointercancel') rec.free(); else rec.over(); } };
     addEventListener('pointerup', up); addEventListener('pointercancel', up);
@@ -454,7 +456,7 @@
   function mount(root, o) {
     O = o; const input = h('textarea', { rows: 1, placeholder: 'Message ' + o.them(), 'aria-label': 'Message', maxlength: 4000, enterkeyhint: 'send', autocapitalize: 'sentences' });
     R = { root, input, list: h('div', { class: 'tk-list', role: 'log', 'aria-label': 'Messages', tabindex: '0' }), re: h('div', { class: 'tk-re', hidden: true }), files: h('div', { class: 'tk-files', hidden: true }), late: h('div', { class: 'tk-late', hidden: true }), card: h('div', { class: 'tk-note', hidden: true }),
-      name: h('b', {}), sub: h('small', { role: 'status' }), face: h('span', { class: 'tk-face', 'aria-hidden': 'true' }), send: h('button', { type: 'submit', class: 'tk-send', 'aria-label': 'Send', hidden: true }, ico('send', 18)), mic: btn('tk-ic tk-mic', 'mic', 'Record a voice note', () => { if (Date.now() - heldAt > 500) record(); }),
+      name: h('b', {}), sub: h('small', { role: 'status' }), face: h('span', { class: 'tk-face', 'aria-hidden': 'true' }), send: h('button', { type: 'submit', class: 'tk-send', 'aria-label': 'Send', hidden: true }, ico('send', 18)), mic: btn('tk-ic tk-mic', 'mic', 'Record a voice note', () => {}),
       down: h('button', { type: 'button', class: 'tk-down', hidden: true, 'aria-label': 'Newest messages', onclick: () => { stuck = true; bottom(true); } }, ico('chevd', 20), h('b', { hidden: true })), more: h('button', { type: 'button', class: 'tk-more', onclick: () => older() }, 'Older messages'), typing: h('div', { class: 'tk-row f l' }, h('div', { class: 'tk-in' }, h('div', { class: 'tk-b tk-typing', 'aria-label': 'Typing' }, h('i'), h('i'), h('i')))), top: null, empty: null, newN: 0, live: false, miss: 0 };
     R.lock = h('p', { class: 'tk-lock' }, ico('lock', 16), h('span', {})); R.top = R.lock; R.empty = h('div', { class: 'tk-empty' }, pic('mugs', 132), h('b', {}, 'Say the first thing'), h('p', {}, 'Leave a message, a photo or your voice. It waits here until it is read.'));
     R.form = h('form', { class: 'tk-form', autocomplete: 'off', onsubmit: submit }, btn('tk-ic', 'plus', 'Photos, presents and more', plus), h('div', { class: 'tk-field' }, input, R.mic, R.send)); R.foot = h('div', { class: 'tk-foot' }, R.down, R.card, R.late, R.re, R.files, R.form);
@@ -462,7 +464,7 @@
     input.addEventListener('input', typed); input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !matchMedia('(pointer:coarse)').matches) submit(e); if (e.key === 'Escape' && (re || editing)) { e.preventDefault(); R.re.querySelector('button').click(); } if (e.key === 'ArrowUp' && !input.value) { const r = [...U.rows].reverse().find((q) => q.role === U.role && q.m && q.m.t === 't' && !q.del); if (r) { e.preventDefault(); editIt(r); } } });
     input.addEventListener('paste', (e) => { const f = [...((e.clipboardData || {}).files || [])]; if (f.some((q) => /^image\//.test(q.type))) { e.preventDefault(); addFiles(f); } });
     root.addEventListener('dragover', (e) => { if ([...(e.dataTransfer.types || [])].includes('Files')) { e.preventDefault(); root.classList.add('drop'); } }); root.addEventListener('dragleave', (e) => { if (!root.contains(e.relatedTarget)) root.classList.remove('drop'); }); root.addEventListener('drop', (e) => { root.classList.remove('drop'); if (e.dataTransfer.files.length) { e.preventDefault(); addFiles(e.dataTransfer.files); } });
-    fingers(); micHold();
+    fingers(); micHold(R.mic);
     let mT = 0; R.list.addEventListener('scroll', () => { const L = R.list, d = L.scrollHeight - L.scrollTop - L.clientHeight; stuck = d < 60; if (stuck) R.miss = 0; downUi(); if (L.scrollTop < 240 && U.older && !mT) mT = setTimeout(() => { mT = 0; older(); }, 60); }, { passive: true });
     if (window.ResizeObserver) new ResizeObserver(() => { if (stuck && shown) bottom(); }).observe(R.list);
     R.list.addEventListener('load', () => { if (stuck) bottom(); }, true); // a photo arrived and took its room
@@ -471,10 +473,12 @@
   const older = () => { R.grew = !stuck; return U.more().then(() => draw()).catch(() => {}); };
   U.on('rows', (ids, fresh) => { if (shown && fresh.some((r) => r.role !== U.role)) R && R.root.dispatchEvent(new CustomEvent('fresh')); const n = fresh.filter((r) => r.role !== U.role).length; if (n) theyType = ''; if (n && R && shown && !stuck) R.miss += n; draw(); }).on('state', draw).on('loaded', draw).on('locked', draw).on('later', draw).on('live', () => { if (U.live) again(); }).on('who', () => head()).on('hi', () => setTimeout(read, 300)).on('typing', (role, on, k) => { if (role === U.role) return; theyType = on ? k || 'text' : ''; clearTimeout(theyT); if (on) theyT = setTimeout(() => { theyType = ''; draw(); }, 6000); draw(); });
   setInterval(() => { if (shown) head(); }, 20000);
+  // The row it was recording in is going away.
+  function recEnd(box) { if (!rec || !!rec.box !== !!box) return; rec.stop(false); if (!O.busy()) O.note('The recording stopped when you left. It was not sent.'); }
   // Shown or not: read only counts while it is really on the screen.
-  function show(v) { if (!R || shown === v) return; shown = v; if (v) { R.newN = U.unread() ? U.seen[U.role] || 0 : 0; stuck = true; R.live = false; R.miss = 0; render(); cards(); grow(); requestAnimationFrame(() => { if (!R) return; bottom(); R.live = true; read(); }); } else { unpop(); R.newN = 0; if (rec) { rec.stop(false); if (!O.busy()) O.note('The recording stopped when you left Messages. It was not sent.'); } if (O.busy()) sounds.forEach((a) => a.pause()); } }
+  function show(v) { if (!R || shown === v) return; shown = v; if (v) { R.newN = U.unread() ? U.seen[U.role] || 0 : 0; stuck = true; R.live = false; R.miss = 0; render(); cards(); grow(); requestAnimationFrame(() => { if (!R) return; bottom(); R.live = true; read(); }); } else { unpop(); R.newN = 0; recEnd(false); if (O.busy()) sounds.forEach((a) => a.pause()); } }
   const read = () => { if (shown && document.visibilityState === 'visible' && document.hasFocus() !== false && !O.busy()) U.markSeen(); };
   U.on('rows', () => setTimeout(read, 400)); addEventListener('focus', () => setTimeout(read, 300)); document.addEventListener('visibilitychange', () => setTimeout(read, 300));
 
-  window.BesideTalk = { ui: { h, ico, pic, btn, sheet, closeSheet, sheetOpen: () => sheetNow && sheetNow.title, shrink, upPhotos, photo, pickPhotos, viewer, clock, ago, nextAt, dayKey, Z, wordsEl }, mount, show, draw, sendWords, sendPhotos, gist, cards, typing: () => theyType, focus: () => R && R.input.focus(), face: (src) => { if (R) R.root.querySelectorAll('.tk-face').forEach((f) => f.replaceChildren(h('img', { src, alt: '' }))); }, isShown: () => shown, later: laterSheet };
+  window.BesideTalk = { ui: { h, ico, pic, btn, sheet, closeSheet, sheetOpen: () => sheetNow && sheetNow.title, shrink, upPhotos, photo, pickPhotos, viewer, clock, ago, nextAt, dayKey, Z, wordsEl }, mount, show, draw, sendWords, sendPhotos, gist, cards, typing: () => theyType, focus: () => R && R.input.focus(), face: (src) => { if (R) R.root.querySelectorAll('.tk-face').forEach((f) => f.replaceChildren(h('img', { src, alt: '' }))); }, isShown: () => shown, later: laterSheet, holdMic: micHold, canRecord, recEnd };
 })();

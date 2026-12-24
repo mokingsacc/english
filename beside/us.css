@@ -760,3 +760,29 @@ body:not(.chat-open,.play-open) #watchRoot[data-view=beside] .bigslot{inset:0}
 #watchRoot[data-view=beside] .hud::before{content:"";position:absolute;left:0;right:0;bottom:0;height:calc(var(--bar-b) + 130px);background:linear-gradient(transparent,rgba(6,8,20,.5));pointer-events:none;transition:opacity var(--move) var(--ease)}
 body.idle #watchRoot[data-view=beside] .hud::before{opacity:0}
 #watchRoot[data-view=beside] .dotslot > .tile{box-shadow:0 0 0 3px var(--me),0 14px 34px -12px rgba(0,0,0,.6)}
+/* the row under the house: the way in, and your voice */
+.hs-row{position:relative;display:flex;justify-content:center;gap:8px;width:100%;max-width:440px;padding:0 16px}
+.hs-row .hs-news{flex:0 1 auto;min-width:0;padding:2px 0}
+.hs-row .hs-news:not(:has(> :nth-child(2))){-webkit-mask-image:none;mask-image:none;overflow:visible}
+.hs-mic{margin:2px 0;padding:0 18px 0 12px;touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+/* they are asleep: a message in your voice comes first, and the call steps back */
+.late .hs-mic{background:var(--them);color:var(--on-them);box-shadow:0 12px 26px -12px color-mix(in srgb,var(--them) 80%,#000)}
+.late .hs-ring{background:var(--g);color:var(--on-g);box-shadow:var(--g-line);-webkit-backdrop-filter:var(--g-blur);backdrop-filter:var(--g-blur)}
+.hs-row.rec > :not(.tk-rec){visibility:hidden}
+.hs-row .tk-rec{inset:0 16px;z-index:1;background:var(--g2);color:var(--on-g);box-shadow:var(--g-line);animation:show .16s}
+.hs-row .tk-rec span{color:var(--on-g2)}
+.hs-row .tk-rec .tk-x0{color:var(--on-g)}
+.hs-row.hold .hs-mic{visibility:visible;position:absolute;z-index:2;right:16px;top:0;width:48px;min-height:48px;margin:0;padding:0;justify-content:center;border-radius:50%;color:var(--on-me);background:var(--me);transform:scale(1.5);transition:transform .4s var(--bounce)}
+.hs-row.hold .hs-mic span{display:none}
+/* days until they are together, always in view */
+.hs-top .hs-days{position:relative;display:inline-flex;align-items:center;gap:7px;max-width:100%;min-height:30px;margin:9px 0 0 -4px;padding:0 13px 0 6px;border-radius:15px;background:var(--g);color:var(--on-g);font:600 13px/17px var(--font-ui);box-shadow:var(--g-line);pointer-events:auto}
+.hs-days::after{content:"";position:absolute;inset:-7px 0}
+.hs-days span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* new things on the front page, over the thing itself: the first in words, the rest by their picture */
+#tabHome:not(.in) .hs-tag{color:var(--on-g);transition:opacity .3s}
+#tabHome:not(.in) .hs-tag.hot{color:var(--on-them)}
+#tabHome:not(.in):not(.ready) .hs-tags{visibility:hidden}
+.hs-tag.o{width:42px;height:42px;min-height:0;padding:0;justify-content:center;border-radius:50%}
+.hs-tag.o span{position:absolute;clip-path:inset(50%)}
+.hs-tag.hot.o{background:var(--g2);box-shadow:0 0 0 2.5px var(--them),0 8px 22px -8px rgba(0,0,0,.6)}
+.rows-say{padding:0 16px 14px 51px;font:var(--callout);color:var(--ink-2)}

@@ -1410,6 +1410,8 @@ try {
       <!-- the quiet way in: open the room without ringing anyone (your camera starts off) -->
       <div class="card rows" data-role="host"><button class="rowbtn" id="startBtn"><i data-icon="phone"></i><span>Start a call without ringing</span><i data-icon="chev"></i></button></div>
       <div class="card rows" data-role="guest"><button class="rowbtn" id="joinBtn"><i data-icon="phone"></i><span>Start a call without ringing</span><i data-icon="chev"></i></button></div>
+      <!-- walking in: a voice call of theirs starts by itself on this device, when Beside is open here -->
+      <div class="card rows"><button class="rowbtn" id="walkBtn" aria-pressed="false"><i data-icon="house"></i><span id="walkLabel">Let them walk in</span><span class="rv" id="walkVal">Off</span></button><p class="rows-say">When Beside is open on this device, their voice call starts by itself after a moment. Your camera stays off.</p></div>
       <!-- the look: light and dark like the sky outside, or held to one -->
       <div class="looks" id="lookRow" role="radiogroup" aria-label="How Beside looks">
         <button type="button" role="radio" data-look="sky"><i aria-hidden="true"></i><span>Like outside</span></button>

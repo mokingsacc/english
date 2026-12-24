@@ -47,7 +47,7 @@
     clearTimeout(soonT); soonT = soon = 0; E.root.classList.remove('plain');
     E.front.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (!D) return; if (inn && (H === D || lostD > 1)) { leave(true); O.place(); } try { D.stop(); } catch (q) { /* gone */ } if (H === D) H = null; D = null; if (++lostD > 2) return picture(); E.root.classList.remove('ready'); E.front = fresh(E.front); setTimeout(back, 900); });
     const d = D, back = () => (document.visibilityState === 'visible' ? front() : document.addEventListener('visibilitychange', back, { once: true })); setTimeout(() => { if (D === d) lostD = 0; }, 60000);
-    H = H || D; size(true); D.front(!inn, inset); feed(D); if (H === D) { stand(); H.settle(); } runs(); requestAnimationFrame(() => requestAnimationFrame(() => E.root.classList.add('ready'))); if (wanted) { want(false); enter(); }
+    H = H || D; size(true); D.front(!inn, inset); feed(D); if (H === D) { stand(); H.settle(); } tags(true); runs(); requestAnimationFrame(() => requestAnimationFrame(() => E.root.classList.add('ready'))); if (wanted) { want(false); enter(); }
     fonts().then(() => { if (D) { D.redo(); setTimeout(keepStill, 2500); } }); setTimeout(welcome, 1300); setTimeout(ahead, 1800); pics();
   }
   // Its code didn't arrive: the picture of it stands in, with the counts over the walls, and it is asked for again.
@@ -150,8 +150,9 @@
     // the front page: the way in and what is new, then the things done most, each by its own picture; the rest is under More
     const Q = [['heart', 'Heart', (e) => heart(e.currentTarget), 'Send a heart'], ['hug', 'Hug', () => act('hug')], ['games', 'Games', () => open('four')], ['music', 'Music', () => open('music')], ['notes', 'Notes', () => open('notes')], ['all', 'More', around]];
     E.step = h('button', { type: 'button', class: 'hs-pill hs-step', onclick: () => enter() }, pic('door', 26), h('span', {}, 'Step inside')); E.news = h('div', { class: 'hs-news' }, E.step);
-    E.home = h('div', { class: 'hs-home' }, E.news, h('div', { class: 'hs-quick', role: 'toolbar', 'aria-label': 'Together' }, Q.map(([i, l, f, say]) => h('button', { type: 'button', 'data-do': i, 'aria-label': say || null, onclick: f }, pic(i, 48), h('span', {}, l)))));
-    E.head = h('header', { class: 'hs-top' }, h('div', {}, E.title, E.sub), E.ring);
+    E.mic = h('button', { type: 'button', class: 'hs-pill hs-mic', 'aria-label': 'Hold to talk, or press to record. It goes as a voice note.' }, ico('mic', 22), h('span', {}, 'Hold to talk')); E.mic.hidden = !T.canRecord(); E.row = h('div', { class: 'hs-row' }, E.news, E.mic); T.holdMic(E.mic, E.row);
+    E.home = h('div', { class: 'hs-home' }, E.row, h('div', { class: 'hs-quick', role: 'toolbar', 'aria-label': 'Together' }, Q.map(([i, l, f, say]) => h('button', { type: 'button', 'data-do': i, 'aria-label': say || null, onclick: f }, pic(i, 48), h('span', {}, l)))));
+    E.head = h('header', { class: 'hs-top' }, h('div', {}, E.title, E.sub, E.days = h('button', { type: 'button', class: 'hs-days', hidden: true, onclick: () => open('chain') }, pic('chain', 22), h('span', {}))), E.ring);
     E.dock = h('div', { class: 'hs-dock' }, h('div', { class: 'hs-pad' }, E.stick, E.use), E.acts, E.home, E.form);
     E.box = h('div', { class: 'hs' }, h('div', { class: 'hs-sky', 'aria-hidden': 'true' }, E.skyA, E.skyB, E.stars), h('div', { class: 'hs-stage' }, E.still, E.front, E.canvas, E.dot, E.tags, E.wall.mo.el, E.wall.semal.el, E.over, E.hover, E.head, h('div', { class: 'hs-tools' }, E.out, h('p', { class: 'hs-free', 'aria-hidden': 'true' }, 'Click to look around. Escape to leave.'), E.view, btn('hs-r', 'phone', 'Voice call', () => O.ring('voice')), btn('hs-r', 'video', 'Video call', () => O.ring('video'))), E.load, E.keys, E.dock), E.side = h('aside', { class: 'hs-side', 'aria-label': 'Messages' }));
     E.still.className = 'hs-still'; E.still.removeAttribute('style'); E.root.prepend(E.box); if (E.pre = document.getElementById('pre')) E.pre.remove(); E.stage = E.box.children[1]; pointer(E.front); pointer(E.canvas); keyboard(); if (window.ResizeObserver) { const o = new ResizeObserver(() => size()); o.observe(E.stage); o.observe(E.dock); o.observe(E.head.firstChild); if (E.cards = document.getElementById('cardStack')) { const q = new ResizeObserver(() => { const n = E.cards.offsetHeight; document.body.style.setProperty('--cards', (n ? n + 10 : 0) + 'px'); size(); }); q.observe(E.cards); } } requestAnimationFrame(() => size());
@@ -166,7 +167,7 @@
     const s1 = [w, h1, inn, JSON.stringify(inset)].join(); if (!force && s1 === sized) return; const glide = !force && sized.startsWith([w, h1, inn, ''].join()); sized = s1; if (D && !typing) { D.size(w, h1); if (!inn) D.front(true, inset, glide || stay); }
     const mid = dk.l + dk.w / 2, by2 = midD - mid; if (glide && !inn && Math.abs(by2) > 20 && E.dock.animate && !matchMedia('(prefers-reduced-motion:reduce)').matches) E.dock.animate([{ transform: 'translateX(' + by2 + 'px)' }, { transform: 'none' }], { duration: 650, easing: 'cubic-bezier(.22,.8,.24,1)' }); midD = mid; if (F && H === F) F.size(w, h1);
   }
-  function show(v) { on = v; if (v) top(); if (!v) { if (wanted) want(false); if (inn || ending) leave(true); quietBubbles(); if (O && O.busy() && F && F.tier === 's') { clearTimeout(dropT); drop(); } /* a phone needs its memory for the call */ } runs(); if (v && H) { size(); stand(); all(); } music(); }
+  function show(v) { on = v; if (v) top(); if (!v) { T.recEnd(true); if (wanted) want(false); if (inn || ending) leave(true); quietBubbles(); if (O && O.busy() && F && F.tier === 's') { clearTimeout(dropT); drop(); } /* a phone needs its memory for the call */ } runs(); if (v && H) { size(); stand(); all(); } music(); }
   document.addEventListener('visibilitychange', () => { runs(); music(); });
 
   // ---------- where the two of them are ----------
@@ -232,8 +233,13 @@
     if (!H || !on) return; const up = []; for (const w in says) if (Date.now() > says[w].until) hush(w);
     for (const role of [me, them]) { const w = whoOf(role), s = E['st_' + role], el = says[w] ? says[w].el : s; if (s) s.hidden = !!says[w]; if (el) up.push([el, ...H.at(w)]); }
     if (up.length === 2) apart(up); const f = inn ? E.dock.offsetTop : 0, low = f > 150 ? f - 8 : 1e5; for (const l of up) put(...l, low); // a label never slides under the bar at the bottom
-    if (!H.flat) { for (const t of tagEls) put(t.el, ...H.spot(t.id).slice(0, 2), low); if (!inn) { const wide = Math.max(E.wall.mo.el.offsetWidth, E.wall.semal.el.offsetWidth) / 2; for (const w of ['mo', 'semal']) { const at = (k) => (w === 'mo' ? H.point(-.35, H.top + .1, k) : H.point(k, H.top + .1, -.35)), u = innerWidth < 700 ? 8.7 : 10.4, [a, b] = at(u), [c, d] = at(u - 2); E.wall[w].el.style.transform = 'translate(' + Math.round(Math.max(wide + 5, Math.min(E.stage.clientWidth - wide - 5, a))) + 'px,' + Math.round(b + (d - b) / Math.abs(c - a) * wide - 6) + 'px) translate(-50%,-100%)'; } } return; } // just clear of the wall's sloping edge
+    if (!H.flat) { if (inn) for (const t of tagEls) put(t.el, ...H.spot(t.id).slice(0, 2), low); else float(up); if (!inn) { const wide = Math.max(E.wall.mo.el.offsetWidth, E.wall.semal.el.offsetWidth) / 2; for (const w of ['mo', 'semal']) { const at = (k) => (w === 'mo' ? H.point(-.35, H.top + .1, k) : H.point(k, H.top + .1, -.35)), u = innerWidth < 700 ? 8.7 : 10.4, [a, b] = at(u), [c, d] = at(u - 2); E.wall[w].el.style.transform = 'translate(' + Math.round(Math.max(wide + 5, Math.min(E.stage.clientWidth - wide - 5, a))) + 'px,' + Math.round(b + (d - b) / Math.abs(c - a) * wide - 6) + 'px) translate(-50%,-100%)'; } } return; } // just clear of the wall's sloping edge
     let l = 0, q = 0; const W = E.stage.clientWidth, top = innerWidth < 700 ? 132 : 150; for (const t of tagEls) { const [x, y, d] = H.spot(t.id), off = x < 0 || x > W, side = off ? (x < 0 ? 'l' : 'r') : '', hide = H.filming() || (off && !t.hot) || (!off && d > 7.5); if (t.side !== side + hide) { t.side = side + hide; t.el.className = 'hs-tag' + (t.hot ? ' hot' : '') + (side ? ' ' + side : ''); t.el.style.visibility = hide ? 'hidden' : ''; } if (hide) continue; if (off) t.el.style.transform = 'translate(' + (x < 0 ? 10 : W - 10) + 'px,' + (top + 44 * (x < 0 ? l++ : q++)) + 'px)' + (x < 0 ? '' : ' translateX(-100%)'); else put(t.el, x, y, low); }
+  }
+  // Over the front page's house: each beside its own thing, and never on top of another or of what is said over their heads.
+  function float(up) {
+    const W = E.stage.clientWidth, box = (el, x, y) => { const w = el.offsetWidth / 2 + 8, q = Math.max(w, Math.min(W - w, x)); return [q - w + 5, y - el.offsetHeight, q + w - 5, y]; }, got = up.map(([el, x, y]) => box(el, x, Math.max(96, y)));
+    for (const t of tagEls) { let [x, y] = H.spot(t.id), b = box(t.el, x, y); for (let i = 0; i < 6; i++) { const o = got.find((g) => b[0] < g[2] && b[2] > g[0] && b[1] < g[3] + 6 && b[3] > g[1] - 6); if (!o) break; y = o[1] - 7; b = box(t.el, x, y); } got.push(b); put(t.el, x, y); }
   }
   // Every frame in the full flat: the glide after a finger lifts, and what is in front of you.
   let useT = 0, useId = '', busy2 = false; const glide = [0, 0];
@@ -253,7 +259,8 @@
     if (!E.title) return; if (document.documentElement.classList.contains('no-link')) { E.title.textContent = 'Welcome to Beside'; E.sub.textContent = 'You only do this once on each device.'; return; } const r = (hs || early()).rooms.find((x) => x.who === whoOf(them)), nm = their(), here = U.here[them] > 0 && !U.cut;
     if (U.cut) { E.title.textContent = 'No connection'; E.sub.textContent = 'What you write is kept, and goes when it’s back.'; E.root.classList.remove('here'); return; } if (!r) { E.title.textContent = nm; return; }
     E.title.textContent = nm + (here ? ' is here' : r.late ? ' is asleep' : ' is awake'); const s = U.get('status:' + them), st = s && s.until > U.now() ? s.x : '';
-    E.sub.replaceChildren(r.clock, h('span', { class: 'at' }, ' in ' + r.place), r.wx ? ', ' + r.wx : '', st && (!here || flat) ? '. ' + st : ''); E.ring.setAttribute('aria-label', 'Call ' + nm); E.say.placeholder = 'Say something to ' + nm; E.root.classList.toggle('here', here);
+    E.sub.replaceChildren(r.clock, h('span', { class: 'at' }, ' in ' + r.place), r.wx ? ', ' + r.wx : '', st && (!here || flat) ? '. ' + st : ''); E.ring.setAttribute('aria-label', 'Call ' + nm); E.say.placeholder = 'Say something to ' + nm; E.root.classList.toggle('here', here); E.root.classList.toggle('late', !!r.late && !here);
+    const c = hs && hs.countdown, w = c && !c.past ? (c.left ? c.left + ' until ' : 'Today: ') + c.title : ''; E.days.hidden = !w; if (E.days.lastChild.textContent !== w) E.days.lastChild.textContent = w;
   }
   const told = new WeakMap(), of = (h1) => { let t = told.get(h1); if (!t) told.set(h1, t = { board: '', sky: '', frame: ['', '', ''] }); return t; };
   function board(x) { hs = x; top(); walls(); if (H) { boardOn(H); if (!U.here[them]) theirs(U.pose[them]); } }
@@ -310,10 +317,11 @@
     if (p && p.w && p.w[me] !== today() && p.w[them] === today()) n.push(['plant', 'Water me', 0]);
     return n;
   }
+  // On the front page the first one says it in words, and the rest are their picture.
   function tags(anew) {
-    if (!E.tags || (!U.loaded && !U.rows.length && !Object.keys(U.things).length)) return; const l = news(), hot = l.filter((x) => x[2]), most = innerWidth < 700 ? 2 : 3, n = inn ? l.slice(0, innerWidth < 700 ? 3 : 6) : hot.concat(l.filter((x) => x[0] === 'ask' && !x[2])).slice(0, most), sig = inn + JSON.stringify(n); if (!anew && sig === tagSig) return; tagSig = sig;
-    tagEls = !inn ? [] : n.map(([id, w, hot]) => ({ id, hot, el: h('button', { type: 'button', class: 'hs-tag' + (hot ? ' hot' : ''), onclick: () => visit(id) }, pic(PIC[id], 26), h('span', {}, w)) })); E.tags.replaceChildren(...tagEls.map((t) => t.el));
-    E.news.replaceChildren(E.step, ...(inn ? [] : n.map(([id, w, hot]) => h('button', { type: 'button', class: 'hs-pill', onclick: () => visit(id) }, pic(PIC[id], 26), h('span', {}, w), hot ? h('i', { class: 'new', 'aria-hidden': 'true' }) : null)))); labels();
+    if (!E.tags || (!U.loaded && !U.rows.length && !Object.keys(U.things).length)) return; const l = news(), hot = l.filter((x) => x[2]), most = innerWidth < 700 ? 3 : 4, n = inn ? l.slice(0, innerWidth < 700 ? 3 : 6) : hot.concat(l.filter((x) => x[0] === 'ask' && !x[2])).slice(0, most), over = !inn && !!H && !H.flat, sig = [inn, over] + JSON.stringify(n); if (!anew && sig === tagSig) return; tagSig = sig;
+    tagEls = !inn && !over ? [] : n.map(([id, w, hot], i) => ({ id, hot, el: h('button', { type: 'button', class: 'hs-tag' + (hot ? ' hot' : '') + (over && i ? ' o' : ''), 'aria-label': w, onclick: () => visit(id) }, pic(PIC[id], over && i ? 30 : 26), h('span', {}, w)) })); E.tags.replaceChildren(...tagEls.map((t) => t.el));
+    E.news.replaceChildren(E.step, ...(inn || over ? [] : n.map(([id, w, hot]) => h('button', { type: 'button', class: 'hs-pill', onclick: () => visit(id) }, pic(PIC[id], 26), h('span', {}, w), hot ? h('i', { class: 'new', 'aria-hidden': 'true' }) : null)))); labels();
   }
 
   // ---------- going to a thing and using it ----------

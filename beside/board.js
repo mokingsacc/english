@@ -1806,6 +1806,7 @@ html.is-hidden .bboard *,html.is-hidden .bboard *::before,html.is-hidden .bboard
 
   // The house on Home (app.js draws it): both rooms' time, weather and light, the countdown, the next plan, the
   // list and the day's hearts. The light is off late at night there (11 pm to 6 am).
+  const leftWords = (left) => { const d = Math.floor(left / DAY), hr = Math.floor((left % DAY) / 36e5), mn = Math.max(1, Math.floor((left % 36e5) / 6e4)), n = d || hr || mn; return n + ' ' + (d ? 'day' : hr ? 'hour' : 'minute') + (n === 1 ? '' : 's'); }; // counted the way its own window counts
   function house() {
     const b = S ? S.lastView || view() : empty(); // no board yet: the clocks still come from local time
     const F = FIG();
@@ -1825,7 +1826,7 @@ html.is-hidden .bboard *,html.is-hidden .bboard *::before,html.is-hidden .bboard
     return {
       loaded: !!(S && S.loaded), rooms,
       // today: on the day itself; past: the day has gone, so the chain shows its name, not "Today" for good
-      countdown: c ? { title: c.title, days: Math.max(1, Math.ceil((c.at - now) / DAY)), today: keyOf(c.at, HERE) === keyOf(now, HERE), past: c.at < now && keyOf(c.at, HERE) !== keyOf(now, HERE) } : null,
+      countdown: c ? { title: c.title, days: Math.max(1, Math.ceil((c.at - now) / DAY)), today: keyOf(c.at, HERE) === keyOf(now, HERE), past: c.at < now && keyOf(c.at, HERE) !== keyOf(now, HERE), left: c.at > now ? leftWords(c.at - now) : '' } : null,
       next: up ? { title: up.title, day: fmt(up.allDay ? 'UTC' : HERE, { weekday: 'short' }).format(up.at) + ' ' + fmt(up.allDay ? 'UTC' : HERE, { day: 'numeric' }).format(up.at) } : null,
       todos: b.todos.filter((t) => !t.done).map((t) => t.text),
       month: monthOf(now, b.events),
