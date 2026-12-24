@@ -43,7 +43,7 @@
   // The front page's house: small, so it is there almost at once; until then, the picture of it from last time.
   async function front() {
     still(); top();
-    try { await Promise.all([js('vendor/three.r128.min.js'), js('house3d.js?v=3')]); D = window.BesideHouse.make(E.front, eyes(() => D, { onHeart: landed })); } catch (e) { if (navigator.onLine === false || /\.js\b/.test(String(e && e.message))) return againSoon(); console.warn('Beside: the house stays flat.', e); return picture(); }
+    try { await Promise.all([js('vendor/three.r128.min.js'), js('house3d.js?v=4')]); D = window.BesideHouse.make(E.front, eyes(() => D, { onHeart: landed })); } catch (e) { if (navigator.onLine === false || /\.js\b/.test(String(e && e.message))) return againSoon(); console.warn('Beside: the house stays flat.', e); return picture(); }
     clearTimeout(soonT); soonT = soon = 0; E.root.classList.remove('plain');
     E.front.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (!D) return; if (inn && (H === D || lostD > 1)) { leave(true); O.place(); } try { D.stop(); } catch (q) { /* gone */ } if (H === D) H = null; D = null; if (++lostD > 2) return picture(); E.root.classList.remove('ready'); E.front = fresh(E.front); setTimeout(back, 900); });
     const d = D, back = () => (document.visibilityState === 'visible' ? front() : document.addEventListener('visibilitychange', back, { once: true })); setTimeout(() => { if (D === d) lostD = 0; }, 60000);
@@ -77,7 +77,7 @@
     } catch (e) { ahead.on = false; /* no connection: it comes when they step in */ }
   }
   let moved = 0; for (const ev of ['pointermove', 'pointerdown', 'keydown']) addEventListener(ev, () => { moved = Date.now(); if (wanted && ev !== 'pointermove') want(false); }, { passive: true, capture: true });
-  const FLAT = ['vendor/three.r180.min.js', 'flat3d.js?v=3', 'flat-folk.js?v=2', 'flat-life.js?v=3'], scripts = async () => { for (const f of FLAT) await js(f); };
+  const FLAT = ['vendor/three.r180.min.js', 'flat3d.js?v=3', 'flat-folk.js?v=2', 'flat-life.js?v=4'], scripts = async () => { for (const f of FLAT) await js(f); };
   // Makes the flat (once). It stays made on a computer; a phone gives its memory back a minute after leaving.
   function flatReady() { return F ? Promise.resolve(F) : making || (making = make1().finally(() => { making = null; })); }
   async function make1() {
@@ -166,7 +166,7 @@
     const s1 = [w, h1, inn, JSON.stringify(inset)].join(); if (!force && s1 === sized) return; const glide = !force && sized.startsWith([w, h1, inn, ''].join()); sized = s1; if (D && !typing) { D.size(w, h1); if (!inn) D.front(true, inset, glide || stay); }
     const mid = dk.l + dk.w / 2, by2 = midD - mid; if (glide && !inn && Math.abs(by2) > 20 && E.dock.animate && !matchMedia('(prefers-reduced-motion:reduce)').matches) E.dock.animate([{ transform: 'translateX(' + by2 + 'px)' }, { transform: 'none' }], { duration: 650, easing: 'cubic-bezier(.22,.8,.24,1)' }); midD = mid; if (F && H === F) F.size(w, h1);
   }
-  function show(v) { on = v; if (!v) { if (wanted) want(false); if (inn || ending) leave(true); quietBubbles(); if (O && O.busy() && F && F.tier === 's') { clearTimeout(dropT); drop(); } /* a phone needs its memory for the call */ } runs(); if (v && H) { size(); stand(); all(); } music(); }
+  function show(v) { on = v; if (v) top(); if (!v) { if (wanted) want(false); if (inn || ending) leave(true); quietBubbles(); if (O && O.busy() && F && F.tier === 's') { clearTimeout(dropT); drop(); } /* a phone needs its memory for the call */ } runs(); if (v && H) { size(); stand(); all(); } music(); }
   document.addEventListener('visibilitychange', () => { runs(); music(); });
 
   // ---------- where the two of them are ----------

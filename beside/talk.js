@@ -42,6 +42,7 @@
   // One sheet at a time: from the bottom on a phone, in the middle on a computer. Three sizes (s, m, l), one heading: the
   // thing's own picture, its name, a line under it if it needs one, and the way out.
   let sheetNow = null;
+  const tabIn = (e, el) => { const f = [...el.querySelectorAll('button,input,textarea,select,a[href]')].filter((q) => !q.disabled && q.getClientRects().length && !q.closest('[inert]')); if (!f.length) return e.preventDefault(); const a = f[0], z = f[f.length - 1], on = document.activeElement; if (!el.contains(on) || (e.shiftKey ? on === a || on === el : on === z)) { e.preventDefault(); (e.shiftKey ? z : a).focus(); } };
   function sheet(title, body, o) {
     closeSheet(); o = o || {};
     const back = document.activeElement, x = h('button', { type: 'button', class: 'close', 'aria-label': 'Close', onclick: () => closeSheet() }, ico('x', 20));
@@ -53,7 +54,7 @@
   function closeSheet() { const s = sheetNow; if (!s) return; sheetNow = null; if (s.end) s.end(); s.el.classList.add('going'); setTimeout(() => s.el.remove(), 180); if (s.back && s.back.isConnected && s.back.getClientRects().length) s.back.focus({ preventScroll: true }); }
   addEventListener('keydown', (e) => {
     if (!sheetNow) return; if (e.key === 'Escape') { e.preventDefault(); closeSheet(); }
-    if (e.key === 'Tab') { const f = [...sheetNow.el.querySelectorAll('button,input,textarea,select,a[href]')].filter((q) => !q.disabled && q.getClientRects().length); if (!f.length) return; const a = f[0], z = f[f.length - 1]; if (e.shiftKey && document.activeElement === a) { e.preventDefault(); z.focus(); } else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); } }
+    if (e.key === 'Tab') tabIn(e, sheetNow.el);
   });
   // On a phone, any window goes away with a pull on its top (every window has a close button, which does the work).
   let pull = null;
@@ -184,7 +185,7 @@
     // only what changed is touched, so nothing flickers and a voice note keeps playing
     let at = L.firstChild; for (const k of kids) { if (k === at) at = at.nextSibling; else L.insertBefore(k, at); } while (at) { const n = at.nextSibling; at.remove(); at = n; }
     if (keepBottom) bottom(); else if (R.grew) { L.scrollTop = L.scrollHeight - was; R.grew = false; }
-    if (from) settle(from); if (flying && !flying.el) fly();
+    if (from) settle(from); if (flying && !flying.el) fly(); if (pop && pop.id && !holds((next.get(pop.id) || {}).r)) unpop();
     head(); lateUi(); downUi();
     function cached(id, sig, make, r, last, rx) {
       const c = nodes.get(id), n = c && c.sig === sig ? c : { sig, el: make() }; n.r = r;
@@ -252,7 +253,7 @@
   function touched(e) {
     if (e.touches.length > 1) return drop1(false); if (G) drop1(false); if (pop || !shown) return;
     const p = e.touches[0], o = R.list.contains(e.target) ? under(e.target) : {};
-    const g = G = { el: e.target, x: p.clientX, y: p.clientY, lx: p.clientX, lt: e.timeStamp, v: 0, d: 0, k: '', list: R.list.contains(e.target), edge: innerWidth < 700 && p.clientX < 28 && !!pane(), ...o };
+    const g = G = { el: e.target, x: p.clientX, y: p.clientY, lx: p.clientX, lt: e.timeStamp, v: 0, d: 0, k: '', list: R.list.contains(e.target), edge: innerWidth < 700 && p.clientX < 28 && !!pane() && !rec, ...o };
     g.el.addEventListener('touchmove', moved, { passive: true }); g.el.addEventListener('touchend', lifted); g.el.addEventListener('touchcancel', lifted); // on the thing itself, so they still arrive if its row is drawn again
     if (g.q && holds(g.r)) { g.t1 = setTimeout(() => g.q.classList.add('press'), 120); g.t2 = setTimeout(() => { if (G !== g || g.k) return; g.k = 'menu'; tick(); menu(g.r.id, true); }, 400); }
   }
@@ -263,10 +264,10 @@
       g.k = side && dx > 0 && g.edge ? 'back' : side && dx < 0 && g.list ? 'times' : side && dx > 0 && g.q && can(g.r) ? 'reply' : 'scroll';
     }
     if (g.k === 'scroll') { if (dy > 0 && document.activeElement === R.input && p.clientY > R.foot.getBoundingClientRect().top) R.input.blur(); return; } // the finger reached the keyboard and takes it down with it
-    if (g.k === 'menu') { const b = document.elementFromPoint(p.clientX, p.clientY), k = (b && b.closest && b.closest('.tk-menu button')) || null; if (k !== (g.hot || null)) { if (g.hot) g.hot.classList.remove('hot'); g.hot = k; if (k) { k.classList.add('hot'); tick(); } } return; }
+    if (g.k === 'menu') { if (!g.far && Math.hypot(dx, dy) < 16) return; g.far = true; const b = document.elementFromPoint(p.clientX, p.clientY), k = (b && b.closest && b.closest('.tk-menu button')) || null; if (k !== (g.hot || null)) { if (g.hot) g.hot.classList.remove('hot'); g.hot = k; if (k) { k.classList.add('hot'); tick(); } } return; }
     g.d = p.clientX - g.x0; if (!g.f) g.f = requestAnimationFrame(() => { g.f = 0; if (G !== g) return; if (g.k === 'times') times(-g.d); else if (g.k === 'reply') aside(g, g.d); else away(g, g.d); });
   }
-  function lifted(e) { const g = G; if (!g) return; if (g.k && g.k !== 'scroll') noTap = e.timeStamp; drop1(e.type === 'touchend'); }
+  function lifted(e) { const g = G; if (!g) return; if (e.timeStamp - g.lt > 90) g.v = 0; if (g.k && g.k !== 'scroll') noTap = e.timeStamp; drop1(e.type === 'touchend'); }
   // On a Mac, two fingers sideways do the same as a finger on the phone.
   let W = null;
   function wheeled(e) {
@@ -274,14 +275,14 @@
     if (!W) { if (Date.now() - noTap2 < 260) { noTap2 = Date.now(); return; } W = { d: 0, k: e.deltaX > 0 ? 'times' : can(o.r) && o.q ? 'reply' : '', ...o }; }
     W.d = Math.max(0, W.d + (W.k === 'times' ? e.deltaX : -e.deltaX)); if (W.k === 'times') times(W.d * .7); else if (W.k) aside(W, W.d * .7); clearTimeout(W.t); W.t = setTimeout(() => { const w = W; W = null; noTap2 = Date.now(); if (w.k === 'times') timesOff(); else if (w.k) { asideOff(w); if (w.on) replyTo(w.r); } }, 130);
   }
-  let noTap2 = 0, had = '', last = null;
+  let noTap2 = 0, had = '', last = null, mouse = false;
   function fingers() {
     const L = R.list, B = R.root; B.addEventListener('touchstart', touched, { passive: true }); L.addEventListener('wheel', wheeled, { passive: false });
-    B.addEventListener('click', (e) => { if (e.isTrusted && noTap && e.timeStamp - noTap < 380 && !e.target.closest('.tk-menu')) { e.preventDefault(); e.stopPropagation(); } }, true); // the end of a pull or a hold is not also a tap
+    B.addEventListener('click', (e) => { if (e.isTrusted && noTap && e.timeStamp - noTap < 380 && !(popDown && e.target.closest('.tk-menu'))) { e.preventDefault(); e.stopPropagation(); } }, true); // the end of a pull or a hold is not also a tap
     // A right click on a Mac selects the word under it first: only words chosen before that keep the browser's own menu.
-    L.addEventListener('pointerdown', () => { had = String(getSelection() || ''); }, true);
+    L.addEventListener('pointerdown', (e) => { had = String(getSelection() || ''); mouse = e.pointerType === 'mouse'; }, true);
     L.addEventListener('contextmenu', (e) => { if (pop) return e.preventDefault(); const { r, q } = under(e.target); if (!q || !holds(r) || had) return; e.preventDefault(); if (G) { G.k = 'menu'; still(G); } else getSelection().removeAllRanges(); menu(r.id, !!G); });
-    L.addEventListener('click', (e) => { if (e.target.closest('button,a,.tk-wave')) return; const { r, q } = under(e.target); if (!q || !can(r)) return; if (last && last.id === r.id && e.timeStamp - last.t < 320) { last = null; tick(); react(r, (r.rx || {})[U.role] === '❤️' ? '' : '❤️'); } else last = { id: r.id, t: e.timeStamp }; });
+    L.addEventListener('click', (e) => { if (e.target.closest('button,a,.tk-wave')) return; const { r, q } = under(e.target); if (!q || !can(r) || (mouse && String(getSelection() || ''))) return; if (last && last.id === r.id && e.timeStamp - last.t < 320) { last = null; tick(); react(r, (r.rx || {})[U.role] === '❤️' ? '' : '❤️'); } else last = { id: r.id, t: e.timeStamp }; });
     L.addEventListener('animationend', (e) => { const row = e.target.closest('.tk-row'); if (row) row.classList.remove(e.target.classList.contains('tk-rx') ? 'rxnew' : e.animationName === 'flash' ? 'flash' : 'pop'); });
     // Pressing a button here never takes the keyboard away from what is being written.
     B.addEventListener('mousedown', (e) => { if (document.activeElement === R.input && e.target.closest('.tk-foot button,.tk-pop')) e.preventDefault(); });
@@ -293,24 +294,28 @@
   function unpop() {
     const p = pop; if (!p) return; pop = null; R.root.classList.remove('popped'); const free = () => { if (!p.el.isConnected) return; p.el.remove(); const n = nodes.get(p.id); if (n && !(flying && flying.id === p.id) && !(pop && pop.id === p.id)) n.el.classList.remove('held'); };
     if (p.back && p.back.isConnected && p.el.contains(document.activeElement)) p.back.focus({ preventScroll: true }); p.el.classList.add('off'); p.el.inert = true; if (calm()) return free();
-    const a = p.lift && glide(p.lift, { transform: p.lift.style.transform || 'none' }, { transform: 'none' }, 300); if (p.lift) p.lift.style.transform = ''; if (a) a.onfinish = free; setTimeout(free, p.lift ? 420 : 200);
+    const m = p.lift && nodes.get(p.id), q = m && holds(m.r) && m.el.querySelector('.tk-in').getBoundingClientRect(), z = R.root.getBoundingClientRect(), to = q ? 'translate(' + (q.left - z.left - parseFloat(p.lift.style.left)) + 'px,' + (q.top - z.top - parseFloat(p.lift.style.top)) + 'px)' : 'scale(.8)';
+    const a = p.lift && glide(p.lift, { transform: p.lift.style.transform || 'none' }, { transform: to, ...(q ? {} : { opacity: 0 }) }, 300); if (p.lift) { p.lift.style.transform = to; if (!q) p.lift.style.opacity = 0; } if (a) a.onfinish = free; setTimeout(free, p.lift ? 420 : 200);
   }
   function popUp(id, kids, held) {
-    const el = h('div', { class: 'tk-pop', role: 'dialog', 'aria-label': id ? 'Message' : 'Send', onpointerdown: () => { popDown = true; }, onclick: (e) => { if (popDown && !e.target.closest('.tk-menu')) unpop(); } }, h('i', { class: 'tk-dim' }), kids);
+    const el = h('div', { class: 'tk-pop', role: 'dialog', 'aria-modal': 'true', 'aria-label': id ? 'Message' : 'Send', onpointerdown: () => { popDown = true; }, onclick: (e) => { if (popDown && !e.target.closest('.tk-menu')) unpop(); } }, h('i', { class: 'tk-dim' }), kids);
     pop = { el, id, back: document.activeElement }; popDown = false; R.root.classList.toggle('popped', !!held); R.root.append(el); return el;
   }
   // A held bubble lifts off the thread, with the faces above it and what can be done with it below.
-  function menu(id, held) {
-    unpop(); const n = nodes.get(id), r = n && n.r, row = n && n.el; if (!holds(r)) return; const mine = r.role === U.role, m = r.m || {}, act = (icon, label, fn, cls) => h('button', { type: 'button', class: cls || '', onclick: () => { unpop(); fn(); } }, h('span', {}, label), ico(icon, 20));
+  function menu(id, held, again) {
+    unpop(); const n = nodes.get(id), r = n && n.r, row = n && n.el; if (!holds(r)) return;
+    // A phone on its side with the keyboard up has no room for any of this: the keyboard goes first.
+    if (!again && document.activeElement === R.input && R.list.clientHeight < 240 && matchMedia('(pointer:coarse)').matches) { R.input.blur(); setTimeout(() => menu(id, held, true), 380); return; }
+    const mine = r.role === U.role, m = r.m || {}, act = (icon, label, fn, cls) => h('button', { type: 'button', class: cls || '', onclick: () => { unpop(); fn(); } }, h('span', {}, label), ico(icon, 20));
     const { g, a, z } = ghost(row), faces = can(r) ? h('div', { class: 'tk-menu tk-rxs' }, RX.map((e, i) => h('button', { type: 'button', style: '--i:' + i, 'aria-label': 'React ' + e, 'aria-pressed': String((r.rx || {})[U.role] === e), onclick: () => { unpop(); react(r, (r.rx || {})[U.role] === e ? '' : e); } }, e))) : null;
     const acts = h('div', { class: 'tk-menu tk-acts' }, can(r) && act('reply', 'Reply', () => replyTo(r)), m.x && act('copy', 'Copy', () => navigator.clipboard && navigator.clipboard.writeText(m.x).then(() => O.note('Copied'))), mine && m.t === 't' && act('draw', 'Edit', () => editIt(r)), m.p && m.p.length ? act('photo', 'Put it in a frame', () => O.frame(m.p[0])) : null, mine && !r.heart && h('button', { type: 'button', class: 'bad', onclick: (e) => { const b = e.currentTarget; if (b.dataset.sure) { unpop(); U.del(r.id).catch((x) => O.note(x.message)); } else { b.dataset.sure = '1'; b.firstChild.textContent = 'Tap again to delete it'; } } }, h('span', {}, 'Delete for both'), ico('bin', 20)), h('small', {}, dayWords(r.at) + ', ' + clock(r.at) + ' for you, ' + clock(r.at, Z[O.who()]) + ' for ' + first() + (r.plain ? '. Sent before the lock was on.' : '')));
     const el = popUp(id, [g, faces, acts], held); pop.lift = g; row.classList.add('held'); el.classList.toggle('mine', mine);
     // All three have to fit between the top and the box you type in: the bubble moves as far as it must, and a very tall one shrinks.
     const pad = (e, s) => parseFloat(getComputedStyle(e)['padding' + s]) || 0, lo = Math.max(8, pad(R.root.firstChild, 'Top')), hi = R.foot.getBoundingClientRect().bottom - z.top - pad(R.foot, 'Bottom'), up = faces ? faces.offsetHeight + (row.classList.contains('rx') ? 20 : 10) : 0, dn = acts.offsetHeight + 10, t0 = a.top - z.top, k = Math.max(.2, Math.min(1, (hi - lo - up - dn) / a.height)), y = Math.max(lo + up, Math.min(t0, hi - dn - a.height * k));
-    const side = (w) => Math.max(10, Math.min(z.width - w - 10, mine ? a.right - z.left - w : a.left - z.left)); if (faces) { faces.style.left = side(faces.offsetWidth) + 'px'; faces.style.top = y - up + 'px'; } acts.style.left = side(acts.offsetWidth) + 'px'; acts.style.top = y + a.height * k + 10 + 'px';
+    const side = (w) => Math.max(10, Math.min(z.width - w - 10, mine ? a.right - z.left - w : a.left - z.left)); if (faces) { faces.style.left = side(faces.offsetWidth) + 'px'; faces.style.top = y - up + 'px'; } acts.style.left = side(acts.offsetWidth) + 'px'; acts.style.top = Math.max(lo, Math.min(y + a.height * k + 10, hi - acts.offsetHeight)) + 'px';
     const to = 'translateY(' + (y - t0) + 'px) scale(' + k + ')'; g.style.transform = to; glide(g, { transform: 'scale(' + (held ? .97 : 1) + ')' }, { transform: to }, 420); if (!held) { const f = (faces || acts).querySelector('button'); if (f) f.focus({ preventScroll: true }); }
   }
-  addEventListener('keydown', (e) => { if (e.key === 'Escape' && pop) { e.stopPropagation(); unpop(); } }, true);
+  addEventListener('keydown', (e) => { if (!pop) return; if (e.key === 'Escape') { e.stopPropagation(); unpop(); } if (e.key === 'Tab') { e.stopPropagation(); tabIn(e, pop.el); } }, true);
 
   // ---------- writing ----------
   function replyTo(r) { editing = null; re = { id: r.id, role: r.role, x: gist(r).slice(0, 120) }; reUi(); R.input.focus(); }
@@ -347,11 +352,11 @@
   async function record(holding) {
     if (rec || recAsk) return; if (O.busy()) return O.note('End the call first, then record.');
     let s; recAsk = true; try { s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); } catch (e) { return O.note('Beside needs the microphone for voice notes. Allow it, then try again.'); } finally { recAsk = false; }
-    if (!shown || O.busy()) return s.getTracks().forEach((t) => t.stop()); // a call began meanwhile
+    if (!shown || O.busy() || (holding && holding() === 'gone')) return s.getTracks().forEach((t) => t.stop()); // a call began meanwhile, or it was slid away already
     const y = ['audio/mp4;codecs=mp4a.40.2', 'audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'].find((t) => MediaRecorder.isTypeSupported(t)) || '', parts = [], mr = new MediaRecorder(s, { ...(y ? { mimeType: y } : {}), audioBitsPerSecond: 48000 });
     const time = h('b', {}, '0:00'), say = h('span', {}, ''), bin = btn('tk-x0', 'bin', 'Throw it away', () => stop(false)), go = h('button', { type: 'button', class: 'tk-send', 'aria-label': 'Send voice note', onclick: () => stop(true) }, ico('send', 18)), bar = h('div', { class: 'tk-rec', role: 'status' }, bin, h('i', { class: 'tk-dot', 'aria-hidden': 'true' }), time, say, go), len = () => (Date.now() - rec.at) / 1000;
     const free = () => { rec.held = false; R.form.classList.remove('hold'); bar.classList.remove('hold'); say.style.cssText = ''; say.textContent = 'Recording'; go.focus({ preventScroll: true }); };
-    rec = { mr, s, at: Date.now(), parts, keep: false, held: !!(holding && holding()), stop: (k) => stop(k), free, over: () => (len() < .6 ? free() : stop(true)), slide: (d) => { say.style.transform = 'translateX(' + -d * .8 + 'px)'; say.style.opacity = 1 - d / 130; } };
+    rec = { mr, s, at: Date.now(), parts, keep: false, held: !!(holding && holding() === 'on'), stop: (k) => stop(k), free, over: () => (len() < .6 ? free() : stop(true)), slide: (d) => { say.style.transform = 'translateX(' + -d * .8 + 'px)'; say.style.opacity = 1 - d / 130; } };
     hush(true); R.form.append(bar); R.form.classList.add('rec'); tick(); if (rec.held) { R.form.classList.add('hold'); bar.classList.add('hold'); say.replaceChildren(ico('chevl', 16), 'Slide to cancel'); } else free(); U.typing(true, 'voice');
     const tm = setInterval(() => { const n = len(); time.textContent = secs(n); if (Math.round(n) % 4 === 0) U.typing(true, 'voice'); if (n > 240) stop(true); }, 500);
     mr.ondataavailable = (e) => { if (e.data && e.data.size) parts.push(e.data); };
@@ -366,8 +371,8 @@
   let heldAt = 0;
   function micHold() {
     let g = null; R.mic.addEventListener('contextmenu', (e) => e.preventDefault());
-    R.mic.addEventListener('pointerdown', (e) => { if (e.button || rec || recAsk) return; const q = g = { id: e.pointerId, x: e.clientX, on: false }; q.t = setTimeout(() => { if (g !== q) return; q.on = true; record(() => g === q); }, 230); });
-    addEventListener('pointermove', (e) => { if (!g || e.pointerId !== g.id || !rec || !rec.held) return; const d = Math.max(0, g.x - e.clientX); rec.slide(d); if (d > 110) { heldAt = Date.now() + 3000; g = null; tick(); rec.stop(false); } });
+    R.mic.addEventListener('pointerdown', (e) => { if (e.button || rec || recAsk) return; const q = g = { id: e.pointerId, x: e.clientX, on: false }; q.t = setTimeout(() => { if (g !== q) return; q.on = true; record(() => (q.gone ? 'gone' : g === q ? 'on' : '')); }, 230); });
+    addEventListener('pointermove', (e) => { if (!g || e.pointerId !== g.id || !g.on) return; const d = Math.max(0, g.x - e.clientX), on = rec && rec.held; if (on) rec.slide(d); if (d > 110) { g.gone = true; heldAt = Date.now() + 3000; g = null; tick(); if (on) rec.stop(false); } });
     const up = (e) => { if (!g || e.pointerId !== g.id) { if (heldAt > Date.now()) heldAt = Date.now(); return; } const q = g; g = null; clearTimeout(q.t); if (!q.on) return; heldAt = Date.now(); if (rec && rec.held) { if (e.type === 'pointercancel') rec.free(); else rec.over(); } };
     addEventListener('pointerup', up); addEventListener('pointercancel', up);
   }
@@ -400,11 +405,11 @@
     const rest = (nx, ny) => { s = Math.max(1, Math.min(4, s)); const [ex, ey] = edges(); x = s === 1 ? 0 : clampTo(nx == null ? x : nx, ex); y = s === 1 ? 0 : clampTo(ny == null ? y : ny, ey); soft(im(), 1); tell(); bg.style.transition = 'opacity .25s'; bg.style.opacity = ''; };
     const zoom = (to, px, py) => { const c = cells[k].getBoundingClientRect(), mx = px - c.left - c.width / 2, my = py - c.top - c.height / 2; x = mx - (mx - x) * to / s; y = my - (my - y) * to / s; s = to; rest(); };
     const go = (d) => { const j = Math.max(0, Math.min(ps.length - 1, k + d)); if (j !== k) { const m = im(); s = 1; x = y = 0; soft(m, 0); tell(); k = j; fill(k); fill(k - 1); fill(k + 1); hide(thumb(k)); } soft(strip, 1); slide(); prev.hidden = k === 0; nxt.hidden = k === ps.length - 1; };
-    const prev = btn('tk-nav a', 'chevl', 'Back', () => go(-1)), nxt = btn('tk-nav b', 'chev', 'Next', () => go(1)), key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); shut(); } if (e.key === 'ArrowLeft') go(-1); if (e.key === 'ArrowRight') go(1); };
+    const prev = btn('tk-nav a', 'chevl', 'Back', () => go(-1)), nxt = btn('tk-nav b', 'chev', 'Next', () => go(1)), key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); shut(); } if (e.key === 'Tab') { e.stopPropagation(); tabIn(e, v); } if (e.key === 'ArrowLeft') go(-1); if (e.key === 'ArrowRight') go(1); };
     // Where the photo stands in the thread, as a move and a cut of the full one: the thread shows it cropped to its box.
     const small = () => { const t = thumb(k), m = im(); if (!t || !m || !m.offsetWidth) return null; const b = (t.closest('.tk-shot') || t).getBoundingClientRect(), c = cells[k].getBoundingClientRect(); if (b.bottom < 0 || b.top > innerHeight || !b.width) return null; const w = m.offsetWidth, q = m.offsetHeight, f = Math.max(b.width / w, b.height / q), cx = (w - b.width / f) / 2, cy = (q - b.height / f) / 2; return { transform: 'translate(' + (b.left + b.width / 2 - c.left - c.width / 2) + 'px,' + (b.top + b.height / 2 - c.top - c.height / 2) + 'px) scale(' + f + ')', clipPath: 'inset(' + cy + 'px ' + cx + 'px round ' + 18 / f + 'px)' }; }, whole = { clipPath: 'inset(0px 0px round 0px)' };
     function shut() {
-      if (shutting) return; shutting = true; removeEventListener('keydown', key, true); removeEventListener('resize', sized); clearTimeout(tapT); const m = im(), to = small(), end = () => { hide(null); v.remove(); if (back && back.isConnected) back.focus({ preventScroll: true }); }; v.classList.add('off'); if (calm() || !m || !m.animate) return end();
+      if (shutting) return; shutting = true; removeEventListener('keydown', key, true); removeEventListener('resize', sized); clearTimeout(tapT); const m = im(), to = small(), end = () => { hide(null); v.remove(); if (back && back.isConnected) back.focus({ preventScroll: true }); }; v.classList.add('off'); if (calm() || !m || !m.animate) return setTimeout(end, 60);
       soft(m, 0); const from = { transform: m.style.transform || 'none', ...whole }, a = to ? glide(m, from, to, 360, { fill: 'forwards' }) : m.animate([{ opacity: 1 }, { opacity: 0, transform: 'scale(.92)' }], { duration: 200, fill: 'forwards' }); bg.animate([{ opacity: bg.style.opacity || 1 }, { opacity: 0 }], { duration: 260, fill: 'forwards' }); a.onfinish = end; setTimeout(end, 500);
     }
     const save = btn('tk-nav s', 'upload', 'Save or share', async () => { try { const u = ps[k].src || (await U.url(ps[k])), b = await (await fetch(u)).blob(), f = new File([b], 'beside.jpg', { type: 'image/jpeg' }); if (navigator.canShare && navigator.canShare({ files: [f] })) await navigator.share({ files: [f] }); else h('a', { href: u, download: 'beside.jpg' }).click(); } catch (e) { /* closed */ } });
@@ -424,7 +429,9 @@
       else if (!bad && !q.was) { if (!q.on) return shut(); if (tapT) { clearTimeout(tapT); tapT = 0; if (s > 1.02) { s = 1; rest(); } else zoom(2.5, m.x, m.y); } else tapT = setTimeout(() => { tapT = 0; v.classList.toggle('bare'); }, 270); }
     }; v.addEventListener('pointerup', up); v.addEventListener('pointercancel', up);
     // On a Mac: pinch on the trackpad, or two fingers to move a photo that is bigger than the window.
-    let wT = 0; v.addEventListener('wheel', (e) => { e.preventDefault(); if (shutting) return; if (e.ctrlKey) { const c = cells[k].getBoundingClientRect(), t = Math.max(.8, Math.min(5, s * Math.exp(-e.deltaY * .01))), mx = e.clientX - c.left - c.width / 2, my = e.clientY - c.top - c.height / 2; x = mx - (mx - x) * t / s; y = my - (my - y) * t / s; s = t; } else if (s > 1.02) { const [ex, ey] = edges(); x = clampTo(x - e.deltaX, ex); y = clampTo(y - e.deltaY, ey); } else return; soft(im(), 0); tell(); clearTimeout(wT); wT = setTimeout(() => rest(), 160); }, { passive: false });
+    let wT = 0, s0 = 1; const near = (t, e) => { const c = cells[k].getBoundingClientRect(), mx = e.clientX - c.left - c.width / 2, my = e.clientY - c.top - c.height / 2; t = Math.max(.8, Math.min(5, t)); x = mx - (mx - x) * t / s; y = my - (my - y) * t / s; s = t; };
+    for (const n of ['gesturestart', 'gesturechange', 'gestureend']) v.addEventListener(n, (e) => { e.preventDefault(); if (P.size || shutting) return; if (n === 'gesturestart') s0 = s; else if (n === 'gestureend') return rest(); soft(im(), 0); near(s0 * e.scale, e); tell(); });
+    v.addEventListener('wheel', (e) => { e.preventDefault(); if (shutting) return; if (e.ctrlKey) near(s * Math.exp(-e.deltaY * .01), e); else if (s > 1.02) { const [ex, ey] = edges(); x = clampTo(x - e.deltaX, ex); y = clampTo(y - e.deltaY, ey); } else return; soft(im(), 0); tell(); clearTimeout(wT); wT = setTimeout(() => rest(), 160); }, { passive: false });
     document.body.append(v); addEventListener('keydown', key, true); addEventListener('resize', sized); fill(k); slide(); go(0); soft(strip, 0); v.querySelector('.x').focus({ preventScroll: true }); fill(k - 1); fill(k + 1);
     const from = small(); if (from) { glide(im(), from, { transform: 'none', ...whole }, 400); hide(thumb(k)); } else if (!calm()) im().animate([{ opacity: 0, transform: 'scale(.94)' }, {}], { duration: 220, easing: 'ease-out' });
   }
@@ -465,7 +472,7 @@
   U.on('rows', (ids, fresh) => { if (shown && fresh.some((r) => r.role !== U.role)) R && R.root.dispatchEvent(new CustomEvent('fresh')); const n = fresh.filter((r) => r.role !== U.role).length; if (n) theyType = ''; if (n && R && shown && !stuck) R.miss += n; draw(); }).on('state', draw).on('loaded', draw).on('locked', draw).on('later', draw).on('live', () => { if (U.live) again(); }).on('who', () => head()).on('hi', () => setTimeout(read, 300)).on('typing', (role, on, k) => { if (role === U.role) return; theyType = on ? k || 'text' : ''; clearTimeout(theyT); if (on) theyT = setTimeout(() => { theyType = ''; draw(); }, 6000); draw(); });
   setInterval(() => { if (shown) head(); }, 20000);
   // Shown or not: read only counts while it is really on the screen.
-  function show(v) { if (!R || shown === v) return; shown = v; if (v) { R.newN = U.unread() ? U.seen[U.role] || 0 : 0; stuck = true; R.live = false; R.miss = 0; render(); cards(); grow(); requestAnimationFrame(() => { if (!R) return; bottom(); R.live = true; read(); }); } else { unpop(); R.newN = 0; if (O.busy()) { if (rec) rec.stop(false); sounds.forEach((a) => a.pause()); } } }
+  function show(v) { if (!R || shown === v) return; shown = v; if (v) { R.newN = U.unread() ? U.seen[U.role] || 0 : 0; stuck = true; R.live = false; R.miss = 0; render(); cards(); grow(); requestAnimationFrame(() => { if (!R) return; bottom(); R.live = true; read(); }); } else { unpop(); R.newN = 0; if (rec) { rec.stop(false); if (!O.busy()) O.note('The recording stopped when you left Messages. It was not sent.'); } if (O.busy()) sounds.forEach((a) => a.pause()); } }
   const read = () => { if (shown && document.visibilityState === 'visible' && document.hasFocus() !== false && !O.busy()) U.markSeen(); };
   U.on('rows', () => setTimeout(read, 400)); addEventListener('focus', () => setTimeout(read, 300)); document.addEventListener('visibilitychange', () => setTimeout(read, 300));
 

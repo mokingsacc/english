@@ -388,6 +388,8 @@ img.noimg{visibility:hidden}
 @media (hover:hover){.tk-rxs button:hover{transform:scale(1.18)}}
 .tk-rxs [aria-pressed=true]{background:var(--fill)}
 .tk-acts{width:236px;padding:6px;border-radius:20px;background:var(--surface);box-shadow:var(--e2);display:flex;flex-direction:column}
+.tk-menu.tk-acts{max-height:calc(100% - 20px);overflow-y:auto}
+@media (max-height:420px){.tk-acts button{min-height:38px}.tk-acts small{padding:4px 12px 4px}}
 .tk-menu.tk-plusm{transform-origin:22px 100%}
 .tk-acts button.hot{background:var(--fill)}
 .tk-acts button{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;padding:0 12px;border-radius:14px;font:500 16px/21px var(--font-ui);text-align:left}
