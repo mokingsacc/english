@@ -335,7 +335,7 @@
     B.show(home);
   }
   function talkBadge() {
-    const b = $('talkBadge'), n = window.BesideUs.unread(), t = $('tb-talk');
+    const b = $('talkBadge'), T = window.BesideTalk, n = T.isShown() && document.visibilityState === 'visible' && document.hasFocus() ? 0 : window.BesideUs.unread(), t = $('tb-talk'); // what comes in while the thread is open is being read
     if (b) { b.hidden = !n; b.textContent = n > 99 ? '99+' : n; }
     if (t) t.setAttribute('aria-label', 'Messages' + (n ? ', ' + n + ' new' : ''));
     docTitle();
@@ -379,7 +379,9 @@
     if (!U || !T || !B || !root) { const u = $('tabHome'); if (u) u.append(lostPart()); return; }
     US.on = true;
     const say = (m, act) => note(m, 'info', act ? [[act.label, act.fn]] : []), busy = () => !SHELL.includes(app.state) || !!H.starting || !!G.joining;
-    T.mount(root, { them: themName, who: whoThem, place: theirRoom, busy, note: say, sealed: () => !!(LK.lock && LK.lock.on), heart: quickHeart, call: homeRing, card: talkCard, unwrap: B.unwrap, gift: B.wrap, draw: B.draw, frame: B.hang, hearts: () => (window.BesideBoard ? window.BesideBoard.hearts() : []) });
+    T.mount(root, { them: themName, who: whoThem, place: theirRoom, busy, note: say, sealed: () => !!(LK.lock && LK.lock.on), heart: quickHeart, call: homeRing, card: talkCard, unwrap: B.unwrap, gift: B.wrap, draw: B.draw, frame: B.hang, hearts: () => (window.BesideBoard ? window.BesideBoard.hearts() : []),
+      // A pull from the left edge: the house stands behind the messages while they are pulled away.
+      peek: (v) => { if (app.tab !== 'talk') return; document.body.classList.toggle('tk-peek', v); $('tabHome').hidden = !v; B.show(v); }, home: () => { document.body.classList.remove('tk-peek'); setTab('home', true); } });
     B.boot($('tabHome'), {
       role: ringRole(), them: themName, note: say, ring: homeRing, heart: quickHeart, cal: () => calSheet(true), todo: () => todoSheet(true), count: () => boardSheet(true, 'count'), setup: () => setupSheet(true), hearts: () => setTab('hearts'), place: talkPlace, busy, ios: IS_IOS || NATIVE(),
       talk: () => { if ($('talkRoot').closest('.hs-side')) T.focus(); else setTab('talk'); }, sheetOpen: () => !!document.querySelector('.sheet:not([hidden])'),

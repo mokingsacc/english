@@ -711,6 +711,7 @@ Growing old|By the sea|Near our families|Somewhere with good bread`.split('\n').
     get(); return v;
   }
   function changed(id) { if (!V || !V.view) { O.changed(); return; } if (V.id === id || V.id === '' || V.id === 'log' || id === 'log') V.view.up(id); O.changed(); }
+  addEventListener('keydown', () => { if (V) V.el.classList.add('gm-kb'); }, true); addEventListener('pointerdown', () => { if (V) V.el.classList.remove('gm-kb'); }, true);
   addEventListener('keydown', (e) => { if (!V || !V.view || !V.view.key || e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || '')) return; if (V.where === 'call' && !V.el.contains(document.activeElement) && document.activeElement !== document.body) return; if (V.view.key(e)) { e.preventDefault(); e.stopPropagation(); } }, true);
 
   // One line on each game: whose turn, or what waits. hot: it is mine to do.

@@ -125,6 +125,7 @@ body.play-open .stage.watch::before{content:"";position:fixed;inset:0;background
 .gm-card{position:relative;display:flex;flex-direction:column;min-height:0;border-radius:22px;overflow:hidden;text-align:left;box-shadow:inset 0 0 0 1px rgba(255,255,255,.22);transition:transform var(--press) var(--ease),box-shadow var(--move) var(--ease)}
 .gm-card:active{transform:scale(.975)}
 .gm-card:focus-visible{outline-offset:2px}
+:not(.gm-kb)>*>canvas:focus-visible{outline:0}
 .gm-card .gm-art{flex:1 1 0;min-height:0;position:relative;pointer-events:none}
 .gm-card .ga{background:none!important;overflow:visible}
 .gm-card .gm-art img{position:absolute;inset:8px 4px 0;width:calc(100% - 8px);height:calc(100% - 8px);object-fit:contain;transition:transform .5s var(--ease)}
