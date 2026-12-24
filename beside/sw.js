@@ -35,6 +35,7 @@ async function wordsOf(d) {
 async function showMessage(d) {
   let x = '';
   try { x = await Promise.race([wordsOf(d), new Promise((r) => setTimeout(() => r(''), 3000))]); } catch (e) { x = ''; }
+  if (/^Missed /.test(d.body || '')) (await self.registration.getNotifications({ tag: 'beside-ring' })).forEach((n) => n.close()); // it has stopped ringing
   if (self.navigator && self.navigator.setAppBadge && d.go === 'chat') self.navigator.setAppBadge().catch(() => {});
   await self.registration.showNotification(d.title || 'Beside', {
     body: x || d.body || 'Sent you a message', tag: d.tag || 'beside-msg', renotify: true, icon: 'icon-192.png', vibrate: [60, 80, 60],
@@ -49,16 +50,16 @@ self.addEventListener('push', (e) => {
   if (d.k === 'msg') { e.waitUntil(showMessage(d)); return; }
   const heart = d.kind === 'heart';
   e.waitUntil(self.registration.showNotification(d.title || (heart ? 'Beside' : 'Beside is ringing'), {
-    body: d.body || 'Tap to open Beside.',
+    body: heart ? d.body || 'Tap to open Beside.' : d.call === 'video' ? 'Video call' : d.call === 'voice' ? 'Voice call' : d.body || 'Tap to answer.',
     tag: heart ? (d.tag === 'beside-device' ? 'beside-device' : 'beside-heart') : 'beside-ring',
     renotify: true,
     requireInteraction: !heart,
     icon: 'icon-192.png',
     vibrate: heart ? [60, 80, 60] : [400, 200, 400, 200, 400],
-    data: { url: d.url || './', at: Date.now(), kind: heart ? 'heart' : 'ring' },
+    data: { url: d.url || './', at: Date.now(), kind: heart ? 'heart' : 'ring', call: d.call },
   }));
   // Beside open in a browser tab shows the ring itself too: their head, Answer and Not now.
-  if (!heart) e.waitUntil(self.clients.matchAll({ type: 'window' }).then((all) => all.forEach((c) => c.postMessage({ beside: 'ringing', url: d.url || './' }))));
+  if (!heart) e.waitUntil(self.clients.matchAll({ type: 'window' }).then((all) => all.forEach((c) => c.postMessage({ beside: 'ringing', url: d.url || './', kind: d.call }))));
 });
 
 self.addEventListener('notificationclick', (e) => {
@@ -69,7 +70,7 @@ self.addEventListener('notificationclick', (e) => {
     const u = new URL(dt.url || './', self.location.href);
     if (u.origin !== self.location.origin) throw new Error('not ours');
     if (msg) u.searchParams.set('go', dt.go);
-    if (!heart && Date.now() - (dt.at || 0) < 10 * 60 * 1000) u.searchParams.set('answer', '1');
+    if (!heart && Date.now() - (dt.at || 0) < 10 * 60 * 1000) { u.searchParams.set('answer', '1'); if (dt.call === 'video') u.searchParams.set('kind', 'video'); }
     url = u.href;
   } catch (x) { url = new URL('./', self.location.href).href; }
   e.waitUntil((async () => {
@@ -79,7 +80,7 @@ self.addEventListener('notificationclick', (e) => {
     for (const c of all) {
       if (new URL(c.url).origin === self.location.origin) {
         if (heart) { try { await c.focus(); if (msg) c.postMessage({ beside: 'go', go: dt.go }); return; } catch (x) { /* open a new one */ } continue; }
-        try { await c.focus(); c.postMessage({ beside: 'answer', fresh: url.includes('answer=1'), url }); return; } catch (x) { /* open a new one */ }
+        try { await c.focus(); c.postMessage({ beside: 'answer', fresh: url.includes('answer=1'), url, kind: dt.call }); return; } catch (x) { /* open a new one */ }
       }
     }
     await self.clients.openWindow(url);

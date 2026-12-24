@@ -270,7 +270,7 @@
   U.notLater = async (id) => { const j = await post({ op: 'later', id, c: null }); U.later = await laters(j.later); say('later'); };
   let seenSent = 0;
   U.markSeen = () => { if (!O) return; const n = U.rows.length ? U.rows[U.rows.length - 1].n : 0; if (n <= (U.seen[O.role] || 0) || n <= seenSent) return; seenSent = n; U.seen = { ...U.seen, [O.role]: n }; if (!tx({ t: 'seen', n })) post({ op: 'seen', n }).catch(() => { seenSent = 0; }); cache(); say('state'); };
-  U.unread = () => { const s = U.seen[U.role] || 0; return U.rows.filter((r) => r.role !== U.role && r.n > s && !r.del).length; };
+  U.unread = () => { const s = U.seen[U.role] || 0; return U.rows.filter((r) => r.role !== U.role && r.n > s && !r.del && !(r.m && r.m.t === 'c' && !r.m.miss)).length; }; // a call you were both in is nothing new
 
   // ---------- the things in the house ----------
   // o.was: change it only if nobody else has since (a turn in the game). Answers false when someone was quicker.
@@ -329,6 +329,7 @@
   U.stand = (p) => tx({ t: 'here', p });
   U.typing = (v, k) => tx({ t: 'typing', on: !!v, k });
   U.do = async (k, d) => tx({ t: 'do', k, d: d == null ? undefined : await seal(d, 'do:' + k).catch(() => undefined) });
+  U.ring = (kind) => tx({ t: 'do', k: 'ring', d: { o: 1, d: { k: kind } } }); // voice or video is no secret, and must never wait for a key
   const looking = () => tx({ t: 'on', on: document.visibilityState === 'visible' && document.hasFocus() !== false });
   function connect() {
     if (stopped || !on || (ws && ws.readyState < 2) || document.visibilityState === 'hidden') return;
