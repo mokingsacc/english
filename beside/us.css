@@ -141,6 +141,7 @@ body.hs-in .hs{padding-left:0}
 body.hs-go :is(.tabbar,.hs-side,.hs-top,.hs-home,.hs-wall),body.hs-bye :is(.hs-tools,.hs-dock,.hs-tags,.hs-over,.hs-dot,.hs-keys){opacity:0;transition:opacity .16s;pointer-events:none}
 body.hs-back :is(.tabbar,.hs-side,.hs-top,.hs-home){animation:back .5s .12s var(--ease) both}
 body.hs-back .hs-home{animation-delay:.34s}
+body.hs-back .hs-tags{animation:show .3s .5s both}
 body.hs-back .hs-wall{animation:show .35s .75s both}
 body.hs-back .hs-stage{overflow:visible}
 @keyframes back{from{opacity:0;translate:0 12px}}
