@@ -212,6 +212,8 @@
       const r = await api('?v=' + S.server.v, {}, 8000);
       // Locked and this device isn't on the list (any more): the page shows its own "not let in" screen.
       if (r.status === 403 && me === S && S.opts.onDenied) S.opts.onDenied();
+      if ((r.ok || r.status === 404) && me === S && S.opts.onRoom) S.opts.onRoom(r.ok); // 404: the server doesn't know this room
+      if (r.status === 404 && S.fails < 3) setTimeout(poll, 700); // ask again at once, to be sure
       if (!r.ok) throw new Error(String(r.status));
       const b = await r.json();
       if (me !== S) return;
