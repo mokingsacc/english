@@ -60,8 +60,10 @@
     const s = await SUB.deriveBits({ name: 'ECDH', public: await pubOf(w) }, box.priv, 256);
     return new Uint8Array(await SUB.decrypt({ name: 'AES-GCM', iv: un64(w.i) }, await wrapKey(s, kid, me), un64(w.t)));
   }
+  // For the iPhone app: what its notifications need to open a message by themselves, and to send a reply (app.js hands it over).
+  U.line = () => ({ base: O.base(), key: O.key(), role: O.role, name: O.name(), cur: U.cur, keys: Object.fromEntries(Object.entries(K).map(([k, v]) => [k, b64(v)])) });
   const keysAt = () => 'beside.mk.' + O.room;
-  function keep() { store.set(keysAt(), JSON.stringify(Object.fromEntries(Object.entries(K).map(([k, v]) => [k, b64(v)])))); toWorker(); }
+  function keep() { store.set(keysAt(), JSON.stringify(Object.fromEntries(Object.entries(K).map(([k, v]) => [k, b64(v)])))); toWorker(); say('line'); }
   // The service worker reads the keys from here to show a message's own words in its notification, on this device.
   function toWorker() {
     try {
@@ -134,7 +136,7 @@
     const need = {};
     for (const [kid, dev] of j.lack || []) if (K[kid] && dev !== st.me) { const b = st.boxes.find((x) => x.id === dev); if (b) try { (need[kid] = need[kid] || {})[dev] = await sealKey(K[kid], kid, b); } catch (e) { /* next time */ } }
     for (const kid in need) await post({ op: 'keys', kid, wraps: need[kid] }).catch(() => {});
-    const was = U.locked; U.locked = !!U.cur; if (was !== U.locked) say('locked');
+    const was = U.locked; U.locked = !!U.cur; if (was !== U.locked) say('locked'); say('line');
   }
   function counts(j, line) { // line: said on the live line, which knows best who is here; an answer may be older than it
     for (const k of ['seen', 'got', 'last', 'pose', 'here']) if (j[k] && (line || !U.live || !/^(pose|here)$/.test(k))) U[k] = j[k];

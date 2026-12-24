@@ -473,6 +473,8 @@
   const older = () => { R.grew = !stuck; return U.more().then(() => draw()).catch(() => {}); };
   U.on('rows', (ids, fresh) => { if (shown && fresh.some((r) => r.role !== U.role)) R && R.root.dispatchEvent(new CustomEvent('fresh')); const n = fresh.filter((r) => r.role !== U.role).length; if (n) theyType = ''; if (n && R && shown && !stuck) R.miss += n; draw(); }).on('state', draw).on('loaded', draw).on('locked', draw).on('later', draw).on('live', () => { if (U.live) again(); }).on('who', () => head()).on('hi', () => setTimeout(read, 300)).on('typing', (role, on, k) => { if (role === U.role) return; theyType = on ? k || 'text' : ''; clearTimeout(theyT); if (on) theyT = setTimeout(() => { theyType = ''; draw(); }, 6000); draw(); });
   setInterval(() => { if (shown) head(); }, 20000);
+  // Words that couldn't be sent from a notification, back where they can be.
+  function draft(x) { if (!R || !x) return; R.input.value = (R.input.value.trim() ? R.input.value.trim() + '\n' : '') + x; keepW(R.input.value); grow(); sendUi(); R.input.focus(); }
   // The row it was recording in is going away.
   function recEnd(box) { if (!rec || !!rec.box !== !!box) return; rec.stop(false); if (!O.busy()) O.note('The recording stopped when you left. It was not sent.'); }
   // Shown or not: read only counts while it is really on the screen.
@@ -480,5 +482,5 @@
   const read = () => { if (shown && document.visibilityState === 'visible' && document.hasFocus() !== false && !O.busy()) U.markSeen(); };
   U.on('rows', () => setTimeout(read, 400)); addEventListener('focus', () => setTimeout(read, 300)); document.addEventListener('visibilitychange', () => setTimeout(read, 300));
 
-  window.BesideTalk = { ui: { h, ico, pic, btn, sheet, closeSheet, sheetOpen: () => sheetNow && sheetNow.title, shrink, upPhotos, photo, pickPhotos, viewer, clock, ago, nextAt, dayKey, Z, wordsEl }, mount, show, draw, sendWords, sendPhotos, gist, cards, typing: () => theyType, focus: () => R && R.input.focus(), face: (src) => { if (R) R.root.querySelectorAll('.tk-face').forEach((f) => f.replaceChildren(h('img', { src, alt: '' }))); }, isShown: () => shown, later: laterSheet, holdMic: micHold, canRecord, recEnd };
+  window.BesideTalk = { ui: { h, ico, pic, btn, sheet, closeSheet, sheetOpen: () => sheetNow && sheetNow.title, shrink, upPhotos, photo, pickPhotos, viewer, clock, ago, nextAt, dayKey, Z, wordsEl }, mount, show, draw, sendWords, sendPhotos, gist, cards, typing: () => theyType, focus: () => R && R.input.focus(), face: (src) => { if (R) R.root.querySelectorAll('.tk-face').forEach((f) => f.replaceChildren(h('img', { src, alt: '' }))); }, isShown: () => shown, later: laterSheet, holdMic: micHold, canRecord, recEnd, draft };
 })();

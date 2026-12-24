@@ -342,7 +342,7 @@
     const b = $('talkBadge'), T = window.BesideTalk, n = T.isShown() && document.visibilityState === 'visible' && document.hasFocus() ? 0 : window.BesideUs.unread(), t = $('tb-talk'); // what comes in while the thread is open is being read
     if (b) { b.hidden = !n; b.textContent = n > 99 ? '99+' : n; }
     if (t) t.setAttribute('aria-label', 'Messages' + (n ? ', ' + n + ' new' : ''));
-    docTitle();
+    docTitle(); if (window.BesideUs.loaded) toApp({ t: 'unread', n });
     try { if (n) { if (navigator.setAppBadge) navigator.setAppBadge(n).catch(() => {}); } else if (navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {}); } catch (e) { /* no badge here */ }
   }
   // One quiet card over the message box: Lock Beside (the host, while the link alone still opens it), then notifications.
@@ -392,13 +392,14 @@
       talk: () => { if ($('talkRoot').closest('.hs-side')) T.focus(); else setTab('talk'); }, sheetOpen: () => !!document.querySelector('.sheet:not([hidden])'),
     });
     ['rows', 'state', 'loaded', 'who', 'things'].forEach((ev) => U.on(ev, talkBadge));
+    U.on('line', lineOut);
     if (window.BesideGames) window.BesideGames.mount({
       role: ringRole(), them: themName, room: boardRoom, note: say, inCall: () => !SHELL.includes(app.state), stage: () => document.querySelector('.stage.watch'), changed: gamesUi,
       panel: (open, focus) => { if (open) { chatOpen(false); closeMore(); soundOpen(false); } document.body.classList.toggle('play-open', open); gamesUi(); wakeControls(); if (!open && focus && $('gamesBtn')) $('gamesBtn').focus({ preventScroll: true }); },
     });
     U.on('do', (role, k, d) => { // Not now on one of my devices quiets the others too
       if (k === 'callover') { if (role === ringRole() || isGuest) { MV.liveAt = 0; moveCardHide(); } else if (!$('moveCard').hidden) movePoll(900, true); return; }
-      if (role === ringRole()) { if (k === 'notnow') ringBanner(''); } else if (k === 'ring') { ringBanner('./', d && d.k); walkIn(d && d.k); } else if (k === 'ringoff') ringBanner(''); else if (k === 'notnow') ringNo();
+      if (role === ringRole()) { if (k === 'notnow') { ringBanner(''); toApp({ t: 'ring', answered: false }); } } else if (k === 'ring') { ringBanner('./', d && d.k); walkIn(d && d.k); } else if (k === 'ringoff') { ringBanner(''); toApp({ t: 'ring', answered: false }); } else if (k === 'notnow') ringNo();
     });
     if (WIDE.addEventListener) WIDE.addEventListener('change', talkPlace);
     if (noLink()) { talkPlace(); return; } // no room yet: nothing to keep in it
@@ -3391,12 +3392,28 @@
   // Answered. The camera comes on only when the ring said it was a video call; otherwise it stays off until you tap it.
   function ringAnswerNow() {
     if (!SHELL.includes(app.state) || H.starting || G.joining) return;
+    toApp({ t: 'ring', answered: true });
     faceKind(RG.inKind); RG.ringAt = RG.rang = 0; RG.out = '';
     faceStart('join');
     if (!isGuest) { hostStart(RG.kind).finally(() => faceStart('')); return; }
     if (app.state === 'ended') show('join');
     guestJoin(true).then(() => { if (RG.kind === 'video' && !G.left && !G.cam && G.peer) guestCam(); }).finally(() => faceStart(''));
   }
+  // ---------- the iPhone app ----------
+  // What the app needs from the page: what opens a message in a notification, how many are unread, and when a ring is over.
+  const told = {};
+  function toApp(m) {
+    if (!NATIVE()) return;
+    const s = JSON.stringify(m); if (m.t !== 'ring' && told[m.t] === s) return; // the same as before
+    try { window.webkit.messageHandlers.beside.postMessage(m); told[m.t] = s; } catch (e) { /* an older app */ }
+  }
+  const lineOut = () => { const l = window.BesideUs.line(); toApp({ t: 'line', ...l, base: new URL(l.base, location.origin).href }); };
+  // Messages comes up a moment after the page does: wait for it.
+  const whenUs = (f, n = 60) => { if (US.on && window.BesideUs.loaded) f(); else if (n) setTimeout(() => whenUs(f, n - 1), 250); };
+  // A notification was tapped: Messages, or the house. words: a reply that didn't go.
+  window.besideGo = (where, words) => whenUs(() => { goTo(where); if (words) window.BesideTalk.draft(words); });
+  // Call back, from a missed call's notification or the phone's own list of calls.
+  window.besideCall = (kind) => whenUs(() => homeRing(kind === 'video' ? 'video' : 'voice'));
   // The iPhone app, when a call is answered with Beside already open: join from here, with nothing loaded again.
   window.besideAnswer = (kind) => {
     if (!US.on || LK.out || !SHELL.includes(app.state)) return false;
@@ -3470,7 +3487,7 @@
     document.querySelectorAll('.ring-me').forEach((b) => b.addEventListener('click', ringMe));
     on('walkBtn', 'click', () => { store.set(WALK, store.get(WALK) === '1' ? '0' : '1'); walkUi(); });
     on('ringBannerAnswer', 'click', () => { ringBanner(''); ringNoteClose(); ringAnswerNow(); });
-    on('ringBannerNot', 'click', () => { ringBanner(''); ringNoteClose(); if (US.on) window.BesideUs.do('notnow'); });
+    on('ringBannerNot', 'click', () => { ringBanner(''); ringNoteClose(); toApp({ t: 'ring', answered: false }); if (US.on) window.BesideUs.do('notnow'); });
     faceWire();
     ringMeUi();
     window.addEventListener('besidenative', () => { ringMeUi(); ringNative(); });
