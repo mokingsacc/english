@@ -60,8 +60,10 @@
     const s = await SUB.deriveBits({ name: 'ECDH', public: await pubOf(w) }, box.priv, 256);
     return new Uint8Array(await SUB.decrypt({ name: 'AES-GCM', iv: un64(w.i) }, await wrapKey(s, kid, me), un64(w.t)));
   }
+  // For the iPhone app: what its notifications need to open a message by themselves, and to send a reply (app.js hands it over).
+  U.line = () => ({ base: O.base(), key: O.key(), role: O.role, name: O.name(), cur: U.cur, keys: Object.fromEntries(Object.entries(K).map(([k, v]) => [k, b64(v)])) });
   const keysAt = () => 'beside.mk.' + O.room;
-  function keep() { store.set(keysAt(), JSON.stringify(Object.fromEntries(Object.entries(K).map(([k, v]) => [k, b64(v)])))); toWorker(); }
+  function keep() { store.set(keysAt(), JSON.stringify(Object.fromEntries(Object.entries(K).map(([k, v]) => [k, b64(v)])))); toWorker(); say('line'); }
   // The service worker reads the keys from here to show a message's own words in its notification, on this device.
   function toWorker() {
     try {
@@ -134,7 +136,7 @@
     const need = {};
     for (const [kid, dev] of j.lack || []) if (K[kid] && dev !== st.me) { const b = st.boxes.find((x) => x.id === dev); if (b) try { (need[kid] = need[kid] || {})[dev] = await sealKey(K[kid], kid, b); } catch (e) { /* next time */ } }
     for (const kid in need) await post({ op: 'keys', kid, wraps: need[kid] }).catch(() => {});
-    const was = U.locked; U.locked = !!U.cur; if (was !== U.locked) say('locked');
+    const was = U.locked; U.locked = !!U.cur; if (was !== U.locked) say('locked'); say('line');
   }
   function counts(j, line) { // line: said on the live line, which knows best who is here; an answer may be older than it
     for (const k of ['seen', 'got', 'last', 'pose', 'here']) if (j[k] && (line || !U.live || !/^(pose|here)$/.test(k))) U[k] = j[k];
@@ -270,7 +272,7 @@
   U.notLater = async (id) => { const j = await post({ op: 'later', id, c: null }); U.later = await laters(j.later); say('later'); };
   let seenSent = 0;
   U.markSeen = () => { if (!O) return; const n = U.rows.length ? U.rows[U.rows.length - 1].n : 0; if (n <= (U.seen[O.role] || 0) || n <= seenSent) return; seenSent = n; U.seen = { ...U.seen, [O.role]: n }; if (!tx({ t: 'seen', n })) post({ op: 'seen', n }).catch(() => { seenSent = 0; }); cache(); say('state'); };
-  U.unread = () => { const s = U.seen[U.role] || 0; return U.rows.filter((r) => r.role !== U.role && r.n > s && !r.del).length; };
+  U.unread = () => { const s = U.seen[U.role] || 0; return U.rows.filter((r) => r.role !== U.role && r.n > s && !r.del && !(r.m && r.m.t === 'c' && !r.m.miss)).length; }; // a call you were both in is nothing new
 
   // ---------- the things in the house ----------
   // o.was: change it only if nobody else has since (a turn in the game). Answers false when someone was quicker.
@@ -329,6 +331,7 @@
   U.stand = (p) => tx({ t: 'here', p });
   U.typing = (v, k) => tx({ t: 'typing', on: !!v, k });
   U.do = async (k, d) => tx({ t: 'do', k, d: d == null ? undefined : await seal(d, 'do:' + k).catch(() => undefined) });
+  U.ring = (kind) => tx({ t: 'do', k: 'ring', d: { o: 1, d: { k: kind } } }); // voice or video is no secret, and must never wait for a key
   const looking = () => tx({ t: 'on', on: document.visibilityState === 'visible' && document.hasFocus() !== false });
   function connect() {
     if (stopped || !on || (ws && ws.readyState < 2) || document.visibilityState === 'hidden') return;

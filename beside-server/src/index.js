@@ -157,9 +157,6 @@ const SUBS_MAX = 12;
 const RING_GAP = 8000; // one ring per room every 8 s at most
 const HEART_GAP = 2000; // one heart ping per person every 2 s at most: the page's heart button rests 2.5 s, so every heart tapped pings
 const HEART_KEEP = 24 * 3600; // seconds a heart's ping waits for a device that is off or out of signal, as long as it stays on the wall
-// Whose clock a ping lands on: the host is Mo in London, the guest is Semal in Los Angeles (as the page's house has it).
-const HOME = { host: 'Europe/London', guest: 'America/Los_Angeles' };
-const hourIn = (zone, t) => Number(new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', hourCycle: 'h23' }).format(t));
 const RING_RE = /^(host|guest)$/;
 const VOIP_RE = /^[0-9a-f]{64,200}$/;
 const TALK_DAY = 60; // sentences per board per day
@@ -471,13 +468,14 @@ export class Board {
     if (this.ring && now - this.ring.at < RING_GAP && this.ring.role === o.role) return { sent: this.ring.sent || 0, again: true };
     const name = text(o.name, 'name', NAME_MAX, true) || (o.role === 'host' ? 'Your person' : 'Your guest');
     const id = newId();
+    const kind = o.kind === 'video' ? 'video' : o.kind === 'voice' ? 'voice' : undefined; // an older page doesn't say
     const to = this.subs.filter((s) => s.role !== o.role && this.rings(s));
     this.ring = { id, role: o.role, name, at: now, sent: 0 };
     const results = await Promise.all(to.map((s) => {
-      const ring = { id, name, from: o.role, link: s.open };
+      const ring = { id, name, from: o.role, link: s.open, kind };
       return (s.kind === 'voip'
         ? sendVoip(this.env, s, { ring })
-        : sendWeb(this.env, s, { title: name + ' is calling', body: 'Tap to join on Beside.', url: s.open, id, tag: 'beside-ring' })
+        : sendWeb(this.env, s, { title: name, body: kind === 'video' ? 'Video call' : 'Voice call', url: s.open, id, tag: 'beside-ring', call: kind })
       ).catch(() => 'fail');
     }));
     const gone = new Set(to.filter((s, i) => results[i] === 'gone').map((s) => s.key));
@@ -491,20 +489,17 @@ export class Board {
   // A heart was saved: a soft ping on the other person's devices. Never stops the heart itself being saved.
   // (Mo, 10 Nov 2026: "whenever we send hearts the notifications appear straight away".) The ping is held a day for a
   // device that can't be reached just then (it used to be dropped at once, or after a minute in a browser), tried once
-  // more if the push service didn't take it, and on the iPhone it comes through a Focus or a notification summary
-  // (Time Sensitive). Only late at night there (11 pm to 6 am, when the house on Home says a heart will wait) is it an
-  // ordinary notification, which a Sleep Focus keeps quiet until morning.
+  // more if the push service didn't take it. On the iPhone it is an ordinary notification, like a message (Mo, 24 Dec 2026:
+  // "as close to iMessage"): it shows at once, and the phone's own Focus settings say when it stays quiet.
   async sendHeart(role, t) {
     const now = Date.now();
     if (now - (this.hearts[role] || 0) < HEART_GAP) return;
     this.hearts[role] = now;
-    const title = (t.from || 'Your person') + ' is thinking of you';
-    const body = t.note ? t.note.slice(0, 140) : t.photo ? 'They sent you a photo.' : 'Open Beside to send one back.';
-    const hour = hourIn(HOME[role === 'host' ? 'guest' : 'host'], now);
-    const level = hour >= 23 || hour < 6 ? 'active' : 'time-sensitive';
+    const title = t.from || 'Beside';
+    const body = t.note ? t.note.slice(0, 140) : t.photo ? 'Sent you a photo' : 'Thinking of you ❤️';
     const to = this.subs.filter((s) => s.role !== role && (s.kind === 'web' || s.alert) && this.rings(s));
     await this.notify(to, { kind: 'heart', title, body, tag: 'beside-heart' },
-      { aps: { alert: { title, body }, sound: 'ping.wav', 'thread-id': 'beside-hearts', 'interruption-level': level }, kind: 'heart' }, 'heart');
+      { aps: { alert: { title, body }, sound: 'ping.wav', 'thread-id': 'beside-hearts', 'interruption-level': 'active', 'mutable-content': 1 }, kind: 'heart' }, 'heart');
   }
 
   // Mo, 14 Nov 2026: "will i be notified each time a device is added". A device listed with the recovery code, or let
@@ -633,13 +628,10 @@ export class Board {
 
   // A message, or something new in the house: a gentle notification with the words the page chose (home.js tell).
   async sendTell(role, title, body, x) {
-    const now = Date.now();
     const to = this.subs.filter((s) => s.role !== role && (s.kind === 'web' || s.alert) && this.rings(s));
-    const hour = hourIn(HOME[role === 'host' ? 'guest' : 'host'], now);
-    const level = hour >= 23 || hour < 6 ? 'active' : 'time-sensitive';
     // kind 'heart' on the web, so an older copy of the page's service worker shows it gently and never as a call.
     await this.notify(to, { kind: 'heart', k: 'msg', title, body, tag: 'beside-msg', go: x.go, id: x.id, c: x.c },
-      { aps: { alert: { title, body }, sound: 'default', 'thread-id': 'beside-messages', 'interruption-level': level, 'mutable-content': 1 }, kind: 'heart', go: x.go, c: x.c }, 'msg');
+      { aps: { alert: { title, body }, sound: 'default', 'thread-id': 'beside-messages', 'interruption-level': 'active', 'mutable-content': 1 }, kind: 'heart', go: x.go, id: x.id, c: x.c }, 'msg');
   }
 
   reply(b, status = 200) { return new Response(JSON.stringify(b), { status, headers: { ...JSON_H, ...CORS } }); }

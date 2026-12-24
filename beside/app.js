@@ -154,7 +154,6 @@
     const prev = app.state;
     const into = SHELL.includes(prev) && !SHELL.includes(state);
     const back = !!prev && !SHELL.includes(prev) && SHELL.includes(state);
-    const snap = into ? tvSnap() : null; // before the tabs go
     if (back) callLog(); // while how long you were together is still known
     if (into && window.BesideGames && /^(?!all|log).+/.test(window.BesideGames.isOpen())) app.play = { id: window.BesideGames.isOpen(), at: Date.now() }; // the board they were at comes along into the call
     if (into && window.BesideTalk) { window.BesideTalk.ui.closeSheet(); document.querySelectorAll('.tk-full').forEach((el) => el.querySelector('.x').click()); } // nothing from the house covers Leave
@@ -171,9 +170,12 @@
     });
     boardPlace(state);
     talkPlace();
-    if (into) tvOpen(snap);
-    else if (back) tvClose();
+    if (into || back) { // the house stays under the call screen until that has faded in, and rises again after a call
+      const c = document.body.classList, k = into ? 'cf-in' : 'cf-back';
+      if (!still()) { c.remove('cf-in', 'cf-back'); c.add(k); setTimeout(() => c.remove(k), into ? 340 : 520); }
+    }
     if (state !== 'join') joinStage(false);
+    faceUi();
     if (state === 'live' || state === 'watching') { ringBanner(''); layout(); wakeControls(); clockRun(true); }
     else { closeMore(); shareOpen(false); soundOpen(false); document.body.classList.remove('idle'); if (SHELL.includes(state)) callReset(); }
     docTitle();
@@ -340,7 +342,7 @@
     const b = $('talkBadge'), T = window.BesideTalk, n = T.isShown() && document.visibilityState === 'visible' && document.hasFocus() ? 0 : window.BesideUs.unread(), t = $('tb-talk'); // what comes in while the thread is open is being read
     if (b) { b.hidden = !n; b.textContent = n > 99 ? '99+' : n; }
     if (t) t.setAttribute('aria-label', 'Messages' + (n ? ', ' + n + ' new' : ''));
-    docTitle();
+    docTitle(); if (window.BesideUs.loaded) toApp({ t: 'unread', n });
     try { if (n) { if (navigator.setAppBadge) navigator.setAppBadge(n).catch(() => {}); } else if (navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {}); } catch (e) { /* no badge here */ }
   }
   // One quiet card over the message box: Lock Beside (the host, while the link alone still opens it), then notifications.
@@ -358,9 +360,10 @@
     if (!US.on) return;
     const s = V.since ? Math.round((V.lastWith - V.since) / 1000) : 0, rang = RG.rang;
     if (rang && !V.since) window.BesideUs.do('ringoff');
-    RG.rang = RG.ringAt = 0; RG.out = ''; clearTimeout(RG.t);
+    const k = (V.since ? V.kind : RG.kind) === 'video' ? 'video' : 'voice', no = RG.out === 'no';
+    RG.rang = RG.ringAt = 0; RG.out = ''; clearTimeout(RG.t); clearTimeout(RG.pushT);
     if (MV.away) return;
-    if (s >= 5) { if (!isGuest) window.BesideUs.send({ t: 'c', s }, { tell: '' }); } else if (rang && !V.since) window.BesideUs.send({ t: 'c', miss: 1 }, { tell: '' });
+    if (s >= 5) { if (!isGuest) window.BesideUs.send({ t: 'c', s, k }, { tell: '' }); } else if (rang && !V.since) window.BesideUs.send({ t: 'c', miss: 1, k }, { tell: no ? '' : 'Missed ' + k + ' call' });
   }
   // Games in a call: the button in the bar (only once the two of them are together), with a dot when it is my turn.
   function gamesUi() {
@@ -389,13 +392,14 @@
       talk: () => { if ($('talkRoot').closest('.hs-side')) T.focus(); else setTab('talk'); }, sheetOpen: () => !!document.querySelector('.sheet:not([hidden])'),
     });
     ['rows', 'state', 'loaded', 'who', 'things'].forEach((ev) => U.on(ev, talkBadge));
+    U.on('line', lineOut);
     if (window.BesideGames) window.BesideGames.mount({
       role: ringRole(), them: themName, room: boardRoom, note: say, inCall: () => !SHELL.includes(app.state), stage: () => document.querySelector('.stage.watch'), changed: gamesUi,
       panel: (open, focus) => { if (open) { chatOpen(false); closeMore(); soundOpen(false); } document.body.classList.toggle('play-open', open); gamesUi(); wakeControls(); if (!open && focus && $('gamesBtn')) $('gamesBtn').focus({ preventScroll: true }); },
     });
-    U.on('do', (role, k) => { // Not now on one of my devices quiets the others too
+    U.on('do', (role, k, d) => { // Not now on one of my devices quiets the others too
       if (k === 'callover') { if (role === ringRole() || isGuest) { MV.liveAt = 0; moveCardHide(); } else if (!$('moveCard').hidden) movePoll(900, true); return; }
-      if (role === ringRole()) { if (k === 'notnow') ringBanner(''); } else if (k === 'ring') ringBanner('./'); else if (k === 'ringoff') ringBanner(''); else if (k === 'notnow') ringNo();
+      if (role === ringRole()) { if (k === 'notnow' || k === 'answering') { ringBanner(''); toApp({ t: 'ring', answered: k === 'answering' }); } } else if (k === 'ring') { ringBanner('./', d && d.k); walkIn(d && d.k); } else if (k === 'ringoff') { ringBanner(''); toApp({ t: 'ring', answered: false }); if (thereNow()) { clearTimeout(RG.inT); RG.inT = setTimeout(() => gone(), 6000); } else gone(); } else if (k === 'answering' && ringingNow()) { clearTimeout(RG.pushT); RG.got = Date.now(); if (isGuest && app.state === 'waiting') wait('join', 'Connecting…'); else faceUi(); } else if (k === 'notnow') ringNo();
     });
     if (WIDE.addEventListener) WIDE.addEventListener('change', talkPlace);
     if (noLink()) { talkPlace(); return; } // no room yet: nothing to keep in it
@@ -459,6 +463,7 @@
     text('nameRowVal', cleanName(store.get('beside.name') || ($('nameInput') && $('nameInput').value) || '') || 'Not set');
     lockUi();
     trustMsg('');
+    walkUi();
   }
   // "All good" once Check my setup found nothing wrong, or what it found. Before a check, only what is plain without
   // one: a browser that can't make calls, or a mic that is blocked.
@@ -478,22 +483,25 @@
       navigator.permissions.query({ name: 'microphone' }).then((p) => { if (p.state === 'denied' && !app.checkDone) put('Mic is blocked', true); }).catch(() => {});
     }
   }
-  // Ring them: a video call that rings their devices, the way Ring does inside a call. The host starts the room and
-  // rings once it is open (unless they come in first); a guest knocks, and rings if the host isn't there yet.
-  function homeRing() {
+  // Call them, by voice or on video. The call screen is there the moment the button is pressed; the room opens behind
+  // it. The host starts the room and rings once it is open (unless they come in first); a guest knocks, and rings if
+  // the host isn't there yet.
+  function homeRing(kind) {
+    if (!SHELL.includes(app.state) || H.starting || G.joining) return;
     homeSheetsClose();
+    faceKind(kind); RG.rang = RG.until = 0; RG.out = '';
+    faceStart('ring');
     if (isGuest) {
       G.ringOnMiss = RG.ringAt = RG.pressed = Date.now();
       guestJoin(true).then(() => {
-        if (!G.left && !G.cam && G.peer) guestCam();
+        if (RG.kind === 'video' && !G.left && !G.cam && G.peer) guestCam();
         // In the room already, they answer the knock at once. If not, ring without waiting for the knock to time out.
-        setTimeout(() => { if (G.ringOnMiss && !G.left && app.state === 'waiting' && !G.lost && !answered(G.conn) && !answered(G.spare)) notLiveYet(); }, 1500);
-      });
+        setTimeout(() => { if (G.ringOnMiss && !G.left && app.state === 'waiting' && !G.lost && !answered(G.conn) && !answered(G.spare)) notLiveYet(); }, 800);
+      }).finally(() => faceStart(''));
       return;
     }
-    H.ringOnReady = Date.now();
-    RG.ringAt = Date.now();
-    hostStart('video');
+    H.ringOnReady = RG.ringAt = Date.now();
+    hostStart(RG.kind).finally(() => faceStart(''));
   }
   // Any heart button in Messages or over the house: the same heart, with a tick for a moment.
   function quickHeart(b) {
@@ -731,56 +739,7 @@
     }, true);
   }
 
-  // ---------- MOTION: the TV opens into the call, and the call shrinks back into it ----------
   const still = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
-  const rectOf = (r) => ({ left: r.left, top: r.top, width: r.width, height: r.height });
-  // Into a call: the button you pressed opens out into the call's dark room. Out of it, the room closes again.
-  function tvSnap() {
-    if (still()) return null;
-    // Safari does not focus a tapped button, so the button's place is noted when the finger goes down.
-    const a = document.activeElement;
-    const r = lastTap && Date.now() - lastTap.at < 4000 ? lastTap.r : a && a !== document.body && a.getBoundingClientRect ? a.getBoundingClientRect() : null;
-    return r && r.width ? { ...rectOf(r), round: 32 } : { left: innerWidth / 2 - 60, top: innerHeight / 2 - 40, width: 120, height: 80, round: 32 };
-  }
-  let lastTap = null;
-  document.addEventListener('pointerdown', (e) => {
-    const b = e.target && e.target.closest ? e.target.closest('button') : null;
-    lastTap = b ? { r: b.getBoundingClientRect(), at: Date.now() } : null;
-  }, true);
-  const clip = (r) => 'inset(' + Math.max(0, r.top).toFixed(1) + 'px ' + Math.max(0, innerWidth - r.left - r.width).toFixed(1) + 'px ' + Math.max(0, innerHeight - r.top - r.height).toFixed(1) + 'px ' + Math.max(0, r.left).toFixed(1) + 'px round ' + (r.round || 6) + 'px)';
-  const FULL = () => ({ left: 0, top: 0, width: innerWidth, height: innerHeight, round: 0.01 });
-  let tvFx = null;
-  function tvDone() { if (tvFx) { tvFx.remove(); tvFx = null; } }
-  function tvRoom() {
-    tvDone();
-    const fx = document.createElement('div'), scr = document.createElement('div');
-    fx.className = 'tvfx';
-    fx.setAttribute('aria-hidden', 'true');
-    scr.className = 'tvfx-screen dark';
-    fx.append(scr);
-    document.body.append(fx);
-    tvFx = fx;
-    const look = getComputedStyle(scr);
-    return { fx, scr, ground: look.getPropertyValue('--bg').trim(), warm: look.getPropertyValue('--them').trim() };
-  }
-  function tvOpen(from) {
-    if (!from || !document.body.animate) return;
-    const { fx, scr, ground, warm } = tvRoom();
-    scr.animate([{ clipPath: clip(from), backgroundColor: warm }, { clipPath: clip(FULL()), backgroundColor: ground }], { duration: 620, easing: 'cubic-bezier(.65,0,.35,1)', fill: 'forwards' });
-    fx.animate([{ opacity: 1 }, { opacity: 1, offset: 0.66 }, { opacity: 0 }], { duration: 940, fill: 'forwards' }).onfinish = () => { if (tvFx === fx) tvDone(); };
-  }
-  function tvClose() {
-    tvDone();
-    if (still() || !document.body.animate) return;
-    const { fx, scr, ground } = tvRoom();
-    const to = { left: innerWidth / 2 - 50, top: innerHeight / 2 - 32, width: 100, height: 64, round: 18 };
-    scr.animate([
-      { clipPath: clip(FULL()), backgroundColor: ground, opacity: 1 },
-      { clipPath: clip(to), backgroundColor: ground, opacity: 1, offset: 0.8 },
-      { clipPath: clip(to), backgroundColor: ground, opacity: 0 },
-    ], { duration: 640, easing: 'cubic-bezier(.65,0,.35,1)', fill: 'forwards' }).onfinish = () => { if (tvFx === fx) tvDone(); };
-  }
-
   function on(id, ev, fn) { const el = $(id); if (el) el.addEventListener(ev, fn); }
   let noteTimer = 0;
   // acts: [label, fn] pairs, each a word button that closes the note (a device asking to come in, during a call).
@@ -1972,7 +1931,7 @@
   // alone (ringing, or waiting for someone), split (Side by side, from More), share (the shared thing on top, the
   // faces below) and film (the film on top, their face below). With three or more, the others are small round
   // pictures down the right: tap one to make it big.
-  const V = { pin: '', auto: '', focus: 'them', sbs: false, corner: 'br', pair: false, view: '', since: 0, lastWith: 0, withName: '', faceName: '', skyAt: 0, clock: 0, snapAt: 0 };
+  const V = { pin: '', auto: '', focus: 'them', sbs: false, corner: 'br', pair: false, view: '', since: 0, lastWith: 0, withName: '', faceName: '', clock: 0, snapAt: 0 };
   const ico = (n, s, o) => (window.BesideIcons ? window.BesideIcons.svg(n, s, o) : '');
   const PERSON = ico('person');
   // Which figure is whose: yours, and the other one's.
@@ -2013,7 +1972,6 @@
   function layout() {
     const root = $('watchRoot'), bigSlot = $('bigSlot'), bub = $('bubbles'), park = $('parking'), dot = $('dotSlot');
     if (!root || !bigSlot || !bub || !park || !dot) return;
-    preCam();
     const scr = screenSource();
     setTrack($('screenTile'), scr);
     const others = [];
@@ -2087,10 +2045,6 @@
     V.view = view;
     root.dataset.view = view;
     root.dataset.faces = smalls.length ? '1' : '';
-    const word = view !== 'alone' ? '' : ringingNow() ? 'Cancel' : rangOut() ? 'Close' : '';
-    root.dataset.ring = word ? '1' : '';
-    const stop1 = $('stopBtn'), says = (word || 'End') + ' the call'; // the same button, by the word it shows
-    if (stop1 && stop1.title !== says) { stop1.title = says; stop1.setAttribute('aria-label', says); stop1.querySelector('.label-t').textContent = word || 'End'; }
     // the dot stays clear of the small pictures down the right and of the film's controls
     const corner = view === 'film' || (smalls.length && view !== 'share') ? 'b' + V.corner.charAt(1) : V.corner;
     dot.dataset.corner = corner;
@@ -2125,9 +2079,10 @@
     text('avatarName', name || (isGuest ? 'Your host' : 'Your guest'));
     text('avatarLabel', name);
     const fig = $('avatarFig');
-    if (avatar) { avatar.classList.toggle('sky', !!(fig && fig.dataset.who)); if (avatar.classList.contains('sky')) skyDraw(); }
+    if (avatar) { avatar.classList.toggle('sky', !!(fig && fig.dataset.who)); if (avatar.classList.contains('sky')) skyDraw($('avatarSky')); }
     // the chip: who, and how long; their camera off says so
-    const camOff = V.pair && them === avatar;
+    if (mine || (V.pair && them !== avatar)) V.kind = 'video'; // a camera came on: it is a video call from here
+    const camOff = V.pair && them === avatar && V.kind === 'video';
     const n = isGuest ? 2 + G.people.length : watchers().length + 1;
     const title = !V.pair ? [n + ' people'] : camOff ? (name ? [name, '’s camera is off'] : ['Their camera is off']) : [name || 'In the call'];
     const ct = $('callTitle');
@@ -2144,7 +2099,7 @@
     }
     callClock();
     shareBar(screen);
-    if (view === 'alone') aloneDraw();
+    faceUi();
     document.body.dataset.alone = alone ? '1' : '';
     const gs = $('gScreenBtn');
     if (gs) gs.hidden = !(isGuest && G.hostVer >= 2 && app.state === 'watching');
@@ -2209,7 +2164,6 @@
   function ringingNow() { return Date.now() - (RG.ringAt || 0) < 45000; }
   // It rang and nobody came: 'none' (no answer) or 'no' (they pressed Not now).
   function rangOut() { return !ringingNow() && !V.since && RG.rang ? RG.out || 'none' : ''; }
-  function outWords(nm) { return RG.out === 'no' ? (nm || 'They') + ' can’t talk right now' : 'No answer'; }
   function timeThere() { const r = theirRoom(); return r ? 'It is ' + clock12(r.h, r.mi) + ' for them.' : ''; }
   function clock12(h, mi) {
     const part = h < 5 ? 'at night' : h < 12 ? 'in the morning' : h < 17 ? 'in the afternoon' : h < 21 ? 'in the evening' : 'at night';
@@ -2217,32 +2171,84 @@
   }
   const cutWords = () => (navigator.onLine === false ? ['No connection', 'It carries on by itself when the connection is back.']
     : ['Can’t reach Beside', 'Check your internet connection. On work or hospital Wi-Fi, try mobile data.']);
-  function aloneDraw() {
-    const cut = H.cut && ![...H.guests.values()].some((g) => !g.live); // no line to the server: nothing rings yet
-    const ring = ringingNow() && !cut, out = rangOut(), dropped = !!V.since;
-    const box = document.querySelector('#inviteTile .alone');
-    if (box) { box.classList.toggle('ringing', ring); box.classList.toggle('out', !!out); box.classList.toggle('dropped', dropped); box.classList.toggle('cut', !!cut); }
-    const room = theirRoom();
-    const nm = RG.name || (room && room.name) || '';
-    const joining = [...H.guests.values()].filter((g) => !g.live);
-    text('aloneTitle', joining.length === 1 ? (joining[0].name || 'Someone') + ' is joining…'
-      : joining.length ? joining.length + ' people are joining…'
-        : cut ? cutWords()[0] : ring ? 'Ringing ' + (nm || 'them') : dropped ? 'The connection dropped' : out ? outWords(nm) : nm ? 'Waiting for ' + nm : 'Waiting for someone');
-    text('aloneTime', cut ? (H.ringOnReady ? 'It rings ' + (nm || 'them') + ' by itself when the connection is back.' : cutWords()[1]) : dropped && !ring && !joining.length ? (nm || 'They') + (nm ? ' comes' : ' come') + ' back by themselves in a moment. Keep this open.' : timeThere());
-    putHead($('aloneFig'), whoThem());
-    const v = $('aloneCam'), cam = H.cam ? H.camSlot : null;
-    if (!v) return;
-    if (cam) { if (!v.srcObject || v.srcObject.getVideoTracks()[0] !== cam) v.srcObject = new MediaStream([cam]); v.play().catch(() => {}); }
-    else if (v.srcObject) v.srcObject = null;
-    v.classList.toggle('on', !!cam);
+  // ---------- THE CALL SCREEN, whenever the two of you aren't in the call yet ----------
+  // Ringing, connecting, no answer, a dropped line, and for a moment "Call ended": one screen for both of you, over
+  // everything else, from the press of the button until the other one is in. What is being set up never shows.
+  const CF = { start: '', end: null, t: 0, bye: 0 };
+  function faceKind(k) { RG.kind = V.kind = k === 'video' ? 'video' : 'voice'; RG.joinAt = RG.got = 0; clearTimeout(RG.inT); note(''); } // a new call: nothing left of the last one
+  // 'ring' or 'join' from the press until the microphone is open and the room has its own state; '' when it has.
+  function faceStart(k) { CF.start = k; if (k) CF.end = null; faceUi(); }
+  function facePhase() {
+    if (CF.end) return CF.end;
+    const at = timeThere(), nm = themName();
+    if (!isGuest && app.state === 'live') {
+      const n = [...H.guests.values()].filter((g) => !g.live).length;
+      if (watchers().length) return null;
+      if (n) return { ph: 'join', say: 'Connecting…' };
+      if (H.cut) return { ph: 'cut', say: cutWords()[0], small: H.ringOnReady ? 'It rings ' + nm + ' by itself when the connection is back.' : cutWords()[1] };
+      if (ringingNow()) return RG.got ? { ph: 'join', say: 'Connecting…' } : { ph: 'ring', say: RG.rang ? 'Ringing…' : 'Calling…', small: at };
+      if (V.since) return { ph: 'cut', say: 'Reconnecting…', small: 'The connection dropped. Keep this open.' };
+      if (rangOut()) return { ph: 'out', say: RG.out === 'no' ? 'Can’t talk right now' : 'No answer', small: at };
+      return CF.start ? { ph: CF.start, say: 'Connecting…' } : { ph: 'wait', say: 'Waiting for ' + nm, small: at };
+    }
+    if (isGuest && app.state === 'waiting') return G.says;
+    if (isGuest && app.state === 'watching') return null;
+    return CF.start ? { ph: CF.start, say: CF.start === 'ring' ? 'Calling…' : 'Connecting…', small: CF.start === 'ring' ? at : '' } : null;
+  }
+  function faceUi() {
+    const el = $('callFace'), p = el && facePhase();
+    if (!el) return;
+    if (!p) { faceBye(el); return; }
+    clearTimeout(CF.bye); CF.bye = 0;
+    el.classList.remove('bye');
+    if (el.hidden) { el.hidden = false; if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); }
+    document.body.classList.add('cf-on');
+    const cam = isGuest ? G.cam : H.cam, v = $('cfCam'), muted = isGuest ? G.muted : H.muted;
+    el.dataset.ph = p.ph; el.dataset.kind = RG.kind || 'voice';
+    el.classList.toggle('cam', !!cam);
+    putHead($('cfHead'), whoThem());
+    text('cfName', themName()); text('cfSay', p.say); text('cfSmall', p.small || '');
+    skyDraw($('cfSky'));
+    if (v && v.srcObject !== (cam || null)) { v.srcObject = cam || null; if (cam) v.play().catch(() => {}); }
+    setPressed('cfMic', !!muted); setPressed('cfCamBtn', !!cam);
+    text('cfEndWord', p.ph === 'out' ? 'Close' : p.ph === 'ring' ? 'Cancel' : 'End');
+    text('cfAgainWord', p.ph === 'out' ? 'Call again' : 'Ring');
+  }
+  // They are in: it fades into the call, once their picture has come when it is a video call.
+  function faceBye(el) {
+    if (el.hidden || CF.bye) return;
+    const t0 = Date.now(), inside = inCallWithSomeone();
+    const go = () => {
+      const v = inside && document.querySelector('#bigSlot .tile.big:not(.avatar) video');
+      if (inside && Date.now() - t0 < (V.kind === 'video' ? 1100 : 200) && !(v && v.readyState >= 2)) { CF.bye = setTimeout(go, 60); return; }
+      el.classList.add('bye');
+      CF.bye = setTimeout(() => { CF.bye = 0; el.hidden = true; el.classList.remove('bye'); document.body.classList.remove('cf-on'); const q = $('cfCam'); if (q) q.srcObject = null; }, still() ? 0 : 420);
+    };
+    go();
+  }
+  // Over, after being together: it says so for a moment, with how long it was, and the house is back.
+  function faceEnd(small) {
+    CF.end = { ph: 'end', say: 'Call ended', small };
+    faceUi(); clearTimeout(CF.t);
+    CF.t = setTimeout(faceClear, 1500);
+  }
+  function faceClear() { clearTimeout(CF.t); if (CF.end) { CF.end = null; faceUi(); } }
+  function faceWire() {
+    const both = (g, h1) => () => { (isGuest ? g : h1)(); setTimeout(faceUi, 0); };
+    on('cfMic', 'click', both(guestMute, hostMute));
+    on('cfCamBtn', 'click', both(guestCam, hostCam));
+    on('cfEnd', 'click', () => { if (isGuest) guestLeave(); else hostEnd(); });
+    on('cfAgain', 'click', ringAgain);
+    on('cfMsg', 'click', ringSay);
+    on('callFace', 'click', (e) => { if (!e.target.closest('button')) faceClear(); });
   }
   // Their camera is off: the sky over their city, by the sun and the weather there right now, and the two of you on
   // one sofa, seen from behind, looking at it together. Pictures: things/ (the city is one flat shape, so it takes the
   // colour of the sky behind it; its lit windows are a second one).
-  function skyDraw() {
-    const el = $('avatarSky'), L = window.BesideLook;
-    if (!el || !L || (el.firstChild && Date.now() - V.skyAt < 60000)) return;
-    V.skyAt = Date.now();
+  function skyDraw(el) {
+    const L = window.BesideLook;
+    if (!el || !L || (el.firstChild && Date.now() - (el.skyAt || 0) < 60000)) return;
+    el.skyAt = Date.now();
     const r = theirRoom() || {}, kind = r.kind || 'none', zone = r.zone || (whoThem() === 'mo' ? 'Europe/London' : 'America/Los_Angeles');
     const o = L.over(zone, kind), t = o.day ? 'd' : 'n', town = zone === 'Europe/London' ? 'london' : 'la';
     if (!el.firstChild) {
@@ -2255,17 +2261,6 @@
     const im = el.querySelectorAll('.sk-sofa img');
     ['folk', 'couch'].forEach((n, i) => { const src = 'things/' + n + '-' + t + '.webp'; if (im[i].getAttribute('src') !== src) im[i].src = src; });
   }
-  // The waiting stage (a guest): your own camera, or your figure; their head in the empty dot.
-  function preCam() {
-    const v = $('waitCam'), s = G.cam;
-    putHead($('waitFig'), whoMe());
-    putHead($('waitDot'), whoThem());
-    if (!v) return;
-    if (s) { if (v.srcObject !== s) v.srcObject = s; v.play().catch(() => {}); }
-    else if (v.srcObject) v.srcObject = null;
-    v.classList.toggle('on', !!s);
-  }
-
   // The dot: drag it to any corner (it settles in the nearest one), tap it to swap who is big. A tap is a touch
   // that hardly moved; the swap happens on the dot itself, so the stage's own tap (wake the bars) is not a swap.
   function dotWire() {
@@ -3256,22 +3251,32 @@
     ringPost('/push', { role: ringRole(), name: boardName(), open: ringOpen(), voip: n.voip, alert: alert || undefined, env: n.env === 'sandbox' ? 'sandbox' : 'production' })
       .then(() => store.set('beside.voip.sent', mark)).catch(() => {});
   }
-  async function ringThem(btn) {
-    if (Date.now() < RG.until) { note('Still ringing…', 'info'); return; }
+  // Beside is open where they are: it rings on that page at once, with nothing between the two of you. Not answered
+  // there in a few seconds, or not open anywhere: every device they have rings.
+  function ringThem() {
+    if (Date.now() < RG.until) return;
     RG.until = Date.now() + 8000;
     RG.out = '';
-    if (btn) btn.disabled = true;
-    const open = US.on && window.BesideUs.here[isGuest ? 'host' : 'guest'] > 0; // Beside is open there: it rings on that page at once
-    if (open) window.BesideUs.do('ring');
+    clearTimeout(RG.pushT);
+    if (US.on && window.BesideUs.here[isGuest ? 'host' : 'guest'] > 0) {
+      window.BesideUs.ring(RG.kind);
+      RG.rang = Date.now(); ringing(true);
+      RG.pushT = setTimeout(() => { if (ringingNow() && ['live', 'waiting'].includes(app.state) && !thereNow()) ringPush(true); }, 5000);
+    } else ringPush(false);
+  }
+  async function ringPush(open, more) {
     try {
-      const j = await ringPost('/ring', { role: ringRole(), name: isGuest ? boardName() : (myName() || 'Your person') }).catch((e) => { if (open) return { sent: 0, devices: 0 }; throw e; });
+      const j = await ringPost('/ring', { role: ringRole(), name: isGuest ? boardName() : (myName() || 'Your person'), kind: RG.kind }).catch((e) => { if (open) return { sent: 0, devices: 0 }; throw e; });
       const who = isGuest ? (theirName || 'them') : ((j.names && j.names[0]) || 'them');
       if (!isGuest && j.names && j.names[0]) RG.name = cleanName(j.names[0]);
-      if (j.sent > 0 || open) { RG.rang = Date.now(); ringing(true); }
-      else { ringing(false); if (j.devices > 0) note('The ring couldn’t reach ' + who + '’s device. Try again in a minute, or send them a message.', 'stay');
-      else note((isGuest && theirName ? theirName + ' hasn’t' : 'They haven’t') + ' let Beside ring them yet. ' + (isGuest ? 'Send them a message instead.' : 'Send the link instead.'), 'stay'); }
+      // Cancelled and called again at once: the server sends one ring every 8 s and skipped this one, so ask once more.
+      if (j.again && !more) RG.pushT = setTimeout(() => { if (ringingNow() && !inCallWithSomeone() && !thereNow()) ringPush(true, true); }, 8000);
+      if (open) return;
+      if (j.sent > 0) { RG.rang = Date.now(); ringing(true); return; }
+      ringing(false);
+      note(j.devices > 0 ? 'The ring couldn’t reach ' + who + '’s device. Try again in a minute, or send them a message.'
+        : (theirName ? theirName + ' hasn’t' : 'They haven’t') + ' let Beside ring them yet. Send them a message instead.', 'stay');
     } catch (e) { ringing(false); note(e.message || 'The ring didn’t go through. Try again.', 'stay'); }
-    setTimeout(() => { if (btn) btn.disabled = false; }, 8000);
   }
   // The screen while it rings: for 45 s, or until they come in. Then it says so, and after a while the call is put
   // away by itself, so no camera stays on for nobody.
@@ -3281,7 +3286,7 @@
     if (on) RG.t = setTimeout(ringOver, 45100);
     ringUi();
   }
-  function ringUi() { if (app.state === 'live') layout(); else if (app.state === 'waiting' && !G.lost) notLiveYet(); }
+  function ringUi() { if (app.state === 'live') layout(); else if (app.state === 'waiting' && !G.lost) notLiveYet(); faceUi(); }
   function ringOver() {
     clearTimeout(RG.t);
     ringUi();
@@ -3293,7 +3298,7 @@
     RG.out = 'no'; RG.until = 0; RG.ringAt = 0;
     ringOver();
   }
-  function ringAgain() { RG.until = 0; RG.out = ''; ringing(true); ringThem(null); }
+  function ringAgain() { RG.until = 0; RG.out = ''; ringing(true); ringThem(); }
   function ringSay() { if (isGuest) guestLeave(); else hostStop(); setTab('talk'); if (window.BesideTalk) window.BesideTalk.focus(); }
   // A ring while Beside is open in a browser (a computer, an iPad): the same look as the call, with Answer and Not
   // now. The notification shows as well; either one answers.
@@ -3303,18 +3308,42 @@
     const m = u.hash.slice(1).match(/^([a-z0-9]{8})/);
     return isGuest ? !m || m[1] === guestCode : !m && (u.searchParams.get('room') || hostCode()) === hostCode();
   }
-  function ringBanner(url) {
+  // Which kind of call is ringing here. A push from the older server doesn't say: then it is what the page heard a moment ago.
+  function inKind(k) { if (k === 'video' || k === 'voice') { RG.inKind = k; RG.inAt = Date.now(); } else if (Date.now() - (RG.inAt || 0) > 60000) RG.inKind = ''; }
+  // kind: voice or video, when the ring said which.
+  function ringBanner(url, kind) {
     const b = $('ringBanner');
     if (!b) return;
-    clearTimeout(RG.bannerT);
+    clearTimeout(RG.bannerT); clearTimeout(RG.walkT);
     if (!url || !ringHere(url) || ['waiting', 'live', 'watching'].includes(app.state)) { b.hidden = true; ringSound(false); return; }
     putHead($('ringBannerHead'), whoThem());
     const nm = isGuest ? theirName : ((theirRoom() || {}).name || '');
-    text('ringBannerText', nm ? nm + ' is ringing' : 'They are ringing');
+    inKind(kind);
+    text('ringBannerText', nm || 'They are calling');
+    text('ringBannerKind', RG.inKind === 'video' ? 'Video call' : RG.inKind ? 'Voice call' : 'Beside call');
+    b.dataset.kind = RG.inKind || 'voice';
     if (b.hidden) ringSound(true);
     if (document.pointerLockElement) document.exitPointerLock(); // the flat has the mouse in Play: Answer needs it
     b.hidden = false;
     RG.bannerT = setTimeout(() => { b.hidden = true; ringSound(false); }, 45000);
+  }
+  // Walking in: this device can let their voice call start by itself, while Beside is open and in front. It is off until
+  // it is turned on here, and there is a moment to say no.
+  const WALK = 'beside.walkin';
+  function walkIn(kind) {
+    if (kind !== 'voice' || store.get(WALK) !== '1' || window.BesideTalk.recording() || $('ringBanner').hidden || document.visibilityState !== 'visible') return;
+    if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return; // nobody has touched this page yet, so it couldn't play their voice
+    const ok = navigator.permissions && navigator.permissions.query ? navigator.permissions.query({ name: 'microphone' }).then((q) => q.state === 'granted', () => false) : Promise.resolve(false);
+    ok.then((yes) => {
+      if (!yes || $('ringBanner').hidden) return;
+      text('ringBannerKind', 'Coming in…');
+      clearTimeout(RG.walkT);
+      RG.walkT = setTimeout(() => { if ($('ringBanner').hidden || document.visibilityState !== 'visible' || store.get(WALK) !== '1' || RG.inKind !== 'voice' || window.BesideTalk.recording()) { text('ringBannerKind', 'Voice call'); return; } ringBanner(''); ringNoteClose(); ringAnswerNow(); }, 2500);
+    });
+  }
+  function walkUi() {
+    const v = store.get(WALK) === '1';
+    text('walkLabel', 'Let ' + themName() + ' walk in'); text('walkVal', v ? 'On' : 'Off'); $('walkBtn').setAttribute('aria-pressed', String(v));
   }
   // A soft ring on a computer while the banner is up (an iPhone rings by itself, and its sound is left alone).
   function ringSound(on) {
@@ -3358,15 +3387,58 @@
       try { history.replaceState(null, '', location.pathname + (left ? '?' + left : '') + location.hash); } catch (e) {}
     }
     if (q.get('answer') !== '1') return;
-    q.delete('answer');
+    RG.inKind = q.get('kind') === 'video' ? 'video' : '';
+    q.delete('answer'); q.delete('kind');
     const qs2 = q.toString();
     try { history.replaceState(null, '', location.pathname + (qs2 ? '?' + qs2 : '') + location.hash); } catch (e) {}
     setTimeout(ringAnswerNow, 600); // after the "is another tab live?" answer
   }
+  // Answered. The camera comes on only when the ring said it was a video call; otherwise it stays off until you tap it.
   function ringAnswerNow() {
-    if (isGuest) { if (app.state === 'ended') show('join'); if (app.state === 'join') guestJoin(true); }
-    else if (app.state === 'idle' || app.state === 'ended') hostStart(store.get('beside.start') === 'video' ? 'video' : 'voice');
+    if (!SHELL.includes(app.state) || H.starting || G.joining) return;
+    toApp({ t: 'ring', answered: true });
+    if (US.on) window.BesideUs.do('answering'); // their page stops ringing my other devices
+    G.ringOnMiss = 0;
+    faceKind(RG.inKind);
+    RG.joinAt = Date.now(); RG.inT = setTimeout(() => gone('Couldn’t reach ' + themName() + '. They may have hung up.'), 25000); RG.ringAt = RG.rang = 0; RG.out = '';
+    faceStart('join');
+    if (!isGuest) { hostStart(RG.kind).finally(() => faceStart('')); return; }
+    if (app.state === 'ended') show('join');
+    guestJoin(true).then(() => { if (RG.kind === 'video' && !G.left && !G.cam && G.peer) guestCam(); }).finally(() => faceStart(''));
   }
+  // ---------- the iPhone app ----------
+  // What the app needs from the page: what opens a message in a notification, how many are unread, and when a ring is over.
+  const told = {};
+  function toApp(m) {
+    if (!NATIVE()) return;
+    const s = JSON.stringify(m); if (m.t !== 'ring' && told[m.t] === s) return; // the same as before
+    try { window.webkit.messageHandlers.beside.postMessage(m); told[m.t] = s; } catch (e) { /* an older app */ }
+  }
+  const lineOut = () => { const l = window.BesideUs.line(); toApp({ t: 'line', ...l, base: new URL(l.base, location.origin).href }); };
+  // Messages comes up a moment after the page does: wait for it.
+  const whenUs = (f, n = 60) => { if (US.on && window.BesideUs.loaded) f(); else if (n) setTimeout(() => whenUs(f, n - 1), 250); };
+  // A notification was tapped: Messages, or the house. words: a reply that didn't go.
+  window.besideGo = (where, words) => whenUs(() => { goTo(where); if (words) window.BesideTalk.draft(words); });
+  // Call back, from a missed call's notification or the phone's own list of calls.
+  window.besideCall = (kind) => whenUs(() => homeRing(kind === 'video' ? 'video' : 'voice'));
+  // Their page is on the line, even if the sound isn't through yet. A caller says the ring is off once it is answered
+  // too, a moment before this side may know, so a ring that stops then is no reason to hang up at once.
+  function thereNow() { return H.guests.size > 0 || answered(G.conn) || answered(G.spare); }
+  // Answered here, but they hung up first (or closed Beside) before the two were connected.
+  function gone(why) {
+    clearTimeout(RG.inT);
+    if (why && thereNow()) return; // a slow line, not a missed one
+    if (!RG.joinAt || V.since || inCallWithSomeone() || !(H.starting || G.joining || ['live', 'waiting'].includes(app.state))) { RG.joinAt = 0; return; }
+    RG.joinAt = 0;
+    if (isGuest) guestLeave(); else hostEnd();
+    if (why) note(why, 'stay');
+  }
+  // The iPhone app, when a call is answered with Beside already open: join from here, with nothing loaded again.
+  window.besideAnswer = (kind) => {
+    if (!US.on || LK.out) return false;
+    if (!SHELL.includes(app.state) || H.starting || G.joining) return true; // in the call already, or on the way in
+    ringBanner(''); inKind(kind); ringAnswerNow(); return true;
+  };
   // A "rings on" flag is only a note: at each start, hand the browser's current subscription to the server again
   // (it may have changed, or been dropped as gone), or clear the flag if there is none.
   async function ringRecheck() {
@@ -3433,23 +3505,19 @@
     if (lost()) lostSay(); ringLinkAsk();
     window.addEventListener('besidenative', ringLinkAsk);
     document.querySelectorAll('.ring-me').forEach((b) => b.addEventListener('click', ringMe));
-    on('ringBtn', 'click', (e) => ringThem(e.currentTarget));
-    on('gRingBtn', 'click', ringAgain);
-    const gr = $('gRingBtn') && $('gRingBtn').querySelector('span');
-    if (gr && theirName) gr.textContent = 'Ring ' + theirName;
+    on('walkBtn', 'click', () => { store.set(WALK, store.get(WALK) === '1' ? '0' : '1'); walkUi(); });
     on('ringBannerAnswer', 'click', () => { ringBanner(''); ringNoteClose(); ringAnswerNow(); });
-    on('ringBannerNot', 'click', () => { ringBanner(''); ringNoteClose(); if (US.on) window.BesideUs.do('notnow'); });
-    on('againBtn', 'click', ringAgain);
-    on('sayBtn', 'click', ringSay);
+    on('ringBannerNot', 'click', () => { ringBanner(''); ringNoteClose(); toApp({ t: 'ring', answered: false }); if (US.on) window.BesideUs.do('notnow'); });
+    faceWire();
     ringMeUi();
     window.addEventListener('besidenative', () => { ringMeUi(); ringNative(); });
     on('nameInput', 'change', ringNative);
     if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => {
       const d = e.data;
-      if (d && d.beside === 'ringing') { ringBanner(d.url || './'); return; }
+      if (d && d.beside === 'ringing') { ringBanner(d.url || './', d.kind); return; }
       if (d && d.beside === 'go') { goTo(d.go); return; } // a message's notification was tapped
       if (!d || d.beside !== 'answer') return;
-      ringBanner('');
+      ringBanner(''); inKind(d.kind);
       if (!d.url) { if (d.fresh) ringAnswerNow(); return; } // no link said: this page
       let u = null;
       try { u = new URL(d.url, location.href); } catch (x) {}
@@ -4740,7 +4808,7 @@
     return location.origin + location.pathname + '#' + H.code + (n ? '-' + encodeURIComponent(n) : '');
   }
   function renderLink() {
-    ['linkText', 'moreLinkText', 'idleLinkText'].forEach((id) => {
+    ['moreLinkText', 'idleLinkText'].forEach((id) => {
       const el = $(id);
       if (!el) return;
       const parts = (location.host + location.pathname).replace(/[^/]*$/, '').replace(/\/$/, '').split('/');
@@ -4889,6 +4957,7 @@
       return;
     }
     H.starting = true;
+    H.quit = false;
     H.gen = (H.gen || 0) + 1; // this start: an answer meant for an earlier start is ignored
     H.probeAgain = false;
     H.checked = false;
@@ -4916,6 +4985,7 @@
         try {
           if (window.BesideHome) await window.BesideHome.quiet(); // the record's engine closes before the mic opens
           H.mic = await getOwn('audio', micWant(CLEAR.mode));
+          if (H.quit) { hostCleanup(); return; } // Cancel was pressed while the microphone was opening
           H.ctx.resume().catch(() => {}); // allowed now the page uses the mic: a tab opened from a ring has had no click
           H.mic.getAudioTracks().forEach((t) => { try { t.contentHint = CLEAR.mode === 'music' ? 'music' : 'speech'; } catch (e) {} });
           // The engine runs at the mic's own rate: a mic and an engine at different rates crackle. (Not on an
@@ -4936,6 +5006,7 @@
           if (!(e && e.name === 'NotAllowedError' && steps('mic'))) note('Your microphone is blocked, so they can’t hear you. Click the icon at the left of the address bar, allow the microphone, then press End and start the call again.', 'stay');
         }
       }
+      if (H.quit) { hostCleanup(); return; }
       H.muted = !H.mic;
       H.micGain.gain.value = H.muted ? 0 : 1;
       setPressed('muteBtn', H.muted, 'Unmute my mic', 'Mute my mic');
@@ -4974,11 +5045,10 @@
   function openHostPeer() {
     if (H.peer && !H.peer.destroyed) { try { H.peer.destroy(); } catch (e) {} }
     H.stopping = false;
-    text('liveHint', 'Getting your link ready…');
     if (!netReady()) { const code = H.code; NET.p.then(() => { if (H.code === code && !H.stopping && app.state === 'live') openHostPeer(); }); return; }
     // The link's id depends on the lock (callId): wait for the first hello, 3 s at most.
     if (LK.first && !LK.firstDone) { const code = H.code; LK.first.then(() => { if (H.code === code && !H.stopping && app.state === 'live') openHostPeer(); }); return; }
-    if (H.moveTo && !H.moveTo.sent) { H.moveTo.sent = true; H.fast = 40; text('liveHint', 'Moving the call here…'); moveAsk(); }
+    if (H.moveTo && !H.moveTo.sent) { H.moveTo.sent = true; H.fast = 40; moveAsk(); }
     // Another of my devices was live a moment ago: ask it first, before claiming the link, so this one never
     // takes the call from it (a blip on that device's line would otherwise free the link for a second or two).
     // A live device answers in well under a second; a device that has ended never answers, so wait 2 s at most.
@@ -5012,13 +5082,12 @@
       // The spare link on the free server opens once the own server gave us the link (or can't be reached):
       // before that another of my devices may hold it, and a spare must never take guests for a call that isn't ours.
       if (NET.own && !H.spare) openSparePeer();
-      text('liveHint', '');
       if (H.ringOnReady && Date.now() - H.ringOnReady < RING_WAITS) {
         // Ring them: if they are already waiting in the room, they come straight in, so give them a moment and
         // only ring when nobody has arrived.
         H.ringOnReady = 0;
         RG.ringAt = Date.now();
-        setTimeout(() => { if (H.peer === peer && !H.guests.size && app.state === 'live') ringThem($('ringBtn')); }, 1000);
+        setTimeout(() => { if (H.peer === peer && !H.guests.size && app.state === 'live') ringThem(); }, 250);
       }
       if (wasCut && V.view === 'alone') layout();
       if (bc) bc.postMessage('live!');
@@ -5044,7 +5113,7 @@
       if (t === 'unavailable-id') {
         // Our own session after a Wi-Fi blip: PeerJS keeps the calls and 'disconnected' retries. If another of
         // my devices took the link during the blip, the call that started first keeps it: ask that one to step back.
-        if (wasOpen) { text('liveHint', 'Reconnecting to the call server…'); askYield(); return; }
+        if (wasOpen) { askYield(); return; }
         // Moving the call here: the other device is letting go of the link right now.
         if (H.fast > 0) {
           H.fast--;
@@ -5073,7 +5142,6 @@
         if (H.idRetries < 30) {
           // A reload or a sleeping Mac still holds the link for a moment; it frees itself.
           H.idRetries++;
-          text('liveHint', 'Getting your link ready… After a reload this can take up to a minute.');
           try { peer.destroy(); } catch (e2) {}
           setTimeout(() => { if (H.peer === peer && !H.stopping && app.state === 'live') openHostPeer(); }, 2500);
           return;
@@ -5083,7 +5151,6 @@
       } else if (t === 'browser-incompatible') {
         note('This browser can’t make calls. Use Chrome or Safari.', 'stay');
       } else if (NET_ERR.test(t || '')) {
-        text('liveHint', 'Can’t reach Beside. Trying again… Anyone already in the call stays connected.');
         H.cut = true;
         if (H.ringOnReady) { if (Date.now() - H.ringOnReady < RING_WAITS) RG.ringAt = Date.now(); else H.ringOnReady = 0; } // Ring was pressed: it goes when the line is back
         if (V.view === 'alone') layout();
@@ -5182,13 +5249,12 @@
           if (never) { note((g.name || 'Your guest') + ' couldn’t connect. ' + NET_WHY, 'stay'); netAgain(); }
           hostDropGuest(conn.connectionId); // after a drop the guest reconnects by itself
         },
-        () => { text('liveHint', 'Connection is shaky. Reconnecting…'); },
+        () => { },
         () => {
           tuneScreen(g.screenSender);
           tuneCam(g.camSender);
           g.faceSenders.forEach(tuneCam);
           tuneVoice(g.voiceSender);
-          text('liveHint', '');
           tell(conn, { cam: !!H.cam });
           if (!g.live) { g.live = true; g.liveAt = Date.now(); guestStatus(); moveTakeOver(g); }
           hostFace(g);
@@ -5240,7 +5306,7 @@
   function hostData(g, d) {
     try {
       if (!d || typeof d !== 'object') return;
-      if (!d.t && 'cam' in d) { g.camOn = !!d.cam; hostFace(g); return; }
+      if (!d.t && 'cam' in d) { camNews(g.name, !g.camOn && !!d.cam && !H.cam); g.camOn = !!d.cam; hostFace(g); return; }
       if (d.t === 'lift') { g.lift = liftMode(d.mode); applyVolumes(); return; }
       if (d.t === 'snd') { soundAsked(d, g); return; }
       if (d.t === 'bye') { hostBye(g); return; }
@@ -5541,10 +5607,6 @@
   function guestStatus() {
     if (isGuest) return;
     const live = watchers();
-    const joining = [...H.guests.values()].filter((g) => !g.live);
-    text('inviteStatus', joining.length === 1 ? (joining[0].name || 'Someone') + ' is joining…'
-      : joining.length > 1 ? joining.length + ' people are joining…'
-        : 'Send this link to the person you want to talk to.');
     document.body.dataset.guests = String(live.length);
     if (!live.length) setLag('lag', null);
     relayFaces();
@@ -5603,7 +5665,7 @@
     H.sharer = '';
     T.last.clear();
     setTalk([]);
-    ['media', 'aloneCam'].forEach((id) => { const el = $(id); if (el) el.srcObject = null; });
+    if ($('media')) $('media').srcObject = null;
     V.pin = '';
     miniClose();
     autoPip(false);
@@ -5616,8 +5678,19 @@
   }
   // The call ended: a sheet over the dimmed stage with both of you, how long you were together, and a kind next
   // step (a heart, sent the way the Hearts tab sends one). Done closes it; the link and Home are under it.
+  // Their camera came on and mine is off: said once, never turned on for you. Not while my own is just starting.
+  function camNews(name, yes) {
+    if (yes) setTimeout(() => { if (inCallWithSomeone() && !(isGuest ? G.cam || G.camBusy : H.cam || H.camBusy)) peekLine((name || 'They') + ' turned on video. Tap the camera to show your face.'); }, 1500);
+  }
   function ended(title, body, action) {
     const together = V.since ? Math.max(1, V.lastWith - V.since) : 0;
+    if (!body && !MV.away) { // the usual end
+      const long = together ? howLong(together) : '';
+      if (together) CF.end = { ph: 'end', say: 'Call ended', small: long };
+      show('ended'); endClose();
+      if (together) faceEnd(long);
+      return;
+    }
     const who = V.withName || (isGuest ? hostLabel() : '');
     text('endedTitle', String(title).replace(/\.$/, ''));
     text('endedText', together && !MV.away ? howLong(together) + (who ? ' with ' + who : '') : body);
@@ -5912,14 +5985,13 @@
   }
   function callOver() { if (US.on) window.BesideUs.do('callover'); } // for a card on another device that says this call is on
   function hostStop(msg) {
-    const met = !!V.since;
     hostCleanup();
     callOver();
-    ended('Call ended.', msg || 'Your link stays the same for next time.', 'Start a call');
-    if (!met && !msg) endClose(); // nobody came: straight back to the house
+    ended('Call ended.', msg, 'Start a call');
   }
   // The red button. The other side is told, so it ends there too.
   function hostEnd() {
+    if (H.starting && app.state !== 'live') { H.quit = true; RG.ringAt = 0; faceStart(''); return; }
     if (H.stopping || H.ending) return;
     if (!H.guests.size) { hostStop(); return; }
     H.ending = true;
@@ -6015,17 +6087,17 @@
           G.mic = await getOwn('audio', micWant(CLEAR.mode));
           G.mic.getAudioTracks().forEach((t) => { try { t.contentHint = CLEAR.mode === 'music' ? 'music' : 'speech'; } catch (e) {} });
         } catch (e) {
-          if (!(e && e.name === 'NotAllowedError' && steps('mic'))) note(MIC_BLOCKED, 'stay');
+          if (!G.left && !(e && e.name === 'NotAllowedError' && steps('mic'))) note(MIC_BLOCKED, 'stay');
         }
       }
+      if (G.left) { if (G.mic) { G.mic.getTracks().forEach((t) => t.stop()); G.mic = null; } return; } // Cancel was pressed while the microphone was opening
       G.muted = !G.mic;
       if (G.mic) guestVoiceSetup();
       setPressed('gMuteBtn', G.muted, 'Unmute my mic', 'Mute my mic');
       if (!G.blank) G.blank = blankTrack();
       if ($('nameInput')) store.set('beside.name', cleanName($('nameInput').value));
-      waitBar(ringingNow());
-      if (ringingNow()) wait('Ringing ' + (theirName || 'them'), '', timeThere());
-      else wait('Connecting…', 'Looking for ' + (theirName || 'them') + '…', '');
+      if (ringingNow()) wait('ring', 'Calling…', timeThere());
+      else wait('join', 'Connecting…');
       openGuestPeer();
     } finally {
       G.joining = false;
@@ -6054,7 +6126,7 @@
       if (G.peer !== peer || G.left) return;
       G.netErrs = 0;
       if ((G.conn && G.conn.open) || app.state === 'watching') return;
-      if (G.serverDown) { G.serverDown = false; if (G.lost) lostText(); else wait('Connecting…', 'Looking for ' + (theirName || 'them') + '…', ''); }
+      if (G.serverDown) { G.serverDown = false; if (G.lost) lostText(); else wait('join', 'Connecting…'); }
       guestConnect();
     });
     peer.on('call', (call) => {
@@ -6098,7 +6170,7 @@
           G.serverDown = true;
           if (G.ringOnMiss && Date.now() - (RG.pressed || 0) < RING_WAITS) G.ringOnMiss = Date.now(); // Ring was pressed: it goes when the line is back
           else G.ringOnMiss = 0;
-          wait(cutWords()[0], 'Trying again…', G.ringOnMiss ? 'It rings ' + (theirName || 'them') + ' by itself when the connection is back.' : cutWords()[1]);
+          wait('cut', cutWords()[0], G.ringOnMiss ? 'It rings ' + (theirName || 'them') + ' by itself when the connection is back.' : cutWords()[1]);
           guestRetry();
         }
       }
@@ -6138,7 +6210,7 @@
           G.camOn = false;
           roomReset();
           guestFace();
-          if (never) { wait('Can’t connect you two.', 'Trying again…', NET_WHY); netAgain(); }
+          if (never) { wait('cut', 'Can’t connect you two', 'Trying again. ' + NET_WHY); netAgain(); }
           else { G.lost = G.dropped = true; lostText(); }
           G.tries = 0;
           guestRetry();
@@ -6196,7 +6268,7 @@
         else guestConnect();
         return;
       }
-      if (heard && age >= 15000) { wait('Can’t connect you two.', 'Trying again…', NET_WHY); netAgain(); guestRetry(); return; }
+      if (heard && age >= 15000) { wait('cut', 'Can’t connect you two', 'Trying again. ' + NET_WHY); netAgain(); guestRetry(); return; }
       G.openTimer = setTimeout(check, 1000);
     };
     clearTimeout(G.openTimer);
@@ -6224,14 +6296,14 @@
   function knockIn(conn) {
     tell(conn, { t: 'hello', v: VER, name: cleanName(store.get('beside.name') || ''), share: CAN_SHARE || CAN_LANE });
     if (app.state === 'watching') return;
-    wait('Found ' + (theirName || 'them') + '.', 'Joining the call…', '');
+    wait('join', 'Connecting…');
     // The picture follows within a second or two. If a message got lost on the way, start over.
     clearTimeout(G.picTimer);
     G.picTimer = setTimeout(() => {
       if (G.conn !== conn || G.left || app.state === 'watching') return;
       if (G.call) { const c = G.call; G.call = null; try { c.close(); } catch (e) {} }
       dropKnocks();
-      wait('Connecting…', 'Trying again…', '');
+      wait('join', 'Connecting…');
       guestRetry();
     }, 10000);
   }
@@ -6239,15 +6311,14 @@
   function guestData(d) {
     try {
       if (!d || typeof d !== 'object') return;
-      if (!d.t && 'cam' in d) { G.camOn = !!d.cam; guestFace(); return; }
+      if (!d.t && 'cam' in d) { camNews(hostLabel(), !G.camOn && !!d.cam && !G.cam); G.camOn = !!d.cam; guestFace(); return; }
       if (d.t === 'lift') { G.lift = liftMode(d.mode); applyVolumes(); return; }
       if (d.t === 'moving') { G.movingAt = Date.now(); return; }
       if (d.t === 'moved') { guestMovedAway(); return; }
       if (d.t === 'hello') {
         G.hostVer = +d.v || 0;
         G.hostName = cleanName(d.name);
-        // A video call: a gentle nudge to turn the camera on (never turned on for you).
-        if (d.video && !G.cam && G.blank) peekLine((hostLabel() || 'They') + ' started a video call. Tap the camera to show your face.');
+        if (d.video) camNews(hostLabel(), !G.cam && !!G.blank);
         if (G.hostName && !theirName) { text('camName', G.hostName); text('tapToHearText', 'Tap to hear ' + G.hostName); }
         layout();
       } else if (d.t === 'room') {
@@ -6297,34 +6368,26 @@
     if (G.serverDown || (G.peer && !G.peer.open)) return; // "Can't reach Beside" stays until we're back
     if (G.lost) { lostText(); return; }
     const ring = ringingNow(), out = rangOut();
-    waitBar(ring, out);
-    if (ring || out) wait(ring ? 'Ringing ' + (theirName || 'them') : outWords(theirName), '', timeThere());
-    else wait('Waiting for ' + (theirName || 'them'), '', 'Stay here. You join the moment ' + (theirName ? theirName + ' arrives' : 'they arrive') + '.');
+    if (ring) wait('ring', RG.rang ? 'Ringing…' : 'Calling…', timeThere());
+    else if (out) wait('out', RG.out === 'no' ? 'Can’t talk right now' : 'No answer', timeThere());
+    else if (RG.joinAt) wait('join', 'Connecting…'); // answered: they are there, or gone() says so
+    else wait('wait', 'Waiting for ' + (theirName || 'them'), timeThere());
     // Home's Ring button: they aren't in, so their devices ring (once, and only just after the tap).
-    if (G.ringOnMiss && Date.now() - G.ringOnMiss < 30000) { G.ringOnMiss = 0; ringThem(null); }
+    if (G.ringOnMiss && Date.now() - G.ringOnMiss < 30000) { G.ringOnMiss = 0; ringThem(); }
   }
   // After a call: a dropped connection keeps saying so until it's back; an end says they ended it.
-  function waitBar(ring, out) {
-    const d = $('waitDot'), b = $('gRingBtn');
-    if (d) d.classList.toggle('ringing', !!ring);
-    if (b) b.hidden = !!ring;
-    text('gRingWord', out ? 'Ring again' : 'Ring ' + (theirName || 'them'));
-    text('waitLeaveBtn', ring ? 'Cancel' : 'Leave');
-  }
   function lostText() {
-    waitBar();
-    if (G.movingAt && Date.now() - G.movingAt < 15000) wait('Moving the call…', 'Back in a moment…', (theirName || 'They') + ' is moving the call to another device.');
-    else if (G.dropped) wait('The connection dropped.', 'Reconnecting…', 'Usually a Wi-Fi hiccup. Keep this open.');
-    else wait((theirName || 'They') + ' ended the call.', '', 'Keep this open and you are back together the moment ' + (theirName ? theirName + ' starts' : 'they start') + ' again.');
+    if (G.movingAt && Date.now() - G.movingAt < 15000) wait('cut', 'Back in a moment…', (theirName || 'They') + ' is moving the call to another device.');
+    else if (G.dropped) wait('cut', 'Reconnecting…', 'The connection dropped. Keep this open.');
+    else wait('wait', (theirName || 'They') + ' ended the call', 'Keep this open and you are back together the moment ' + (theirName ? theirName + ' starts' : 'they start') + ' again.');
   }
-  function wait(title, status, hint) {
+  // ph: ring, join, wait, cut or out (facePhase); say: the line under their name; small: one more line, or nothing.
+  function wait(ph, say, small) {
     if (app.state !== 'waiting') G.waitSince = Date.now();
+    G.says = { ph, say, small };
     show('waiting');
     miniRender();
-    preCam();
-    text('waitTitle', title);
-    text('waitingText', status);
-    text('waitHint', hint);
+    faceUi();
     // Keep the screen on so a locked phone doesn't miss the start; give up after 20 minutes to save battery.
     stayAwake(Date.now() - G.waitSince < 20 * 60000);
   }
@@ -6599,7 +6662,7 @@
   // Leaving says goodbye first, so the call ends on the other side too: a line that only drops is waited for instead.
   // quiet: nothing to say (the host ended it, or the call moved to another device), and the caller has its own words.
   function guestLeave(quiet) {
-    const met = !!V.since, bye = quiet !== true && app.state === 'watching' && G.conn && G.conn.open ? G.conn : null, call = G.call, peer = G.peer;
+    const bye = quiet !== true && app.state === 'watching' && G.conn && G.conn.open ? G.conn : null, call = G.call, peer = G.peer;
     G.left = true;
     ytClose(true);
     guestUnshare(true);
@@ -6629,9 +6692,8 @@
     ['voice', 'media'].forEach((id) => { const el = $(id); if (el) el.srcObject = null; });
     tapHide();
     stayAwake(false);
-    ended(met ? 'Call ended.' : 'You left.', 'Open the link again any time.', 'Join again');
+    ended('Call ended.', '', 'Join again');
     if (quiet !== true) callOver();
-    if (!met && quiet !== true) endClose(); // nobody came: straight back to the house
   }
   function fullscreen() {
     const v = $('screenVideo');
@@ -6829,7 +6891,7 @@
         if (app.state === 'watching') {
           const r = await rtt(G.call && G.call.peerConnection);
           link.set(r != null && r > 300 ? 'bad' : 'ok', r != null && r > 300 ? SLOW : '', r != null ? Math.round(r) + ' ms' : 'Connected');
-        } else if (G.peer && !G.left) link.set('bad', 'Not connected yet. ' + (($('waitHint') && $('waitHint').textContent) || ''), 'Not yet');
+        } else if (G.peer && !G.left) link.set('bad', 'Not connected yet. ' + ((G.says && G.says.small) || ''), 'Not yet');
         else link.set('skip');
       } else if (app.state !== 'live') link.set('skip');
       else if (!H.guests.size) link.set('skip', '', 'Nobody yet');
@@ -6987,7 +7049,7 @@
     on('nameInput', 'change', () => { const n = cleanName($('nameInput').value); if (n) { store.set('beside.name', n); $('nameRow').hidden = true; } });
     on('nameRow', 'submit', (e) => { e.preventDefault(); const i = $('nameInput'); if (cleanName(i.value)) i.blur(); else i.focus(); });
     // Calls and setup's quiet way in: the room opens and nobody is rung (the camera starts off).
-    on('startBtn', 'click', () => hostStart('voice'));
+    on('startBtn', 'click', () => { faceKind('voice'); hostStart('voice'); });
     on('endedClose', 'click', endClose);
     on('endHeart', 'click', endHeart);
     on('joinX', 'click', () => joinStage(false));
@@ -6996,8 +7058,8 @@
     on('joinCamBtn', 'click', () => joinPreview(!J.cam));
     tabsBoot();
     homeBoot();
-    ['copyBtn', 'moreCopyBtn', 'idleCopyBtn'].forEach((id) => on(id, 'click', () => copyLink($(id))));
-    ['shareBtn', 'moreShareBtn', 'idleShareBtn'].forEach((id) => on(id, 'click', () => shareLink($(id))));
+    ['moreCopyBtn', 'idleCopyBtn'].forEach((id) => on(id, 'click', () => copyLink($(id))));
+    ['moreShareBtn', 'idleShareBtn'].forEach((id) => on(id, 'click', () => shareLink($(id))));
     ['mineBtn', 'mineIdleBtn'].forEach((id) => on(id, 'click', () => copyMine($(id))));
     // Calls and setup: "Invite someone else" opens a small sheet with the link, Copy and Send link.
     const inv = $('inviteSheet');
@@ -7046,11 +7108,10 @@
     on('stopBtn', 'click', hostEnd);
     document.querySelectorAll('#modeToggle [data-mode]').forEach((b) => b.addEventListener('click', () => { hostMode(b.dataset.mode); setupVals(); }));
     on('hostName', 'change', (e) => { setHostName(e.target.value); setupVals(); });
-    on('joinBtn', 'click', () => { G.ringOnMiss = 0; guestJoin(true); });
+    on('joinBtn', 'click', () => { G.ringOnMiss = 0; faceKind('voice'); guestJoin(true); });
     on('gMuteBtn', 'click', guestMute);
     on('fsBtn', 'click', () => { closeMore(); fullscreen(); });
     on('leaveBtn', 'click', guestLeave);
-    on('waitLeaveBtn', 'click', guestLeave);
     on('watchRoot', 'click', swapTap);
     dotWire();
     wirePointing();

@@ -246,16 +246,10 @@ input.sw:disabled{opacity:.45;cursor:default}
 .pre-x{position:absolute;right:10px;top:10px}
 /* the dot hangs over the picture's bottom right corner */
 .pre-dot{position:relative;flex:none;align-self:flex-end;margin:calc(22px - var(--pre-dot)) 16px 0 0;width:var(--pre-dot);height:var(--pre-dot);border-radius:50%;overflow:hidden;background:var(--pt-them);box-shadow:0 0 0 6px var(--bg)}
-.pre-dot.empty{background:var(--surface-2)}
-.pre-dot.ringing{animation:dotring 1.8s ease-in-out infinite}
-@keyframes dotring{50%{box-shadow:0 0 0 6px var(--bg),0 0 0 11px var(--them)}}
-.pre-dot.empty .fig-head{background:none;opacity:.5;filter:saturate(.4);animation:prepulse 2.4s ease-in-out infinite}
-@keyframes prepulse{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}
 .pre-words{flex:none;margin:8px 16px 16px;display:flex;flex-direction:column;gap:6px}
 .pre-words h1{font:var(--display);letter-spacing:-.025em;padding-right:calc(var(--pre-dot) - 12px)}
 .pre-words p{font:var(--body);color:var(--ink-2);text-wrap:pretty}
-.pre-words .pre-status:empty,.pre-words p:empty{display:none}
-.pre-words .pre-status{font:var(--callout);color:var(--ink-3)}
+.pre-words p:empty{display:none}
 .pre-bar{flex:none;order:1;margin:auto 8px 0;display:flex;align-items:center;gap:12px}
 .pre-bar .btn{flex:1;min-height:56px}
 .pre-bar .btn.primary{flex:1.6}
@@ -407,11 +401,6 @@ body[data-toast=faces]{--toast-b:calc(var(--cg-b) + var(--faces-h) + 12px)}
 .cb.leave{width:76px;border-radius:var(--round);background:var(--end-fill);color:var(--on-end);box-shadow:none}
 .cb.leave svg{width:28px;height:28px}
 .mdot{position:absolute;top:4px;right:4px;width:12px;height:12px;border-radius:50%;background:var(--them);box-shadow:0 0 0 2px var(--bg)}
-/* ringing: mic, camera and a red Cancel with its word (waiting for the link to be opened keeps the usual bar) */
-#watchRoot[data-ring="1"] .dock{justify-content:center;gap:22px}
-#watchRoot[data-ring="1"] #moreBtn,#watchRoot[data-ring="1"] .cb.share:not([aria-pressed="true"]){display:none}
-#watchRoot[data-ring="1"] .cb.leave{width:auto;padding:0 24px;display:flex;gap:9px}
-#watchRoot[data-ring="1"] .cb.leave .label-t{position:static;width:auto;height:auto;clip-path:none}
 /* idle: hide the bars AND make them untouchable, so a tap only wakes them; "Tap to hear" always stays */
 .hud .top,.hud .dock{transition:opacity var(--move) var(--ease)}
 body.idle .hud .top,body.idle .hud .dock{opacity:0;pointer-events:none}
@@ -465,31 +454,8 @@ body.idle .stage.watch{cursor:none}
   #watchRoot[data-view=share] .bubbles > .tile{flex:1 1 0;min-height:0;max-height:calc(var(--faces-w) * 1.1)}
 }
 
-/* the host alone: ringing, or waiting for someone to open the link. Your own camera soft behind. */
 #watchRoot[data-view=alone] .bigslot{inset:0;border-radius:0;background:var(--bg)}
-#watchRoot[data-view=alone] .whochip{display:none}
-.tile.invitecard{position:absolute;inset:0;display:grid;place-items:center;padding:calc(var(--cg-t) + 24px) 16px calc(var(--bar-b) + 80px);overflow:auto;background:var(--bg)}
-.alone-bg{position:absolute;inset:0;overflow:hidden;pointer-events:none}
-.alone-bg video{position:absolute;inset:-40px;width:calc(100% + 80px);height:calc(100% + 80px);object-fit:cover;transform:scaleX(-1);filter:blur(26px) brightness(.45) saturate(1.2)}
-.alone-bg video:not(.on){display:none}
-.alone{position:relative;display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;width:min(100%,460px)}
-.alone-head{position:relative;width:148px;height:148px;margin-bottom:28px;display:grid;place-items:center}
-.alone-fig{position:relative;z-index:1;width:148px;height:148px;border-radius:50%;overflow:hidden;background:var(--pt-them);box-shadow:0 0 0 3px var(--them)}
-.alone-head .ring{position:absolute;inset:0;border-radius:50%;border:2px solid var(--them);opacity:0}
-.alone.ringing .alone-head .ring{animation:ringp 2.4s ease-out infinite}
-.alone.ringing .alone-head .r2{animation-delay:.8s}.alone.ringing .alone-head .r3{animation-delay:1.6s}
-@keyframes ringp{0%{transform:scale(1);opacity:.7}100%{transform:scale(1.75);opacity:0}}
-.alone h1{font:var(--display);letter-spacing:-.025em;color:var(--ink)}
-.alone > p{font:var(--body);color:var(--ink-2)}
-.alone > p:empty{display:none}
-.alone .ticket{margin-top:26px;width:100%;text-align:left;background:color-mix(in srgb,var(--surface) 86%,transparent)}
-.alone:is(.ringing,.out,.dropped,.cut) .ticket,.alone:not(.out) .alone-out,.alone.ringing .alone-out{display:none}
-.alone-out{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:26px}
-.alone-out .btn{min-height:52px;padding:0 24px}
-.alone .ticket .actions .btn{padding:0 14px;flex:1 1 auto}
-.waitrow{display:flex;align-items:center;gap:14px;padding:4px 20px 18px;font:var(--callout);color:var(--ink-2)}
-.waitrow .ripple{margin:0 4px}
-
+#watchRoot[data-view=alone] .hud{visibility:hidden}
 /* short messages in a call: glass pills just above the bar (above the dot when it sits low), clear of the faces */
 #watchRoot .peek{position:absolute;left:50%;transform:translateX(-50%);bottom:var(--toast-b);width:max-content;max-width:min(calc(100% - 32px),460px);min-height:44px;padding:12px 18px;border-radius:var(--r3);font:var(--callout);font-weight:600;text-align:center;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;animation:fade var(--move) var(--ease)}
 .peek b{font-weight:700;margin-right:2px}
@@ -1155,8 +1121,6 @@ button:disabled{opacity:.55;cursor:default}
 .fig{display:block;overflow:visible}
 .fig-head{width:100%;height:100%;object-fit:cover;object-position:50% 100%;background:var(--pt-semal)}
 .fig-head[data-fig=mo]{background:var(--pt-mo)}
-.tvfx{position:fixed;inset:0;z-index:90;pointer-events:none}
-.tvfx-screen{position:absolute;inset:0;background:var(--bg);will-change:clip-path}
 /* paint:end */
 /* ───────────────────────── their camera is off, or a voice call: the sky over their city ───────────────────────── */
 /* app.js skyDraw() paints it from their sun and their weather (BesideLook.over). The city is one flat shape in the
@@ -1218,7 +1182,7 @@ try {
   else { m.fetchPriority = 'high'; m.src = 'house-' + (h > 7 && h < 16 ? 'd' : 'n') + (phone ? 'p' : '') + '.webp?v=3'; if (phone) { m.className = 'first'; p.append(m); } }
 } catch (e) { /* the page draws itself a moment later */ }
 </script></div>
-<link rel="stylesheet" href="us.css?v=6">
+<link rel="stylesheet" href="us.css?v=7">
 <link rel="stylesheet" href="games.css?v=5">
 <div class="note" id="note" role="status" aria-live="polite" hidden></div>
 <!-- NOT LET IN (trusted devices): Beside is locked and this device isn't on its list yet -->
@@ -1294,21 +1258,22 @@ try {
   </nav>
 </main>
 
-<!-- GUEST · WAITING -->
-<section role="main" class="stage prestage dark" data-state="waiting" hidden>
-  <!-- you first: your own camera (or your figure), and the empty dot that shows who is missing -->
-  <div class="pre-pane" id="waitPane"><video id="waitCam" muted playsinline autoplay></video><span class="pre-fig" id="waitFig" aria-hidden="true"></span></div>
-  <span class="pre-dot empty" id="waitDot" aria-hidden="true"></span>
-  <div class="pre-words">
-    <h1 id="waitTitle">Connecting…</h1>
-    <p id="waitHint"></p>
-    <p class="pre-status" id="waitingText">Connecting…</p>
+<!-- THE CALL SCREEN until the two of you are in: ringing, connecting, no answer (app.js faceUi). One for both of them. -->
+<section role="main" class="cf dark" id="callFace" aria-label="Call" hidden>
+  <div class="cf-bg" aria-hidden="true"><div class="who-sky" id="cfSky"></div><video id="cfCam" muted playsinline autoplay></video></div>
+  <div class="cf-who">
+    <span class="cf-ph" aria-hidden="true"><i></i><i></i><i></i><span id="cfHead"></span></span>
+    <h1 id="cfName"></h1>
+    <p class="cf-say" id="cfSay" role="status"></p>
+    <p class="cf-small" id="cfSmall"></p>
   </div>
-  <div class="pre-bar">
-    <button class="btn primary" id="gRingBtn"><i data-icon="bell"></i><span id="gRingWord">Ring them</span></button>
-    <button class="btn" id="waitLeaveBtn">Leave</button>
+  <div class="cf-bar">
+    <button type="button" id="cfMic" aria-pressed="false"><i><i data-icon="mic" data-slash data-size="28"></i></i><span>Mute</span></button>
+    <button type="button" id="cfCamBtn" aria-pressed="false"><i><i data-icon="video" data-size="28"></i></i><span>Video</span></button>
+    <button type="button" id="cfMsg"><i><i data-icon="chat" data-size="28"></i></i><span>Message</span></button>
+    <button type="button" id="cfAgain"><i><i data-icon="phone" data-size="28" class="k-voice"></i><i data-icon="video" data-size="28" class="k-video"></i></i><span id="cfAgainWord">Ring</span></button>
+    <button type="button" id="cfEnd"><i><i data-icon="end" data-size="32" class="k-end"></i><i data-icon="x" data-size="28" class="k-x"></i></i><span id="cfEndWord">End</span></button>
   </div>
-  <button class="btn ghost pre-check" data-check-open>Check my setup</button>
 </section>
 
 <!-- GUEST · JOIN: the link opened. You see yourself first, the host waits in the corner, one button. -->
@@ -1352,26 +1317,6 @@ try {
       <div class="tile screen" id="screenTile" data-key="screen"><video id="screenVideo" muted playsinline autoplay></video><div class="dots" id="dots"></div><span class="label" id="shareLabel"></span></div>
       <div class="tile avatar" id="avatarTile" data-key="avatar"><div class="who-sky" id="avatarSky" aria-hidden="true"></div><div class="who-face"><span class="who-fig" id="avatarFig" aria-hidden="true"></span><b id="avatarInitial"></b><span id="avatarName"></span><small id="avatarSub">Camera off</small></div><span class="label" id="avatarLabel"></span></div>
       <div class="tile invitecard" id="inviteTile" data-key="invite" data-role="host">
-        <div class="alone-bg" aria-hidden="true"><video id="aloneCam" muted playsinline autoplay></video></div>
-        <div class="alone">
-          <span class="alone-head" id="aloneHead" aria-hidden="true"><i class="ring"></i><i class="ring r2"></i><i class="ring r3"></i><span class="alone-fig" id="aloneFig"></span></span>
-          <h1 id="aloneTitle">Waiting for them</h1>
-          <p id="aloneTime"></p>
-          <div class="ticket">
-            <div class="top">
-              <div class="label">Your link, the same every time</div>
-              <div class="link" id="linkText"></div>
-              <div class="hint live-hint" id="liveHint"></div>
-            </div>
-            <div class="actions">
-              <button class="btn" id="ringBtn"><i data-icon="bell"></i>Ring</button>
-              <button class="btn" id="copyBtn"><i data-icon="copy"></i><span class="label-t">Copy</span></button>
-              <button class="btn" id="shareBtn"><i data-icon="upload"></i>Send link</button>
-            </div>
-            <div class="waitrow"><span class="ripple"></span><span id="inviteStatus">Send this link to the person you want to talk to.</span></div>
-          </div>
-          <div class="alone-out"><button class="btn primary" id="againBtn"><i data-icon="bell"></i>Ring again</button><button class="btn" id="sayBtn">Send a message</button></div>
-        </div>
       </div>
       <div class="tile face peer" id="camBubble" data-key="host" data-role="guest"><video muted playsinline autoplay></video><span class="label" id="camName">Them</span></div>
       <div class="tile face self" id="gSelf" data-key="self" data-role="guest"><video muted playsinline autoplay></video><span class="self-fig" aria-hidden="true"></span><span class="label">You</span></div>
@@ -1443,9 +1388,9 @@ try {
 <!-- A RING, while Beside is open on a computer or an iPad: their head, Answer and Not now -->
 <div class="ringbanner dark" id="ringBanner" role="alertdialog" aria-labelledby="ringBannerText" hidden>
   <span class="rb-head" id="ringBannerHead" aria-hidden="true"></span>
-  <span class="rb-words"><b id="ringBannerText">They are ringing</b><small>Beside</small></span>
-  <button class="btn" id="ringBannerNot">Not now</button>
-  <button class="btn go" id="ringBannerAnswer"><i data-icon="phone"></i><span>Answer</span></button>
+  <span class="rb-words"><b id="ringBannerText">They are calling</b><small id="ringBannerKind">Beside call</small></span>
+  <button type="button" class="rb-no" id="ringBannerNot" aria-label="Not now" title="Not now"><i data-icon="end" data-size="28"></i></button>
+  <button type="button" class="rb-yes" id="ringBannerAnswer" aria-label="Answer" title="Answer"><i data-icon="phone" data-size="26" class="k-voice"></i><i data-icon="video" data-size="26" class="k-video"></i></button>
 </div>
 
 <!-- CALLS AND SETUP: what the Calls tab was, one sheet from the small button on Home. Each row shows its state. -->
@@ -1465,6 +1410,8 @@ try {
       <!-- the quiet way in: open the room without ringing anyone (your camera starts off) -->
       <div class="card rows" data-role="host"><button class="rowbtn" id="startBtn"><i data-icon="phone"></i><span>Start a call without ringing</span><i data-icon="chev"></i></button></div>
       <div class="card rows" data-role="guest"><button class="rowbtn" id="joinBtn"><i data-icon="phone"></i><span>Start a call without ringing</span><i data-icon="chev"></i></button></div>
+      <!-- walking in: a voice call of theirs starts by itself on this device, when Beside is open here -->
+      <div class="card rows"><button class="rowbtn" id="walkBtn" aria-pressed="false"><i data-icon="house"></i><span id="walkLabel">Let them walk in</span><span class="rv" id="walkVal">Off</span></button><p class="rows-say">When Beside is open on this device, their voice call starts by itself after a moment. Your camera stays off.</p></div>
       <!-- the look: light and dark like the sky outside, or held to one -->
       <div class="looks" id="lookRow" role="radiogroup" aria-label="How Beside looks">
         <button type="button" role="radio" data-look="sky"><i aria-hidden="true"></i><span>Like outside</span></button>
@@ -1695,15 +1642,15 @@ try {
 
 <script src="figures.js?v=7"></script>
 <script src="icons.js?v=3"></script>
-<script src="board.js?v=25"></script>
-<script src="us.js?v=3"></script>
-<script src="talk.js?v=4"></script>
+<script src="board.js?v=26"></script>
+<script src="us.js?v=4"></script>
+<script src="talk.js?v=5"></script>
 <script src="tunes.js?v=2"></script>
-<script src="home.js?v=7"></script>
+<script src="home.js?v=8"></script>
 <script src="games.js?v=5"></script>
 <!-- PeerJS 1.5.4 (MIT), kept here so that Beside opens without waiting for anyone else -->
 <script src="vendor/peer.1.5.4.min.js"></script>
 <script src="voiceiso.js?v=2"></script>
-<script src="app.js?v=63"></script>
+<script src="app.js?v=64"></script>
 </body>
 </html>
