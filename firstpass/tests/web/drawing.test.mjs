@@ -257,6 +257,12 @@ test('words: a double click opens the editor, and what is typed there is saved',
     await until(page, async () => (await objectsNow())[0].text === 'NEW CURB', 'the words are changed');
     await click(100, 70);
     assert.equal(await page.locator('dialog[open]').count(), 0);
+    // On its insertion point the second click falls on the grip the first one brought: the editor opens all the same.
+    const g = await at(30, 40);
+    await page.mouse.dblclick(g.x, g.y);
+    await page.locator('dialog[open] textarea').waitFor({ timeout: 3000 });
+    await page.keyboard.press('Escape');
+    assert.match(await page.locator('.cl-prompt').innerText(), /^\s*$/, 'no grip is left in her hand');
     assert.deepEqual(errors, []);
   } finally { await close(); }
 });

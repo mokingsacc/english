@@ -106,7 +106,7 @@ function textSheet(o, d) {
   const size = planSize(o), { result, project, option } = d, kids = [];
   if (o.impact && d.impact) {
     const I = d.impact;
-    kids.push(part('What the change affects', h('p', { text: `${option.name} as it is now, against the drawing ${d.against}.` }),
+    kids.push(part('What the change affects', h('p', { text: `${option.name} as it is now, against ${d.against}.` }),
       I.inputs.length ? h('ul', {}, I.inputs.map((i) => h('li', { text: i.text }))) : null, h('p', {}, h('b', { text: I.text })),
       I.better + I.worse ? table(['Figure', 'Where', 'Before', 'Now', 'Change', 'Check'], mergedRows(I.rows).filter((r) => r.verdict !== 'same' && r.verdict !== 'waiting').map((r) => Object.assign(
         [r.label, r.of === 'all' ? '' : r.name, measureText(r, r.before), measureText(r, r.after), [changeText(r), r.verdict === 'changed' ? '' : r.verdict].filter(Boolean).join(', '), r.status ? STATUS_WORD[r.status] : ''], { cls: `v-${r.verdict}` })), 'nums impact') : null));

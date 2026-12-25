@@ -8,7 +8,7 @@ import { linesOf } from '../app/evaluator.js';
 import { nextOptionId, opsBetween } from '../app/ops.js';
 import { parseNumber } from '../commands/parser.js';
 import { VARY, GOALS, varyLabel } from '../engine/search.js';
-import { limitsOf, limitWords } from '../engine/limits.js';
+import { limitsOf, limitWords, isEarth } from '../engine/limits.js';
 import { designMeasures, measureText } from '../engine/measures.js';
 import { inputsChanged } from '../engine/impact.js';
 import { paramFor } from '../engine/index.js';
@@ -21,7 +21,7 @@ export function createSearchView(app, body) {
   const S = { goal: GOALS.some((g) => g.id === saved.goal) ? saved.goal : 'closest', standard: saved.standard !== false, each: !!saved.each, vary: saved.vary || {} };
   const keepPrefs = () => prefs.set('search', { goal: S.goal, standard: S.standard, each: S.each, vary: S.vary });
   const of = (v) => ({ on: v.on, min: v.min ?? 0, max: v.max, ...(S.vary[v.path] || {}) });
-  let worker = null, answers = [], chosen = -1, note = '', part = 0, forOption = null;
+  let worker = null, answers = [], chosen = -1, note = '', part = 0, forOption = null, ranges = false;
 
   // ---- what to keep, and what to make best
   const checks = h('input', { type: 'checkbox' });
@@ -64,7 +64,9 @@ export function createSearchView(app, body) {
   const what = h('p', { class: 'se-what' });
   const list = h('div', { class: 'se-list' });
   const use = h('button', { type: 'button', class: 'tk-btn', text: 'Use in this option' }), add = h('button', { type: 'button', class: 'tk-btn', text: 'Keep as a new option' }), back = h('button', { type: 'button', class: 'tk-btn', text: 'Stop showing' });
-  const acts = h('div', { class: 'tk-bar' }, use, add, back);
+  const wide = h('button', { type: 'button', class: 'tk-btn', text: 'What may change...' });
+  wide.addEventListener('click', () => { ranges = !ranges; app.request('panels'); });
+  const acts = h('div', { class: 'tk-bar' }, use, add, back, wide);
   const right = h('div', { class: 'se-found' }, acts, h('div', { class: 'se-table' }, head, list), what);
   const how = h('p', { class: 'se-how', text: `Find tries shapes for about ${SECONDS} seconds and shows the best so far on the drawing. Your drawing stays as it is until you use one of the answers.` });
   body.append(h('div', { class: 'se-pane' }, left, middle, right, how));
@@ -94,7 +96,7 @@ export function createSearchView(app, body) {
     const st = app.store.get(), o = app.option();
     const vary = VARY.map((v) => ({ path: v.path, ...of(v) })).filter((v) => v.on && v.max > (v.path === 'center' ? 0 : v.min));
     if (!vary.length) { note = 'Tick at least one thing that may change.'; app.request('panels'); return; }
-    answers = []; chosen = -1; note = 'Trying shapes...'; part = 0; forOption = o.id;
+    answers = []; chosen = -1; note = 'Trying shapes...'; part = 0; forOption = o.id; ranges = false;
     app.setPreview(null);
     try { worker = new Worker(new URL('../app/search-worker.js', import.meta.url), { type: 'module' }); } catch { note = 'This browser does not allow the search to run. Try the newest Chrome or Edge.'; app.request('panels'); return; }
     worker.onerror = () => stop('The search stopped. Use Report a problem so it can be fixed.');
@@ -129,13 +131,17 @@ export function createSearchView(app, body) {
       if (forOption && forOption !== option.id) left0();
       if (chosen >= 0 && !st.preview && !worker) chosen = -1;
       const names = new Map(option.round.legs.map((L) => [L.id, L.name]));
-      keyed(mine, limitsOf(st.project.rules), (l) => l.id, () => h('li'), (el, l) => { const t = limitWords(l, names); setText(el, t.charAt(0).toUpperCase() + t.slice(1)); });
+      keyed(mine, limitsOf(st.project.rules), (l) => l.id, () => h('li'), (el, l) => { const t = limitWords(l, names); setText(el, `${t.charAt(0).toUpperCase()}${t.slice(1)}${isEarth(l) ? ' (looked at on the answers, once the search ends)' : ''}`); });
       setText(find, worker ? 'Stop' : 'Find');
       bar.firstChild.style.width = `${Math.round(part * 100)}%`;
       setClass(bar, 'on', !!worker);
       setText(said, note);
       right.hidden = !answers.length;
       how.hidden = !!answers.length;
+      // The answers take the room of the ranges where there is too little for both.
+      const room = body.clientWidth >= 1180;
+      middle.hidden = !!answers.length && !room && !ranges;
+      wide.hidden = room;
       for (const b of [use, add, back]) b.disabled = chosen < 0 || !!worker;
       const lined = answers.some((a) => a.result.rightOfWay && a.result.rightOfWay.gap !== null);
       setClass(right, 'no-row', !lined);

@@ -59,6 +59,8 @@ export function limitWords(l, names = null) {
 }
 
 const TINY = 1e-6;
+/** Whether a limit is on grades or earthwork, which take the finished surface to judge. */
+export const isEarth = (l) => /^(grade|earth)\./.test(l.measure);
 /** How far past a limit a value is, in the figure's own unit: 0 or less when it is kept. */
 export const past = (l, v) => (l.dir === 'max' ? v - l.value : l.value - v);
 
@@ -71,7 +73,7 @@ export function judge(l, figures, names = null) {
   const words = limitWords(l, names);
   if (!mine.length) {
     const why = l.measure.startsWith('truck.') ? 'the truck turns are not worked out yet, or that truck is not checked'
-      : /^(grade|earth)\./.test(l.measure) ? 'the surface is not worked out yet, or there is no ground in this drawing' : l.measure.startsWith('row.') ? 'no right of way line is drawn near it' : l.measure.startsWith('cross.') ? 'there is no crosswalk' : 'the design has no such figure';
+      : isEarth(l) ? 'the surface is not worked out yet, or there is no ground in this drawing' : l.measure.startsWith('row.') ? 'no right of way line is drawn near it' : l.measure.startsWith('cross.') ? 'there is no crosswalk' : 'the design has no such figure';
     return { status: 'info', worst: null, by: null, says: sentence(`${words}: not judged, ${why}.`) };
   }
   const worst = mine.reduce((a, b) => (past(l, b.value) > past(l, a.value) ? b : a)), by = past(l, worst.value);

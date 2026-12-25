@@ -27,7 +27,7 @@ import { indexOf, legIdOf, pickable, segmentsIn } from '../app/model-index.js';
 import { prefs } from '../app/prefs.js';
 import { snapsOf, segmentsOf } from '../engine/objects.js';
 import { segmentsOf as piecesOf } from '../engine/curves.js';
-import { objectNear, areaUnder } from '../draw/object-hit.js';
+import { objectNear, areaUnder, insideLoops } from '../draw/object-hit.js';
 import { pickItems } from '../app/object-scene.js';
 import { findSnap, aim, snapLabel } from '../app/snaps.js';
 import { createRoundDrag } from '../app/round-drag.js';
@@ -147,8 +147,9 @@ export function createViewport(app, canvas) {
   function objectAt(w, drawn = false) {
     const t = tol();
     const items = objItems();
-    const o = items.length ? objectNear(items, w.x, w.y, t) : null;
+    let o = items.length ? objectNear(items, w.x, w.y, t) : null;
     if (drawn) return o ? objKey(o.id) : null;
+    if (o && app.objects().some((q) => q.id === o.id && q.kind === 'surface') && onDesign(w)) o = null;
     const hit = nearest(roundItems(), w.x, w.y, t);
     if (o && (!hit || o.d <= hit.d)) return objKey(o.id);
     if (hit) return hit.key;
@@ -158,8 +159,18 @@ export function createViewport(app, canvas) {
     return null;
   }
 
+  /** Whether what she points at to choose it is the finished surface: it lies over the ground there, so the roundabout is taken. */
+  function onDesign(w) {
+    const spec = waiting(), res = app.frameInfo().shown, D = res && res.ok ? res.grading : null;
+    if ((spec && spec.type !== 'set') || !D || !D.ground) return false;
+    if (edge.of !== D) edge = { of: D, loops: [Float64Array.from(D.outline.flatMap((p) => [p.x, p.y]))] };
+    return insideLoops(edge.loops, w.x, w.y);
+  }
+  let edge = { of: null, loops: [] };
+
   /** The surface whose border holds the point (the one drawn last), as a key; null when none does. */
   function areaAt(w) {
+    if (onDesign(w)) return 'round';
     const items = objItems();
     const id = items.length ? areaUnder(items, w.x, w.y) : null;
     return id ? objKey(id) : null;
@@ -540,6 +551,9 @@ export function createViewport(app, canvas) {
   canvas.addEventListener('wheel', onWheel, { passive: false });
   canvas.addEventListener('contextmenu', contextMenu);
   canvas.addEventListener('dblclick', (e) => {
+    // The first click chose it, and the second may have fallen on one of the grips that brought: that grip is let go again.
+    if (gripDrag() && !drag.moved) cancelDrag(true);
+    else if (app.runner.running() === GRIPS_COMMAND.name) app.runner.cancel();
     if (waiting()) return;
     const w = cam.toWorld(local(e).sx, local(e).sy);
     const key = objectAt(w) || areaAt(w);

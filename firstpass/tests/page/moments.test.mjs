@@ -28,7 +28,7 @@ test('a step for each command, measured from before it; an undo is a step of its
   const last = whichBefore(p.m(), 'last', p.store.get().project, id);
   assert.equal(last.round.icd, 150);
   assert.equal(last.round.circWidth, 18, 'before the first change of the command');
-  assert.equal(last.title, 'before "Wider roadway"');
+  assert.equal(last.title, 'the drawing before "Wider roadway"');
   await p.sync.undo();
   assert.equal(p.m().steps.length, 3);
   assert.equal(whichBefore(p.m(), 'last', p.store.get().project, id).round.circWidth, 19);

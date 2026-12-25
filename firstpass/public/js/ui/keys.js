@@ -18,7 +18,9 @@ const CTRL = {
 // The keys a text field keeps for itself (its own undo, select all, copy and paste).
 const FIELD_KEEPS = new Set(['z', 'y', 'a', 'shift+c', 'shift+v']);
 
-export const isField = (el) => !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
+/** Something she types or picks a value in. A tick box is not: what is typed after ticking one is for the command line. */
+export const isField = (el) => !!el && ((el.tagName === 'INPUT' && !isTick(el)) || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
+const isTick = (el) => el.type === 'checkbox' || el.type === 'radio';
 
 export function installKeys(app) {
   const windowOpen = () => !!document.querySelector('dialog[open]');
@@ -26,11 +28,16 @@ export function installKeys(app) {
   // The mouse leaves the keyboard where it is: pressing a button first ends what is being typed in a field (so its value
   // is taken), and the command line goes on hearing the keys.
   document.addEventListener('mousedown', (e) => {
+    byMouse = true;
     if (!e.target.closest || !e.target.closest('button') || e.target.closest('dialog')) return;
     const el = document.activeElement;
     if (isField(el) && el !== app.cmdline.input) el.blur();
     e.preventDefault();
   });
+  // A list she picked from with the mouse gives the keyboard back too: left with it, the L of LINE would pick another value.
+  let byMouse = false;
+  document.addEventListener('keydown', () => { byMouse = false; }, true);
+  document.addEventListener('change', (e) => { if (byMouse && e.target.tagName === 'SELECT' && !e.target.closest('dialog')) e.target.blur(); });
 
   // Space with nothing typed: held, it pans with a left drag (viewport.js); let go without a drag, it is Space as before.
   // This listens first (capture), before the command line's own Space.
@@ -98,7 +105,7 @@ export function installKeys(app) {
 }
 
 /** Something the keyboard can press where it is: a button, a link, or a row that says it answers to Enter. */
-const isPressable = (el) => !!el && !!el.closest && !!el.closest('button, a[href], [data-enter]');
+const isPressable = (el) => !!el && !!el.closest && (isTick(el) || !!el.closest('button, a[href], [data-enter]'));
 
 /** Delete: erases what is selected, or says nothing when nothing is. */
 function erase(app) {

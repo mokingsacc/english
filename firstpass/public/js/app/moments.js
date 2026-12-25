@@ -48,14 +48,14 @@ export function whichBefore(moments, base, project, optionId, dragging = false) 
     if (o && o.id !== optionId) { const d = designOf(project); return { round: o.round, rules: d.rules, lines: d.lines, title: o.name }; }
     base = 'last';
   }
-  if (base === 'opened') return side(moments.opened, 'as the drawing was opened');
-  if (base === 'marked' && moments.marked) return side(moments.marked, 'the moment you marked');
+  if (base === 'opened') return side(moments.opened, 'the drawing as it was opened');
+  if (base === 'marked' && moments.marked) return side(moments.marked, 'the drawing as you marked it');
   if (base.startsWith('step:')) {
     const s = moments.steps.find((x) => `${x.at}` === base.split(':')[1]);
-    if (s) return side(s.before, `before "${s.words}"`);
+    if (s) return side(s.before, `the drawing before "${s.words}"`);
   }
   // While a grip is dragged the change under way is the last one: it is measured from the drawing as it is kept.
-  if (dragging) return side(designOf(project), 'before this drag');
+  if (dragging) return side(designOf(project), 'the drawing before this drag');
   const s = moments.steps[moments.steps.length - 1];
-  return s ? side(s.before, `before "${s.words}"`) : { none: 'Nothing has been changed since the drawing was opened. Change something, or drag a grip, and everything it affects is listed here.' };
+  return s ? side(s.before, `the drawing before "${s.words}"`) : { none: 'Nothing has been changed since the drawing was opened. Change something, or drag a grip, and everything it affects is listed here.' };
 }

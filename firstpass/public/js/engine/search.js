@@ -19,7 +19,7 @@ import { resolveRules } from './rules.js';
 import { paramFor, legField } from './roundabout/params.js';
 import { VEHICLES, vehicleLength } from './vehicles.js';
 import { measuresOfShape, measureById } from './measures.js';
-import { limitsOf, standardLimits, past } from './limits.js';
+import { limitsOf, standardLimits, past, isEarth } from './limits.js';
 
 /** What a search can change, with the range to start from (single lane: NCHRP Research Report 1043, chapter 10) and whether it is ticked at first. */
 export const VARY = [
@@ -100,9 +100,8 @@ export function createSearch({ round, rules = {}, lines = [], vary, each = false
   // The longest truck she checks stands for the others while it searches; the answers are steered with all of them.
   const [longest] = VEHICLES.filter((v) => rr.get(`truck.${v.id}`) >= 0.5).sort((a, b) => vehicleLength(b) - vehicleLength(a));
   const isTruck = (l) => l.measure.startsWith('truck.');
-  // Limits on grades and earthwork are judged on the answers only: setting every shape in the ground would take too long.
-  const isEarth = (l) => /^(grade|earth)\./.test(l.measure);
   const all = [...(standard ? standardLimits(rr) : []), ...limitsOf(rules)].filter((l) => trucks || !isTruck(l));
+  // Limits on grades and earthwork are judged on the answers only: setting every shape in the ground would take too long.
   const holds = all.filter((l) => !isEarth(l)), after = all.filter(isEarth);
   const steer = trucks && !!longest && (holds.some(isTruck) || goal === 'truck.gap');
   const row = goal === 'closest' ? null : measureById(goal);

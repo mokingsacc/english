@@ -422,7 +422,7 @@ export function boot() {
     state: () => store.get(), info: () => frames.info(), meter, layers: layers.stats, camera, evaluator, ready: null,
     shapes: app.shapes.stats, checkNewer: () => newer.check(), offer: () => offer.shown(), labels: drawnLabels, stats: app.stats,
     view3: app.view3, cursor: () => app.viewport.state().cursor, currentLayer: () => app.currentLayer(), layersOff: () => app.store.get().layersOff.slice(),
-    profile: () => ui.panorama.view('profile').facts(),
+    profile: () => ui.panorama.view('profile').facts(), driving: () => !!app.drive.now(),
   };
 
   // What the chat has worked out on this computer (app/asks.js).

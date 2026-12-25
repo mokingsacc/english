@@ -423,8 +423,8 @@ test('dragging a point of a 5,000 point surface: frame work stays under 16 ms (a
     const mid = await screenOf(page, c.x, c.y);
     await page.mouse.move(mid.x, mid.y);
     for (let i = 0; i < 6; i++) { await page.mouse.wheel(0, -120); await settle(page); }
-    const inside = await screenOf(page, c.x + 2, c.y + 2);
-    await page.mouse.click(inside.x, inside.y);
+    // Over the roundabout a click takes the roundabout: the ground is chosen by its name.
+    await page.locator('.tree-row, [role="treeitem"]', { hasText: 'Survey' }).last().click();
     await settle(page);
     assert.deepEqual((await state(page)).selection, ['obj:S1']);
     const key = await page.evaluate(() => {
