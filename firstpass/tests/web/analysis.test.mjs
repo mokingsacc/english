@@ -147,6 +147,7 @@ test('Plot: the plan at a true scale with its pages, another paper and scale, an
     assert.equal(await page.locator('.pl-print').count(), 0, 'the printed copy is taken away');
     // Window <: the area picked on the drawing.
     await w.getByRole('button', { name: 'Window <' }).click();
+    await until(page, async () => /first corner/.test(await page.locator('.cl-prompt').innerText()), 'the question for the area');
     const c = project.options[0].round.center;
     await type(page, `${c.x - 70},${c.y - 70}`, `${c.x + 70},${c.y + 70}`);
     await until(page, async () => (await w.locator('select[name="area"]').inputValue()) === 'window', 'back with the window picked');
