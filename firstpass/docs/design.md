@@ -55,7 +55,7 @@ and the connector's tool list are generated from the registries, so adding a par
 - Parameters: `public/js/engine/roundabout/params.js` is the single table of every parameter: `{ path, label, unit,
   min, max, step, default, group, help }`. The Properties palette, the command line, validation and the connector's
   tool schema all read this table.
-- Rules (design limits): `public/js/engine/rules.js`, a data table `{ id, value, unit, label, source, verify }`.
+- Rules (design limits): `public/js/engine/rules.js`, a data table `{ id, value, unit, label, source, min, max }`, each with the page it was read on.
   A project can override any value. Limits are never hard coded anywhere else.
 - Commands: `public/js/app/commands/<name>.js` exports `{ name, aliases, ribbon: { tab, panel, label, icon }, run }`.
   The ribbon, the command line and right-click menus are generated from `commands/index.js`.
@@ -148,8 +148,9 @@ We compute it the way a racing line is computed: minimum bending energy inside a
 6. Speeds (`roundabout/speeds.js`), mph and ft: `V = 3.4415 R^0.3861` for +2% cross slope (R1, R3, R5) and
    `V = 3.4614 R^0.3673` for -2% (R2, R4) (672 Eq. 6-1, 6-2). Then `V1 = min(V1, sqrt((1.47 V2)^2 + 2 * 4.2 * d12) /
    1.47)` and `V3 = min(V3, sqrt((1.47 V2)^2 + 2 * 6.9 * d23) / 1.47)` where `d12`, `d23` are path distances between
-   the midpoints of the fitted arcs (672 Eq. 6-3, 6-4). Every speed is capped at the leg's approach speed.
-   All constants come from `rules.js`, each marked `verify: true` until checked against NCHRP 1043.
+   the midpoints of the fitted arcs (672 Eq. 6-3, 6-4; since 22 Dec 2026 V1 is the entry curve's own speed, not lowered by 6-3, and the constants are
+   NCHRP 1043's). Every speed is capped at the leg's approach speed.
+   All constants come from `rules.js`, each read in its source.
 
 ### Sight distance (`sight.js`)
 
@@ -163,8 +164,8 @@ tool does not know what blocks the view); the text says to keep the triangles cl
 
 `geometry` (the shape can be built), `entry-speed` (V1 and V5 against `speed.entry.max`, 25 mph), `speed-consistency`
 (V1 - V2, and V1 against the conflicting V4: warn above 10, fail above 15 mph), `exit-speed` (info), `sight-stopping`
-(info, distances), `sight-intersection` (info, triangles), `land-take` (info, sq ft and acres), `truck-turns` (added
-in a later part; returns `info: not built yet` until then). `headline` = worst entry speed, worst speed drop, land
+(info, distances), `sight-intersection` (info, triangles), `land-take` (info, sq ft and acres). Since then: `truck-turns`,
+`entry-angle`, `view-angle`, `crosswalks`, `right-of-way`, `grades` and `limits` (CONTRACT.md, 22 Dec 2026). `headline` = worst entry speed, worst speed drop, land
 take, and the count of fails and warns.
 
 ### Tests the engine must have
@@ -192,7 +193,7 @@ and never invoke the Worker (faster, and free on the plan). A worker test keeps 
   shift so the one on screen lands there). Undo = apply inverse; undo without a seq takes the newest change by anyone
   and the answer names it (`undone: {seq, actor, summary}`).
 - Routes: `GET/POST /api/projects`, `GET /api/projects/:id`, `POST /api/projects/:id/changes`,
-  `GET /api/projects/:id/changes?since=seq`, `POST /api/projects/:id/undo`, `GET /api/projects/:id/export/:option.dxf`,
+  `GET /api/projects/:id/changes?since=seq`, `POST /api/projects/:id/undo`, the asks and maps routes (CONTRACT.md),
   `GET /api/selfcheck`, the bug routes as in practice-hub, `GET /tiles/naip/:z/:x/:y` (see Public data).
 - Connector tools (few and coarse): `get_project`, `get_option` (parameters, checks, headline), `change_option`
   ({ option, changes: [{ path, value }], reason }, returns the new checks), `add_option`, `compare_options`, `sweep`
@@ -292,8 +293,7 @@ Per leg, entry side (the exit mirrors it with the exit radius and exit width):
   than roughly 70 degrees do not fit. Real designs join such curbs directly; the engine does not yet.
 - Islands grow long with wide entries (a 20 ft entry gives a 126 ft island) because of the 1 in 6 flare.
 - A 10 ft approach lane leaves no room for the fastest path at the nose.
-- Stopping sight factor: the engine uses 1.075 (AASHTO); NCHRP 672 prints 1.087. Both are marked verify. Check
-  against NCHRP 1043 and the Caltrans HDM table before she relies on it.
+- Stopping sight factor: settled on 22 Dec 2026; every limit was read in its source and names the page.
 - Six legs take about 20 ms per evaluate (the budget is set for four legs; the page evaluates in a worker).
 - The data model's example values near the top of this file are the first defaults; the engine's parameter table holds
   the current ones.
@@ -457,3 +457,24 @@ The existing tools keep working unchanged. `get_project` also lists the objects 
 4. Page, plan view: paint, select, grips, commands, Prospector, Properties.
 5. Page, 3D view.
 6. One fresh-eyes review; fixes; `CLAUDE.md` recipe for a new kind; deploy.
+
+## Her page works for the chat (22 Dec 2026)
+
+The Worker has about 10 ms of computing for a call; truck turns, the finished surface, a search and a picture take from half a
+second to a minute. Her own computer has the time, and First Pass is open on it while she talks to Claude. So a tool that needs
+more puts a job down and her page does it:
+
+1. The tool (`src/worker/mcp/page.js` `askPage`) writes a row to `asks` with the project, the kind and its arguments, then looks
+   for the answer, less and less often.
+2. An open page (`public/js/app/asks.js`) holds a long poll at `GET /api/asks`, so it hears within about a second, also in a tab
+   she is not looking at. It takes the job (one page gets it), fetches the drawing as the server has it, and works it out in a
+   worker of its own (`app/ask-worker.js`; the jobs are `app/asks/*.js`: checks, impact, design, commands, picture).
+3. The answer goes back with the change number it was worked out at. The row is deleted when the call ends.
+
+Nothing on her screen changes but one line in the command history. A job that changes the drawing (`commands`) runs on an unseen
+copy (`app/unseen.js`) and answers with ops, which the server stores as one named change of Claude's that U takes back. When no
+page takes the job within 8 seconds the tool gives the link to open one (`PageAway`). Tools that can answer without the page
+(`get_option`, `change_option`) do so and leave the long parts out unless asked with `full`.
+
+A new job: one file in `app/asks/`, its name in `app/asks/index.js` `JOBS` and `store/asks.js` `ASK_KINDS`, its line in
+`app/asks.js` `SAYS`, and the tool that asks for it.

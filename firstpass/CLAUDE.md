@@ -51,9 +51,9 @@ with its first comment line. Read it to find a file. The overview:
   US survey feet, NAD83 taken as WGS84) and `zoneFor` (by county lines; the project's `epsg` overrides it). Tested
   against proj4, a dev dependency that must never be imported under `public/` or `src/`.
 - `public/js/engine/export/` the exports: `index.js` the registry (`EXPORTS`, `exportFileName`, `fileNameFor`), `dxf.js`
-  the DXF writer and `checkDxf`, `landxml.js` the LandXML writer (surfaces) and `checkLandXml`. The page's EXPORT command
-  (`commands/export.js`) builds the file in her browser; `src/worker/api/export.js` serves the same text at
-  `GET /api/projects/:id/export/<option>.dxf` and `.xml`. No file is saved or sent that fails its export's check.
+  the DXF writer and `checkDxf`, `landxml.js` the LandXML writer (surfaces, points, alignments with profiles) and `landxml-check.js` its check. The page's EXPORT command
+  (`commands/export.js`) builds the file in her browser, the only place files are made (the server cannot in its time limit).
+  No file is saved that fails its export's check. `svg.js` draws the printed sheet, `points.js` the point file.
 - `public/js/draw/underlay.js` the aerial photo under the drawing (tiles placed through `crs.js`).
 - Objects (points, lines, surfaces; design.md Phase 2): `public/js/engine/objects.js` what every object shares
   (`validateObject`, `shapeOf`, `gripsOf`, `measuresOf`, `boundsOf`, `nextId`, `pathInfo`, `getPath`, `setPath`);
@@ -65,8 +65,8 @@ with its first comment line. Read it to find a file. The overview:
 - `public/js/draw3d/` the 3D drawing: `index.js` (`createView3`: WebGL2 `gl.js`, or lines only `wire.js` with a plain
   line why), `camera3.js`, `scene3.js` (`buildScene3`, draped lines, `scene.extra` for a drag), `pick3.js` (`pick3`,
   `levelPoint`, `levelChange`). `app/view3-scene.js` feeds it from the page (the roundabout draped on the highest surface,
-  level 0 where none; a grip drag builds only the moving piece); `ui/view3.js` is the 3D view in the drawing area (3D and
-  PLAN, the view bar). `public/dev/view3.html` its demo page.
+  level 0 where none; a grip drag builds only the moving piece), `app/round3.js` the roundabout as a solid; `ui/view3.js` is
+  the 3D view in the drawing area, `app/look.js` which view and visual style is on. `public/dev/view3.html` its demo page.
 - `src/worker/index.js` the entry (it exports only `default`; workerd refuses other exports, and
   `tests/worker/bundle.test.mjs` checks the bundle): keyed `/api/*` (header `X-Key`), the connector at `/mcp/<token>`,
   `/tiles/*`, static files otherwise. `src/worker/routes.js` holds the route table, `KEY_HEADER` and
@@ -82,6 +82,12 @@ with its first comment line. Read it to find a file. The overview:
 - `public/js/shared/report.js` (breadcrumbs, traceparent, `window.fpState()`, the button hook) and `report-sheet.js`
   (the Report a problem sheet, loaded when opened).
 - `public/js/app/`, `draw/`, `ui/`, `commands/`, `css/`, `index.html` the page.
+- The finished surface: `engine/roundabout/grading.js`, `design-surface.js`, `graded.js`, `grade-marks.js`; the ground it is set
+  on `engine/ground.js`. Figures, impact, her limits, the search: `engine/measures.js`, `impact.js`, `limits.js`, `search.js`.
+- Files read in: `engine/import/` (pure readers), `app/import-*.js` (the worker and its session), `ui/import-view.js` (the
+  window), `app/bases.js` drawings attached under the design. Public maps: `engine/public-maps.js`, `src/worker/api/maps.js`.
+- The chat's jobs done by her open page: `app/asks.js`, `app/asks/`, `src/worker/mcp/page.js`, `store/asks.js` (design.md, "Her
+  page works for the chat").
 - `migrations/` D1 migrations, numbered. `tests/worker/` node:test on `tests/worker/d1-fake.mjs` (a D1 on
   node:sqlite) with `helpers.mjs` (`setup()`, `call`, `tool`, `newProject`).
 - `claude/skills/fix-bugs/SKILL.md` how a problem report is fixed.

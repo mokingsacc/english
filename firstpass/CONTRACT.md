@@ -39,7 +39,7 @@ base_seq?, batch_id?})`. Ops (`store/ops.js`):
 Each op is checked against the engine's params and rules tables and refused in plain words that name the parameter by
 its label and unit. Stored ops are resolved (explicit, each carrying `was`, the value it replaced), so the inverse is
 exact: applying a change and then its undo gives back the same document text, byte for byte (a property test runs 60
-random rounds). Up to 60 ops in one change.
+random rounds). Up to 400 ops in one change.
 
 - The summary is the step name she sees: the given one, or one written from the ops ("Inscribed circle diameter set to
   140 ft (was 130 ft)").
@@ -202,7 +202,7 @@ entries, both block records and layouts, handles and owners on every object, `$H
   screen and downloads it: "Saved Sample-roundabout-A.dxf: Option A, CCS83 Zone 2, US survey feet." or "Not exported:
   <why>". Nothing is sent anywhere. The link `#p=<id>&o=<option>&do=export-dxf` does the same once the option is open.
   It asks which file type only when the registry has more than one.
-- The server: `GET /api/projects/:id/export/<option>.dxf` (`src/worker/api/export.js`) answers the same text with
+- The server (this route is gone since 22 Dec 2026): `GET /api/projects/:id/export/<option>.dxf` answered the same text with
   `Content-Type: application/dxf`, `Content-Disposition: attachment; filename="<project>-<option>.dxf"`, `no-store`.
   `?units=survey` (the default) or `?units=international` is passed to the writer; anything else is 400 "Units are
   survey (US survey feet, the usual for California state plane drawings) or international (international feet)."
@@ -512,7 +512,7 @@ objects yet; later parts do.
   would be too large to keep: at most 1,500,000 characters. Remove an object or an option first."), checked on the page
   before sending and by the store. A change's ops and inverse together must fit one D1 row (1,800,000 bytes): "That
   change is too large to keep in one step. Make it in smaller parts, such as one surface at a time." Six full surfaces
-  added in one change are refused; one at a time they go. A change still holds at most 60 ops. The changes route
+  added in one change are refused; one at a time they go. A change holds at most 400 ops (60 until 22 Dec 2026). The changes route
   takes a body of up to 1,600,000 bytes.
 
 ## Claude's tools for objects (2 Dec 2026)
@@ -650,7 +650,7 @@ readers written apart from the writers, by ezdxf and by the LandXML 1.2 schema.
   saved. <the problem> Use Report a problem so it can be fixed." Saved: "Saved Sample-roundabout-surfaces.xml in US
   survey feet, California zone 2 (EPSG 2226). Import it as a LandXML file." The LandXML does not need the roundabout:
   an option that cannot be built still gives its surfaces.
-- The server: `GET /api/projects/:id/export/<option>.xml` (the option must exist; same file for every option); `?units`
+- The server (gone since 22 Dec 2026): `GET /api/projects/:id/export/<option>.xml` (the option must exist; same file for every option); `?units`
   as before; 422 with the refusal's words; 500 "The file failed its own check, so it was not sent. <the problem> Use
   Report a problem so it can be fixed." when the check fails, and no part of the file goes out. An ending it does not
   make: "Ask for a file as <option id>.dxf for the DXF drawing or <option id>.xml for the LandXML surfaces, such as
@@ -900,7 +900,7 @@ failed first.
   drops the words typed after it). A name is found by id or whole name in any case, else by the one name that starts so,
   and a start never ends inside a number ("Point 1" is not "Point 10"). ERASE and ZOOM Object take names the same way.
 - Many ops as changes the server takes (`app/ops.js` `changeParts`, `opBytes`, `OPS_PER_CHANGE` 60, `CHANGE_BYTES`
-  1,400,000; `app.changeAll` in `app/main.js`, which `ctx.changeAll` and the Properties palette use). A change is cut at
+  1,400,000; since 22 Dec 2026 the 60 is 400, here and below; `app.changeAll` in `app/main.js`, which `ctx.changeAll` and the Properties palette use). A change is cut at
   60 ops and at about 1,400,000 bytes of ops and undo data (each op as sent plus what it replaces, twice: under the
   store's 1,800,000 byte row), and a list of ops given as one item is never cut. So MOVE sends the center's easting and
   northing together, after the objects (59 objects and the roundabout: 59, then the center; one U never leaves the
@@ -934,7 +934,7 @@ Phase 2, part 5 (docs/design.md, "3D view" and "3D mouse and keys"; the owner: a
 feature). The finished 3D modules (`public/js/draw3d/`) are joined to the real page; `public/dev/view3.html` stays as
 their demo.
 
-- Switching (`commands/view3d.js` 3D, also 3DO and 3DORBIT; `commands/plan.js` PLAN; `ui/view3.js` the view bar).
+- Switching (`commands/view3d.js` 3D, also 3DO and 3DORBIT; `commands/plan.js` PLAN; `ui/view3.js` the view bar, replaced by the corner controls on 22 Dec).
   The Plan and 3D buttons at the top right of the drawing, the two commands, and their buttons on the Home tab's Draw
   panel all switch the one drawing area. The choice is remembered on this browser (`prefs` `view`) and the page opens
   in it. The first time on a page: "3D view. Drag on empty space to turn it, the wheel zooms, a click selects. PLAN goes
@@ -1074,7 +1074,7 @@ disagree, this one holds.
   EDITELEVATIONS, RAISELOWERFEATURES. A verb works before or after the selection, and Enter runs the last command again.
 - One U takes back one command. A change's id is `g_<command>-<step>-<part>`; the server undoes a `group` together
   (`undoChange(db, project, { group })`, POST `/undo` with `group`), the page counts one step for it, and REDO puts it back.
-  A command that writes more than 60 ops cuts them (`changeParts`); the parts still undo as one.
+  A command that writes more than 400 ops cuts them (`changeParts`); the parts still undo as one.
 - `app/core.js` is the drawing without the page (store, layers, picks, changes), so the commands are tested without a
   browser (`tests/page/command-page.mjs`).
 - Properties edits each kind's own fields, a list of its vertices, and several objects at once ("*VARIES*").
@@ -1085,7 +1085,7 @@ disagree, this one holds.
 ## Trucks, angles, crosswalks and right of way (22 Dec 2026)
 
 Her answers of 11 Nov: the slowest checks are truck turns, the entry angle and the crossings; designs come back for right
-of way. These are worked out for every shape, with twelve checks in all (`engine/checks/index.js`).
+of way. These are worked out for every shape, with fourteen checks in all once the finished surface and her own limits joined (`engine/checks/index.js`).
 
 - **Every limit read at its source.** All numbers in `engine/rules.js` were read in NCHRP Report 672 and NCHRP Research
   Report 1043 themselves on 22 Dec 2026; each row names its page and the old `verify` mark is gone. Corrected on the way:
@@ -1121,8 +1121,117 @@ of way. These are worked out for every shape, with twelve checks in all (`engine
   Layers she has off arrive turned off. The three golden DXF files were renewed for the new default roundabout and the
   crosswalks, and `full.dxf` is new: every kind of object, her layers, layers off and trucks.
 - Settings groups the limits, folds the ones that are method settings, and shows the trucks as check boxes.
-- The connector's list answers may be 32,000 characters (`LIST_MAX`), as twelve checks for several options need. Change
+- The connector's list answers may be 32,000 characters (`LIST_MAX`), as fourteen checks for several options need. Change
   answers leave the truck turns out ("not part of this answer"), for the Worker's processor time.
 - Tests: `tests/engine/trucks.test.mjs` (published turning radii, clearance against brute force, step and rotation
   independence), `site-checks.test.mjs`, `geometry.test.mjs` (legs close together), `rules.test.mjs` (every number against
   its page), `export-readback.test.mjs` and the ezdxf check of `full.dxf` in `dxf.test.mjs`.
+
+## The finished surface: grades, cut and fill (22 Dec 2026)
+
+The 3D she asked for: a surface with elevations that opens in her CAD program, worked out for every shape.
+
+- **The ground** is one surface: the one marked Existing ground, else the first not marked Drawing only (`engine/ground.js`).
+  EXISTINGGROUND marks the selected one and takes the mark off the one that had it.
+- **The model** (`engine/roundabout/grading.js`, `design-surface.js`, `graded.js`). The circle is one plate fitted to the
+  ground, each leg a profile on two vertical curves to its tie-in, side slopes run out to where they meet the ground. The
+  parameters `elevation`, `tilt`, `tiltBearing`, and each leg's `grade` and `tieIn` are `null` ("By ground") until she gives a
+  number, which is then held. With no ground, everything lies at 0 and the check says so. A project kept from before a
+  parameter existed is read with that parameter's standard value.
+- `evaluate(round, rules, { objects, trucks, grading })`: `grading` is true, `'later'` or left out. The answer's
+  `grading` has the mesh, its lines, the profiles, the volumes in cubic yards, and the room the slopes leave to the right
+  of way. The page works it out beside itself; until it is there the last surface stands, faded, and the panels keep the last
+  verdicts (`app/last-verdict.js`), so nothing blinks. `evaluate(..., { paths: false })` leaves the fastest paths out.
+- **GRADING**: Elevation, Raise, Tilt, Leg, Balance (cut equal to fill), Ground. Each answer is one step for U.
+- **On the plan** (`engine/roundabout/grade-marks.js`): contours over the ground's, where the slopes meet the ground, slope
+  ticks (red in cut, green in fill), spot elevations and grade arrows, each on its own layer. FP-FG-LINE and FP-FG-SURFACE
+  start off (`START_OFF`). A click on the finished surface takes the roundabout, not the ground under it (25 Dec).
+- **In the files.** DXF: the same marks at their elevations, the surface's lines as 3D polylines and its triangles as 3D
+  faces. LandXML: the finished surface, her points, each leg's center line with the ground and finished profiles, and her
+  alignments. Both are read back by their own checks before they are handed over.
+- **A surface** may have a `boundary` and a `longest` edge (ADDSURFACEBOUNDARIES), and breaklines hold its triangles along
+  lines (`engine/breaklines.js`).
+- Points carry a mark, and beside it their number, elevation and description on FP-POINT-TEXT; the DXF sets $PDMODE and
+  $PDSIZE. The golden DXF files changed for this, for the new checks and for the finished surface.
+
+## Impact, limits of her own, Find a Design, Plot (22 Dec 2026)
+
+- **Every figure in one list** (`engine/measures.js`); Impact, limits, the search, the plot and the connector read it.
+- **IMPACT** (`engine/impact.js`): before and after for every figure, better or worse, and what was changed. It measures from
+  the last change, the drawing as opened, a moment she marked, an earlier change or another option (`app/moments.js`).
+- **LIMITS** (`engine/limits.js`): any figure at most or at least a value of hers, on every leg or on one, kept in the
+  project's rules as `own.max.<figure>[@leg]` and `own.min...`. They are a check of their own, and a broken one is named.
+- **FINDDESIGN** (`engine/search.js`, in a worker): she says what may change and how far, and what to make best; it answers
+  with shapes that keep every check and limit, trucks included. Earthwork limits are looked at on the answers, once the
+  search ends. The ranges fold away behind "What may change..." when the answers come.
+- **PLOT** (Ctrl+P): sheets at a true engineering scale with a title block, from the DXF's own entities
+  (`engine/export/svg.js`), then what the change affects, the checks, the figures and the limits with their sources.
+
+## The page's frame (22 Dec 2026)
+
+- The corner of the drawing says and changes the view and the style, as [-][Top][2D Wireframe]; a compass of our own and a
+  navigation bar beside it. Views Top to SE Isometric, parallel or perspective, five visual styles (`draw3d/styles.js`). The
+  view bar of 2 Dec is gone. The compass is not the CAD original's cube, neither its picture nor its way of turning.
+- The 3D view has the roundabout as a solid in the ground, colored by what it is made of, with the trucks on it; the ground
+  it replaces is cut away (`engine/cut-hole.js`).
+- ZOOM, PAN, 3DORBIT and the other transparent commands ask their questions in the middle of another command.
+- Toolspace: Prospector in the CAD original's order with a sortable list under it (40 rows of a kind in the tree, all in the
+  list), palettes that hide and slide out, the ribbon's layer list, an application menu that searches every command.
+- Bearings are shown as N 89°24'00" E and typed as N 89d24' E. -LAYER loops until Enter, with Make. GEOMAP turns the photo on and off.
+- **What is typed goes to the command line** (`ui/keys.js`): after a window closes, after a tick box, and after a list picked
+  with the mouse outside a window. A double click whose second click falls on a grip opens what was chosen (25 Dec).
+
+## Road center lines and profiles (22 Dec 2026)
+
+- The alignment kind (`engine/kinds/alignment.js`): points of intersection with a radius each, a start station, a design speed
+  and, when it has one, a profile of PVIs with curve lengths. CREATEALIGNMENTLAYOUT, CREATEALIGNMENTENTITIES,
+  REVERSEALIGNMENTDIRECTION, STATIONOFFSET, `'SO`, CREATEPROFILELAYOUT (Fit, Points, Remove), CREATEPROFILEVIEW. OFFSET,
+  EXPLODE and REVERSE take them too. Selecting one shows its own ribbon tab.
+- Each curve, grade and vertical curve is held to the design speed (`engine/road-criteria.js`, each row with its page). A design
+  speed of 0 means a road that is there already: nothing is judged. The page shows these beside the fourteen checks.
+- They are true alignments with profiles in the LandXML, and lines with their stations in the DXF.
+
+## Files of hers, and drawings under the design (22 Dec 2026)
+
+- LANDXMLIN, IMPORTPOINTS, DXFIN, IMPORT, or a file dropped on the page. What the file is, is told by its first bytes. It is
+  read in a worker, up to 400 MB; the Import window shows what is in it before anything comes in, says when it lies far from
+  the roundabout, and can move the roundabout to it. Everything one file brings is one step for U.
+- A surface over 5,000 points is thinned to the part around the roundabout, and the largest difference is measured and told
+  (`engine/import/thin.js`). A surface is triangulated by the file's own faces where it has them.
+- XATTACH keeps a DXF under the design, faded, to snap to and copy from (NCOPY); XREF lists them. It stays in this browser
+  (`app/keep.js`), is never sent to the server, is printed in gray and counts in Zoom Extents.
+- FITLEGS points the legs along the roads (alignments, lines, or an attached drawing's center-line layers first) and grows the
+  circle when they stand too close. The op `add_leg` may carry the leg's fields.
+- EXPORTPOINTS writes a point file (PNEZD and other orders) of her points and the roundabout's layout points.
+- Two objects that a change does not touch are shared, not copied. The connector's points may be [x, y, z, description].
+
+## A site from the public maps (22 Dec 2026)
+
+- SITEDATA, and SITE and NEW with the same words: an address, two roads that cross, or a latitude and longitude. The ground
+  comes from the US Geological Survey, the roads from the Census Bureau, the roundabout goes where the roads cross with its
+  legs along them; one step for U. When one map does not answer the other still comes in, and the words say it is a first
+  look, not a survey.
+- `GET /api/maps/place?q=`, `/api/maps/roads?epsg=&x=&y=&side=`, `/api/maps/ground?...&n=` (`src/worker/api/maps.js`): asked by
+  the server, kept 30 days in the cache, refused outside California. Only the place asked about is sent, nothing of hers.
+- A command waits for something slow with `ctx.wait`; Esc leaves it. A prompt with `rest: true` takes all that was typed ahead.
+
+## Projects, and the chat's work on her page (22 Dec 2026)
+
+- Projects: rename (op `rename_project`), copy, delete and put back within 30 days, in the Open window; SAVEAS opens a copy.
+- One change holds at most 400 ops (it was 60). A change of many parts is made whole or not at all.
+- What takes more computing than one call to the server has is worked out by her open page: design.md, "Her page works for the
+  chat". `GET /api/asks?wait=`, `POST /api/asks/:id/take`, `/answer`; `migrations/0003_asks.sql`.
+  `GET /api/projects/:id?at=<seq>` gives the drawing as it was at a change.
+- New connector tools: `run_commands`, `find_design`, `impact`, `see_drawing`, `change_settings`, `edit_project`,
+  `site_from_maps`. `get_option` takes `full` for the truck turns and earthwork. In `run_commands` an object can carry the place it is picked at: `L1@x,y`.
+- The server's download route (`api/export.js`) is gone: it could not make the finished surface in its time limit. The page
+  makes every file, and `export_link` gives the link that does it.
+
+## Safety headers and Check myself (25 Dec 2026)
+
+- `public/_headers`: no page may frame First Pass, and `/` may load only its own files. The dev server, the browser tests and the
+  workerd check read or see the same file (`scripts/headers.mjs`). `questions.html` has its own inline script and no such rule.
+- A change's answer sends the project text the store just wrote, without reading it into objects and out again.
+- **Check myself** has two more lines. Public maps: the server asks both services for a small square and names the one that
+  does not answer (`mapsDown`, 12 seconds at most). Work for Claude: whether the page listens for the chat's jobs, and a job of
+  its own worked out as they are and sent nowhere (`asks.test`).
