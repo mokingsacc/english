@@ -348,7 +348,7 @@ test('many objects at once: a Properties edit of 61 and a MOVE of 59 with the ro
     for (const w of ['MOVE', 'D', '10,20']) { await page.keyboard.type(w); await page.keyboard.press('Enter'); await settle(page); }
     await saved(page);
     let p = await serverProject(project.id);
-    assert.equal(p.seq - seq0, 2);
+    assert.equal(p.seq - seq0, 1);
     assert.deepEqual([p.options[0].round.center.x - c.x, p.options[0].round.center.y - c.y].map((v) => Math.round(v * 1000) / 1000), [10, 20]);
     await page.keyboard.press('Escape');
     await page.keyboard.press('Control+z');

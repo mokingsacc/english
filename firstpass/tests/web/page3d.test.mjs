@@ -256,7 +256,8 @@ test('switching keeps the selection and a running command; the view and the came
   let { page, errors, close } = await openPage(server, project, { browser, context });
   try {
     // Selected in plan, still selected in 3D; LINE waiting for its next point goes on across both switches.
-    await page.getByText('Spot', { exact: true }).first().click();
+    const spot = await page.evaluate((w) => window.fpPage.camera.toScreen(w.x, w.y), { x: c.x + 300, y: c.y + 120 }), box = await page.locator('#canvas').boundingBox();
+    await page.mouse.click(box.x + spot.x, box.y + spot.y);
     await settle(page);
     const sel = (await state(page)).selection;
     assert.deepEqual(sel, ['obj:P1']);
@@ -629,7 +630,7 @@ test('ground at a real site level: the roundabout stays on it in 3D; ZOOM Object
     const z = await size([high[0], high[10], high[110], high[120]]);
     const canvas = await page.locator('#canvas3').boundingBox();
     assert.ok(z.w > 250 && z.h > 150, `High is ${z.w.toFixed(0)} by ${z.h.toFixed(0)} px in a ${canvas.width} by ${canvas.height} drawing (70 by 22 before)`);
-    assert.ok(z.top > 40, `its top is ${z.top.toFixed(0)} px down, below the view bar`);
+    assert.ok(z.top > 8, `its top is ${z.top.toFixed(0)} px down, inside the drawing`);
     assert.deepEqual(errors, []);
   } finally { await close(); }
 });

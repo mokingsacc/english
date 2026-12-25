@@ -24,7 +24,7 @@
 </head>
 <body>
 <div class="bar">
-  <button data-view="top">Top</button><button data-view="front">Front</button><button data-view="side">Side</button><button data-view="corner">Corner</button>
+  <button data-view="top">Top</button><button data-view="front">Front</button><button data-view="right">Right</button><button data-view="sw">SW</button>
   <button id="fit">Fit</button>
   <label>Vertical scale <select id="vscale"><option>1</option><option>2</option><option>5</option><option>10</option></select></label>
   <a href="?wire=1">Lines only</a><a href="?">Shaded</a>
@@ -146,7 +146,7 @@ document.getElementById('vscale').addEventListener('change', (e) => { camera.set
 
 rebuild();
 view.size(camera);
-camera.view('corner', scene.bounds);
+camera.view('sw', scene.bounds);
 view.request();
 showStatus();
 
