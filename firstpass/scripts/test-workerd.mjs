@@ -138,6 +138,7 @@ await check('/ serves the page without invoking the Worker, and /api/* reaches i
   const r = await req('GET', '/');
   expect(r.status === 200 && /<!doctype html>/i.test(r.text), `got ${r.status}`);
   expect(!r.headers.get('x-fp-via'), 'the Worker served / (X-FP-Via is set): _routes.json is not honored');
+  expect(/default-src 'none'/.test(r.headers.get('content-security-policy') || ''), '/ came without the safety headers of public/_headers');
   const none = await req('GET', '/api/no-such-thing', { key: user.key });
   expect(none.status === 404 && typeof none.json?.error === 'string', `unknown /api path: ${none.status} ${none.text.slice(0, 200)}`);
 });

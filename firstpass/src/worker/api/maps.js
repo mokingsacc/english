@@ -128,6 +128,13 @@ export async function findPlace(env, words) {
   return { places: r.places.map((q, i) => ({ lat: q.lat, lon: q.lon, name: `${q.a} and ${q.b}`, city: cities[i] })) };
 }
 
+/** Whether both services answer now, for Check myself: a small square asked for afresh of each, past the cache. The names of those that did not. */
+export async function mapsDown(env, place, ms) {
+  const q = { ...place, side: GROUND.min, n: 11 };
+  const [g, r] = await Promise.all([ask(env, groundUrl(q), ms), ask(env, roadsUrl(q), ms)]);
+  return [[!g.error && readGround(g.bytes, q).ok, 'ground', g.error], [!r.error && isJson(r), 'census', r.error]].filter(([ok]) => !ok).map(([, who, why]) => ({ name: NAMES[who], why: why || 'its answer could not be read' }));
+}
+
 /** The square a request asks about, checked: {q} or {error}. */
 export function squareOf(params, { grid = false } = {}) {
   const num = k => { const v = params.get(k); return v === null || v.trim() === '' ? NaN : Number(v); };

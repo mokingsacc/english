@@ -86,7 +86,7 @@ export function createApi({ base = '', timeoutMs = 10000 } = {}) {
     nextAsk: (wait) => call('GET', `/api/asks?wait=${wait}`, undefined, { timeout: (wait + 15) * 1000 }),
     takeAsk: (id) => call('POST', `/api/asks/${encodeURIComponent(id)}/take`, {}),
     answerAsk: (id, body) => call('POST', `/api/asks/${encodeURIComponent(id)}/answer`, body, { timeout: 30000 }),
-    selfcheck: () => call('GET', '/api/selfcheck', undefined, { timeout: 15000 }),
+    selfcheck: () => call('GET', '/api/selfcheck', undefined, { timeout: 25000 }),
     tileUrl: (z, x, y) => `${base}/tiles/naip/${z}/${x}/${y}`,
     // The public maps (src/worker/api/maps.js). q: { epsg, x, y, side } in feet, and n points a side for the ground, whose
     // data is the answer itself (its bytes are read with arrayBuffer()). The Geological Survey can take half a minute.

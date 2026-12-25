@@ -117,6 +117,27 @@ test('commands: every command is either run here or says what to do instead', as
   }
 });
 
+test('Check myself: whether the page listens, and a job of its own that goes nowhere', async () => {
+  const r = rig({ work: (job) => workOut(job) });
+  assert.equal(r.asks.state(), 'off');
+  r.asks.start();
+  await r.run();
+  assert.equal(r.asks.state(), 'on');
+  assert.equal(typeof await r.asks.test(project()), 'number');
+  assert.equal(r.workers[0].got.kind, 'checks');
+  assert.deepEqual(r.log, ['next'], 'nothing is sent to the server');
+  assert.deepEqual(r.echoes, []);
+  const hung = rig({ asks: [{ id: 'a1', kind: 'design' }], work: () => undefined });
+  hung.asks.start();
+  await hung.run();
+  assert.equal(hung.asks.state(), 'busy');
+  const away = rig({ asks: [{ ok: false, status: 502, offline: true }] });
+  away.asks.start();
+  await away.run();
+  assert.equal(away.asks.state(), 'away');
+  await assert.rejects(rig({ work: () => new Error('It broke.') }).asks.test(project()), /It broke/);
+});
+
 test('an unknown job says the page is an older version', async () => {
   await assert.rejects(() => workOut({ kind: 'paint', project: project(), args: {} }), /older version/);
 });

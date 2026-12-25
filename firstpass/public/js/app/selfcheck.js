@@ -1,8 +1,8 @@
 // Check myself: one plain line each, green or red with what to do when red, for the data service, the Claude connector,
 // the maths engine (a self-test on the page), the exports (a test drawing with a point, a 3D line, a flat shape and the
 // ground under the roundabout, written as DXF and as LandXML here with its finished surface, and read back by each
-// export's own check), the aerial photos, the
-// 3D view (shaded, or lines only and why), and the speed measured on this machine (the 3D view's frames when it is on). Every line is in her words: no commands, file names or codes. Speed is judged on
+// export's own check), the aerial photos, the public maps, the work this page does for Claude (a job of its own, worked out
+// as Claude's are), the 3D view (shaded, or lines only and why), and the speed measured on this machine (the 3D view's frames when it is on). Every line is in her words: no commands, file names or codes. Speed is judged on
 // the frames she sees (90
 // percent within about 34 ms), not on how long the maths takes, since that runs beside the page. The server's lines
 // come from GET /api/selfcheck. A new line: one function that answers { id, ok, title, text } and one entry in
@@ -73,9 +73,14 @@ export async function runSelfCheck(app) {
   lines.push({ id: 'photo', ok: !!(tl && tl.ok && pageOk), title: 'Aerial photo',
     text: [tl ? tl.text : 'The photo service could not be asked (it needs the server).',
       pageOk ? 'The page places the photo under the drawing.' : `The page cannot place the photo yet: ${ph.why || 'the coordinate converter is not loaded'}. The drawing works without it.`].join(' ') });
-  // 6. The 3D view: shaded by the graphics card, or lines only.
+  // 6. The public maps: ground and roads.
+  const mp = server('maps');
+  lines.push({ id: 'maps', ok: !!(mp && mp.ok), title: 'Public maps', text: mp ? mp.text : has ? 'Could not ask the server whether the public maps answer. Try again when the data service answers.' : NO_KEY });
+  // 7. The longer work Claude asks this page for.
+  lines.push(await jobsLine(app));
+  // 8. The 3D view: shaded by the graphics card, or lines only.
   lines.push(view3Line(app));
-  // 7. Speed on this machine.
+  // 9. Speed on this machine.
   lines.push(speedLine(app));
   return lines;
 }
@@ -133,6 +138,20 @@ function exportLine(app) {
     text: `The exports work on this page: a test drawing made a well formed DXF drawing (${plural(n.LINE, 'line')}, ${plural(n.ARC, 'arc')}, ${plural(n.LWPOLYLINE, 'outline')} and paths, ${plural(n.POINT, 'point')}, ${plural(n.POLYLINE, '3D line')}, ${plural(n['3DFACE'], 'triangle')}) and a well formed LandXML file (${plural(x.surfaces, 'surface')}, ${plural(x.cogo, 'point')}, ${plural(x.alignments, 'center line')} with a profile) in ${t.ms.toFixed(1)} ms.`
       + (both ? ` ${name} can be saved as either too.` : [[here, 'a DXF drawing'], [xml, 'LandXML']].map(([r, what]) => (r.ok ? ` ${name} can be saved as ${what}.` : ` ${name} cannot be saved as ${what} yet: ${r.error}`)).join('')),
   };
+}
+
+/** What this page works out for Claude: whether it is listening, and a job of its own on the drawing on screen. */
+export async function jobsLine(app) {
+  const line = (ok, text) => ({ id: 'jobs', ok, title: 'Work for Claude', text });
+  if (!app.api.hasKey()) return line(false, NO_KEY);
+  const state = app.asks ? app.asks.state() : 'off';
+  if (state === 'off') return line(false, 'This page is not listening for what Claude asks it to work out, such as truck turns, pictures and searches. Reload the page.');
+  if (state === 'busy') return line(true, 'This page is working something out for Claude now, beside the drawing.');
+  let ms;
+  try { ms = await app.asks.test(app.project()); }
+  catch (e) { return line(false, `This page could not do a test job of the kind Claude asks for: ${String((e && e.message) || e).replace(/\.$/, '')}. Reload the page, and use Report a problem if it happens again.`); }
+  if (state === 'away') return line(false, 'This page can do the work Claude asks for, but the server is not answering, so nothing Claude asks can reach it. It tries again by itself.');
+  return line(true, `Claude can have this page work out truck turns, grades, pictures and searches while First Pass is open: a test job took ${(ms / 1000).toFixed(1)} seconds, beside the drawing.`);
 }
 
 /** The 3D view's line: green when it draws shaded surfaces, red with what to do when it can draw lines only. */

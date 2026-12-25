@@ -38,7 +38,11 @@ test('elevations by the ground, typed, cleared, raised and balanced; a crosswalk
     assert.deepEqual((await state(page)).selection, ['round']);
     await until(page, async () => /^(199|200|201)\.\d\d ft, by ground$/.test(await row(page, 'elevation').innerText()), 'the elevation the ground gives');
     const ground = await row(page, 'elevation').innerText();
+    // While the new surface is worked out the last one stands, marked as out of date, so the plan never blinks.
+    await page.evaluate(() => { const w = window; w.seen = []; w.look = setInterval(() => { const g = w.fpPage.info().grading; w.seen.push(g ? (g.stale ? 'last' : 'now') : 'none'); }, 4); });
     await put(page, 'elevation', '203');
+    await until(page, (q) => q.evaluate(() => window.seen.includes('last') && window.seen.at(-1) === 'now'), 'the last surface, then the new one');
+    assert.ok(!(await page.evaluate(() => { clearInterval(window.look); return window.seen; })).includes('none'));
     assert.equal((await round(page)).elevation, 203);
     assert.match(await row(page, 'elevation').innerText(), /^203\.00 ft$/);
     await shot(page, 'graded.png');

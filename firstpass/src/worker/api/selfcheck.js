@@ -1,16 +1,18 @@
 // GET /api/selfcheck: the server checks itself and answers in her words, one line each: the database answers, people
-// have keys, the engine works out the default roundabout, aerial photos load, her connector link is set up.
+// have keys, the engine works out the default roundabout, aerial photos load, the public maps answer, her connector link is
+// set up.
 //   -> {ok, lines: [{id, ok, text}]}   each text says what is fine, or what is wrong and who can put it right
 // A line that fails keeps its raw error in the request's trace (kept because it failed), never in the words she reads.
 import { json } from '../http.js';
 import { evaluate, defaultRoundabout, CHECKS } from '../engine.js';
 import { cachedTile, tileAt } from './tiles.js';
+import { mapsDown } from './maps.js';
 import { SAMPLE } from '../store/projects.js';
 import { noteTrace } from '../debug/trace.js';
 
 // The photo tile over the sample site (zoom 16), fetched through the tile cache like any tile the page draws.
 export const PROBE_TILE = tileAt(16, SAMPLE.site.lat, SAMPLE.site.lon);
-export const PROBE_TIMEOUT_MS = 6000;
+export const PROBE_TIMEOUT_MS = 6000, MAPS_TIMEOUT_MS = 12_000;
 const OWNER = 'Tell the person who runs First Pass.';
 const failed = (e, where) => noteTrace(t => t.fail(Object.assign(new Error(`${where}: ${(e && e.message) || e}`), { stack: e && e.stack })));
 
@@ -65,13 +67,20 @@ async function photos(env, ctx, origin) {
   return { id: 'tiles', ok: true, text: 'The aerial photos load.' };
 }
 
+async function maps(env) {
+  const down = await mapsDown(env, { epsg: SAMPLE.epsg, ...SAMPLE.center }, MAPS_TIMEOUT_MS);
+  if (!down.length) return { id: 'maps', ok: true, text: 'The public maps answer: ground from the US Geological Survey, roads and addresses from the Census Bureau.' };
+  failed(new Error(down.map(d => `${d.name}: ${d.why}`).join('; ')), 'selfcheck maps');
+  return { id: 'maps', ok: false, text: `${down.map(d => d.name).join(' and ').replace(' and The', ' and the')} did not answer just now, so ${down.length > 1 ? 'the ground and roads' : /Geological/.test(down[0].name) ? 'the ground' : 'roads and addresses'} cannot be brought in. Everything else works; try again later.` };
+}
+
 function connector(user) {
   return user.connector ? { id: 'connector', ok: true, text: 'Your Claude connector link is set up.' }
     : { id: 'connector', ok: false, text: 'You have no Claude connector link yet. Ask the person who runs First Pass for one, then add it in Claude under Settings, Connectors.' };
 }
 
 async function selfcheck(request, env, ctx, params, url, user) {
-  const lines = await Promise.all([database(env, user), users(env), Promise.resolve(engineLine()), photos(env, ctx, url.origin), Promise.resolve(connector(user))]);
+  const lines = await Promise.all([database(env, user), users(env), Promise.resolve(engineLine()), photos(env, ctx, url.origin), maps(env), Promise.resolve(connector(user))]);
   return json({ ok: lines.every(l => l.ok), lines });
 }
 

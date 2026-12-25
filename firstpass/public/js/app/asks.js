@@ -3,6 +3,7 @@
 // worker of its own (app/ask-worker.js, the jobs are app/asks/) and sends the answer. Nothing on her page changes but one line
 // in the command history: what a job makes comes back through the server, as a named change of Claude's she can undo.
 //   const asks = createAsks({ api, echo });  asks.start();  asks.stop()
+//   asks.state() -> 'off' | 'on' | 'busy' | 'away' (the server did not answer the last time)     await asks.test(project) -> ms, for Check myself
 // Several jobs at once wait for each other here, taken already, so the calls that made them know a page has them.
 export const WAIT_S = 20;                          // how long the server holds each question open
 export const JOB_MS = 90_000;                      // a job that runs longer is stopped
@@ -16,7 +17,7 @@ const realClock = { now: () => Date.now(), setTimeout: (f, ms) => setTimeout(f, 
 const pageWorker = () => new Worker(new URL('./ask-worker.js', import.meta.url), { type: 'module' });
 
 export function createAsks({ api, echo = () => {}, makeWorker = pageWorker, draw = toPicture, clock = realClock }) {
-  let stopped = true, worker = null, idle = 0, line = Promise.resolve(), n = 0;
+  let stopped = true, on = 'off', doing = 0, worker = null, idle = 0, line = Promise.resolve(), n = 0;
   const pause = (ms) => new Promise((r) => clock.setTimeout(r, ms));
 
   function letGo() { clock.clearTimeout(idle); if (worker) worker.terminate(); worker = null; }
@@ -47,11 +48,13 @@ export function createAsks({ api, echo = () => {}, makeWorker = pageWorker, draw
 
   async function one(ask) {
     let body;
+    doing++;
     try {
       const d = await drawings(ask), { svg, ...answer } = await work({ kind: ask.kind, args: ask.args, ...d });
       if (svg) answer.image = await draw(svg, answer.px);
       body = { answer: { ...answer, seq: d.project.seq } };
     } catch (e) { body = { error: (e && e.message) || String(e) }; }
+    doing--;
     const r = await api.answerAsk(ask.id, body);
     if (r.status === 413) await api.answerAsk(ask.id, { error: 'The answer is too large to send. Ask for less at once.' });
   }
@@ -60,7 +63,8 @@ export function createAsks({ api, echo = () => {}, makeWorker = pageWorker, draw
     for (let tries = 0; !stopped;) {
       const t0 = clock.now(), r = await api.nextAsk(WAIT_S);
       if (stopped) return;
-      if (r.status === 401 || r.status === 404) return;     // no key, or a server from before this
+      on = r.status === 401 || r.status === 404 ? 'off' : r.ok ? 'on' : 'away';
+      if (on === 'off') return;                             // no key, or a server from before this
       if (!r.ok) { await pause(BACK_OFF[Math.min(tries++, BACK_OFF.length - 1)]); continue; }
       tries = 0;
       const ask = r.data && r.data.ask;
@@ -74,8 +78,15 @@ export function createAsks({ api, echo = () => {}, makeWorker = pageWorker, draw
   }
 
   return {
-    start() { if (stopped) { stopped = false; loop(); } },
-    stop() { stopped = true; letGo(); },
+    start() { if (stopped) { stopped = false; on = 'on'; loop(); } },
+    stop() { stopped = true; on = 'off'; letGo(); },
+    state: () => (doing && on === 'on' ? 'busy' : on),
+    /** A job of its own, worked out as the chat's are but sent nowhere: how long it took, or an Error in words. */
+    test(project) {
+      const t0 = clock.now(), done = line.then(() => work({ kind: 'checks', args: { options: project.options.slice(0, 1).map((o) => o.id) }, project })).then(() => clock.now() - t0);
+      line = done.catch(() => {});
+      return done;
+    },
   };
 }
 

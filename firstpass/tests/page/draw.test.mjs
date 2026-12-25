@@ -1,12 +1,15 @@
 // The page's drawing maths: the camera (screen and world, zoom about the cursor, fit), a mouse wheel told from a
 // trackpad and a pinch's rate, hit testing on true lines and arcs, selection windows (window takes what is inside,
-// crossing what it touches), the speed colors, and the zoomed-out R labels agreeing with the checks.
+// crossing what it touches), the speed colors, and the zoomed-out R labels agreeing with the checks, and
+// which layers start off.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createCamera, boxOf, wheelFactor, pinchFactor, dragZoom, MIN_K, MAX_K } from '../../public/js/draw/camera.js';
 import { wheelKind } from '../../public/js/ui/viewport.js';
 import { overviewArcs } from '../../public/js/draw/paint-model.js';
 import { evaluate } from '../../public/js/engine/index.js';
+import { OFF_AT_FIRST, TRUCK_LAYERS, layerView } from '../../public/js/draw/layer-view.js';
+import { DESIGN_LAYERS, OBJECT_LAYERS, NO_LEVEL_LAYERS, START_OFF } from '../../public/js/engine/layers.js';
 import { sampleProject } from '../../public/js/app/sample.js';
 import { distToSegment, distToArc, arcSweep, nearest, windowSelect, primBox } from '../../public/js/draw/hit.js';
 import { boxRegion, lassoRegion, taken } from '../../public/js/draw/region.js';
@@ -189,4 +192,14 @@ test('zoomed out, R1 is labeled from the movement the Entry speed check reads, n
     assert.ok(L, `${name} comes from a leg's ${which} movement`);
     close(a.speed, Math.max(...res.legs.map((l) => l.V[vk] ?? -Infinity)), 1e-9, `${name} is the highest ${vk}`);
   }
+});
+
+test('the layers that start off are real layers, and only what covers the design: the page adds its own to the files\' list', () => {
+  const names = new Set([...DESIGN_LAYERS, ...OBJECT_LAYERS, ...NO_LEVEL_LAYERS].map((l) => l.name));
+  assert.equal(names.size, DESIGN_LAYERS.length + OBJECT_LAYERS.length + NO_LEVEL_LAYERS.length, 'no layer is named twice');
+  for (const n of [...OFF_AT_FIRST, ...TRUCK_LAYERS]) assert.ok(names.has(n), n);
+  for (const n of [...START_OFF, ...TRUCK_LAYERS]) assert.ok(OFF_AT_FIRST.includes(n), n);
+  const lv = layerView(sampleProject());
+  for (const part of ['curb', 'centerline', 'entrance', 'path', 'fgContour']) assert.equal(lv.partOn(part), true, part);
+  for (const part of ['truck', 'truckBody', 'fgLine', 'fgFace']) assert.equal(lv.partOn(part), false, part);
 });

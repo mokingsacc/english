@@ -3,7 +3,7 @@
 // long the maths takes beside the page.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { runSelfCheck, speedVerdict, FRAME_OK_MS, engineSelfTest, exportSelfTest, view3Line } from '../../public/js/app/selfcheck.js';
+import { runSelfCheck, speedVerdict, FRAME_OK_MS, engineSelfTest, exportSelfTest, jobsLine, view3Line } from '../../public/js/app/selfcheck.js';
 import { NOTES } from '../../public/js/draw3d/index.js';
 import { evaluate } from '../../public/js/engine/index.js';
 import { sampleProject } from '../../public/js/app/sample.js';
@@ -12,7 +12,7 @@ import { layerView } from '../../public/js/draw/layer-view.js';
 
 const DEV_WORDS = /npm|node |wrangler|\.js\b|\.mjs\b|\.dxf\b|\.md\b|#k=|EXPORT|CHECKMYSELF|CLAUDE|scripts\/|=>|->|\{|\}/;
 
-function fakeApp({ hasKey = true, server = null, frames = null, project = null, view = 'plan', probe = { kind: 'gl', note: '' } } = {}) {
+function fakeApp({ hasKey = true, server = null, frames = null, project = null, view = 'plan', probe = { kind: 'gl', note: '' }, asks = { state: () => 'on', test: async () => 420 } } = {}) {
   const p = project || sampleProject();
   return {
     api: { hasKey: () => hasKey, selfcheck: async () => server || { ok: false, offline: true, data: null } },
@@ -24,6 +24,7 @@ function fakeApp({ hasKey = true, server = null, frames = null, project = null, 
     layers: { bench: () => [4, 5, 6, 7, 8], stats: { draws: [] } },
     evaluator: { async: () => true },
     view: () => view,
+    asks,
     view3: { probe: () => probe, bench: () => [9, 10, 11], stats: { draws: [] } },
   };
 }
@@ -31,7 +32,7 @@ function fakeApp({ hasKey = true, server = null, frames = null, project = null, 
 test('every line Check myself writes on the page is in her words', async () => {
   for (const app of [fakeApp(), fakeApp({ hasKey: false }), fakeApp({ frames: { n: 50, p50: 16.7, p90: 18.2, p99: 30 } })]) {
     const lines = await runSelfCheck(app);
-    assert.deepEqual(lines.map((l) => l.id), ['data', 'connector', 'engine', 'export', 'photo', 'view3d', 'speed']);
+    assert.deepEqual(lines.map((l) => l.id), ['data', 'connector', 'engine', 'export', 'photo', 'maps', 'jobs', 'view3d', 'speed']);
     for (const l of lines) {
       assert.doesNotMatch(l.text, DEV_WORDS, `${l.id}: "${l.text}"`);
       assert.match(l.text, /[.]$/, `${l.id} ends with a full stop`);
@@ -42,6 +43,21 @@ test('every line Check myself writes on the page is in her words', async () => {
   }
   assert.equal(engineSelfTest().ok, true);
   assert.equal(exportSelfTest().ok, true);
+});
+
+test('the line of the work done for Claude: green after a job of its own, red in plain words with what to do', async () => {
+  const of = (asks) => jobsLine(fakeApp({ asks }));
+  const ok = await of({ state: () => 'on', test: async () => 420 });
+  assert.equal(ok.ok, true);
+  assert.match((await of({ state: () => 'busy', test: async () => assert.fail('not beside another job') })).text, /working something out for Claude now/);
+  assert.match(ok.text, /while First Pass is open: a test job took 0\.4 seconds, beside the drawing\.$/);
+  const red = [await of({ state: () => 'off', test: async () => assert.fail('no job when it does not listen') }), await of({ state: () => 'away', test: async () => 5 }),
+    await of({ state: () => 'on', test: async () => { throw new Error('Her page could not work that out (its worker stopped).'); } }), await jobsLine(fakeApp({ hasKey: false }))];
+  assert.deepEqual(red.map((l) => l.ok), [false, false, false, false]);
+  assert.match(red[0].text, /Reload the page\.$/);
+  assert.match(red[1].text, /server is not answering/);
+  assert.match(red[2].text, /its worker stopped\)\. Reload the page/);
+  for (const l of red) assert.doesNotMatch(l.text, DEV_WORDS);
 });
 
 test('the 3D view line: green when shaded, red in one plain line with what to do when lines only', async () => {
