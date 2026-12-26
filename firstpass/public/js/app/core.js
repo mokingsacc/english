@@ -150,10 +150,10 @@ export function createCore({ store, sync, shown }) {
       store.set({ selection: keys }, 'selection');
     },
     selectAll() { const r = core.round(), lv = core.layerView(); if (r) core.select(['round', ...r.legs.map((l) => `leg:${l.id}`), ...core.objects().filter((o) => lv.shows(o)).map((o) => objKey(o.id))]); },
-    /** An object of hers took another id (sync.js rebase), and a command or a drag in progress may hold the old one, now someone else's. */
-    stopped() {
+    /** What a command or a drag in progress works on is no longer hers to change (sync.js: its id is someone else's now, its option is gone). */
+    stopped(why) {
       core.cancelDrag();
-      if (core.runner && core.runner.waiting() && core.runner.cancel({ all: true })) core.echo('The command was stopped, since something was added to the drawing at the same moment. Run it again.', 'note');
+      if (core.runner && core.runner.waiting() && core.runner.cancel({ all: true })) core.echo(`The command was stopped, since ${why}. Run it again.`, 'note');
     },
     setOption(id) {
       const st = store.get();

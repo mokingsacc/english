@@ -45,7 +45,7 @@ export function pollDelay(quietMs) {
 
 const realClock = { now: () => Date.now(), setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: (t) => clearTimeout(t) };
 
-export function createSync({ api, store, echo = () => {}, onProject = () => {}, onRenamed = () => {}, doc = globalThis.document, clock = realClock }) {
+export function createSync({ api, store, echo = () => {}, onProject = () => {}, onStop = () => {}, doc = globalThis.document, clock = realClock }) {
   let mode = 'local';
   let confirmed = null;            // the server's copy, as last answered
   let seen = 0;                    // the newest change seq the history has shown
@@ -80,6 +80,7 @@ export function createSync({ api, store, echo = () => {}, onProject = () => {}, 
     const preview = st.preview && st.optionId === optionId && under(st.project) === under(project) ? st.preview : null;
     store.set({ project, optionId, selection, moments, preview }, why);
     onProject(project, why);
+    if (why !== 'load' && st.optionId && st.optionId !== optionId) onStop('the option it was working on was removed');
   }
 
   function goLocal(project, text) {
@@ -185,7 +186,7 @@ export function createSync({ api, store, echo = () => {}, onProject = () => {}, 
       }
     }
     setProject(doc, 'sync', step, view);
-    if (renamed) onRenamed();
+    if (renamed) onStop('something was added to the drawing at the same moment');
   }
 
   function flush() {

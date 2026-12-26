@@ -291,6 +291,25 @@ test('Claude and she add something at the same moment: hers takes another id, an
   });
 });
 
+test('Claude removes the option a command is asking about: the command stops, and her answer changes no other option', async () => {
+  await withServer(async ({ t, open, saved, project }) => {
+    const p = await open();
+    await p.type('OPTION');
+    await settle(p);
+    await p.type('ICD');
+    assert.ok(p.asks());
+    await t.tool('edit_project', { project: project.id, remove: ['B'], reason: 'not needed' });
+    await p.app.sync.poll();
+    await settle(p);
+    assert.equal(p.store.get().optionId, 'A');
+    assert.equal(p.asks(), null);
+    assert.ok(p.lines.some(([, text]) => text === 'The command was stopped, since the option it was working on was removed. Run it again.'));
+    await p.type('150');
+    await settle(p);
+    assert.deepEqual((await saved()).options.map((o) => o.round.icd), [130]);
+  });
+});
+
 test('changes made offline each keep the drawing they were made on: the second is not laid over what Claude changed meanwhile', async () => {
   await withServer(async ({ t, net, open, saved, project }) => {
     const p = await open();

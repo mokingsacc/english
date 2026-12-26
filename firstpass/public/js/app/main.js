@@ -352,7 +352,7 @@ export function boot() {
   const sync = app.sync = createSync({
     api, store,
     echo: (t, kind) => app.echo(t, kind),
-    onRenamed: () => core.stopped(),
+    onStop: (why) => app.stopped(why),
     onProject: (project, why) => {
       if (why === 'load') {
         const id = project.id || 'sample';

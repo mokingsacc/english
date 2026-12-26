@@ -198,7 +198,7 @@ entries, both block records and layouts, handles and owners on every object, `$H
 - `exports` registry (`public/js/engine/export/index.js`): `EXPORTS` lists `{id, label, ext, mime, build, check}`; a
   new format (LandXML) is one file plus one line there. `exportFileName` makes `<project>-<option>.<ext>` (letters,
   digits and dashes; "First-Pass" when the name has none).
-- The page: EXPORT (EXP, DXFOUT, PLOT; ribbon Output, Export, DXF) builds the file in her browser from the option on
+- The page: EXPORT (EXP; ribbon Output, Export, DXF; DXFOUT and LANDXMLOUT ask nothing) builds the file in her browser from the option on
   screen and downloads it: "Saved Sample-roundabout-A.dxf: Option A, CCS83 Zone 2, US survey feet." or "Not exported:
   <why>". Nothing is sent anywhere. The link `#p=<id>&o=<option>&do=export-dxf` does the same once the option is open.
   It asks which file type only when the registry has more than one.
@@ -700,9 +700,9 @@ cost her more than missing features, so the drag draws a cheap preview and commi
 - `app/shapes.js` keeps one entry per object (its shape, box, Path2D lists in local feet, pick data), built again only
   when that object changes; `shapes.version` moves only then. The model bitmap is repainted only when the drawing, the
   view, the display or the dragged object changes.
-- Picking (`draw/object-hit.js`): a point beats a line just as near; a surface is picked near its border or contours,
-  or by a click inside its border (a press that moves starts a window instead). A window takes objects wholly inside
-  it; a crossing window takes what it touches, and a surface the window lies inside. Shift adds, as for legs. Delete
+- Picking (`draw/object-hit.js`): a point beats a line just as near; a surface is picked near its border or contours
+  (26 Dec: no longer by a click between them, which starts a window). A window takes objects wholly inside it; a crossing
+  window takes what it touches, but not the ground the design stands on (26 Dec). Shift adds, as for legs. Delete
   and ERASE remove them, MOVE moves them (the roundabout too only when it is selected), U and REDO work on them. ERASE
   past 60 objects sends several changes of at most 60 ops.
 - Grips (`app/object-scene.js`): every point of each selected object, shown only where there is 20 px of room
@@ -1235,3 +1235,31 @@ The 3D she asked for: a surface with elevations that opens in her CAD program, w
 - **Check myself** has two more lines. Public maps: the server asks both services for a small square and names the one that
   does not answer (`mapsDown`, 12 seconds at most). Work for Claude: whether the page listens for the chat's jobs, and a job of
   its own worked out as they are and sent nowhere (`asks.test`).
+
+## After the fresh-eyes review (26 Dec 2026)
+
+- **Saving.** Every answer that is not First Pass's own (any 5xx, 429, 408, or no JSON of ours) counts as "not reached": the
+  change waits and is sent again. After five faults of the server at one change she is told, and it still waits. A change keeps
+  the number of the drawing it was made on (`base_seq`), and one sent after others of hers names those in `own`, so only what
+  someone else changed can clash.
+- **Two adding at once.** The page writes the id of each new object, option or leg into its op. When that id was taken meanwhile,
+  hers gets the next free one, in that change and in all that wait behind it, and so do the option on screen and the selection.
+  A command or drag in progress is then stopped and says so (`onStop` in `app/sync.js`), as when its option is removed.
+- **A command belongs to its drawing.** Opening another project or option ends it first; what LINE has drawn stays where it was
+  drawn. The browser asks before the page closes while a command runs. A link pasted into the open tab obeys its `o` and `do` too.
+- **The ground stays put.** A click between contours starts a window. A crossing window leaves the ground the design stands on
+  (the CAD original takes it; here the ground lies under everything and has no lock): click a line of it, or draw a window round all
+  of it. STRETCH moves a surface whole or not at all. Alignments stretch like polylines. At "Select objects:" a typed corner
+  starts a window.
+- **Imports.** With ground in the drawing, a file's surface is the new ground only when its name says so or she picks it, and points
+  make no surface unless ticked. When the ground does change, the history says which it is now.
+- **Profiles.** LandXML holds a profile as far as its road goes (`within` in `engine/profile.js`: a curve cut short stays the same
+  parabola) and says when it cut one. A new start station moves the profile with it. In the table a station past the road's end
+  and a length below 0 are refused.
+- **Figures.** Fastest entry is the greater of the through path (V1) and the right turn (V5) everywhere. The Grades row shows the value
+  and limit of the line that decides. A right of way line exactly through the center counts as crossed.
+- **The connector.** Its quick answers say that truck turns, grades and earthwork are not in them. `sweep` counts the right of way.
+  `compare_options` names the options it left out. `find_design` with `use: "option"` changes nothing when the option was
+  changed while it searched.
+- Small: -LAYER Color and Ltype offer the current layer; DRIVE's Tightest is the least room of all trucks; %%d, %%c and %%p become
+  their signs; a change that sets one thing twice is named by its last value.
