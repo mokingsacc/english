@@ -20,6 +20,7 @@ export default {
     const doc = parseDoc(row);
     const opts = args.options ? args.options.map(id => optionOf(doc, id)) : doc.options.slice(0, MAX);
     if (!opts.length) refuse('Name at least one option.');
+    const left = args.options ? [] : doc.options.slice(MAX);
     let views = null, away = '';
     if (args.full) {
       try { views = (await askPage(ctx, row, 'checks', { options: opts.map(o => o.id) })).options; } catch (e) {
@@ -34,6 +35,8 @@ export default {
     });
     const line = x => (x.ok ? `${x.name}: entry ${x.worst_entry_mph} mph, speed difference ${x.worst_speed_difference_mph} mph, ${x.land_sqft} sq ft, ${x.fails} fail, ${x.warns} warn`
       : `${x.name}: cannot be built (${x.problem})`);
-    return { text: `${rows.map(line).join('\n')}${away}`, data: { project: { id: row.id, seq: row.seq }, full: !!views, rows } };
+    const more = left.length ? `\nLeft out, as at most ${MAX} are compared at once: ${left.map(o => `${o.name} (${o.id})`).join(', ')}. Name them in options to compare them.` : '';
+    const partial = views || away ? '' : '\nTruck turns, grades and earthwork are not counted here: ask with full.';
+    return { text: `${rows.map(line).join('\n')}${more}${partial}${away}`, data: { project: { id: row.id, seq: row.seq }, full: !!views, rows, ...(left.length ? { left_out: left.map(o => o.id) } : {}) } };
   },
 };

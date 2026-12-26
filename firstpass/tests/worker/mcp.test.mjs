@@ -120,7 +120,8 @@ test('add_option, compare_options, sweep, undo, export_link', async () => {
   assert.equal(cmp.isError, false);
   assert.deepEqual(cmp.data.rows.map(r => r.option), ['A', 'B']);
   assert.ok(cmp.data.rows[1].land_sqft > cmp.data.rows[0].land_sqft);
-  assert.equal(cmp.summary.split('\n').length, 2);
+  assert.equal(cmp.summary.split('\n').length, 3);
+  assert.match(cmp.summary, /\nTruck turns, grades and earthwork are not counted here: ask with full\.$/);
 
   const before = (await t.call('GET', `/api/projects/${p.id}`)).json.project.seq;
   const sw = await t.tool('sweep', { option: 'A', path: 'legs.*.entryRadius', from: 40, to: 70, step: 10 });

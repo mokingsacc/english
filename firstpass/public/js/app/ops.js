@@ -12,6 +12,8 @@
 //   op.removeLayer(name)  op.renameLayer(name, new name)  the objects and layers (docs/design.md, Phase 2): resolved and
 //                                  applied by object-ops.js, the very code the server runs
 //   applyOps(project, ops) -> new project (the input is not changed), throws OpRefused with a sentence she reads
+//   applyNamed(project, ops) -> { doc, ops }: as applyOps, with the id every new option, leg and object got written into its op
+//   takenIds(doc, ops) -> what those ops add that is in doc already; renameIds(ops, taken, id)  the ops with another id for it
 //   opsBetween(optionId, from, to)   the set ops that make one roundabout into another
 //   partWords(words, i, n), stepWords(words, n)   what one of a change's parts is called, and what a step of n changes is
 //   changeParts(project, items) -> [[op, ...], ...] many ops cut into changes the server takes (at most 400 ops each,
@@ -211,7 +213,7 @@ const APPLY = {
     if (o.path.startsWith('center.')) round.center[o.path.slice(7)] = o.value;
     else round[o.path] = o.value;
   },
-  add_option(doc, o) {
+  add_option(doc, o, state) {
     if (doc.options.length >= MAX_OPTIONS) throw new OpRefused(`A project holds at most ${MAX_OPTIONS} options. Remove one first.`);
     const own = o.option && typeof o.option === 'object' ? o.option : null, id = (own ? own.id : o.id) || nextOptionId(doc);
     if (doc.options.some((x) => x.id === id)) throw new OpRefused(`There is already an option ${id}. Give the new one another id.`);
@@ -220,6 +222,7 @@ const APPLY = {
     else if (o.from) round = clone(needOption(doc, o.from).round);
     else { round = defaultRoundabout(); if (doc.options[0]) round.center = { ...doc.options[0].round.center }; }
     doc.options.push({ id, name: (own ? own.name : o.name) || `Option ${id}`, kind: 'roundabout', round });
+    state.added = id;
   },
   remove_option(doc, o) {
     const i = doc.options.findIndex((x) => x.id === o.option);
@@ -240,19 +243,21 @@ const APPLY = {
     if (name.length > 60) throw new OpRefused('A project name can be at most 60 characters.');
     doc.name = name;
   },
-  add_leg(doc, o) {
+  add_leg(doc, o, state) {
     const opt = needOption(doc, o.option);
     const legs = opt.round.legs;
     if (legs.length >= LEG_COUNT.max) throw new OpRefused(`A roundabout here has at most ${LEG_COUNT.max} legs; ${opt.name} already has ${legs.length}.`);
     const src = o.leg && typeof o.leg === 'object' ? o.leg : {}, turned = o.bearing ?? src.bearing;
     const bearing = turned == null ? freeBearing(legs) : checkValue(paramFor('legs.*.bearing'), turned, 'the new leg');
     const leg = defaultLeg(bearing);
-    let id = leg.id;
+    let id = o.id ?? leg.id;
+    if (o.id != null && legs.some((l) => l.id === id)) throw new OpRefused(`${opt.name} already has a leg "${id}". Give the new one another id.`);
     for (let n = 2; legs.some((l) => l.id === id); n++) id = `${leg.id}${n}`;
     let name = src.name == null ? leg.name : legName(src.name);
     if (src.name == null) for (let n = 2; legs.some((l) => l.name === name); n++) name = `${leg.name} ${n}`;
     for (const p of LEG_PARAMS) { const k = legField(p); if (k !== 'bearing' && src[k] != null) leg[k] = checkValue(p, src[k], 'the new leg'); }
     legs.push({ ...leg, id, name });
+    state.added = id;
   },
   remove_leg(doc, o) {
     const opt = needOption(doc, o.option);
@@ -285,6 +290,7 @@ for (const name of OBJECT_OPS) {
     const r = resolveObjectOp(doc, o, state);
     if (!r.ok) throw new OpRefused(r.error);
     for (const x of r.ops) if (applyObjectOp(doc, x)) throw new OpRefused('That was changed again since.');
+    if (name === 'add_object') state.added = r.ops[0].object.id;
   };
 }
 
@@ -292,18 +298,72 @@ const drawingOf = (p) => ({ name: p.name, epsg: p.epsg ?? null, site: p.site ?? 
   layers: Array.isArray(p.layers) ? p.layers : [], objects: Array.isArray(p.objects) ? p.objects : [] });
 
 /** The project with the ops applied in order (each sees the ones before). Throws OpRefused. */
-export function applyOps(project, ops) {
+export const applyOps = (project, ops) => applyNamed(project, ops).doc;
+
+const ADDS = { add_object: 'object', add_option: 'option', add_leg: 'leg' };
+/** applyOps, and the ops with the id each new thing got, so that ops made after them go on naming the same thing. */
+export function applyNamed(project, ops) {
   if (!Array.isArray(ops) || !ops.length) throw new OpRefused('There is nothing to change.');
   const doc = copyDrawing(project);
-  const state = { ids: new Set() };
+  const state = { ids: new Set(), added: null }, named = [];
   for (const o of ops) {
     const fn = APPLY[o && o.op];
     if (!fn) throw new OpRefused(`There is no change called "${o && o.op}".`);
     fn(doc, o, state);
+    named.push(ADDS[o.op] && addedId(o) == null ? { ...o, id: state.added } : o);
   }
   // The server keeps a project of at most 1,500,000 characters; with objects the page says so before sending.
   if (ops.some((o) => OBJECT_OPS.includes(o.op)) && drawingChars(drawingOf(doc)) > OBJECT_LIMITS.docChars) throw new OpRefused(TOO_LARGE);
-  return doc;
+  return { doc, ops: named };
+}
+
+/** The id an op that adds something gives it, or undefined. */
+const addedId = (o) => o.id ?? (o.op === 'add_object' ? (o.object || {}).id : o.op === 'add_option' ? (o.option || {}).id : undefined);
+
+/** What the ops add under an id that doc has already (someone else added one meanwhile): [{ kind, id, option? }]. */
+export function takenIds(doc, ops) {
+  const out = [];
+  for (const o of ops) {
+    const kind = ADDS[o && o.op], id = kind && addedId(o);
+    if (id == null) continue;
+    const inOption = kind === 'leg' ? doc.options.find((x) => x.id === o.option) : null;
+    const there = kind === 'object' ? objectsOf(doc) : kind === 'option' ? doc.options : inOption ? inOption.round.legs : [];
+    if (there.some((x) => x.id === id)) out.push({ kind, id, ...(kind === 'leg' ? { option: o.option } : {}) });
+  }
+  return out;
+}
+
+/** A free id like the taken one, used neither in doc nor by what the waiting ops add. */
+export function freeId(doc, ops, { kind, id, option }) {
+  const mine = ops.filter((o) => ADDS[o.op] === kind).map(addedId);
+  const at = kind === 'leg' ? doc.options.find((o) => o.id === option) : null;
+  const used = new Set([...mine, ...(kind === 'object' ? objectsOf(doc) : kind === 'option' ? doc.options : at ? at.round.legs : []).map((x) => x.id)]);
+  if (kind === 'option') return nextOptionId({ options: [...used].map((x) => ({ id: x })) });
+  const m = /^(.*?)(\d*)$/.exec(id);
+  let n = kind === 'object' ? Math.max(0, ...[...used].map((x) => (new RegExp(`^${m[1]}\\d+$`).test(x) ? Number(x.slice(m[1].length)) : 0))) + 1 : 2;
+  while (used.has(`${m[1]}${n}`)) n++;
+  return `${m[1]}${n}`;
+}
+
+/** The ops with what they call { kind, id, option? } called `to`. */
+export function renameIds(ops, { kind, id, option }, to) {
+  const at = (o, k) => (o[k] === id ? { ...o, [k]: to } : o);
+  return ops.map((o) => {
+    if (kind === 'object') {
+      if (!OBJECT_OPS.includes(o.op)) return o;
+      if (o.op !== 'add_object') return at(o, 'object');
+      return addedId(o) === id ? { ...o, id: to, object: { ...o.object, ...(o.object.id === undefined ? {} : { id: to }) } } : o;
+    }
+    if (kind === 'option') {
+      if (o.op !== 'add_option') return at(o, 'option');
+      if (o.option && typeof o.option === 'object') return o.option.id === id ? { ...o, option: { ...o.option, id: to, name: o.option.name === `Option ${id}` ? `Option ${to}` : o.option.name } } : o;
+      return at(at(o, 'id'), 'from');
+    }
+    if (o.option !== option) return o;
+    if (o.op === 'add_leg') return at(o, 'id');
+    if (o.op === 'remove_leg') return at(o, 'leg');
+    return o.op === 'set' && String(o.path).startsWith(`legs.${id}.`) ? { ...o, path: `legs.${to}.${o.path.slice(6 + id.length)}` } : o;
+  });
 }
 
 // ---------------------------------------------------------------- many ops as changes the server takes

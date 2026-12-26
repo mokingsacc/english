@@ -61,10 +61,12 @@ export function createApi({ base = '', timeoutMs = 10000 } = {}) {
     // network, a proxy's notice, or an answer cut off on a weak line. It counts as no server, so a change waits and is
     // sent again, and nothing is read from it.
     if (res.ok && (data === null || typeof data !== 'object')) return { ok: false, status: res.status, data: null, offline: true, error: NOT_FIRST_PASS };
-    const error = res.ok ? null : (data && data.error) || `The server answered ${res.status}.`;
-    // 5xx from a proxy or a dev server that is not there behaves like no server.
-    const offline = res.status === 502 || res.status === 503 || res.status === 504;
-    return { ok: res.ok, status: res.status, data, error, offline };
+    // A server that stumbles (500 and up), is asked too much (429), or an answer that is not First Pass's own (a refusal page
+    // of the network, which has no JSON) also count as no server: what she drew is kept and sent again, never dropped.
+    const ours = data !== null && typeof data === 'object' && typeof data.error === 'string';
+    const offline = !res.ok && (res.status >= 500 || res.status === 429 || res.status === 408 || !ours);
+    const error = res.ok ? null : ours ? data.error : res.status >= 500 || res.status === 429 ? `The server answered ${res.status}.` : NOT_FIRST_PASS;
+    return { ok: res.ok, status: res.status, data, error, offline, ...(offline && ours && res.status === 500 ? { fault: true } : {}) };
   }
 
   return {

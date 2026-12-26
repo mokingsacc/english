@@ -47,7 +47,12 @@ export default {
     if (!best.ok) return { text: `${tried} None keeps everything, so nothing was changed. The nearest still breaks: ${best.broken.join('; ')}. Let more change, or ease that limit.`, data: { project, tried: got.tried, answers } };
     const what = best.changed.length ? best.changed.join('; ') : 'nothing has to change';
     if (!args.use || !answers[0].changes.length && args.use === 'option') return { text: `${tried} The best keeps everything: ${what}. ${best.view.headline.text} Nothing was changed.`, data: { project, tried: got.tried, answers } };
-    const id = args.use === 'new' ? nextOptionId(parseDoc(row)) : opt.id;
+    // The search took a while: the option it started from must still be as it was, or the drawing would hold a mix of both.
+    const now = parseDoc(await projectFor(ctx, { project: row.id })), here = now.options.find(o => o.id === opt.id);
+    if (args.use === 'option' && !(here && JSON.stringify(here.round) === JSON.stringify(opt.round))) {
+      return { text: `${tried} The best keeps everything: ${what}. But ${opt.name} was ${here ? 'changed' : 'removed'} while the search ran, so nothing was changed now. ${here ? 'Search again from how it is now.' : ''}`.trim(), data: { project, tried: got.tried, answers } };
+    }
+    const id = args.use === 'new' ? nextOptionId(now) : opt.id;
     const ops = args.use === 'new' ? [{ op: 'add_option', option: { id, name: `Option ${id}`, round: best.round } }] : opsBetween(opt.id, opt.round, best.round);
     const r = await applyChange(ctx.db, row, { ops, actor: 'claude', summary: args.reason, base_seq: got.seq });
     if (!r.ok) storeRefusal(r);

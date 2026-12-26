@@ -63,7 +63,7 @@ export function createAsks({ api, echo = () => {}, makeWorker = pageWorker, draw
     for (let tries = 0; !stopped;) {
       const t0 = clock.now(), r = await api.nextAsk(WAIT_S);
       if (stopped) return;
-      on = r.status === 401 || r.status === 404 ? 'off' : r.ok ? 'on' : 'away';
+      on = !r.offline && (r.status === 401 || r.status === 404) ? 'off' : r.ok ? 'on' : 'away';
       if (on === 'off') return;                             // no key, or a server from before this
       if (!r.ok) { await pause(BACK_OFF[Math.min(tries++, BACK_OFF.length - 1)]); continue; }
       tries = 0;

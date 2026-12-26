@@ -53,12 +53,14 @@ export function optionOf(doc, id) {
 
 export { parseDoc, evaluate, BUILT, checksView, designView, headlineView, legsView, r1, told };
 
+export const NOT_COUNTED = 'Truck turns, grades and earthwork are not in this answer: get_option with full works them out.';
 /**
  * One option worked out: {ok, problems, headline, checks}, held inside the right of way lines of the drawing. Its truck turns
  * and its surface take more computing than one call to the server has: get_option with full asks her page for those.
  */
 export function evaluateOption(doc, opt) {
-  return evaluate(opt.round, doc.rules || {}, { objects: withoutGround(linesOf(doc)), trucks: 'later', grading: 'later' });
+  const r = evaluate(opt.round, doc.rules || {}, { objects: withoutGround(linesOf(doc)), trucks: 'later', grading: 'later' });
+  return r.ok && r.headline ? { ...r, headline: { ...r.headline, text: `${r.headline.text} ${NOT_COUNTED}` } } : r;
 }
 
 /** The answer of a changing tool when the store refused: the store's own words. */

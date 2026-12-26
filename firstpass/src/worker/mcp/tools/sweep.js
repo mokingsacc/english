@@ -1,6 +1,6 @@
 // Connector tool sweep: one parameter of an option stepped over a range on a copy, with the headline numbers at each
 // value. Changes nothing. Values outside the parameter's range are refused by the store's own check, by label.
-import { PROJECT_ARG, OPTION_ARG, projectFor, parseDoc, optionOf, evaluate, headlineView, refuse } from '../common.js';
+import { PROJECT_ARG, OPTION_ARG, projectFor, parseDoc, optionOf, evaluateOption, headlineView, refuse } from '../common.js';
 import { READ_ONLY } from '../annotations.js';
 import { PATH_PATTERN } from '../schema.js';
 import { resolveAndApply, OpError, parsePath } from '../../store/ops.js';
@@ -39,7 +39,7 @@ export default {
         if (e instanceof OpError) refuse(e.message);
         throw e;
       }
-      const r = evaluate(work.options.find(o => o.id === opt.id).round, work.rules || {});
+      const r = evaluateOption(work, work.options.find(o => o.id === opt.id));
       const h = headlineView(r.headline);
       rows.push({ value, ok: r.ok, worst_entry_mph: h.worst_entry_mph, worst_speed_difference_mph: h.worst_speed_difference_mph, land_sqft: h.land_sqft,
         fails: h.fails, warns: h.warns, ...(r.ok ? {} : { problem: r.problems[0] }) });
@@ -47,7 +47,7 @@ export default {
     const ok = rows.filter(x => x.ok);
     const p = parsePath(args.path);
     const text = `${p ? p.param.label : args.path}${/^legs\.\*\./.test(args.path) ? ' of every leg' : ''} of ${opt.name} from ${args.from} to ${args.to}: ${rows.length} values, ${ok.length} buildable.`
-      + (ok.length ? ` Entry speed ${Math.min(...ok.map(x => x.worst_entry_mph))} to ${Math.max(...ok.map(x => x.worst_entry_mph))} mph.` : '') + ' Nothing was changed.';
+      + (ok.length ? ` Entry speed ${Math.min(...ok.map(x => x.worst_entry_mph))} to ${Math.max(...ok.map(x => x.worst_entry_mph))} mph.` : '') + ' Truck turns, grades and earthwork are not counted in fails and warns. Nothing was changed.';
     return { text, data: { project: { id: row.id, seq: row.seq }, option: opt.id, path: args.path, rows } };
   },
 };

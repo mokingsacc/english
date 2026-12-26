@@ -3,7 +3,8 @@
 // against the engine's tables), writes the new project, the ops and their exact inverse, and bumps seq, all in one D1
 // batch. Undo applies a change's stored inverse as a new change, so an undo can itself be undone (a redo).
 //
-//   applyChange(db, project, {ops, actor, summary?, base_seq?, batch_id?})
+//   applyChange(db, project, {ops, actor, summary?, base_seq?, own?, batch_id?})   own: ids of changes after base_seq that the
+//                                                sender made itself, which its ops may touch again
 //   undoChange(db, project, {seq?, group?, actor, only_actor?, batch_id?})
 //     -> {ok: true, seq, change, doc, text (doc as it was written)} | {ok: true, nothing: true, seq, summary, doc} | {ok: false, status, error, conflict?, seq?}
 //        undoChange's answer also names the change it undid: undone: {seq, actor, summary, count?, more?}
@@ -50,6 +51,7 @@ function checkReq(req, { undo = false } = {}) {
   if (!undo && !Array.isArray(req.ops)) return 'Send the changes as a list in ops.';
   if (req.summary != null && (typeof req.summary !== 'string' || req.summary.length > 300)) return 'summary is a sentence of at most 300 characters.';
   if (req.base_seq != null && (!Number.isInteger(req.base_seq) || req.base_seq < 0)) return 'base_seq is the seq your copy of the project was at.';
+  if (req.own != null && !(Array.isArray(req.own) && req.own.length <= 500 && req.own.every(x => typeof x === 'string' && BATCH_ID.test(x)))) return 'own is a list of at most 500 change ids.';
   if (req.batch_id != null && (typeof req.batch_id !== 'string' || !BATCH_ID.test(req.batch_id))) return 'The change id must be 6 to 64 letters, digits, dashes or underscores.';
   return null;
 }
@@ -81,9 +83,9 @@ async function commit(db, row, { doc, ops, inverse, actor, summary, batchId, und
   return { ok: true, seq, doc, text, change: { seq, batch_id, at: new Date(now).toISOString(), actor, summary, ops, undone: null, undo_of: undoOf } };
 }
 
-/** Changes after `since`, ops parsed: {ops: [...all their ops], last: summary}, or null when there are more than max. */
-async function opsSince(db, projectId, since, max = POLL_MAX) {
-  const rows = (await db.prepare('SELECT seq, summary, ops FROM changes WHERE project_id = ?1 AND seq > ?2 ORDER BY seq LIMIT ?3').bind(projectId, since, max + 1).all()).results || [];
+/** Changes after `since` but those of own, ops parsed: {ops: [...all their ops], last: summary}, or null when there are more than max. */
+async function opsSince(db, projectId, since, own = [], max = POLL_MAX) {
+  const rows = (await db.prepare('SELECT seq, summary, ops FROM changes WHERE project_id = ?1 AND seq > ?2 AND batch_id NOT IN (SELECT value FROM json_each(?4)) ORDER BY seq LIMIT ?3').bind(projectId, since, max + 1, JSON.stringify(own)).all()).results || [];
   if (rows.length > max) return null;
   return { ops: rows.flatMap(r => parse(r.ops, [])), last: rows.length ? rows[rows.length - 1].summary : null };
 }
@@ -107,7 +109,7 @@ export async function applyChange(db, project, req) {
     }
     if (!r.ops.length) return { ok: true, nothing: true, seq: row.seq, summary: 'Nothing changed: the drawing already has those values.', doc };
     if (req.base_seq != null && req.base_seq < row.seq) {
-      const since = await opsSince(db, row.id, req.base_seq);
+      const since = await opsSince(db, row.id, req.base_seq, req.own || []);
       if (!since || overlaps(since.ops, r.ops)) {
         const what = since && since.last ? ` ("${since.last}")` : '';
         return refuse(409, `That part was changed meanwhile${what}. Bring the drawing up to date and make the change again.`, { seq: row.seq });

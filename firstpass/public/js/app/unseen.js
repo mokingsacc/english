@@ -45,7 +45,7 @@ export function createUnseen({ project = null, optionId = null, api = NO_SERVER,
       evaluateOption: (o) => evaluator.run(o.round, app.project().rules),
       view: () => 'plan',
     }, view);
-  app.sync = createSync({ api, store, echo, doc: null });
+  app.sync = createSync({ api, store, echo, doc: null, onRenamed: () => app.stopped() });
   app.objectDrag = createObjectDrag(app);
   const runner = app.runner = createRunner({ commands: COMMANDS, io: { echo, prompt, cursor, relative: () => relative(app), snapOnce }, context: (base) => commandContext(app, base) });
   app.runCommand = (name, args, data) => runner.run(name, args, data);

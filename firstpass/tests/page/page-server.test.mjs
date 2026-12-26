@@ -21,6 +21,8 @@ async function withServer(run) {
     const u = new URL(url), headers = { ...(init.headers || {}), 'X-Key': t.alice.key };
     net.sent.push(`${init.method || 'GET'} ${u.pathname}`);
     if (net.away) throw new TypeError('no network');
+    if (net.answers) { const a = net.answers(u, init); if (a) return a; }   // something else answers in the server's place
+    if (net.first) { const f = net.first; net.first = null; await f(u); }   // what happens at the server a moment before this arrives
     const res = await worker.fetch(new Request(url, { method: init.method, headers, body: init.body }), t.env, t.ctx);
     if (net.lost) { net.lost = false; throw new TypeError('the answer was lost'); }   // done there, never heard here
     return res;
@@ -189,5 +191,138 @@ test('another project cannot be opened over changes that are not saved yet', asy
     assert.equal(no.ok, false);
     assert.match(no.error, /not saved yet|cannot be reached|could not be reached/);
     assert.equal(p.objects().length, 1, 'the circle is still here');
+  });
+});
+
+test('saving goes on after Ctrl+S with everything saved, and after SAVE typed twice', async () => {
+  await withServer(async ({ open, saved }) => {
+    const p = await open();
+    await p.type('ICD 140');
+    await settle(p);
+    await p.type('QSAVE', 'QSAVE');
+    assert.match(p.said(), /All changes saved\.$/);
+    await p.type('ICD 150', 'CIRCLE 6638100,1987100 25');
+    await settle(p);
+    const s = await saved();
+    assert.equal(s.options[0].round.icd, 150);
+    assert.deepEqual(ids(s), ['C1']);
+  });
+});
+
+test('a server that stumbles loses nothing: a fault, too many requests, a refusal page of the network', async () => {
+  const json = (status, error) => new Response(JSON.stringify({ error }), { status, headers: { 'Content-Type': 'application/json' } }), page = (status) => new Response('<html>Blocked by policy</html>', { status, headers: { 'Content-Type': 'text/html' } });
+  for (const [name, answer] of [['fault', () => json(500, 'Something went wrong on the server.')], ['too many', () => page(429)], ['forbidden', () => page(403)], ['not found', () => page(404)], ['bad gateway', () => page(502)]]) {
+    await withServer(async ({ net, open, saved }) => {
+      const p = await open();
+      net.answers = answer;
+      await p.type('ICD 144', 'CIRCLE 6638100,1987100 25');
+      await settle(p);
+      assert.equal(p.app.sync.waiting(), 2, `${name}: both wait`);
+      assert.equal(p.store.get().net.state, 'offline');
+      assert.equal(p.app.round().icd, 144, `${name}: the drawing keeps it`);
+      assert.ok(!p.lines.some(([, t]) => /^Not saved/.test(t)), name);
+      if (name === 'fault') {
+        for (let i = 0; i < 4; i++) await p.app.sync.flush();
+        assert.equal(p.lines.filter(([, t]) => /^The server fails at saving "Inscribed circle diameter.* Keep this page open: 2 changes not saved yet\./.test(t)).length, 1, 'said once');
+        assert.match(p.store.get().net.text, /^The server has a problem: 2 changes not saved yet\. Keep this page open\./);
+      }
+      net.answers = null;
+      await settle(p);
+      const s = await saved();
+      assert.equal(s.options[0].round.icd, 144, name);
+      assert.deepEqual(ids(s), ['C1'], name);
+      assert.equal(p.store.get().net.text, 'All changes saved.');
+    });
+  }
+});
+
+test('Claude and she add something at the same moment: hers takes another id, and what she does next stays on hers', async () => {
+  const claudes = (t, project) => t.tool('add_objects', { project: project.id, reason: 'curb', objects: [{ kind: 'line', name: 'Claude line', points: [[1000, 1000], [1100, 1000]] }] });
+  const bothThere = async ({ p, saved }) => {
+    await settle(p);
+    await p.app.sync.poll();
+    await settle(p);
+    const s = await saved(), of = (name) => s.objects.find((o) => o.name === name);
+    assert.deepEqual(of('Claude line').points.map((q) => [q.x, q.y]), [[1000, 1000], [1100, 1000]], 'hers never moved the other one');
+    assert.deepEqual(s.objects.find((o) => o.id === 'L2').points.map((q) => [q.x, q.y]), [[2000, 2500], [2050, 2500]]);
+    assert.deepEqual(p.objects(), s.objects);
+    assert.ok(p.lines.some(([, text]) => /^Claude: /.test(text)), `the other change is named: ${p.lines.slice(-8).map((l) => l[1]).join(' | ')}`);
+    assert.ok(!p.lines.some(([, text]) => /^Not saved/.test(text)));
+  };
+  // Offline while Claude adds one.
+  await withServer(async ({ t, net, open, saved, project }) => {
+    const p = await open();
+    net.away = true;
+    await p.type('LINE', '#2000,2000', '@50,0', '', 'MOVE', 'L1', '', '0,0', '@0,500');
+    await settle(p);
+    await claudes(t, project);
+    net.away = false;
+    await bothThere({ p, saved });
+    // An option added on both sides: the one on screen stays hers, and so does what she sets in it.
+    net.away = true;
+    await p.type('OPTION');
+    await settle(p);
+    await p.type('ICD 177');
+    await settle(p);
+    await t.tool('add_option', { project: project.id, reason: 'try' });
+    net.away = false;
+    await settle(p);
+    const s = await saved();
+    assert.deepEqual(s.options.map((o) => [o.id, o.round.icd]), [['A', 130], ['B', 130], ['C', 177]]);
+    assert.equal(p.store.get().optionId, 'C');
+    assert.equal(p.app.option().name, 'Option C');
+    assert.ok(p.lines.some(([, text]) => text === 'Another Option B was added at the same moment, so yours is Option C.'));
+    assert.equal((await t.rows('SELECT summary FROM changes ORDER BY seq DESC LIMIT 2'))[1].summary, 'Added Option C as a copy of Option A');
+  });
+  // On a line that is slow: Claude's arrives a moment before hers, and hers is refused under that id. MOVE, which holds L1 by
+  // then, is stopped, since L1 is now the other one; run again it moves hers.
+  await withServer(async ({ t, net, open, saved, project }) => {
+    const p = await open();
+    let arrived; const slow = new Promise((r) => { arrived = r; });
+    net.first = async () => { await slow; await claudes(t, project); };
+    await p.type('LINE', '#2000,2000', '@50,0', '', 'MOVE', 'L1', '', '0,0');
+    assert.ok(p.app.runner.waiting(), 'MOVE asks where to');
+    arrived();
+    await settle(p);
+    assert.equal(p.app.runner.waiting(), null, 'MOVE was stopped');
+    assert.ok(p.lines.some(([, text]) => /^The command was stopped, since something was added/.test(text)));
+    await p.type('MOVE', 'L2', '', '0,0', '@0,500');
+    await bothThere({ p, saved });
+  });
+});
+
+test('changes made offline each keep the drawing they were made on: the second is not laid over what Claude changed meanwhile', async () => {
+  await withServer(async ({ t, net, open, saved, project }) => {
+    const p = await open();
+    net.away = true;
+    await p.type('ICD 140');
+    await settle(p);
+    await p.type('ICD 145');
+    await settle(p);
+    p.app.change([{ op: 'set', option: 'A', path: 'circWidth', value: 20 }]);
+    await settle(p);
+    await t.tool('change_option', { project: project.id, option: 'A', changes: [{ path: 'circWidth', value: 17 }], reason: 'narrower' });
+    net.away = false;
+    await settle(p);
+    const r = (await saved()).options[0].round;
+    assert.equal(r.icd, 145, 'her own two changes of one value do not clash with each other');
+    assert.equal(r.circWidth, 17);
+    assert.ok(p.lines.some(([k, text]) => k === 'error' && /^Not saved: That part was changed meanwhile/.test(text)));
+    assert.equal(p.app.round().circWidth, 17);
+    // What she does now, having seen it, is hers to do.
+    p.app.change([{ op: 'set', option: 'A', path: 'circWidth', value: 20 }]);
+    await settle(p);
+    assert.equal((await saved()).options[0].round.circWidth, 20);
+  });
+});
+
+test('she makes the very change Claude made a moment before: the page has it too', async () => {
+  await withServer(async ({ t, net, open, saved, project }) => {
+    const p = await open();
+    net.first = () => t.tool('change_option', { project: project.id, option: 'A', changes: [{ path: 'icd', value: 150 }], reason: 'larger' });
+    await p.type('ICD 150');
+    await settle(p);
+    assert.equal((await saved()).options[0].round.icd, 150);
+    assert.equal(p.app.round().icd, 150);
   });
 });

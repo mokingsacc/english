@@ -146,10 +146,16 @@ export function createCore({ store, sync, shown }) {
       store.set({ selection: keys }, 'selection');
     },
     selectAll() { const r = core.round(), lv = core.layerView(); if (r) core.select(['round', ...r.legs.map((l) => `leg:${l.id}`), ...core.objects().filter((o) => lv.shows(o)).map((o) => objKey(o.id))]); },
+    /** An object of hers took another id (sync.js rebase), and a command or a drag in progress may hold the old one, now someone else's. */
+    stopped() {
+      core.cancelDrag();
+      if (core.runner && core.runner.waiting() && core.runner.cancel({ all: true })) core.echo('The command was stopped, since something was added to the drawing at the same moment. Run it again.', 'note');
+    },
     setOption(id) {
       const st = store.get();
       if (!st.project || !st.project.options.some((o) => o.id === id) || st.optionId === id) return;
       core.cancelDrag();
+      if (core.runner && core.runner.waiting()) core.runner.cancel({ all: true });   // its question was about the other option
       // The objects belong to the project, not to one option: they stay selected.
       store.set({ optionId: id, selection: st.selection.filter(isObjKey), draft: null, preview: null, focusCheck: null }, 'option');
     },

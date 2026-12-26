@@ -247,6 +247,8 @@ export function boot() {
       }
     },
     async openProject(id) {
+      // A command in progress belongs to the drawing it was started in: it ends there first, and LINE keeps its pieces there.
+      if (runner.waiting() && runner.cancel({ all: true })) await new Promise((r) => setTimeout(r));
       const r = await sync.open(id);
       if (r.ok) writeHash();
       return r;
@@ -350,6 +352,7 @@ export function boot() {
   const sync = app.sync = createSync({
     api, store,
     echo: (t, kind) => app.echo(t, kind),
+    onRenamed: () => core.stopped(),
     onProject: (project, why) => {
       if (why === 'load') {
         const id = project.id || 'sample';
@@ -408,7 +411,8 @@ export function boot() {
   installClipboard(app);
   installFileDrop(app, $('viewport'));
   window.addEventListener('resize', () => layers.resize());
-  window.addEventListener('beforeunload', (e) => { if (sync.waiting()) { e.preventDefault(); e.returnValue = ''; } });
+  // Asked before the page goes: what is not saved yet, and what a command has drawn but not ended (LINE's pieces so far).
+  window.addEventListener('beforeunload', (e) => { if (sync.waiting() || runner.running()) { e.preventDefault(); e.returnValue = ''; } });
 
   // What a problem report carries from this page (report.js merges the parts).
   const parts = (window.fpParts = window.fpParts || {});
@@ -435,8 +439,11 @@ export function boot() {
   window.addEventListener('hashchange', () => {
     const l = parseLink(location.hash);
     const cur = store.get().project;
-    if (!l.p || !cur || l.p === cur.id || sync.mode() !== 'server') return;
-    app.openProject(l.p).then((r) => { if (!r.ok) app.echo(r.error, 'error'); else app.echo(`Opened "${r.project.name}".`, 'done'); });
+    if (!l.p || !cur || sync.mode() !== 'server') return;
+    // The option and the action a link names count here as they do in a link the page starts with.
+    const act = () => { if (l.o) app.setOption(l.o); const answers = exportLinkAnswers(l.do); if (answers) { writeHash(); app.runCommand('EXPORT', answers); } };
+    if (l.p === cur.id) { if (l.o || l.do) act(); return; }
+    app.openProject(l.p).then((r) => { if (!r.ok) app.echo(r.error, 'error'); else { app.echo(`Opened "${r.project.name}".`, 'done'); act(); } });
   });
 
   app.echo('First Pass. Type a command, or click a button on the ribbon. F1 lists every command.', 'note');

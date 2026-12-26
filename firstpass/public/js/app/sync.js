@@ -17,7 +17,7 @@
 // history, and the status bar says the changes are not being saved.
 //   const sync = createSync({ api, store, echo });  await sync.start();  sync.change(ops, summary, { step });  sync.undo()
 //   sync.active() on her input; sync.wake() when the window gets focus or shows again
-import { applyOps, sameDrawing, describe, stepWords, OpRefused, OPS_PER_CHANGE } from './ops.js';
+import { applyOps, applyNamed, takenIds, freeId, renameIds, sameDrawing, describe, stepWords, OpRefused, OPS_PER_CHANGE } from './ops.js';
 import { newChangeId, commandOf, stepOf, inGroup, NOT_FIRST_PASS } from './api.js';
 import { sampleProject } from './sample.js';
 import { currentOption } from './store.js';
@@ -27,6 +27,9 @@ import { firstMoments, withStep } from './moments.js';
 export const POLL_MS = 1500, POLL_QUIET_MS = 5000, POLL_AWAY_MS = 15000;
 export const QUIET_AFTER_MS = 2 * 60 * 1000, AWAY_AFTER_MS = 10 * 60 * 1000;
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+/** Faults of the server at one change before she is told, and the most changes of her own a request names. */
+const FAULTS = 5, OWN_MAX = 500;
+const selKey = (kind, id) => `${kind === 'object' ? 'obj' : 'leg'}:${id}`;
 const BROKEN = 'The server\'s answer was not complete. Try again.';
 const NONE = 'There is nothing to undo.';
 const UNREACHED = 'Undo needs the server, and it cannot be reached just now.';
@@ -42,11 +45,13 @@ export function pollDelay(quietMs) {
 
 const realClock = { now: () => Date.now(), setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: (t) => clearTimeout(t) };
 
-export function createSync({ api, store, echo = () => {}, onProject = () => {}, doc = globalThis.document, clock = realClock }) {
+export function createSync({ api, store, echo = () => {}, onProject = () => {}, onRenamed = () => {}, doc = globalThis.document, clock = realClock }) {
   let mode = 'local';
   let confirmed = null;            // the server's copy, as last answered
   let seen = 0;                    // the newest change seq the history has shown
-  const outbox = [];               // [{ id, ops, summary, words }] not yet answered; { id, words, takeBack } see undo()
+  // [{ id, ops, summary, words, base }] not yet answered, base the change of the server's copy each was made on; { id, words, takeBack } see undo()
+  const outbox = [];
+  let own = [];                    // the changes of hers the server took since the oldest base, which a waiting one never clashes with
   const mine = new Set();          // change ids sent from this page
   let localUndo = [];              // with no server: [{ id, before, after, words, ops }]
   let redos = [];                  // what REDO puts back, the newest last: { changes: [...] } never saved, or { seqs: [...] } the server's undos
@@ -63,9 +68,9 @@ export function createSync({ api, store, echo = () => {}, onProject = () => {}, 
   function deleted() { if (!gone) { gone = true; echo(GONE, 'error'); } net('local', GONE); }
   const pid = () => (confirmed ? confirmed.id : null);
 
-  /** step: what the change was ({ words, who, group }), kept as a moment to measure from (moments.js). */
-  function setProject(project, why, step = null) {
-    const st = store.get();
+  /** step: what the change was ({ words, who, group }), kept as a moment to measure from (moments.js). view: the option on screen and the selection when an id of theirs changed. */
+  function setProject(project, why, step = null, view = null) {
+    const st = { ...store.get(), ...view };
     const ids = new Set(project.options.map((o) => o.id));
     const optionId = ids.has(st.optionId) ? st.optionId : project.options[0].id;
     const selection = keepSelection(st.selection, project, optionId);
@@ -133,7 +138,7 @@ export function createSync({ api, store, echo = () => {}, onProject = () => {}, 
     if (Array.isArray(ops) && ops.length > OPS_PER_CHANGE) return { ok: false, error: `Nothing was changed: that is ${ops.length} changes in one step, and one step holds at most ${OPS_PER_CHANGE}.` };
     const before = store.get().project;
     let after;
-    try { after = applyOps(before, ops); } catch (e) {
+    try { ({ doc: after, ops } = applyNamed(before, ops)); } catch (e) {
       if (e instanceof OpRefused) return { ok: false, error: e.message };
       throw e;
     }
@@ -146,28 +151,45 @@ export function createSync({ api, store, echo = () => {}, onProject = () => {}, 
       setProject(after, 'change', made);
       return { ok: true, summary: words };
     }
-    outbox.push({ id, ops, summary: summary || null, words });
+    outbox.push({ id, ops, summary: summary || null, words, base: confirmed.seq });
     lastActive = clock.now();
     setProject(after, 'change', made);
     flush();
     return { ok: true, summary: words };
   }
 
-  /** The page's copy: the server's, with the changes still waiting applied on top (a waiting change that no longer applies is dropped and said). */
+  /**
+   * The page's copy: the server's, with the changes still waiting applied on top (a waiting change that no longer applies is
+   * dropped and said). When Claude or another window added something under an id that a waiting change of hers gives (both drew
+   * an L3), hers gets another id, in that change and in all that follow it, so none of them lands on the other one.
+   */
   function rebase(step = null) {
-    let doc = confirmed;
+    const { optionId, selection } = store.get(), view = { optionId, selection };
+    let doc = confirmed, renamed = false;
     for (let i = 0; i < outbox.length; i++) {
       if (outbox[i].takeBack) continue;
+      for (const t of takenIds(doc, outbox[i].ops)) {
+        const later = outbox.slice(i).filter((e) => !e.takeBack), to = freeId(doc, later.flatMap((e) => e.ops), t);
+        for (const e of later) {
+          e.ops = renameIds(e.ops, t, to);
+          if (t.kind === 'option') for (const k of ['summary', 'words']) if (e[k]) e[k] = e[k].split(`Option ${t.id} `).join(`Option ${to} `);
+        }
+        if (t.kind === 'option') echo(`Another Option ${t.id} was added at the same moment, so yours is Option ${to}.`, 'note');
+        renamed = true;
+        const old = selKey(t.kind, t.id);
+        if (t.kind === 'option') { if (view.optionId === t.id) view.optionId = to; } else view.selection = view.selection.map((k) => (k === old ? selKey(t.kind, to) : k));
+      }
       try { doc = { ...applyOps(doc, outbox[i].ops), id: confirmed.id, seq: confirmed.seq }; } catch (e) {
         echo(`Not saved: ${outbox[i].words}. ${e.message}`, 'error');
         outbox.splice(i--, 1);
       }
     }
-    setProject(doc, 'sync', step);
+    setProject(doc, 'sync', step, view);
+    if (renamed) onRenamed();
   }
 
   function flush() {
-    if (flushing || mode !== 'server') return flushing;
+    if (flushing || mode !== 'server' || !outbox.length) return flushing;   // (with nothing to send it would end before it is noted here)
     flushing = (async () => {
       try {
         while (outbox.length && !stopped) {
@@ -175,11 +197,18 @@ export function createSync({ api, store, echo = () => {}, onProject = () => {}, 
           net('saving', `Saving ${plural(outbox.length, 'change')}...`);
           mine.add(e.id);
           const r = e.takeBack ? await api.undo(pid(), { group: e.takeBack, id: e.id })
-            : await api.postChange(pid(), { ops: e.ops, ...(e.summary ? { summary: e.summary } : {}), base_seq: confirmed.seq, id: e.id });
+            : await api.postChange(pid(), { ops: e.ops, ...(e.summary ? { summary: e.summary } : {}), base_seq: e.base, ...(own.length && e.base < confirmed.seq ? { own } : {}), id: e.id });
           e.tried = true;
           if (r.offline) {
-            net('offline', `Offline: ${plural(outbox.length, 'change')} not saved yet. ${notOurs(r) ? SIGN_IN : 'They are sent when the server answers.'}`);
+            // The server answers but fails at this change, time after time: it is kept and tried on, and she is told.
+            if (r.fault && (e.faults = (e.faults || 0) + 1) === FAULTS) echo(`The server fails at saving "${e.words}" and tries again every few seconds. Keep this page open: ${plural(outbox.length, 'change')} not saved yet. If it goes on, use Report a problem.`, 'error');
+            net('offline', `${e.faults >= FAULTS ? 'The server has a problem' : 'Offline'}: ${plural(outbox.length, 'change')} not saved yet. ${notOurs(r) ? SIGN_IN : e.faults >= FAULTS ? 'Keep this page open.' : 'They are sent when the server answers.'}`);
             break;
+          }
+          if (!r.ok && r.status !== 404 && !e.takeBack && (e.renamed || 0) < 5) {
+            // Refused since someone added the same id a moment before: hers takes another and goes again.
+            await refetch();
+            if (takenIds(confirmed, e.ops).length) { e.renamed = (e.renamed || 0) + 1; e.id = newChangeId(stepOf(e.id)); rebase(); continue; }
           }
           outbox.shift();
           if (r.ok) {
@@ -187,12 +216,12 @@ export function createSync({ api, store, echo = () => {}, onProject = () => {}, 
             const p = projectOf(r);
             if (d && !d.nothing && p) {
               if (d.seq === seen + 1) seen = d.seq;
+              took(d.seq, d.change && d.change.batch_id);
               confirmed = p;
-            }
+            } else if (d && d.nothing && d.seq !== confirmed.seq) await refetch();   // someone else made the same change a moment before
           } else if (!e.takeBack) {
             if (r.status === 404) deleted();
             else echo(`Not saved: ${r.error}`, 'error');
-            if (r.status === 409) await refetch();
           }
           rebase();
         }
@@ -208,10 +237,20 @@ export function createSync({ api, store, echo = () => {}, onProject = () => {}, 
     return flushing;
   }
 
+  /** The server took a change of hers as number seq. What waits was made on the drawing before it: with nothing of anyone else's in
+   * between it may count as made on this one, else it keeps its base, so a clash with the other's change is found. */
+  function took(seq, id) {
+    const next = seq === confirmed.seq + 1;
+    let older = false;
+    for (const e of outbox) { if (next && e.base === confirmed.seq) e.base = seq; else if (e.base < seq) older = true; }
+    own = older ? [...own, id].slice(-OWN_MAX) : [];
+  }
+
+  /** The server's copy as it is now. What others changed is told by the poll, which asks from the last change she has seen. */
   async function refetch() {
     const got = await api.getProject(pid());
     const p = projectOf(got);
-    if (got.ok && p) { confirmed = p; seen = Math.max(seen, confirmed.seq); }
+    if (got.ok && p && p.seq >= confirmed.seq) confirmed = p;
   }
 
   const hidden = () => !!doc && doc.visibilityState === 'hidden';
@@ -350,7 +389,7 @@ export function createSync({ api, store, echo = () => {}, onProject = () => {}, 
       const last = back.changes[back.changes.length - 1], words = `Redo: ${stepWords(last.words, back.changes.length)}`;
       if (mode === 'local') { localUndo.push(...back.changes); setProject(last.after, 'redo', { words }); return { ok: true, summary: words }; }
       // New ids: the server may know the old ones as changes it has taken back.
-      for (const e of back.changes) outbox.push({ id: newChangeId(stepOf(e.id)), ops: e.ops, summary: e.summary, words: e.words });
+      for (const e of back.changes) outbox.push({ id: newChangeId(stepOf(e.id)), ops: e.ops, summary: e.summary, words: e.words, base: confirmed.seq });
       rebase({ words });
       flush();
       return { ok: true, summary: words };

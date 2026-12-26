@@ -1,5 +1,5 @@
 // Change routes: the page's changes, the 1.5 s poll, and undo. Every write goes through store/change.js.
-//   POST /api/projects/:id/changes {ops, summary?, base_seq?, id?}  -> {ok, seq, change, project} | {ok, nothing, seq, summary}
+//   POST /api/projects/:id/changes {ops, summary?, base_seq?, own?, id?}  -> {ok, seq, change, project} | {ok, nothing, seq, summary}
 //                                   400 {error} bad value, 404 {error}, 409 {error, conflict, seq} changed meanwhile
 //   GET  /api/projects/:id/changes?since=<seq>  -> {seq, changes: []} | {seq, changes: [...], project} | {seq, reset, changes: [], project}
 //   POST /api/projects/:id/undo {seq?, group?, id?} -> as POST changes, plus undone: {seq, actor, summary, count?, more?}
@@ -22,7 +22,7 @@ export function changeAnswer(r, projectId) {
 async function post(request, env, ctx, params, url, user) {
   const body = await readJson(request, 1_600_000);   // a change can carry a project's worth of objects (DOC_MAX)
   const r = await applyChange(env.DB, { id: params.id, user_id: user.id },
-    { ops: body.ops, actor: 'user', summary: body.summary, base_seq: body.base_seq, batch_id: body.id ?? body.batch_id });
+    { ops: body.ops, actor: 'user', summary: body.summary, base_seq: body.base_seq, own: body.own, batch_id: body.id ?? body.batch_id });
   return changeAnswer(r, params.id);
 }
 
