@@ -18,7 +18,9 @@
 // those from a ready-made tile service that answers in well under a second, so the whole view has a photo at once and
 // sharpens as the slower zoom 17 and 18 tiles come. Tiles are asked for from the middle of the view outwards, and a view
 // that would need more than MAX_TILES at its zoom takes a coarser zoom instead of leaving rows out; a view wider than
-// zoom 10 shows no photo and the status bar says to zoom in.
+// zoom 10 shows no photo and the status bar says to zoom in. An office network can turn the line to the server into the old
+// kind (HTTP/1.1), which carries six requests at once and no more: there only a few tiles are asked for at a time (atOnce),
+// the rest as those arrive, so a slow photo never holds up a save (26 Dec 2026).
 
 import { MODEL_BG } from './colors.js';
 
@@ -107,9 +109,16 @@ export function ancestorOf(t, up) {
   return { key: `${t.z - up}/${Math.floor(t.x / f)}/${Math.floor(t.y / f)}`, sx: (t.x - Math.floor(t.x / f) * f) * size, sy: (t.y - Math.floor(t.y / f) * f) * size, size };
 }
 
+/** How many tiles may be asked for at once: all of them, or 3 where the page came over HTTP/1.1. */
+export function tilesAtOnce(perf = globalThis.performance) {
+  const [page] = (perf && perf.getEntriesByType && perf.getEntriesByType('navigation')) || [];
+  return page && /^http\/1/.test(page.nextHopProtocol) ? 3 : Infinity;
+}
+const NOT_YET = Object.freeze({ img: null, ok: false });
+
 export function createUnderlay({ tileUrl, epsgOf, onChange = () => {}, onStatus = () => {}, importCrs = () => import('../engine/crs.js'), makeImage = () => new Image(),
-  now = () => performance.now(), later = (fn, ms) => setTimeout(fn, ms) }) {
-  let crs = null, state = 'loading', fading = false, oks = 0, errs = 0;
+  now = () => performance.now(), later = (fn, ms) => setTimeout(fn, ms), atOnce = tilesAtOnce() }) {
+  let crs = null, state = 'loading', fading = false, oks = 0, errs = 0, asked = 0;   // asked: tiles waited for now
   const tiles = new Map();
   const placed = new Map();   // tile key to its corners in world feet, for the zone placedIn
   let placedIn = null;
@@ -126,8 +135,11 @@ export function createUnderlay({ tileUrl, epsgOf, onChange = () => {}, onStatus 
     const img = makeImage();
     e.img = img; e.ok = false; e.err = false;
     img.decoding = 'async';
-    img.onload = () => { if (e.img !== img) return; e.ok = true; e.t = now(); oks++; if (state !== 'on') status('on', '', ''); onChange(); };
+    asked++;
+    img.onload = () => { asked--; if (e.img !== img) return; e.ok = true; e.t = now(); oks++; if (state !== 'on') status('on', '', ''); onChange(); };
     img.onerror = () => {
+      asked--;
+      if (atOnce < Infinity) later(onChange, 0);   // the next tile may be asked for
       if (e.img !== img) return;
       e.err = true; errs++;
       if (!oks && errs >= 3 && state !== 'off') status('off', 'Photo not available', 'the photo service did not answer');
@@ -141,9 +153,10 @@ export function createUnderlay({ tileUrl, epsgOf, onChange = () => {}, onStatus 
     let e = tiles.get(key);
     if (e) {
       tiles.delete(key); tiles.set(key, e);
-      if (e.err && e.retryAt && now() >= e.retryAt) { e.retryAt = 0; load(t, e); }
+      if (e.err && e.retryAt && now() >= e.retryAt && asked < atOnce) { e.retryAt = 0; load(t, e); }
       return e;
     }
+    if (asked >= atOnce) return NOT_YET;   // asked for by the paint that follows a tile's arrival, if it is still in view
     e = { img: null, ok: false, err: false, t: 0, tries: 0, retryAt: 0 };
     tiles.set(key, e);
     load(t, e);

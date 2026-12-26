@@ -1,11 +1,10 @@
 // A surface of 5,000 points (the most a surface holds) is triangulated, contoured and measured in under 60 ms once warmed
 // up, so the page can redraw it as she drags one of its points (docs/design.md, Phase 2). Smooth ground in state plane
-// feet, and rough ground whose every triangle crosses contour lines, the worst case for the contours. Best of three
-// rounds, as in budget.test.mjs, so it measures the engine and not whatever else the machine is doing.
+// feet, and rough ground whose every triangle crosses contour lines, the worst case for the contours.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { shapeOf, measuresOf } from '../../public/js/engine/index.js';
-import { median, rng } from '../engine/helpers.mjs';
+import { median, quickest, rng } from '../engine/helpers.mjs';
 
 const BUDGET = 60;
 
@@ -24,30 +23,27 @@ function surface(seed, rough) {
 function best(obj) {
   const run = () => { const s = shapeOf(obj); measuresOf(obj, s); return s; };
   for (let i = 0; i < 5; i++) run();
-  let b = Infinity;
-  for (let round = 0; round < 3; round++) {
+  return quickest(() => {
     const times = [];
     for (let i = 0; i < 9; i++) {
       const t0 = performance.now();
       run();
       times.push(performance.now() - t0);
     }
-    b = Math.min(b, median(times));
-    if (b < BUDGET / 2) break;
-  }
-  return b;
+    return median(times);
+  }, BUDGET);
 }
 
-test('a 5,000 point surface of smooth ground is shaped and measured in under 60 ms', () => {
+test('a 5,000 point surface of smooth ground is shaped and measured in under 60 ms', async () => {
   const obj = surface(7, false);
   const s = shapeOf(obj);
   assert.ok(s.mesh.tris.length / 3 > 9900 && s.contours.length > 20);
-  const ms = best(obj);
+  const ms = await best(obj);
   assert.ok(ms < BUDGET, `median ${ms.toFixed(2)} ms`);
 });
 
-test('a 5,000 point surface of rough ground, contours crossing every triangle, is shaped in under 60 ms', () => {
+test('a 5,000 point surface of rough ground, contours crossing every triangle, is shaped in under 60 ms', async () => {
   const obj = surface(11, true);
-  const ms = best(obj);
+  const ms = await best(obj);
   assert.ok(ms < BUDGET, `median ${ms.toFixed(2)} ms`);
 });

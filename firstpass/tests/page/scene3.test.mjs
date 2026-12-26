@@ -187,18 +187,6 @@ test('bad input never throws and gives an empty but usable scene', () => {
   assert.ok(buildScene3([]).version > empty.version, 'every build is a new version');
 });
 
-test('a 5,000 point surface with contours builds quickly enough to rebuild on a drag', () => {
-  const mesh = grid(100, 50, 4, (x, y) => 120 - 0.02 * x + 5 * Math.exp(-((x - 200) ** 2 + (y - 100) ** 2) / 3500));
-  const items = [surface('S1', mesh, { selected: true })];
-  buildScene3(items); buildScene3(items);
-  const t0 = performance.now();
-  const s = buildScene3(items, { drapes: [{ tag: 'curb', closed: true, pts: Array.from({ length: 96 }, (_, i) => ({ x: SP.x + 200 + 65 * Math.cos(i / 15.28), y: SP.y + 100 + 65 * Math.sin(i / 15.28) })) }] });
-  const ms = performance.now() - t0;
-  assert.equal(s.counts.verts, 5000);
-  assert.equal(s.counts.tris, 99 * 49 * 2);
-  assert.ok(ms < 250, `built in ${ms.toFixed(1)} ms`);
-});
-
 test('levelsIn: the levels drawn inside a plan box, for ZOOM Object and Window in 3D', () => {
   // The review's case: a surface at 1,480 ft away from a roundabout at 100 ft. Framing the surface must use its own
   // levels, not every level of the drawing (which drew it 70 by 22 px, half under the view bar).

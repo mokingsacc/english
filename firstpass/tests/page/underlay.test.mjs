@@ -1,10 +1,10 @@
 // The aerial photo underlay's tile maths against a fake coordinate converter: tile numbers and corners, the zoom for a
 // scale, which tiles cover a view, the affine transform that puts a tile on its corners, the quiet fallback line
 // "Photo not available" when crs.js is missing, a tile drawn exactly on its square with its edges under the next one, a
-// failed tile asked for again, and a coarser tile standing in.
+// failed tile asked for again, a coarser tile standing in, and a few tiles at a time on a network that carries few requests.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { tileXY, tileLatLon, zoomFor, tilesFor, tileRange, fitZoom, tileWorld, affineFor, createUnderlay, ancestorOf, drawSquare, RETRY_MS, ZMIN, ZMAX, TILE, MAX_TILES, COVER_Z } from '../../public/js/draw/underlay.js';
+import { tileXY, tileLatLon, zoomFor, tilesFor, tileRange, fitZoom, tileWorld, affineFor, createUnderlay, ancestorOf, drawSquare, RETRY_MS, ZMIN, ZMAX, TILE, MAX_TILES, COVER_Z, tilesAtOnce } from '../../public/js/draw/underlay.js';
 import { createCamera } from '../../public/js/draw/camera.js';
 
 const close = (a, b, tol, msg) => assert.ok(Math.abs(a - b) <= tol, msg || `${a} is not within ${tol} of ${b}`);
@@ -148,14 +148,14 @@ test('the zone is read on every paint, and tile corners worked out for another z
 });
 
 // A fake clock and timers, images that load or fail when told, and a canvas that logs what is drawn.
-function rig() {
+function rig(more = {}) {
   let t = 1000;
   const timers = [], images = [];
   const makeImage = () => { const img = { set src(v) { this._src = v; images.push(this); } }; return img; };
   const seen = [];
   let changed = 0;
   const u = createUnderlay({ tileUrl: (z, x, y) => `${z}/${x}/${y}`, epsgOf: () => 2226, onChange: () => changed++, onStatus: (s) => seen.push(s), importCrs: async () => fakeCrs,
-    makeImage, now: () => t, later: (fn, ms) => timers.push({ fn, at: t + ms }) });
+    makeImage, now: () => t, later: (fn, ms) => timers.push({ fn, at: t + ms }), ...more });
   const log = [];
   // drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh): the tile's own square is logged as [src, sx, sy, sw]; the thin
   // edge strips under the next tile are left out.
@@ -287,4 +287,29 @@ test('close in, the quick zoom 16 tiles are asked for before the finer ones; too
   u.paint(ctx, createCamera({ cx: X0, cy: Y0, k: 2, w: 800, h: 500 }), 1, { lat: LAT0 });
   assert.equal(statuses.at(-1).state, 'on');
   assert.equal(statuses.at(-1).text, '');
+});
+
+test('over HTTP/1.1 a few tiles are asked for at a time, so a slow photo leaves room for a save', async () => {
+  const came = (nextHopProtocol) => tilesAtOnce({ getEntriesByType: () => [{ nextHopProtocol }] });
+  assert.deepEqual([came('http/1.1'), came('h2'), came('h3'), came(''), tilesAtOnce({}), tilesAtOnce(null)], [3, Infinity, Infinity, Infinity, Infinity, Infinity]);
+  const r = rig({ atOnce: 3 });
+  await new Promise((ok) => setTimeout(ok, 0));
+  const cam = createCamera({ cx: X0, cy: Y0, k: 0.5, w: 900, h: 700 }), paint = () => r.u.paint(r.ctx, cam, 1, { lat: LAT0 });
+  paint(); paint();
+  assert.equal(r.images.length, 3, 'three, however often it is painted');
+  const before = r.changed();
+  r.images[0].onload();
+  assert.ok(r.changed() > before, 'a paint follows');
+  paint();
+  assert.equal(r.images.length, 4, 'the next one as one arrives');
+  r.images[1].onerror(); r.tick(0);
+  paint();
+  assert.equal(r.images.length, 5, 'and as one fails');
+  // All of the view comes in the end, none of it twice but the one that failed.
+  for (let i = 0; i < 400 && r.images.some((m) => !m.done); i++) { for (const m of r.images.filter((q) => !q.done)) { m.done = true; if (m !== r.images[0] && m !== r.images[1]) m.onload(); } r.tick(3000); paint(); }
+  const asked = r.images.map((m) => m._src), want = rig();
+  await new Promise((ok) => setTimeout(ok, 0));
+  want.u.paint(want.ctx, cam, 1, { lat: LAT0 });
+  assert.deepEqual([...new Set(asked)].sort(), want.images.map((m) => m._src).sort());
+  assert.equal(asked.length, want.images.length + 1);
 });

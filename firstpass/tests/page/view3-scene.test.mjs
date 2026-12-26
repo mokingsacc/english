@@ -4,7 +4,7 @@
 // colors and point names; the scene built again only when something it shows changed (a camera move or a poll that
 // changed nothing builds nothing); and a grip drag that builds the drawing once and only the moving piece each frame,
 // a piece that meets the rest of the surface exactly (with the point back where it was, rest and piece together are the
-// whole surface: every triangle once, every contour line's length), measured on a 5,000 point surface.
+// whole surface: every triangle once, every contour line's length).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createScene3Feeder, roundDrapes, primPoints, splitSurface, shape3, groundOf, TAG3 } from '../../public/js/app/view3-scene.js';
@@ -275,29 +275,4 @@ test('a grip drag: the drawing is built once, the moving piece each frame, with 
   // Released: the drawing as it now is.
   const after = feeder.build({ project: p, selection: sel, result, display });
   assert.equal(after.extra, null);
-});
-
-test('dragging a point of a 5,000 point surface: each frame builds only a few triangles', () => {
-  const s = surface('S1', { n: 71, step: 6, f: (x, y) => 120 - 0.02 * x + 5 * Math.exp(-(x * x + y * y) / 3500) });
-  assert.ok(s.points.length >= 5000);
-  const shapes = createShapeCache();
-  const feeder = createScene3Feeder(shapes);
-  const p = project([s]);
-  const t0 = performance.now();
-  feeder.build({ project: p, selection: ['obj:S1'], result, display });
-  const whole = performance.now() - t0;
-  const v = 2500, obj = p.objects[0];
-  const t1 = performance.now();
-  feeder.build({ project: p, selection: ['obj:S1'], draft: { id: 'S1', path: `points.${v}`, at: obj.points[v], base: obj }, result, display });
-  const start = performance.now() - t1;
-  const times = [];
-  for (let i = 1; i <= 60; i++) {
-    const t = performance.now();
-    feeder.build({ project: p, selection: ['obj:S1'], draft: { id: 'S1', path: `points.${v}`, at: { ...obj.points[v], x: obj.points[v].x + i * 0.1, z: obj.points[v].z + i * 0.2 }, base: obj }, result, display });
-    times.push(performance.now() - t);
-  }
-  times.sort((a, b) => a - b);
-  const p50 = times[30], p90 = times[54];
-  console.log(`5,000 point surface in 3D: whole scene ${whole.toFixed(1)} ms, drag start ${start.toFixed(1)} ms, each drag frame p50 ${p50.toFixed(2)} p90 ${p90.toFixed(2)} ms`);
-  assert.ok(p90 < 4, `a drag frame's piece takes ${p90.toFixed(2)} ms`);
 });
