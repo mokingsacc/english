@@ -232,7 +232,7 @@ test('picking: a point beats a line just as near; a surface is picked near its c
   assert.ok(insideLoops(items[2].pick.loops, X0 + 1, Y0 + 1));
 });
 
-test('a window takes what lies wholly inside it; a crossing window takes what it touches, a surface it lies inside too', () => {
+test('a window takes what lies wholly inside it; a crossing window takes what it touches, a surface by its contours or border', () => {
   const objs = [point('P1', X0 + 10, Y0 + 10), line('L1', [[X0, Y0 + 200], [X0 + 100, Y0 + 200]]), surface('S1', 6, 20)];
   const items = objs.map((o) => ({ id: o.id, pick: pickData(shapeOf(o)) }));
   const box = (x0, y0, x1, y1) => boxRegion({ x0: X0 + x0, y0: Y0 + y0, x1: X0 + x1, y1: Y0 + y1 });
@@ -240,7 +240,8 @@ test('a window takes what lies wholly inside it; a crossing window takes what it
   assert.deepEqual(windowObjects(items, box(-5, -5, 120, 120), false), ['P1', 'S1']);
   assert.deepEqual(windowObjects(items, box(50, 190, 60, 210), false), []);
   assert.deepEqual(windowObjects(items, box(50, 190, 60, 210), true), ['L1']);
-  assert.deepEqual(windowObjects(items, box(41, 41, 42, 42), true), ['S1'], 'a small crossing inside the surface');
+  assert.deepEqual(windowObjects(items, box(41.5, 41.5, 41.6, 41.6), true), [], 'a small crossing between two contours');
+  assert.deepEqual(windowObjects(items, box(95, 41, 105, 42), true), ['S1'], 'one over its border');
 });
 
 // ---------------------------------------------------------------- the scene, the drag, the selection

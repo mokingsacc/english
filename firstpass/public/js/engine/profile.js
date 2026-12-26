@@ -7,6 +7,7 @@
 //       in and out are the grades before and after (null at the ends), k the feet for each percent of change, turn the
 //       high or low point inside its curve, top how far the curve passes from its PVI (up positive)
 //   levelAt(P, s) -> elevation or null outside it          gradeAt(P, s) -> percent or null
+//   within(P, lo, hi) -> the part of a profile between two stations, as a profile; null when hardly any of it is there
 //   cleanProfile(raw) -> { value, problems }   the list checked: in order of station, its curves clear of each other
 //   groundAlong(L, at, step) -> [{ s, z }]   the ground under an alignment (at is ground.js groundAt); z null off it
 //   compareGround(P, ground) -> { fill: {s, by} | null, cut: {s, by} | null, mean }   the most above, the most below
@@ -67,6 +68,21 @@ export function gradeAt(P, s) {
   const at = placeOf(P, s);
   if (!at) return null;
   return at.curve ? at.p.in + (at.p.change * (s - at.p.bvc)) / at.p.length : at.p.out ?? at.p.in;
+}
+
+/** A curve cut short at lo or hi stays the same parabola: its PVI goes to the middle of what is left, where the two end grades meet. */
+export function within(P, lo, hi) {
+  if (!P || (P.start >= lo - 0.005 && P.end <= hi + 0.005)) return P;
+  const a = Math.max(P.start, lo), b = Math.min(P.end, hi);
+  if (!(b - a >= 1)) return null;
+  const list = [{ s: a, z: levelAt(P, a) }];
+  for (const p of P.pvis) {
+    const from = Math.max(p.bvc, a), to = Math.min(p.evc, b), s = (from + to) / 2;
+    if (p.in === null || p.out === null || to < from || s - a < 0.01 || b - s < 0.01) continue;
+    list.push(to - from > 0.02 ? { s, z: levelAt(P, from) + (gradeAt(P, from) / 100) * (s - from), length: to - from } : { s, z: levelAt(P, s) });
+  }
+  list.push({ s: b, z: levelAt(P, b) });
+  return profileOf(list);
 }
 
 /** A profile checked: each PVI a station, an elevation and, between the ends, a curve length; put in order of station. */

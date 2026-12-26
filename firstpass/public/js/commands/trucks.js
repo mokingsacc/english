@@ -39,7 +39,7 @@ const drive = {
     const T = turnsNow(ctx);
     if (!T) return;
     const all = [...T.turns, ...T.lines];
-    const [tightest] = shownTurns(ctx.app.shown());
+    const tightest = shownTurns(ctx.app.shown()).reduce((a, b) => (!a || b.gap < a.gap ? b : a), null);
     const from = await ctx.leg({ text: 'Specify the leg the truck comes from', keywords: ['Tightest'], def: 'Tightest' });
     let turn = tightest;
     if (from && from !== 'Tightest') {

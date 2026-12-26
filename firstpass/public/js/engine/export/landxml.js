@@ -34,8 +34,8 @@
 
 import { kindOf, shapeOf } from '../objects.js';
 import { surfaceMeasures } from '../tin.js';
-import { layoutOf } from '../alignment.js';
-import { profileOf, groundAlong } from '../profile.js';
+import { layoutOf, stationText } from '../alignment.js';
+import { profileOf, within, groundAlong } from '../profile.js';
 import { groundOf, groundAt } from '../ground.js';
 import { exportMesh, turn, shiftNote } from './mesh.js';
 import { checkLandXml, LANDXML_NS } from './landxml-check.js';
@@ -187,11 +187,12 @@ function legLines(D, option, taken) {
   });
 }
 
-/** Her alignments, each with its curves, its finished profile and the ground under it every 10 ft. */
-function roadLines(objects, taken) {
+/** Her alignments, each with its curves, its finished profile as far as the road goes, and the ground under it every 10 ft. */
+function roadLines(objects, taken, say) {
   const roads = (objects || []).filter((o) => o.kind === 'alignment'), ground = roads.length ? groundOf(objects) : null, at = ground ? groundAt(ground) : null;
   return roads.map((o) => {
-    const L = layoutOf(o), P = profileOf(o.profile), name = safeName(o, taken, 'Alignment'), names = new Set(), runs = [];
+    const L = layoutOf(o), all = profileOf(o.profile), P = within(all, L.start, L.end), name = safeName(o, taken, 'Alignment'), names = new Set(), runs = [];
+    if (P !== all) say(P ? `The profile of ${name} runs past the end of its road, from ${stationText(L.start)} to ${stationText(L.end)}: the file holds the part on the road.` : `The profile of ${name} is not on its road, which runs from ${stationText(L.start)} to ${stationText(L.end)}, so it is not in the file.`);
     let run = null;
     for (const q of groundAlong(L, at)) { if (q.z === null) { run = null; continue; } if (!run) runs.push(run = []); run.push([q.s, q.z]); }
     return {
@@ -246,7 +247,7 @@ export function toLandXml(result, { name = 'First Pass project', epsg = 2226, op
     surfaces.push(finishedSurface(D, opt, taken));
     if (!D.placed) say('There is no ground under the roundabout, so its finished surface is at elevation 0. To set it at its real height, draw or import the ground, or give the roundabout an elevation in Properties.');
   }
-  const named = new Set(), lines = [...roadLines(objects, named), ...(D ? legLines(D, opt, named) : [])];
+  const named = new Set(), lines = [...roadLines(objects, named, say), ...(D ? legLines(D, opt, named) : [])];
   if (result && !result.ok) say(`${opt} cannot be built, so its finished surface is not in the file. ${whyNot(result)}`);
   if (result && result.ok && !D) throw new Error('the finished surface was not worked out');
   const { day, at } = stamp(date, time);

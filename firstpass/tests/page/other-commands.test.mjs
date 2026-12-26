@@ -199,8 +199,17 @@ test('-LAYER asks on the command line until Enter: Make sets the current layer, 
   await p.type('M'); await p.type('PR-CURB');
   assert.deepEqual(layers(), ['EX-CURB', 'EX-EDGE', 'PR-CURB']);
   assert.equal(p.app.currentLayer(), 'PR-CURB');
+  // Color and Ltype offer the current layer, so M, C, 30 and Enter gives the new layer its color.
+  await p.type('C', '30');
+  assert.match(p.asks(), /<PR-CURB>:?$/);
+  await p.enter();
+  await p.type('L', 'Hidden');
+  assert.match(p.asks(), /<PR-CURB>:?$/);
+  await p.enter();
+  const made = p.app.store.get().project.layers.find((l) => l.name === 'PR-CURB');
+  assert.deepEqual([made.color, made.linetype], [30, 'Hidden']);
   await p.enter();
   assert.equal(p.asks(), null, 'Enter ends it');
-  await p.type('U');
-  assert.ok(layers().length < 3, 'one step back');
+  await p.type('U', 'U', 'U');
+  assert.ok(layers().length < 3, 'one step back at a time');
 });

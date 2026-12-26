@@ -23,6 +23,8 @@ export const MEASURE_GROUPS = ['Right of way', 'Speeds', 'Entry and view angles'
 const inside = (min, max) => (v) => Math.max(min - v, v - max, 0);
 const cross = (k) => (L) => (L.crosswalk ? L.crosswalk[k] : null);
 const road = (of) => (L, r) => { const g = r.grading && r.grading.legs.find((x) => x.leg === L.id); return g ? of(g, r.grading) : null; };
+/** The greater of the through path's entry speed and the right turn's, as the headline and the Entry speed check have it. */
+const fastestEntry = ({ V }) => (V.V1 === null ? V.V5 : V.V5 === null ? V.V1 : Math.max(V.V1, V.V5));
 const earth = (of) => (r) => (r.grading && r.grading.ground ? of(r.grading) : null);
 
 /** The rows. cost(rr): how far a figure is from good, for one judged against two values (rr: the rules in force). */
@@ -31,7 +33,7 @@ export const MEASURES = [
   { id: 'row.outside', group: 'Right of way', label: 'Ground needed beyond it', unit: 'sq ft', places: 0, better: 'low', check: 'right-of-way', all: (r) => (r.rightOfWay ? r.rightOfWay.outside : null) },
   { id: 'row.leg', group: 'Right of way', label: 'Room to the right of way line', unit: 'ft', places: 1, better: 'high', check: 'right-of-way', leg: (L, r) => { const g = r.rightOfWay && r.rightOfWay.legs.find((x) => x && x.leg === L.id); return g ? g.gap : null; } },
 
-  { id: 'speed.entry', group: 'Speeds', label: 'Fastest entry', unit: 'mph', places: 1, better: 'low', check: 'entry-speed', leg: (L) => L.V.V1 },
+  { id: 'speed.entry', group: 'Speeds', label: 'Fastest entry', unit: 'mph', places: 1, better: 'low', check: 'entry-speed', leg: fastestEntry },
   { id: 'speed.drop', group: 'Speeds', label: 'Largest speed difference', unit: 'mph', places: 1, better: 'low', check: 'speed-consistency', leg: (L) => { const d = speedDifference(L); return d ? d.value : null; } },
   { id: 'speed.exit', group: 'Speeds', label: 'Fastest exit', unit: 'mph', places: 1, better: 'low', check: 'exit-speed', leg: (L) => L.exitSpeed },
 

@@ -31,7 +31,12 @@ test('every figure has a group, a unit and a reading, and the areas add up to th
 test('a figure per leg and per truck is the one its check speaks of', () => {
   const d = design();
   const list = designMeasures(d.result, d.rules);
-  for (const L of d.result.legs) assert.equal(value(list, 'speed.entry', L.id).value, L.V.V1);
+  for (const L of d.result.legs) assert.equal(value(list, 'speed.entry', L.id).value, Math.max(L.V.V1, L.V.V5));
+  // Where a right turn enters faster than the way through, its speed is the one: here and in the headline and its check.
+  const wide = design((r) => { r.icd = 200; }), fast = designMeasures(wide.result, wide.rules).filter((m) => m.id === 'speed.entry').map((m) => m.value), turns = wide.result.legs.filter((L) => L.V.V5 > L.V.V1);
+  assert.ok(turns.length, 'this design has such a leg');
+  assert.equal(Math.max(...fast), Math.max(...wide.result.legs.flatMap((L) => [L.V.V1, L.V.V5])));
+  assert.equal(Math.max(...fast), wide.result.checks.find((c) => c.id === 'entry-speed').value);
   const wb = value(list, 'truck.gap', 'WB-50');
   assert.equal(wb.value, Math.min(...d.result.trucks.turns.filter((t) => t.vehicle === 'WB-50').map((t) => t.gap)));
   assert.equal(measureName(wb), 'WB-50, closest tire to a curb');

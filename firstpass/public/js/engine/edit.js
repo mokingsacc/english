@@ -424,7 +424,9 @@ export function joinObjects(objects, tol = 0.01) {
 export function stretchObject(obj, area, dx, dy) {
   const inside = (p) => area.holds(p.x, p.y);
   const move = (p) => (inside(p) ? { ...p, x: r3(p.x + dx), y: r3(p.y + dy) } : p);
-  if (obj.kind === 'line' || obj.kind === 'surface') return obj.points.some(inside) ? { points: obj.points.map(move) } : null;
+  // The ground goes whole or not at all: a window round the end of a line must not reshape the survey under it.
+  if (obj.kind === 'surface') return obj.points.every(inside) ? { points: obj.points.map(move) } : null;
+  if (obj.kind === 'line' || obj.kind === 'alignment') return obj.points.some(inside) ? { points: obj.points.map(move) } : null;
   if (obj.kind === 'arc') {
     const a = arcOf(obj), p = [arcAt(a, 0), arcAt(a, 1)];
     const hit = p.map(inside);

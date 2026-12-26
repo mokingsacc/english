@@ -196,6 +196,15 @@ test('right of way: a lot beside the design is a place to keep out of, and a cor
   }
 });
 
+test('right of way: a line through the very middle is crossed, as one a hair beside it is', () => {
+  const across = { straight: [[0, -400], [0, 400]], askew: [[-300, -170], [300, 170]], corner: [[0, 300], [0, 0], [300, 0]], 'an end there': [[0, 0], [250, 90]] };
+  for (const [name, pts] of Object.entries(across)) {
+    const on = measure([row('L1', pts)]).R, beside = [[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([i, j]) => measure([row('L1', pts.map(([x, y]) => [x + 0.011 * i, y + 0.017 * j]))]).R.gap);
+    assert.ok(beside.some((g) => Math.abs(on.gap - g) < 0.05), `${name}: ${on.gap}, beside it ${beside.join(' or ')}`);
+    if (name !== 'an end there') assert.ok(on.gap < -40 && on.outside > 1000, `${name}: ${on.gap}`);
+  }
+});
+
 test('right of way: the area beyond it is the area counted square by square', () => {
   const lines = [row('L1', [[60, -400], [60, 400]]), row('L2', [[-400, 120], [400, 120]])];
   const { G, R } = measure(lines);

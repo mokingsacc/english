@@ -173,6 +173,11 @@ test('stretch: the points inside the window go, the rest stay', () => {
   assert.equal(stretchObject(obj('circle', { center: [X, Y, 3], radius: 60 }), box, 1, 2), null);
   const A = obj('arc', { center: { x: X, y: Y }, radius: 100, start: 0, end: 90 });
   const B = as(A, stretchObject(A, box, 30, 0));
+  const S = obj('surface', { points: [[60, 0, 1], [140, 5, 2], [100, 9, 3], [70, 8, 2]].map(([x, y, z]) => ({ x: X + x, y: Y + y, z })) });
+  assert.deepEqual(stretchObject(S, box, 20, 5).points.map((p) => [...local(p), p.z]), [[80, 5, 1], [160, 10, 2], [120, 14, 3], [90, 13, 2]], 'a surface wholly inside goes');
+  assert.equal(stretchObject({ ...S, points: [...S.points, { x: X, y: Y, z: 4 }] }, box, 20, 5), null, 'one that is not stays as it was surveyed');
+  const R = obj('alignment', { id: 'AL1', points: [{ x: X, y: Y }, { x: X + 100, y: Y }, { x: X + 100, y: Y + 80 }] });
+  assert.deepEqual(stretchObject(R, box, 20, 5).points.map(local), [[0, 0], [120, 5], [100, 80]]);
   assert.ok(piecesOf && nearestPiece(B, at(130, 0)).d < 0.01 && nearestPiece(B, at(0, 100)).d < 0.01, 'one end moved, the other stayed');
 });
 

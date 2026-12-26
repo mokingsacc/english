@@ -194,6 +194,15 @@ test('STRETCH moves only the points inside the crossing window; what was clicked
   await p.enter();
   await p.type('D 5,0');
   assert.deepEqual(xy(p.object('L1')), [[0, 0], [120, 0]], 'nothing of it lies in that window any more');
+  // Over ground: the window takes the end of the line, and the survey points in it stay where they were measured.
+  const points = []; for (let i = 0; i <= 8; i++) for (let j = 0; j <= 8; j++) points.push({ x: i * 20 - 20, y: j * 20 - 80, z: 100 + i });
+  const g = await commandPage({ objects: [{ id: 'S1', kind: 'surface', name: 'Existing Ground', points, interval: 1 }, make.line('L1', [[0, 0], [100, 0]])] });
+  await g.type('S');
+  await g.window(110, 5, 90, -5);
+  await g.enter();
+  await g.type('0,0', '@20,0');
+  assert.deepEqual(xy(g.object('L1')), [[0, 0], [120, 0]]);
+  assert.deepEqual(g.object('S1').points, points);
 });
 
 test('OFFSET: a distance and a side, one after another; Through; Multiple; the curbs of the roundabout', async () => {

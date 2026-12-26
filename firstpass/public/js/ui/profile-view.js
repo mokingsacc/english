@@ -206,13 +206,16 @@ export function createProfileView(app, body) {
 
   // ---- the table
   const EDIT = {
-    2: { label: 'PVI Station', show: (p) => stationText(p.s), read: (t) => parseStation(t), bad: 'Enter a station such as 12+50.', set: (l, i, v) => movedTo(l, i, { s: v }) },
+    2: { label: 'PVI Station', show: (p) => stationText(p.s), read: (t) => parseStation(t), bad: 'Enter a station such as 12+50.', fits: onRoad, set: (l, i, v) => movedTo(l, i, { s: v }) },
     3: { label: 'PVI Elevation', show: (p) => f2(p.z), read: parseNumber, bad: 'Enter an elevation in ft.', set: (l, i, v) => movedTo(l, i, { z: v }) },
     4: { label: 'Grade In', show: (p) => f2(p.in), read: percent, bad: 'Enter a grade in percent, such as 2.5.', only: (p) => p.in !== null, set: (l, i, v) => movedTo(l, i, { z: l[i - 1].z + (v / 100) * (l[i].s - l[i - 1].s) }) },
     5: { label: 'Grade Out', show: (p) => f2(p.out), read: percent, bad: 'Enter a grade in percent, such as 2.5.', only: (p) => p.out !== null, set: (l, i, v) => movedTo(l, i + 1, { z: l[i].z + (v / 100) * (l[i + 1].s - l[i].s) }) },
-    7: { label: 'Curve Length', show: (p) => (p.length ? f2(p.length) : ''), read: parseNumber, bad: 'Enter a length in ft, or 0 for no curve.', only: (p) => p.in !== null && p.out !== null, set: (l, i, v) => movedTo(l, i, { length: v }) },
-    8: { label: 'K', show: (p) => (p.k ? p.k.toFixed(1) : ''), read: parseNumber, bad: 'Enter a K value.', only: (p) => p.in !== null && p.out !== null && Math.abs(p.change) > 0.001, set: (l, i, v, P) => movedTo(l, i, { length: v * Math.abs(P.pvis[i].change) }) },
+    7: { label: 'Curve Length', show: (p) => (p.length ? f2(p.length) : ''), read: notBelow0, bad: 'Enter a length in ft, or 0 for no curve.', only: (p) => p.in !== null && p.out !== null, set: (l, i, v) => movedTo(l, i, { length: v }) },
+    8: { label: 'K', show: (p) => (p.k ? p.k.toFixed(1) : ''), read: notBelow0, bad: 'Enter a K value, or 0 for no curve.', only: (p) => p.in !== null && p.out !== null && Math.abs(p.change) > 0.001, set: (l, i, v, P) => movedTo(l, i, { length: v * Math.abs(P.pvis[i].change) }) },
   };
+  function notBelow0(t) { const v = parseNumber(t); return v === null || v < 0 ? null : v; }
+  /** What is wrong with a station typed for a PVI: one past an end of the road has no road under it. */
+  function onRoad(s) { const { start, end } = now.L; return s < start - 0.005 || s > end + 0.005 ? `${stationText(s)} is not on the road, which runs from ${stationText(start)} to ${stationText(end)}.` : null; }
   function percent(t) { return parseNumber(String(t).replace(/%/g, '')); }
   function movedTo(l, i, over) { return l.map((p, k) => { if (k !== i) return p; const q = { ...p, ...over }; if (!(q.length > 0)) delete q.length; return { ...q, s: r3(q.s), z: r3(q.z), ...(q.length ? { length: r3(q.length) } : {}) }; }); }
 
@@ -245,8 +248,8 @@ export function createProfileView(app, body) {
       const t = input.value.trim();
       input.remove(); cell.__t = undefined;
       if (save && t !== first && t !== '') {
-        const v = spec.read(t);
-        if (v === null || !Number.isFinite(v)) app.echo(spec.bad, 'error');
+        const v = spec.read(t), wrong = v === null || !Number.isFinite(v) ? spec.bad : spec.fits && now && now.L ? spec.fits(v) : null;
+        if (wrong) app.echo(wrong, 'error');
         else if (o !== road() || base !== road().profile) app.echo('The profile was changed meanwhile, so yours was not made. Try again.', 'error');
         else commit(o, spec.set(base, i, v, profileOf(base)));
       }

@@ -120,10 +120,11 @@ test('a lasso takes by the loop she drew, not by its box: a line whose ends are 
   assert.equal(taken(U, true, seg(5, 15, 25, 15)), true, 'crossing it is enough for a crossing lasso');
   assert.equal(taken(U, true, seg(12, 15, 18, 15)), false, 'wholly in the gap, inside the box of the lasso');
   assert.equal(taken(U, true, seg(-10, 10, 40, 10)), true, 'through both arms with no end in');
-  // A surface's border: a small window inside it touches it; a window takes it only when all of it is in.
+  // A surface's border: a crossing window touches it only by a line of it; a window takes it only when all of it is in.
   const S = { box: { x0: 0, y0: 0, x1: 100, y1: 100 }, loops: [[0, 0, 100, 0, 100, 100, 0, 100]] };
   const at = (x0, y0, x1, y1) => boxRegion({ x0, y0, x1, y1 });
-  assert.equal(taken(at(40, 40, 41, 41), true, S), true);
+  assert.equal(taken(at(40, 40, 41, 41), true, S), false);
+  assert.equal(taken(at(95, 40, 105, 41), true, S), true);
   assert.equal(taken(at(40, 40, 41, 41), false, S), false);
   assert.equal(taken(at(-1, -1, 101, 101), false, S), true);
   assert.equal(taken(at(140, 40, 141, 41), true, S), false);

@@ -60,8 +60,7 @@ export function taken(R, crossing, pick) {
     for (let i = 0; i < pts.length; i += 2) if (R.holds(pts[i], pts[i + 1])) return true;
     for (let i = 0; i < segs.length; i += 4) if (R.cuts(segs[i], segs[i + 1], segs[i + 2], segs[i + 3])) return true;
     for (const L of loops) if (ring(L, R.cuts)) return true;
-    // A window wholly inside a surface touches it too.
-    return loops.length > 0 && insideLoops(loops, (B.x0 + B.x1) / 2, (B.y0 + B.y1) / 2);
+    return false;   // a window wholly inside a surface, clear of its contours, touches nothing
   }
   if (b.x0 < B.x0 || b.x1 > B.x1 || b.y0 < B.y0 || b.y1 > B.y1) return false;
   for (let i = 0; i < pts.length; i += 2) if (!R.holds(pts[i], pts[i + 1])) return false;

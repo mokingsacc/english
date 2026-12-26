@@ -29,11 +29,34 @@ function pointsOf(line) {
   return line.closed === true ? [...pts, pts[0]] : pts;
 }
 
-export function limitLines(objects, center, reach) {
-  const out = [];
-  for (const o of objects) {
-    const pts = pointsOf(o);
-    const segs = [];
+/**
+ * The place the lines are measured from. A line exactly through the middle of the roundabout has no near side, so the middle
+ * is then taken a hundredth of a foot off it: the design lies across that line, and is found to.
+ */
+function clearOf(lines, center) {
+  const through = [];
+  for (const pts of lines) {
+    for (let k = 1; k < pts.length; k++) {
+      const ax = pts[k - 1].x - center.x, ay = pts[k - 1].y - center.y, dx = pts[k].x - pts[k - 1].x, dy = pts[k].y - pts[k - 1].y, l = Math.hypot(dx, dy);
+      if (!(l > 0)) continue;
+      const t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / (l * l)));
+      if (Math.hypot(ax + t * dx, ay + t * dy) < 0.002) through.push({ x: dx / l, y: dy / l });
+    }
+  }
+  if (!through.length) return center;
+  // Of a few ways off, the one that goes farthest from every line there.
+  let best = null;
+  for (let q = 0; q < 12; q++) {
+    const x = Math.cos(0.1 + (q * Math.PI) / 12), y = Math.sin(0.1 + (q * Math.PI) / 12), off = Math.min(...through.map((d) => Math.abs(d.x * y - d.y * x)));
+    if (!best || off > best.off) best = { x, y, off };
+  }
+  return { x: center.x + 0.01 * best.x, y: center.y + 0.01 * best.y };
+}
+
+export function limitLines(objects, middle, reach) {
+  const out = [], lines = objects.map(pointsOf), center = clearOf(lines, middle);
+  for (const [i, o] of objects.entries()) {
+    const pts = lines[i], segs = [];
     for (let k = 1; k < pts.length; k++) {
       const ax = pts[k - 1].x - center.x, ay = pts[k - 1].y - center.y, dx = pts[k].x - pts[k - 1].x, dy = pts[k].y - pts[k - 1].y;
       const ll = dx * dx + dy * dy;

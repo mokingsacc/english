@@ -190,7 +190,12 @@ function resolveSet(doc, raw) {
   }
   const was = getPath(obj, info.path);
   if (same(was, value)) return { ok: true, ops: [] };
-  return { ok: true, ops: [{ op: 'set_object', object: obj.id, path: info.path, value: clone(value), was: clone(was) }] };
+  const ops = [{ op: 'set_object', object: obj.id, path: info.path, value: clone(value), was: clone(was) }];
+  // An alignment given another start station: its profile keeps its place on the road, so its stations go with it.
+  if (obj.kind === 'alignment' && info.path === 'start' && obj.profile.length) {
+    ops.push({ op: 'set_object', object: obj.id, path: 'profile', value: obj.profile.map((p) => ({ ...clone(p), s: Math.round((p.s + value - was) * 1000) / 1000 })), was: clone(obj.profile) });
+  }
+  return { ok: true, ops };
 }
 
 function resolvePut(doc, raw) {

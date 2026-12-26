@@ -250,3 +250,12 @@ test('resolved ops: exact inverses, conflicts when the drawing no longer holds w
   assert.ok(!overlaps(key('name'), [{ op: 'set', option: 'A', path: 'icd', value: 1, was: 0 }]));
   assert.equal(objectSummary(doc, []), 'Nothing changed');
 });
+
+test('an alignment given another start station takes its profile with it, in one step', () => {
+  const road = { id: 'AL1', kind: 'alignment', name: 'Main St', start: 0, speed: 35, points: [{ x: 6000000, y: 2000000 }, { x: 6000900, y: 2000000 }], profile: [{ s: 0, z: 300 }, { s: 400.5, z: 306, length: 150 }, { s: 900, z: 302 }] };
+  const doc = applyOps(sampleProject(), [op.addObject(road)]), next = applyOps(doc, [op.setObject('AL1', 'start', 1000.25)]).objects.find((o) => o.id === 'AL1');
+  assert.equal(next.start, 1000.25);
+  assert.deepEqual(next.profile, [{ s: 1000.25, z: 300 }, { s: 1400.75, z: 306, length: 150 }, { s: 1900.25, z: 302 }]);
+  const plain = applyOps(sampleProject(), [op.addObject({ ...road, profile: [] })]);
+  assert.equal(resolveObjectOp(plain, op.setObject('AL1', 'start', 50)).ops.length, 1);
+});

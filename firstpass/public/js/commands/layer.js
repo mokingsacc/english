@@ -24,8 +24,8 @@ export function layersNamed(doc, text) {
 }
 
 /** Asks for layer names until some are found, or she ends it. */
-async function askLayers(ctx, text) {
-  const v = await ctx.text({ text });
+async function askLayers(ctx, text, def) {
+  const v = await ctx.text({ text, ...(def ? { def } : {}) });
   if (!v) return null;
   const names = layersNamed(ctx.project(), v);
   if (!names.length) { ctx.echo(`There is no layer called "${v}".`, 'error'); return null; }
@@ -70,13 +70,13 @@ async function layerOption(ctx) {
   if (kw === 'Color') {
     const c = await ctx.text({ text: 'New color (a number from 1 to 255, or its name)' }), n = parseColor(c || '');
     if (!n) { if (c) ctx.echo(`"${c}" is not a color. Type a number from 1 to 255, or red, yellow, green, cyan, blue, magenta or white.`, 'error'); return; }
-    const names = await askLayers(ctx, 'Enter name of layer(s) for the color');
+    const names = await askLayers(ctx, 'Enter name of layer(s) for the color', ctx.app.currentLayer());
     if (names) ctx.change(names.map((x) => op.putLayer({ name: x, color: n, linetype: style(x).linetype })));
     return;
   }
   if (kw === 'Ltype') {
     const t = await ctx.keyword({ text: 'Enter linetype', join: ' ', keywords: LINETYPES, def: 'Continuous' });
-    const names = t ? await askLayers(ctx, 'Enter name of layer(s) for the linetype') : null;
+    const names = t ? await askLayers(ctx, 'Enter name of layer(s) for the linetype', ctx.app.currentLayer()) : null;
     if (names) ctx.change(names.map((x) => op.putLayer({ name: x, color: style(x).color, linetype: t })));
     return;
   }

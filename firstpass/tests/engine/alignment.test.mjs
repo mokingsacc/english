@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { stationText, parseStation, layoutOf, pointAt, nearestOn, beside, pisOf, roundCorners } from '../../public/js/engine/alignment.js';
-import { profileOf, levelAt, gradeAt, cleanProfile, groundAlong, compareGround, fitProfile } from '../../public/js/engine/profile.js';
+import { profileOf, levelAt, gradeAt, within, cleanProfile, groundAlong, compareGround, fitProfile } from '../../public/js/engine/profile.js';
 import { minRadius, stopping, curveNeed, roadCriteria } from '../../public/js/engine/road-criteria.js';
 import { resolveRules } from '../../public/js/engine/rules.js';
 import { roadCheck, roadChecks, curveJudged } from '../../public/js/engine/road-checks.js';
@@ -231,4 +231,18 @@ test('a road with no design speed, as an existing road is, is not judged; the ot
   const list = roadChecks([road({ speed: 0, points: tight }), road({ id: 'AL2', points: tight })], {});
   assert.deepEqual(list.map((c) => c.id), ['road:AL2']);
   assert.equal(list[0].status, 'fail');
+});
+
+test('the part of a profile on its road is the same line: a curve cut short stays the same parabola', () => {
+  const P = profileOf([{ s: 0, z: 100 }, { s: 300, z: 109, length: 200 }, { s: 700, z: 97, length: 100 }, { s: 1000, z: 100 }]);
+  assert.equal(within(P, 0, 1000), P);
+  assert.equal(within(P, -5, 999.996), P);
+  for (const [lo, hi] of [[0, 900], [0, 720], [0, 690], [0, 660], [0, 500], [0, 250], [120, 1000], [250, 1000], [250, 330], [390, 1000], [400, 1000], [610, 690], [500, 600]]) {
+    const Q = within(P, lo, hi);
+    assert.deepEqual([Q.start, Q.end], [lo, hi]);
+    for (let s = lo; s <= hi; s += 0.5) near(levelAt(Q, s), levelAt(P, s), 1e-6, `${lo} to ${hi} at ${s}`);
+    assert.deepEqual(cleanProfile(Q.pvis.map((p) => ({ s: p.s, z: p.z, length: p.length }))).problems, []);
+  }
+  assert.equal(within(P, 1000, 2000), null);
+  assert.equal(within(P, 2000, 3000), null);
 });

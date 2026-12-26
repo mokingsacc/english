@@ -47,6 +47,22 @@ test('an alignment goes into the LandXML with its curves, its stations, its fini
   assert.ok(last < L.end - 50 && last > 1000, `the ground ends at ${last}, before the road does at ${L.end}`);
 });
 
+test('a road made shorter after its profile: the file holds the part of the profile on the road, and says so', () => {
+  const o = road({ points: [{ x: X + 50, y: Y + 300 }, { x: X + 600, y: Y + 320, radius: 400 }, { x: X + 900, y: Y + 700 }] }), L = layoutOf(o), notes = [];
+  assert.ok(L.end < 2100 && L.end > 1700, String(L.end));
+  const text = toLandXml(null, { ...OPTS, objects: [ground(), o], notes });
+  assert.deepEqual(checkLandXml(text).problems, []);
+  const F = kid(kid(kid(kid(readLandXml(text).root, 'Alignments'), 'Alignment'), 'Profile'), 'ProfAlign').children, last = nums(F[F.length - 1]);
+  assert.equal(F[F.length - 1].name, 'PVI');
+  near(last[0], L.end);
+  assert.ok(notes.some((n) => /^The profile of Elm Oak Road runs past the end of its road, from 10\+00\.00 to \d+\+\d\d\.\d\d: the file holds the part on the road\.$/.test(n)), notes.join(' '));
+  // None of it on the road: the road goes without it.
+  const away = toLandXml(null, { ...OPTS, objects: [road({ start: 9000 })], notes });
+  assert.deepEqual(checkLandXml(away).problems, []);
+  assert.ok(!away.includes('<ProfAlign'));
+  assert.match(notes[notes.length - 1], /^The profile of Elm Oak Road is not on its road, which runs from 90\+00\.00 to /);
+});
+
 test('an alignment alone is enough for a file, one with no profile has none, and names stay apart from the legs', () => {
   const plain = road({ profile: [] });
   assert.equal(landXmlRefusal(null, [plain]), null);

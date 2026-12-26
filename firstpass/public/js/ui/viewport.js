@@ -12,8 +12,9 @@
 //   MOVE, ROTATE, SCALE and MIRROR (commands/grips.js); a roundabout's waits for a second click or a typed value.
 //   Right click opens the shortcut menu (ui/context-menu.js). The cursor is the crosshair with its pick box, drawn by
 //   the canvas (draw/paint-overlay.js).
-// Objects are picked by their true lines (draw/object-hit.js): a click near a point or a line takes it, a click inside a
-// surface takes the surface unless the press moves. What sits on a layer that is off is never picked or caught.
+// Objects are picked by their true lines (draw/object-hit.js): a click near a point or a line takes it, and a surface is
+// taken by its contours or its border, so on the ground between them a click starts a window. Where one object is asked for,
+// and at a double click, inside its border is enough. What sits on a layer that is off is never picked or caught.
 // A trackpad: a pinch (the wheel with Ctrl) zooms at a comfortable rate and two fingers pan. Which is a mouse wheel and
 // which a trackpad is told from the events (wheelKind); Settings, Scrolling on the drawing (Auto, Zoom, Pan), decides
 // when the guess is wrong. Touch: one finger taps, drags a grip or drags out a window; two fingers pinch-zoom and pan and
@@ -303,11 +304,8 @@ export function createViewport(app, canvas) {
       if (g) { startGrip(g, e); return; }
     }
     if (key) { pickKeys([key], e.shiftKey); return; }
-    // Inside a surface: a click takes it, a press that moves draws a lasso as on empty ground.
-    const area = areaAt(w);
-    if (area && tap) { pickKeys([area], e.shiftKey); return; }
     if (tap) return;   // a finger's tap on nothing starts no window (a finger drags one out instead)
-    drag = { kind: 'window', sx, sy, w0: w, held: true, moved: false, shift: e.shiftKey, area };
+    drag = { kind: 'window', sx, sy, w0: w, held: true, moved: false, shift: e.shiftKey };
     capture(e.pointerId);
   }
 
@@ -342,7 +340,6 @@ export function createViewport(app, canvas) {
     }
     if (drag.kind === 'window' && drag.held) {
       if (drag.moved) { finish(boxOf(drag.w0, cam.toWorld(sx, sy)), sx < drag.sx, drag.shift || e.shiftKey); return; }
-      if (drag.area) { const a = drag.area, shift = drag.shift || e.shiftKey; drag = null; st.band = null; pickKeys([a], shift); return; }
       drag.held = false;   // clicked: the window follows the cursor to a second click
       app.cmdPrompt(CORNER);
       return;
