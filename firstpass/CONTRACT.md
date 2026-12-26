@@ -1258,6 +1258,8 @@ The 3D she asked for: a surface with elevations that opens in her CAD program, w
   and a length below 0 are refused.
 - **Figures.** Fastest entry is the greater of the through path (V1) and the right turn (V5) everywhere. The Grades row shows the value
   and limit of the line that decides. A right of way line exactly through the center counts as crossed.
+- **Other chips.** An Apple chip rounds a sine differently from an Intel one in the 16th digit, so the golden files are now
+  compared byte for byte except for the last digits of a long number (`tests/engine/golden.test.mjs`, under 0.001 ft).
 - **The connector.** Its quick answers say that truck turns, grades and earthwork are not in them. `sweep` counts the right of way.
   `compare_options` names the options it left out. `find_design` with `use: "option"` changes nothing when the option was
   changed while it searched.

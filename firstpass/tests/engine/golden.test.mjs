@@ -1,7 +1,8 @@
 // The golden files (tests/golden/): what each writer gives for one fixed sample drawing (tests/golden/sample-drawing.mjs:
 // the sample roundabout plus a point, an open 3D line, a closed flat shape and a small surface), kept in the repo and
 // compared byte for byte, so a change to a writer's output by even one byte fails here until the reference is renewed
-// on purpose. roundabout.dxf is the sample roundabout alone; full.dxf has every kind of object, layers of her own, layers
+// on purpose. One thing may differ: a computer with another kind of chip (an Apple one against an Intel one) rounds a sine
+// differently in its 16th digit, so a long number (LONG) may be off by less than LAST_DIGITS_FT. roundabout.dxf is the sample roundabout alone; full.dxf has every kind of object, layers of her own, layers
 // turned off and truck turns. The engine's roundabout geometry feeds all three DXF files, so a change to the engine shows
 // here too.
 //
@@ -38,13 +39,24 @@ export const GOLDEN = [
   { file: 'sample.xml', what: 'the sample drawing\'s surface as LandXML', make: () => toLandXml(null, { ...opts, objects: d.objects }), check: checkLandXml },
 ];
 
-/** Where two texts first differ: the line number and both lines. */
+/** A thousandth of a foot: other browsers' sines move a point of the sample by 0.00013 ft at most, and one sine in three
+ * rounded the other way on purpose by 0.00044 ft. */
+const LAST_DIGITS_FT = 0.001;
+const DECIMAL = /^-?\d+\.\d{4,}$/, LONG = /\.\d{7,}$/;   // a long number can end in zeros, which are not written
+/** True when two lines are the same, or the same long number but for its last digits. */
+function sameLine(a = '', b = '') {
+  if (a === b) return true;
+  const [p, q] = [a.trim(), b.trim()];
+  return DECIMAL.test(p) && DECIMAL.test(q) && (LONG.test(p) || LONG.test(q)) && Math.abs(p - q) < LAST_DIGITS_FT;
+}
+
+/** Where two texts first differ: the line number and both lines; null when only last digits do. */
 function firstDifference(a, b) {
   const la = a.split('\n'), lb = b.split('\n');
   for (let i = 0; i < Math.max(la.length, lb.length); i++) {
-    if (la[i] !== lb[i]) return `line ${i + 1}: the reference has ${JSON.stringify(la[i] ?? '(nothing)')} and the writer now gives ${JSON.stringify(lb[i] ?? '(nothing)')}`;
+    if (!sameLine(la[i], lb[i])) return `line ${i + 1}: the reference has ${JSON.stringify(la[i] ?? '(nothing)')} and the writer now gives ${JSON.stringify(lb[i] ?? '(nothing)')}`;
   }
-  return 'the same lines but not the same bytes';
+  return null;
 }
 
 test('the sample drawing builds, so the golden files have something to hold', () => {
@@ -63,13 +75,22 @@ for (const g of GOLDEN) {
     }
     assert.ok(fs.existsSync(file), `${g.file} is missing. Make it with FP_GOLDEN_RENEW=1 node --test tests/engine/golden.test.mjs`);
     const ref = fs.readFileSync(file, 'latin1');
-    if (ref !== now) {
-      assert.fail(`${g.file} differs from the writer's output (${firstDifference(ref, now)}). If the change is meant, renew the reference files with FP_GOLDEN_RENEW=1 node --test tests/engine/golden.test.mjs, read git diff tests/golden/, and say why in CONTRACT.md.`);
+    const off = firstDifference(ref, now);
+    if (off) {
+      assert.fail(`${g.file} differs from the writer's output (${off}). If the change is meant, renew the reference files with FP_GOLDEN_RENEW=1 node --test tests/engine/golden.test.mjs, read git diff tests/golden/, and say why in CONTRACT.md.`);
     }
-    assert.equal(Buffer.byteLength(now, 'latin1'), fs.statSync(file).size, 'the same number of bytes');
     assert.ok(!/[^\x09\x0a\x0d\x20-\x7e]/.test(now), `${g.file} is plain ASCII`);
   });
 }
+
+test('golden: only the last digits of a long number may differ, never a digit that shows, a format or a word', () => {
+  const ref = ' 10\n6638449.480231538\n 40\n1.0\nFP-CURB';
+  assert.equal(firstDifference(ref, ref), null);
+  assert.equal(firstDifference(ref, ref.replace('480231538', '4802315375')), null, 'an Apple chip\'s 16th digit');
+  for (const [a, b] of [['480231538', '482231538'], ['480231538', '482'], ['1.0', '1'], ['CURB', 'EDGE'], ['\nFP-CURB', '']]) {
+    assert.match(firstDifference(ref, ref.replace(a, b)), /^line \d+: /, `${a} to ${b}`);
+  }
+});
 
 test('golden: the files are kept byte for byte by git, and renewing is documented', () => {
   const attrs = fs.readFileSync(path.join(DIR, '.gitattributes'), 'utf8');

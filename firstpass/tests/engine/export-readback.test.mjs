@@ -27,6 +27,9 @@ const xml = readLandXml(read('sample.xml'));
 const OBJECT_LAYERS = ['FP-POINT', 'FP-POINT-TEXT', 'FP-LINE', 'FP-SURFACE'];
 const isObjectEntity = (e) => OBJECT_LAYERS.includes(e.layer);
 const same = (a, b, msg) => assert.ok(a === b, `${msg}: ${a} is not ${b}`);
+/** The same place, but for the last digits another kind of chip gives a computed one (golden.test.mjs says more). */
+const near = (a, b, msg) => assert.ok(Math.abs(a - b) < 0.001, `${msg}: ${a} is not ${b}`);
+const nearPt = (p, q, msg) => { near(p[0], q.x, `${msg} x`); near(p[1], q.y, `${msg} y`); same(p[2], q.z, `${msg} z`); };
 const samePt = (p, q, msg) => { same(p[0], q.x, `${msg} x`); same(p[1], q.y, `${msg} y`); same(p[2], q.z, `${msg} z`); };
 
 // ---------------------------------------------------------------- what any correct triangulation must be
@@ -207,8 +210,8 @@ test('DXF read back: the roundabout alone is the engine\'s chains and fastest pa
     const ents = plain.entities.filter((e) => e.layer === layer && e.type !== 'LWPOLYLINE');
     assert.equal(ents.length, L[id].length, `${layer}: one entity per primitive`);
     L[id].forEach((p, i) => {
-      if (p.type === 'line') { assert.equal(ents[i].type, 'LINE'); samePt(ents[i].a, { ...p.a, z: 0 }, `${layer} ${i} start`); samePt(ents[i].b, { ...p.b, z: 0 }, `${layer} ${i} end`); }
-      else { assert.equal(ents[i].type, 'ARC'); samePt(ents[i].c, { ...p.c, z: 0 }, `${layer} ${i} center`); same(ents[i].r, p.r, `${layer} ${i} radius`); }
+      if (p.type === 'line') { assert.equal(ents[i].type, 'LINE'); nearPt(ents[i].a, { ...p.a, z: 0 }, `${layer} ${i} start`); nearPt(ents[i].b, { ...p.b, z: 0 }, `${layer} ${i} end`); }
+      else { assert.equal(ents[i].type, 'ARC'); nearPt(ents[i].c, { ...p.c, z: 0 }, `${layer} ${i} center`); near(ents[i].r, p.r, `${layer} ${i} radius`); }
     });
   }
   const paths = plain.entities.filter((e) => e.layer === 'FP-PATH');
@@ -216,7 +219,7 @@ test('DXF read back: the roundabout alone is the engine\'s chains and fastest pa
   assert.equal(paths.length, moving.length);
   moving.forEach((m, i) => {
     assert.equal(paths[i].verts.length, m.path.n);
-    paths[i].verts.forEach((v, k) => { same(v.x, m.path.x[k], `${m.id} ${k} x`); same(v.y, m.path.y[k], `${m.id} ${k} y`); });
+    paths[i].verts.forEach((v, k) => { near(v.x, m.path.x[k], `${m.id} ${k} x`); near(v.y, m.path.y[k], `${m.id} ${k} y`); });
   });
 });
 
@@ -229,7 +232,7 @@ test('DXF read back: each painted bar of a crosswalk is a closed polyline of its
   bars.forEach((bar, i) => {
     assert.equal(drawn[i].closed, true);
     assert.equal(drawn[i].verts.length, 4);
-    drawn[i].verts.forEach((v, k) => { same(v.x, bar[k].x, `bar ${i} ${k} x`); same(v.y, bar[k].y, `bar ${i} ${k} y`); });
+    drawn[i].verts.forEach((v, k) => { near(v.x, bar[k].x, `bar ${i} ${k} x`); near(v.y, bar[k].y, `bar ${i} ${k} y`); });
   });
 });
 
