@@ -306,7 +306,13 @@ name). Deployed by `scripts/deploy.sh` from the owner's Mac after Mo's own "yh g
 with a DXF export, the connector (10 tools), the tile rule (an image for the page, 403 for another site), Check myself
 all green. A sample project "Live check" stays in Mo's list (projects cannot be deleted yet).
 
-## Open items on the server (11 Nov 2026, from its builder's report)
+**26 Dec 2026:** the rebuilt page is live (commit af401b0, migration 0003 applied; the version before it was da3d564). Every file
+on the site was compared with the tested one (293 of 293). On the live page, without a key: drawing, both downloads (read by ezdxf
+and valid against the LandXML 1.2 schema), 3D, Check myself, the photo, the refusals and the safety headers. Not checked there:
+a signed-in session, which Check myself does when either user opens their link. To go back: Cloudflare, Pages, firstpass,
+Deployments, the one before, Rollback (the new table and column do the old version no harm).
+
+## Open items on the server (11 Nov 2026, from its builder's report; most are settled since, see CONTRACT.md)
 
 - No limit yet on how often the connector can change a drawing. Projects cannot be deleted or renamed (options can).
   No key rotation. No page or route shows her the connector link. No `_headers` file or content security policy.
