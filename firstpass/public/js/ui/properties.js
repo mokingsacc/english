@@ -78,7 +78,7 @@ export function createProperties(app, body) {
     }
     if (kind === 'none') {
       out.push({ cat: 'General', key: 'p-name', label: 'Project', get: (s) => s.project.name });
-      out.push({ cat: 'General', key: 'p-opt', label: 'Option on screen', get: () => option.name });
+      out.push({ cat: 'General', key: 'p-opt', label: 'Option on screen', get: () => app.option().name });
       out.push({ cat: 'General', key: 'p-n', label: 'Options', get: (s) => String(s.project.options.length) });
       out.push({ cat: 'General', key: 'p-zone', label: 'Coordinates', get: (s) => zoneText(s.project.epsg) });
       out.push({ cat: 'General', key: 'p-site', label: 'Site', get: (s) => (s.project.site ? `${s.project.site.lat.toFixed(5)}, ${s.project.site.lon.toFixed(5)}` : '-') });
@@ -86,7 +86,7 @@ export function createProperties(app, body) {
       return { kind, rows: out };
     }
     if (kind === 'round') {
-      out.push({ cat: 'General', key: 'g-name', label: 'Option name', text: true, get: () => option.name, set: (v) => app.change([app.op.renameOption(option.id, v)]) });
+      out.push({ cat: 'General', key: 'g-name', label: 'Option name', text: true, get: () => app.option().name, set: (v) => app.change([app.op.renameOption(app.option().id, v)]) });
       out.push({ cat: 'General', key: 'g-kind', label: 'Object', get: () => 'Roundabout, single lane' });
       out.push({ cat: 'General', key: 'g-legs', label: 'Legs', get: () => String(app.round().legs.length) });
       for (const p of ROUND_PARAMS) out.push(paramRow(p, () => [p.path]));

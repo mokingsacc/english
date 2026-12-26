@@ -12,6 +12,7 @@ import { OBJECT_LIMITS } from '../app/object-ops.js';
 import { zoneWords } from '../app/ops.js';
 import { armsAt, crossings } from '../engine/roundabout/from-roads.js';
 import { roadNames } from '../app/road-legs.js';
+import { groundOf } from '../engine/ground.js';
 import { whole, ft } from '../engine/format.js';
 
 const KINDS = {
@@ -204,9 +205,10 @@ function landXmlRows(app, f, { rows, changed }) {
   if (f.lines) { tree.append(lines.row); lines.row.classList.add('imp-head'); lines.box.addEventListener('input', changed); }
   rows.append(tree);
   const on = (list) => list.map((t, i) => (t.box.checked ? i : -1)).filter((i) => i >= 0);
-  // The ground the design is set on: the one named so, else the first.
+  // The ground the design is set on: the one named so, else what the drawing has already, else the first.
   const named = f.surfaces.findIndex((s) => /\b(eg|existing|exist|ex|topo|og|survey|ground)\b/i.test(s.name.replace(/[_-]/g, ' ')));
-  const ground = f.surfaces.length ? select('Existing ground', [...f.surfaces.map((s, i) => ({ value: i, label: s.name })), { value: -1, label: 'None of them' }], named >= 0 ? named : 0) : null;
+  const now = groundOf(app.objects());
+  const ground = f.surfaces.length ? select('Existing ground', [...f.surfaces.map((s, i) => ({ value: i, label: s.name })), { value: -1, label: now ? `${now.name}, as now` : 'None of them' }], named >= 0 ? named : now ? -1 : 0) : null;
   if (ground) rows.append(field('Existing ground', ground, 'The surface the roundabout is tied into, and its cut and fill measured from.'));
   if (ground) ground.addEventListener('input', changed);
   return {
@@ -225,9 +227,11 @@ function pointRows(app, f, { rows, session, near, changed }) {
   const format = select('Point file format', f.formats.map((x) => ({ value: x.id, label: x.label })), f.format);
   const table = h('div', { class: 'imp-table' });
   const asPoints = tick('Add the points to the drawing', f.count <= room());
-  const asSurface = tick('Create a surface from them', f.levels >= 3);
-  const name = h('input', { type: 'text', value: 'Existing Ground', maxlength: '60', 'aria-label': 'Surface name' });
-  const ground = tick('Use it as the existing ground', true);
+  // With ground in the drawing already, a few shots are most likely not a new one: she says so if they are.
+  const has = groundOf(app.objects());
+  const asSurface = tick('Create a surface from them', f.levels >= 3 && !has);
+  const name = h('input', { type: 'text', value: has ? 'Surface' : 'Existing Ground', maxlength: '60', 'aria-label': 'Surface name' });
+  const ground = tick(has ? `Use it as the existing ground, in place of ${has.name}` : 'Use it as the existing ground', !has);
   const words = h('p', { class: 'muted' });
   function show() {
     const cell = (v, d) => h('td', { text: v === null || v === undefined ? '' : d === undefined ? String(v) : Number(v).toFixed(d) });

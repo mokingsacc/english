@@ -99,7 +99,7 @@ button.rule-group { padding-left: 4px; }
 button.rule-group:hover { background: var(--c-hover); }
 .rule-caret { flex: none; display: grid; place-items: center; width: 14px; height: 14px; }
 .rule-caret .ico { width: 11px; height: 11px; }
-.rule { display: grid; grid-template-columns: minmax(0, 1fr) 62px 46px; align-items: center; gap: 4px; min-height: 21px; padding: 0 6px 0 8px; border-bottom: 1px solid #2d343e; background: var(--c-row); }
+.rule { display: grid; grid-template-columns: minmax(0, 1fr) 62px 52px; align-items: center; gap: 4px; min-height: 21px; padding: 0 6px 0 8px; border-bottom: 1px solid #2d343e; background: var(--c-row); }
 .rule:hover { background: #414a58; }
 .rule.current { background: var(--c-select); }
 .rule-box { justify-self: end; margin: 0 4px 0 0; }
@@ -107,7 +107,7 @@ button.rule-group:hover { background: var(--c-hover); }
 .rule-val { height: 19px; padding: 0 4px; border: 1px solid transparent; border-radius: 2px; background: transparent; text-align: right; }
 .rule-val:hover { border-color: var(--c-line); background: var(--c-field); }
 .rule.changed .rule-val { font-weight: 700; color: #ffe08a; }
-.rule-unit { color: var(--c-ink-dim); white-space: nowrap; overflow: hidden; }
+.rule-unit { color: var(--c-ink-dim); line-height: 13px; overflow-wrap: break-word; }
 .rule-input { width: 100%; height: 19px; text-align: right; }
 .rule-detail { flex: none; min-height: 92px; max-height: 150px; overflow: auto; padding: 7px 8px; border-top: 1px solid #262c35; background: #2f3641; display: flex; flex-direction: column; gap: 4px; }
 .rd-label { font-weight: 600; }

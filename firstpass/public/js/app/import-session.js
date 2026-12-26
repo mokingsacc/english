@@ -48,7 +48,7 @@ function pointObjects(rows) {
 /** What was kept of a surface, and how far the kept one is from the file's, in one sentence. */
 function surfaceWords(name, r) {
   const close = r.worst >= 0.005 ? `${r.worst.toFixed(2)} ft at most, ${r.mean.toFixed(2)} ft on average` : '';
-  return `${name}: ${r.kept >= r.from ? `all ${whole(r.from)} points` : `${whole(r.kept)} of its ${whole(r.from)} points there`}${r.kept > r.from ? `, and ${plural(r.kept - r.from, 'more')} along its breaklines` : ''}.${close ? ` It differs from the file's surface by ${close}.` : ''}${r.parts ? ` ${plural(r.parts, 'smaller separate piece')} ${r.parts === 1 ? 'was' : 'were'} left out.` : ''}${r.holes ? ` ${plural(r.holes, 'hole')} in it ${r.holes === 1 ? 'is' : 'are'} filled in.` : ''}`;
+  return `${name}: ${r.kept >= r.from ? `all ${whole(r.from)} points` : `${whole(r.kept)} of its ${whole(r.from)} points there`}${r.kept > r.from ? `, and ${whole(r.kept - r.from)} more along its breaklines` : ''}.${close ? ` It differs from the file's surface by ${close}.` : ''}${r.parts ? ` ${plural(r.parts, 'smaller separate piece')} ${r.parts === 1 ? 'was' : 'were'} left out.` : ''}${r.holes ? ` ${plural(r.holes, 'hole')} in it ${r.holes === 1 ? 'is' : 'are'} filled in.` : ''}`;
 }
 
 export function createImport() {

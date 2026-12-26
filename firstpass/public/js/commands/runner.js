@@ -185,6 +185,8 @@ export function createRunner({ commands, io, context = (c) => c }) {
     if (spec.type === 'set' || spec.type === 'entity') {
       const got = spec.find ? picked(spec, s) : null;
       if (got) return { ok: true, value: spec.type === 'set' ? { add: [got] } : got };
+      const corner = spec.type === 'set' ? parsePoint(s, lastPoint) : null;
+      if (corner) return { ok: true, value: { corner } };
       return { ok: false, error: `*Invalid selection* There is no object called "${s}". Click an object, or type its name${spec.type === 'set' ? `, or ${SET_WORDS.join(', ')}` : ''}.` };
     }
     if (spec.type === 'keyword') return { ok: false, error: 'Choose one of the options in square brackets.' };

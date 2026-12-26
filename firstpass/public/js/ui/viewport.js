@@ -44,6 +44,8 @@ export const POLAR_STEPS = [90, 45, 30, 22.5, 18, 15, 10, 5];
 /** Feet between the places Snap (F9) holds the cursor to, as she set it on this browser (Drafting Settings). */
 export const snapSpacing = () => { const v = prefs.get('snap.spacing', 10); return v > 0 && v <= 10000 ? v : 10; };
 const CORNER = 'Specify opposite corner:';
+/** Prompts whose answer is the far corner of a box: a window, a crossing one, or whichever the way it is drawn makes it. */
+const BOXES = new Set(['window', 'crossing', 'corner']);
 
 /**
  * A mouse wheel or a trackpad, from one wheel event: 'zoom' for a wheel (steps in lines or pages, or steps of about 100 px
@@ -123,7 +125,7 @@ export function createViewport(app, canvas) {
     if (!asks && !moving) return { p: w, snap: null, track: null, exact: false };
     const t = app.store.get().toggles;
     const base = asks ? spec.base || null : drag.g0;
-    const free = asks && (spec.free || spec.band === 'window' || spec.band === 'crossing');   // a window's far corner is held to no line
+    const free = asks && (spec.free || BOXES.has(spec.band));   // a window's far corner is held to no line
     const modes = once ? (once === 'none' ? [] : [once]) : t.osnap ? app.snapModes() : [];
     const snap = modes.length ? findSnap({ x: w.x, y: w.y, R: SNAP_PX / cam.k, modes, base, items: snapItems(drag && drag.kind === 'objgrip' ? drag.obj : null, w, SNAP_PX / cam.k), view: onScreen() }) : null;
     const got = aim({ w, k: cam.k, base: free ? null : base, toggles: t, polarStep: polarStep(), spacing: snapSpacing(), snap });
@@ -240,7 +242,7 @@ export function createViewport(app, canvas) {
     const spec = waiting();
     if (!spec || spec.type !== 'point' || !spec.base || !spec.band) { st.band = null; return; }
     const x0 = cam.sx(spec.base.x), y0 = cam.sy(spec.base.y), x1 = cam.sx(p.x), y1 = cam.sy(p.y);
-    if (spec.band === 'window' || spec.band === 'crossing') st.band = { kind: 'window', x0, y0, x1, y1, crossing: spec.band === 'crossing' };
+    if (BOXES.has(spec.band)) st.band = { kind: 'window', x0, y0, x1, y1, crossing: spec.band === 'crossing' || (spec.band === 'corner' && x1 < x0) };
     else st.band = { kind: 'line', x0, y0, x1, y1, label: spec.band === 'bearing' ? quadrant(app.bearingTo(p)) : '' };
   }
   const PICKS = new Set(['set', 'entity', 'object', 'leg']);

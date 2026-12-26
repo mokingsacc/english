@@ -15,7 +15,7 @@ import { objKey, objIdOf } from './selection.js';
 import { segmentsIn, partLayerAt } from './model-index.js';
 
 const LAYERED = new Set(['line', 'arc', 'circle', 'text']);   // drawn on the current layer; points and surfaces have their own
-export const legWords = (leg) => (leg ? (/\bleg$/i.test(leg.name) ? `the ${leg.name}` : `the ${leg.name} leg`) : 'the leg');
+export const legWords = (leg) => (leg ? (/\bleg\b/i.test(leg.name) ? `the ${leg.name}` : `the ${leg.name} leg`) : 'the leg');
 const TURN = 2 * Math.PI;
 /** A piece of the roundabout (model-index.js segmentsIn) as an object, so what works on her lines works on its lines. */
 function asObject(s, id) {

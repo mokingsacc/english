@@ -158,7 +158,7 @@ const pointsOut = {
 
 const exportFile = {
   name: 'EXPORT',
-  aliases: ['EXP', 'DXFOUT'],
+  aliases: ['EXP'],
   description: 'Saves the option on screen as a DXF drawing, a LandXML file with its finished surface and profiles, or a point file, in state plane feet, to open in your CAD program.',
   ribbon: [
     { tab: 'output', panel: 'Export', label: 'DXF', icon: 'export', size: 'large', args: ['DXF'] },
@@ -177,4 +177,9 @@ const exportFile = {
   },
 };
 
-export default [exportFile, pointsOut];
+/** The CAD original's own words for one format: no question asked. */
+const straight = (name, id, description) => ({ name, aliases: [], description, async run(ctx) { await save(ctx, exportById(id)); } });
+const dxfOut = straight('DXFOUT', 'dxf', 'Saves the option on screen as a DXF drawing (EXPORT, then DXF).');
+const xmlOut = straight('LANDXMLOUT', 'landxml', 'Saves the surfaces, alignments with their profiles, and points as a LandXML file (EXPORT, then XML).');
+
+export default [exportFile, dxfOut, xmlOut, pointsOut];

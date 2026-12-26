@@ -1,7 +1,7 @@
 // "Select objects:", the question every Modify command begins with, as the CAD original asks it: what was selected before
 // the command is taken at once ("3 found"); otherwise clicks add one at a time, a click on nothing starts a window or a
 // crossing window, Shift takes away, and Enter ends. She can also type Window, Crossing, Last, Previous, All, Remove, Add,
-// Undo or an object's name. What is picked shows as selected until the command ends, and Previous finds it again.
+// Undo, an object's name, or a corner of a window as x,y. What is picked shows as selected until the command ends, and Previous finds it again.
 //
 //   const set = await pickSet(ctx, { legs: 'leg' });   -> null when nothing was picked, else
 //     { keys, objects: [object], legs: [leg], round: true | false, regionOf(key) -> the window that caught it, or null }
@@ -28,6 +28,8 @@ function fit(ctx, keys, { legs = null, allow = () => true }) {
   }
   return { keys: out, refused };
 }
+
+const boxOf = (a, b) => boxRegion({ x0: Math.min(a.x, b.x), y0: Math.min(a.y, b.y), x1: Math.max(a.x, b.x), y1: Math.max(a.y, b.y) });
 
 function answerOf(ctx, keys, regions = new Map()) {
   const has = new Set(keys);
@@ -74,7 +76,13 @@ export async function pickSet(ctx, { text = 'Select objects', legs = null, allow
       const b = await ctx.point({ text: 'Specify opposite corner', base: a, band: v === 'Crossing' ? 'crossing' : 'window' });
       if (!b) continue;
       add = ctx.windowPicks(a, b, v === 'Crossing');
-      region = boxRegion({ x0: Math.min(a.x, b.x), y0: Math.min(a.y, b.y), x1: Math.max(a.x, b.x), y1: Math.max(a.y, b.y) });
+      region = boxOf(a, b);
+    } else if (v.corner) {
+      // A corner typed starts a window as a click on nothing does: to the right a window, to the left a crossing one.
+      const b = await ctx.point({ text: 'Specify opposite corner', base: v.corner, band: 'corner' });
+      if (!b) continue;
+      add = ctx.windowPicks(v.corner, b, b.x < v.corner.x);
+      region = boxOf(v.corner, b);
     } else { add = v.add || v.remove; take = !!v.remove; region = v.region || null; }
     take = take || removing;
     const got = fit(ctx, add, opts);

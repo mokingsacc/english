@@ -122,7 +122,7 @@ export function siteWords(placed, wasEpsg) {
 
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const fmt = (v) => (Number.isInteger(v) ? String(v) : String(Math.round(v * 100) / 100));
-const legWords = (name) => (/\bleg$/i.test(name) ? `the ${name}` : `the ${name} leg`);
+const legWords = (name) => (/\bleg\b/i.test(name) ? `the ${name}` : `the ${name} leg`);
 
 /** The next free option id: A, B, ... Z, then A2. */
 export function nextOptionId(project) {
@@ -426,6 +426,8 @@ export function sameDrawing(a, b) {
 
 /** A short step name for a local change, in the words the server uses. */
 export function describe(project, ops) {
+  // Of two values for the same thing the last one counts.
+  ops = ops.filter((o, i) => !(o.op === 'set' && ops.slice(i + 1).some((q) => q.op === 'set' && q.option === o.option && q.path === o.path)));
   const o = ops[0];
   if (!o) return 'Nothing changed';
   if (OBJECT_OPS.includes(o.op)) return objectWords(project, ops);

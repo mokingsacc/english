@@ -15,6 +15,10 @@ const ROTATION = { path: 'rotation', label: 'Rotation', unit: 'degrees', type: '
 export const LINE_SPACING = 5 / 3;   // from one line's foot to the next, in text heights
 export const LETTER = 0.75;          // about how wide a letter is, in text heights
 
+const SIGNS = { d: '\u00b0', c: '\u00d8', p: '\u00b1' };
+/** The codes the CAD original turns into signs as they are typed: %%d degrees, %%c diameter, %%p plus or minus; the ones that underline go. */
+const signs = (s) => s.replace(/%%([cdpuok])/gi, (m, c) => SIGNS[c.toLowerCase()] ?? '');
+
 const turn = (d) => { const a = Math.round((((d % 360) + 360) % 360) * 1e6) / 1e6; return a >= 360 ? 0 : a; };
 
 /** Words as a shape draws them ({ x, y, z, lines, height, rotation }) with the four corners of their box, turned with them. */
@@ -48,7 +52,7 @@ const kind = {
       const extra = unknownFields(raw, kind);
       if (extra) return { ok: false, value: null, problems: [extra] };
       const at = cleanPoint(raw.at, 'the text');
-      const t = cleanTextField(raw.text, TEXT, 'the text');
+      const t = cleanTextField(typeof raw.text === 'string' ? signs(raw.text) : raw.text, TEXT, 'the text');
       const h = cleanNumber(raw.height, HEIGHT, 'the text'), r = cleanNumber(raw.rotation, ROTATION, 'the text');
       const problems = [...at.problems, ...t.problems, ...h.problems, ...r.problems];
       return problems.length ? { ok: false, value: null, problems }

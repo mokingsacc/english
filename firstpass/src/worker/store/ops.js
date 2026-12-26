@@ -112,7 +112,7 @@ function legIndexOf(round, key) {
   return round.legs.findIndex(l => l.id === key);
 }
 /** "the North leg", "the Main Street leg". */
-export const legWords = name => (/\bleg$/i.test(name) ? `the ${name}` : `the ${name} leg`);
+export const legWords = name => (/\bleg\b/i.test(name) ? `the ${name}` : `the ${name} leg`);
 const optWords = opt => opt.name || `Option ${opt.id}`;
 
 /** {leg, field, param} for a path, or null: 'icd', 'center.x', 'legs.N.entryRadius', 'legs.*.bearing', 'legs.0.name'. */
@@ -503,6 +503,8 @@ function opWords(doc, op) {
 /** A plain summary of resolved ops, read against the drawing before them. At most 300 characters. */
 export function summarize(doc, ops) {
   if (!ops.length) return 'Nothing changed';
+  // Of two values for the same thing the last one counts.
+  ops = ops.filter((o, i) => !(o.op === 'set' && ops.slice(i + 1).some(q => q.op === 'set' && q.option === o.option && q.path === o.path)));
   if (ops.every(o => OBJECT_OPS.includes(o.op))) return objectSummary(doc, ops).slice(0, 300);
   const multi = doc.options.length > 1;
   const sets = ops.every(o => o.op === 'set' && o.option === ops[0].option);

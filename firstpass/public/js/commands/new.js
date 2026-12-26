@@ -9,7 +9,7 @@ const KEEP = 'Sample site';
 export default {
   name: 'NEW',
   aliases: ['QNEW'],
-  description: 'Starts a new project with a sample roundabout, at the sample site or at a place she gives.',
+  description: 'Starts a new project with a sample roundabout, at the sample site or at a place you give.',
   ribbon: [{ tab: 'manage', panel: 'Project', label: 'New', icon: 'new', size: 'large' }],
   qat: 1,
   async run(ctx) {

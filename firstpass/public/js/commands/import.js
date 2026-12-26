@@ -12,6 +12,7 @@ import { circleWords, legOps, planWords } from '../app/road-legs.js';
 import { legsFrom } from '../engine/roundabout/from-roads.js';
 import { layersOf, sameName, LAYER_LIMITS } from '../engine/layers.js';
 import { boundsOf } from '../engine/objects.js';
+import { groundOf } from '../engine/ground.js';
 import { roughExtents } from '../app/model-index.js';
 import { listing, whole } from '../engine/format.js';
 
@@ -36,7 +37,7 @@ function frame(ctx, boxes) {
 async function bringIn(ctx, type, how) {
   const got = await ctx.ui.dialogs.importFile({ type, how, file: (ctx.data && ctx.data.file) || null });
   if (!got) { ctx.echo('*Cancel*', 'cancel'); return; }
-  const items = [], project = ctx.project(), taken = new Set(ctx.objects().map((o) => o.id));
+  const items = [], project = ctx.project(), had = groundOf(ctx.objects()), taken = new Set(ctx.objects().map((o) => o.id));
   if (got.move) items.push(...moveOps({ op: ctx.op, project, option: ctx.option(), to: got.move, epsg: got.move.epsg }));
   const round = ctx.round(), plan = got.roads ? legsFrom(round, got.roads, { center: got.move || round.center, rules: project.rules }) : null;
   if (plan && plan.ok) items.push(...legOps(ctx.option(), plan));
@@ -55,6 +56,8 @@ async function bringIn(ctx, type, how) {
     const r = ctx.changeAll(items, what);
     if (!r.ok) return;
   }
+  const has = groundOf(ctx.objects());
+  if (had && has && has.id !== had.id) ctx.echo(`${has.name} is now the existing ground. ${had.name} stays in the drawing but is not used: to go back, set Use as to Existing ground in its Properties.`, 'note');
   if (got.how === 'attach') {
     const { base, kept } = await ctx.app.bases.attach({ name: got.name.replace(/\.dxf$/i, ''), sheet: got.sheet, core: got.core });
     ctx.echo(`Attached ${base.name} under the design. It can be snapped to and traced; NCOPY copies a line out of it, and XREF turns its layers on and off.`, 'done');
