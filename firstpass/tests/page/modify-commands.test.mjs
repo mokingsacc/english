@@ -393,3 +393,18 @@ test('the clipboard: copy, cut, paste at a point or at the original coordinates;
   assert.equal(last(q).layer, 'C-ROAD');
   assert.equal(q.app.project().layers.length, 1);
 });
+
+test('a corner typed at "Select objects:" starts a window, to the left a crossing one', async () => {
+  const p = await commandPage({ objects: [make.line('L1', [[0, 0], [100, 0]]), make.line('L2', [[40, 10], [60, 10]])] });
+  await p.type('E', '30,20');
+  assert.equal(p.asks(), 'Specify opposite corner:');
+  await p.type('#70,-10');
+  assert.deepEqual(p.selection(), ['obj:L2'], 'a window takes what is wholly inside');
+  await p.type('110,5', '#90,-5');
+  assert.deepEqual(p.selection(), ['obj:L2', 'obj:L1'], 'a crossing one what it touches');
+  await p.enter();
+  assert.deepEqual(p.objects(), []);
+  await p.undo();
+  await p.type('E', '30;20');
+  assert.match(p.said('error'), /^\*Invalid selection\* There is no object called "30;20"/);
+});

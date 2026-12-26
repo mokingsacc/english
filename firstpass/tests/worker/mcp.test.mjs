@@ -128,7 +128,7 @@ test('add_option, compare_options, sweep, undo, export_link', async () => {
   assert.equal(sw.isError, false, sw.summary);
   assert.deepEqual(sw.data.rows.map(r => r.value), [40, 50, 60, 70]);
   assert.match(sw.summary, /^Entry curb radius of every leg of Option A from 40 to 70: 4 values/);
-  assert.match(sw.summary, /Nothing was changed\.$/);
+  assert.match(sw.summary, /Truck turns, grades and earthwork are not counted in fails and warns\. Nothing was changed\.$/);
   assert.equal((await t.call('GET', `/api/projects/${p.id}`)).json.project.seq, before);
   const tooMany = await t.tool('sweep', { option: 'A', path: 'icd', from: 70, to: 300, step: 1 });
   assert.match(tooMany.summary, /at most 25/);
@@ -152,6 +152,21 @@ test('add_option, compare_options, sweep, undo, export_link', async () => {
   assert.match(link.summary, /opens Wider circle and downloads the DXF drawing, Sample-roundabout-B\.dxf\./);
   assert.doesNotMatch(link.summary, /not built/);
   assert.ok(!link.data.link.includes(t.alice.key));
+});
+
+test('the right of way counts in a sweep as in get_option, what is not judged is said, and options left out of a comparison are named', async () => {
+  const t = await setup(), p = await t.newProject(), c = (await t.call('GET', `/api/projects/${p.id}`)).json.project.options[0].round.center;
+  await t.tool('add_objects', { reason: 'Limit', objects: [{ kind: 'line', name: 'East line', use: 'right_of_way', points: [[c.x + 100, c.y - 400], [c.x + 100, c.y + 400]] }] });
+  const swept = await t.tool('sweep', { option: 'A', path: 'icd', from: 130, to: 150, step: 20 }), one = await t.tool('get_option', { option: 'A' });
+  assert.ok(swept.data.rows[0].fails > 0, swept.summary);
+  assert.equal(swept.data.rows[0].fails, one.data.headline.fails);
+  assert.match(one.summary, /Truck turns, grades and earthwork are not in this answer: get_option with full works them out\./);
+  for (let i = 0; i < 6; i++) await t.tool('add_option', { from: 'A', reason: 'More' });
+  const all = await t.tool('compare_options', {});
+  assert.equal(all.data.rows.length, 6);
+  assert.deepEqual(all.data.left_out, ['G']);
+  assert.match(all.summary, /\nLeft out, as at most 6 are compared at once: Option G \(G\)\. Name them in options to compare them\./);
+  assert.equal((await t.tool('compare_options', { options: ['A', 'G'] })).data.left_out, undefined);
 });
 
 test('a tool that fails inside says so plainly, and the database\'s own words never reach Claude', async () => {

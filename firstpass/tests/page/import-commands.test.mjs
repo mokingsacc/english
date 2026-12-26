@@ -50,6 +50,20 @@ test('a file brought in twice gets new point numbers and names, and what the win
   assert.deepEqual(p.app.round().center, c, 'the roundabout stayed');
 });
 
+test('a surface brought in as the ground takes the place of the one there, and says so; one that is not leaves it', async () => {
+  const p = await page('site.xml', F.xml, { move: false, roads: false });
+  await p.type('LANDXMLIN');
+  assert.ok(!p.lines.some(([, t]) => /is now the existing ground/.test(t)), 'the first one is simply the ground');
+  await p.type('LANDXMLIN');
+  const [a, b] = p.objects().filter((o) => o.kind === 'surface');
+  assert.deepEqual([a.use ?? null, b.use], [null, 'ground']);
+  assert.ok(p.lines.some(([k, t]) => k === 'note' && t === `${b.name} is now the existing ground. ${a.name} stays in the drawing but is not used: to go back, set Use as to Existing ground in its Properties.`), JSON.stringify(p.lines.slice(-5)));
+  const q = await page('site.xml', F.xml, { move: false, roads: false, choice: { ground: null } });
+  await q.type('CREATESURFACE', '');
+  await q.type('LANDXMLIN');
+  assert.ok(!q.lines.some(([, t]) => /is now the existing ground/.test(t)));
+});
+
 test('IMPORTPOINTS makes a surface, DXFIN the lines on their own layers with their colors, and Cancel nothing', async () => {
   const p = await page('shots.csv', F.csv, { roads: false });
   await p.type('IMPORTPOINTS');

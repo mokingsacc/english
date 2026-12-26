@@ -500,11 +500,22 @@ function opWords(doc, op) {
   }
 }
 
+/** The ops with each value set once: the last one given counts, and what it was is what it was before the first. */
+function netOps(ops) {
+  const at = new Map(), out = [];
+  for (const o of ops) {
+    const key = o.op === 'set' ? `${o.option} ${o.path}` : null, i = key === null ? undefined : at.get(key);
+    if (i !== undefined) { out[i] = { ...o, was: out[i].was }; continue; }
+    if (key !== null) at.set(key, out.length);
+    out.push(o);
+  }
+  return out;
+}
+
 /** A plain summary of resolved ops, read against the drawing before them. At most 300 characters. */
 export function summarize(doc, ops) {
   if (!ops.length) return 'Nothing changed';
-  // Of two values for the same thing the last one counts.
-  ops = ops.filter((o, i) => !(o.op === 'set' && ops.slice(i + 1).some(q => q.op === 'set' && q.option === o.option && q.path === o.path)));
+  ops = netOps(ops);
   if (ops.every(o => OBJECT_OPS.includes(o.op))) return objectSummary(doc, ops).slice(0, 300);
   const multi = doc.options.length > 1;
   const sets = ops.every(o => o.op === 'set' && o.option === ops[0].option);

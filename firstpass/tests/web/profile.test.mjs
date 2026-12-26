@@ -101,6 +101,14 @@ test('an alignment is drawn with its curves, and its profile is fitted, dragged,
     assert.equal((await road(page)).profile[1].z, Math.round((fitted[0].z - 0.015 * (p.s - fitted[0].s)) * 1000) / 1000);
     await typeCell(page, 1, 7, '0');
     assert.equal((await road(page)).profile[1].length, undefined);
+    // A length below zero is no length, and a station past the road's end has no road under it.
+    await type(page, 'U');
+    await typeCell(page, 1, 7, '-50');
+    assert.match((await history(page, 2)).at(-1), /Enter a length in ft, or 0 for no curve/);
+    await typeCell(page, n - 1, 2, '99+00');
+    assert.match((await history(page, 2)).at(-1), /^99\+00\.00 is not on the road, which runs from 0\+00\.00 to \d+\+\d\d\.\d\d\.$/);
+    assert.deepEqual((await road(page)).profile[1].length, fitted[1].length);
+    await typeCell(page, 1, 7, '0');
     await typeCell(page, 1, 3, 'high');
     assert.match((await history(page, 2)).at(-1), /Enter an elevation in ft/);
     await typeCell(page, 1, 2, String(fitted[2].s + 50));
@@ -174,5 +182,22 @@ test('what the design speed asks of a road shows in Checks, Prospector and Prope
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
     assert.deepEqual(errors, []);
+  } finally { await close(); }
+});
+
+test('on a laptop\'s screen the table holds still under the mouse while the read-out comes and goes', { skip }, async () => {
+  const { page, close } = await site('Still');
+  try {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await type(page, 'PROFILELAYOUT', 'Fit');
+    const top = () => page.evaluate(() => Math.round(document.querySelector('.pf-list .pf-row').getBoundingClientRect().top));
+    await page.mouse.move(5, 5);
+    await settle(page);
+    const was = await top(), row = await cell(page, 0, 3).boundingBox();
+    await page.mouse.move(row.x + 10, row.y + 6);
+    const seen = [];
+    for (let i = 0; i < 8; i++) { await settle(page); seen.push(await top()); }
+    assert.deepEqual([...new Set(seen)], [was]);
+    assert.match(await page.locator('.pf-read').textContent(), /^0\+00\.00 {3}finished/);
   } finally { await close(); }
 });

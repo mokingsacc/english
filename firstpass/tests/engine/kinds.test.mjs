@@ -119,6 +119,12 @@ test('bad input is refused in plain sentences that say what is wrong and what is
   assert.deepEqual(cleanName('a\u0000b   c'), { value: 'a b c', problem: null });
 });
 
+test('the codes for signs in a text become the signs, as they are typed', () => {
+  const text = kindOf('text'), of = (t) => text.validate({ at: { x: 0, y: 0 }, text: t, height: 4, rotation: 0 }).value.text;
+  assert.equal(of('Skew 12%%d, %%C24, 2%%p, %%uTITLE%%u'), 'Skew 12\u00b0, \u00d824, 2\u00b1, TITLE');
+  assert.equal(of('Grade 5%, 100%%'), 'Grade 5%, 100%%');
+});
+
 test('junk never throws: validate, shape, grips, measures, bounds and paths answer whatever they are given', () => {
   const r = rng(20261202);
   const atoms = [null, undefined, 0, -1, 1e308, NaN, Infinity, '', 'x', true, [], {}, () => 1, Symbol('s'), 10n];

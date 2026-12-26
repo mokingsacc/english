@@ -163,6 +163,9 @@ test('the check: steep beside the circle, slopes over the right of way, and grou
   const r = run([grid(() => 100), line], (d) => { d.elevation = 108; }), k = check(r);
   assert.ok(r.grading.room && r.grading.room.gap < 0, JSON.stringify(r.grading.room));
   assert.ok(k.items.some((i) => i.status === 'fail' && /runs \d+(\.\d)? ft beyond North side\.$/.test(i.text)), JSON.stringify(k.items.map((i) => i.text)));
+  // The row's two figures are the ones of the line that decides: here the room, not the grade beside the circle.
+  assert.deepEqual([k.items[0].status, k.value, k.limit, k.unit], ['fail', r.grading.room.gap, 10, 'ft']);
+  assert.deepEqual([steep.value, steep.limit, steep.unit], [4, 3, 'percent']);
   const small = run([grid(() => 100, { half: 120, step: 24 })]);
   assert.equal(small.grading.ground.covers, true);
   assert.ok(small.grading.legs.every((L) => !L.met));

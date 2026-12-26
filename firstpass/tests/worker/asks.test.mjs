@@ -165,6 +165,17 @@ test('find_design: nothing changes without use; with it the best one goes in as 
   assert.match(never.summary, /None keeps everything, so nothing was changed\. The nearest still breaks: /);
 });
 
+test('find_design does not use a design over one she changed while it searched', async () => {
+  const t = await open(), p = await t.newProject();
+  await t.tool('change_option', { option: 'A', changes: [{ path: 'legs.*.entryRadius', value: 80 }], reason: 'Too fast' });
+  const wait = t.env.ASK_SLEEP;
+  t.env.ASK_SLEEP = async () => { t.env.ASK_SLEEP = wait; await wait(); await t.call('POST', `/api/projects/${p.id}/changes`, { body: { ops: [{ op: 'set', option: 'A', path: 'icd', value: 150 }], base_seq: 1, id: 'c_while_it_ran' } }); };
+  const got = await t.tool('find_design', { option: 'A', seconds: 5, vary: [{ path: 'legs.*.entryRadius', min: 50, max: 100 }], use: 'option', reason: 'Slower' });
+  assert.match(got.summary, /But Option A was changed while the search ran, so nothing was changed now\. Search again from how it is now\.$/);
+  const round = (await project(t, p.id)).project.options[0].round;
+  assert.deepEqual([round.icd, round.legs[0].entryRadius], [150, 80]);
+});
+
 test('see_drawing gives a picture block; a page that fails says why in its own words', async () => {
   const t = await open();
   await t.newProject();

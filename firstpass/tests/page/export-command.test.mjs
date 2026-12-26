@@ -99,6 +99,13 @@ async function runExport(project, answer = '', command = 'EXPORT') {
   return { asked, saved, echoes };
 }
 
+test('DXFOUT and LANDXMLOUT save their file with no question asked', async () => {
+  for (const [word, file] of [['DXFOUT', 'Sample-roundabout-A.dxf'], ['LANDXMLOUT', 'Sample-roundabout-A.xml']]) {
+    const r = await runExport(sampleProject(), '', word);
+    assert.deepEqual([r.asked, r.saved], [[], [file]], word);
+  }
+});
+
 test('EXPORT asks which file, Enter takes DXF, and echoes the file it saved with the option and the zone', async () => {
   assert.deepEqual(EXPORTS.map((e) => e.ext), ['dxf', 'xml', 'txt']);
   const { asked, saved, echoes } = await runExport(sampleProject());

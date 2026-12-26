@@ -426,8 +426,9 @@ export function sameDrawing(a, b) {
 
 /** A short step name for a local change, in the words the server uses. */
 export function describe(project, ops) {
-  // Of two values for the same thing the last one counts.
-  ops = ops.filter((o, i) => !(o.op === 'set' && ops.slice(i + 1).some((q) => q.op === 'set' && q.option === o.option && q.path === o.path)));
+  // Of two values for the same thing the last one counts, in the first one's place.
+  const last = new Map(ops.filter((o) => o.op === 'set').map((o) => [`${o.option} ${o.path}`, o]));
+  ops = [...new Set(ops.map((o) => (o.op === 'set' ? last.get(`${o.option} ${o.path}`) : o)))];
   const o = ops[0];
   if (!o) return 'Nothing changed';
   if (OBJECT_OPS.includes(o.op)) return objectWords(project, ops);

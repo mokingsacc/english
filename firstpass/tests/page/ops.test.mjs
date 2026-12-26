@@ -141,6 +141,14 @@ test('a change is named in the words the history uses', () => {
   const icd = paramFor('icd');
   assert.equal(describe(p, [op.set('A', 'icd', 120)]), `${icd.label} set to 120 ${icd.unit}`);
   assert.equal(describe(p, [op.set('A', 'center.x', 1), op.set('A', 'center.y', 2)]), 'Moved the center');
+  // Of two values for one thing the last counts, here and in the server's words; "North leg 2" is a leg already.
+  const legsAt30 = ['N', 'E', 'S', 'W'].map((l) => op.set('A', `legs.${l}.entryRadius`, 60)), twice = [op.set('A', 'icd', 120), op.set('A', 'icd', 140)];
+  assert.match(describe(p, twice), /set to 140 ft$/);
+  assert.equal(summarize(canonicalDoc(p), resolveAndApply(canonicalDoc(p), twice).ops), 'Inscribed circle diameter set to 140 ft (was 130 ft)');
+  const mixed = resolveAndApply(canonicalDoc(p), [...legsAt30.map((o) => ({ ...o, value: 70 })), op.set('A', 'legs.N.entryRadius', 90)]).ops;
+  assert.match(summarize(canonicalDoc(p), mixed), /^Entry curb radius of the North leg set to 90 ft \(was 55 ft\) and 3 more changes$/);
+  const named = applyOps(p, [op.set('A', 'legs.N.name', 'North leg 2')]);
+  assert.match(describe(named, [op.set('A', 'legs.N.entryRadius', 60)]), / of the North leg 2 set to 60 ft$/);
   assert.match(describe(p, [op.removeLeg('A', p.options[0].round.legs[0].id)]), /^Removed the .+ from Option A$/);
   const r = RULES[0];
   assert.equal(describe(p, [op.setRule(r.id, null)]), `${ruleById(r.id).label} put back to the standard ${r.value} ft`);
