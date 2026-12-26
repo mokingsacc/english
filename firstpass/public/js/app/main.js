@@ -443,7 +443,7 @@ export function boot() {
     // The option and the action a link names count here as they do in a link the page starts with.
     const act = () => { if (l.o) app.setOption(l.o); const answers = exportLinkAnswers(l.do); if (answers) { writeHash(); app.runCommand('EXPORT', answers); } };
     if (l.p === cur.id) { if (l.o || l.do) act(); return; }
-    app.openProject(l.p).then((r) => { if (!r.ok) app.echo(r.error, 'error'); else { app.echo(`Opened "${r.project.name}".`, 'done'); act(); } });
+    app.openProject(l.p).then((r) => { if (!r.ok) { app.echo(r.error, 'error'); writeHash(); } else { app.echo(`Opened "${r.project.name}".`, 'done'); act(); } });
   });
 
   app.echo('First Pass. Type a command, or click a button on the ribbon. F1 lists every command.', 'note');

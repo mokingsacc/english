@@ -23,7 +23,7 @@ async function px(page, x, y) {
 
 test('over ground, two clicks make a window: MOVE, ERASE and STRETCH take the line and leave the survey', { skip }, async () => {
   const project = await server.newProject('Over ground'), c = project.options[0].round.center, points = [];
-  for (let j = -14; j <= 14; j++) for (let i = -14; i <= 14; i++) points.push({ x: c.x + i * 30 + 7, y: c.y + j * 30 + 4, z: Math.round((312 + 0.002 * i * 30) * 100) / 100 });
+  for (let j = -14; j <= 14; j++) for (let i = -14; i <= 14; i++) points.push({ x: c.x + i * 30 + 7, y: c.y + j * 30 + 4, z: Math.round((312 + 0.02 * i * 30) * 100) / 100 });
   await server.tool('add_objects', { project: project.id, reason: 'Ground', objects: [{ kind: 'surface', name: 'Existing Ground', points }, { kind: 'line', name: 'Fence', points: [[c.x + 200, c.y + 150], [c.x + 300, c.y + 150]] }] });
   const { page, errors, close } = await openPage(server, project, { browser, width: 1600, height: 1000 });
   try {
@@ -41,25 +41,29 @@ test('over ground, two clicks make a window: MOVE, ERASE and STRETCH take the li
       await settle(page);
     };
     await type(page, 'MOVE');
-    await two(190, 160, 310, 140);
+    await two(182, 160, 332, 140);
     assert.match((await history(page, 1))[0], /1 found$/);
     await type(page, '', '0,0', '@10,0');
     assert.deepEqual((await fence()).points.map((p) => Math.round(p.x - c.x)), [210, 310]);
     assert.equal(await survey(), ground);
     // With no command the same two clicks select, and Delete erases.
-    await two(200, 160, 320, 140);
+    await two(182, 160, 332, 140);
     assert.deepEqual((await state(page)).selection, [`obj:${(await fence()).id}`]);
     await page.keyboard.press('Delete');
     await settle(page);
     assert.equal(await fence(), undefined);
     assert.equal(await survey(), ground);
     await type(page, 'U');
-    // A crossing window round one end of the line, for STRETCH.
+    // A crossing window round one end of the line, over a contour of the ground too, for STRETCH.
     await type(page, 'STRETCH');
-    await two(320, 158, 300, 142);
+    await two(332, 158, 290, 142);
     await type(page, '', '0,0', '@20,0');
     assert.deepEqual((await fence()).points.map((p) => Math.round(p.x - c.x)), [210, 330]);
     assert.equal(await survey(), ground);
+    // A crossing window that holds nothing but contours says how the ground is taken; a click on one of them takes it.
+    await two(182, -100, 120, -200);
+    assert.match((await history(page, 1))[0], /^A crossing window leaves Existing Ground alone\. Click one of its lines/);
+    assert.deepEqual((await state(page)).selection, []);
     // A double click on the ground still opens its Properties.
     const on = await px(page, c.x + 250, c.y - 200);
     await page.mouse.dblclick(on.x, on.y);

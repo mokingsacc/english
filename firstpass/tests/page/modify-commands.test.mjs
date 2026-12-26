@@ -408,3 +408,14 @@ test('a corner typed at "Select objects:" starts a window, to the left a crossin
   await p.type('E', '30;20');
   assert.match(p.said('error'), /^\*Invalid selection\* There is no object called "30;20"/);
 });
+
+test('a crossing window leaves the ground the design stands on; a window round all of it takes it, and other surfaces are taken by both', async () => {
+  const grid = (id, use, x0) => { const points = []; for (let i = 0; i <= 5; i++) for (let j = 0; j <= 5; j++) points.push({ x: x0 + i * 10, y: j * 10, z: 100 + i }); return { id, kind: 'surface', name: `Surface ${id.slice(1)}`, points, interval: 1, use }; };
+  const p = await commandPage({ objects: [grid('S1', 'ground', 0), grid('S2', 'other', 100), make.line('L1', [[20, 25], [30, 25]])] });
+  await p.type('SELECT', 'C', '35,35', '#5,5');
+  assert.deepEqual(p.selection(), ['obj:L1']);
+  await p.type('C', '140,40', '#110,10');
+  assert.deepEqual(p.selection(), ['obj:L1', 'obj:S2']);
+  await p.type('W', '-5,-5', '#55,55');
+  assert.deepEqual(p.selection().sort(), ['obj:L1', 'obj:S1', 'obj:S2']);
+});

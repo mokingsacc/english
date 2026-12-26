@@ -76,7 +76,8 @@ export function judge(l, figures, names = null) {
       : isEarth(l) ? 'the surface is not worked out yet, or there is no ground in this drawing' : l.measure.startsWith('row.') ? 'no right of way line is drawn near it' : l.measure.startsWith('cross.') ? 'there is no crosswalk' : 'the design has no such figure';
     return { status: 'info', worst: null, by: null, says: sentence(`${words}: not judged, ${why}.`) };
   }
-  const worst = mine.reduce((a, b) => (past(l, b.value) > past(l, a.value) ? b : a)), by = past(l, worst.value);
+  // Of legs with the same figure the first is named, not whichever rounding happens to favor.
+  const worst = mine.reduce((a, b) => (past(l, b.value) > past(l, a.value) + TINY ? b : a)), by = past(l, worst.value);
   const who = worst.of === 'leg' ? `${theLeg(worst.name)} has ` : worst.of === 'truck' ? `the ${worst.name} has ` : 'it is ';
   const reads = measureText(worst), limit = measureText(worst, l.value);
   const text = by > TINY && reads === limit ? measureText({ ...worst, places: worst.places + 2 }) : reads;

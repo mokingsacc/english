@@ -13,6 +13,7 @@ import { createShapeCache } from './shapes.js';
 import { pickItems } from './object-scene.js';
 import { selectedObjects, objKey, isObjKey } from './selection.js';
 import { objectsOf } from '../engine/objects.js';
+import { groundOf } from '../engine/ground.js';
 import { layerNamed, sameName } from '../engine/layers.js';
 import { windowObjects } from '../draw/object-hit.js';
 import { windowSelect } from '../draw/hit.js';
@@ -100,9 +101,12 @@ export function createCore({ store, sync, shown }) {
         return core.picks.region(region, crossing);
       },
       region(region, crossing) {
-        const lv = core.layerView();
-        const items = pickItems(core.shapes, core.objects(), lv);
-        return [...windowSelect(pickable(core.shown(), lv), region, crossing), ...windowObjects(items, region, crossing).map(objKey)];
+        const lv = core.layerView(), items = pickItems(core.shapes, core.objects(), lv);
+        const round = windowSelect(pickable(core.shown(), lv), region, crossing), found = windowObjects(items, region, crossing);
+        // The ground the design stands on runs under everything, so a crossing window that only cuts its contours leaves it.
+        const ground = crossing ? groundOf(core.objects()) : null, ids = ground ? found.filter((id) => id !== ground.id) : found;
+        if (found.length > ids.length && !ids.length && !round.length) core.echo(`A crossing window leaves ${ground.name} alone. Click one of its lines to take it, or draw a window from left to right round all of it.`, 'note');
+        return [...round, ...ids.map(objKey)];
       },
     },
     /** The object snaps that are on for every pick (their ids, app/snaps.js); OSNAP and the status bar change them. */
